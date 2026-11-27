@@ -1,0 +1,19 @@
+query ModeCatalog($transportModes: [Mode!]) {
+  routes(transportModes: $transportModes) {
+    mode
+    stops {
+      gtfsId
+      name
+      lat
+      lon
+      locationType
+      parentStation {
+        gtfsId
+        name
+        lat
+        lon
+        locationType
+      }
+    }
+  }
+}

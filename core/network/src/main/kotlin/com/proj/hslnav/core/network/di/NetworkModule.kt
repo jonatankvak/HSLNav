@@ -3,7 +3,9 @@ package com.proj.hslnav.core.network.di
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.http.DefaultHttpEngine
 import com.apollographql.cache.normalized.memory.MemoryCacheFactory
+import com.proj.hslnav.core.network.ApolloModeCatalogDataSource
 import com.proj.hslnav.core.network.ApolloNearbyTransitDataSource
+import com.proj.hslnav.core.network.ModeCatalogDataSource
 import com.proj.hslnav.core.network.NearbyTransitDataSource
 import com.proj.hslnav.core.network.digitransit.cache.Cache.cache
 import dagger.Binds
@@ -20,6 +22,11 @@ abstract class NetworkBindings {
     abstract fun bindNearbyTransitDataSource(
         implementation: ApolloNearbyTransitDataSource,
     ): NearbyTransitDataSource
+
+    @Binds
+    abstract fun bindModeCatalogDataSource(
+        implementation: ApolloModeCatalogDataSource,
+    ): ModeCatalogDataSource
 }
 
 @Module

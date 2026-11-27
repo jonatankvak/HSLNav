@@ -1,0 +1,282 @@
+package com.proj.hslnav.core.data.progression
+
+import com.proj.hslnav.core.data.catalog.OfflineModeCatalogLoader
+import com.proj.hslnav.core.data.territory.BundledTerritoryRepository
+import com.proj.hslnav.core.model.CatalogMode
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyPathPoint
+import com.proj.hslnav.core.model.JourneySource
+import com.proj.hslnav.core.model.JourneyVisitedStop
+import com.proj.hslnav.core.model.ModeCatalog
+import com.proj.hslnav.core.model.ModeCatalogSource
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class ProgressionEngineTest {
+    private val territories = BundledTerritoryRepository().getTerritories()
+    private val offlineLoader = OfflineModeCatalogLoader()
+    private val modeCatalogs = CatalogMode.entries.map { mode ->
+        ModeCatalog(
+            mode = mode,
+            locations = offlineLoader.getCatalogLocations(mode),
+            updatedAtEpochMillis = 0L,
+            source = ModeCatalogSource.OFFLINE_FALLBACK,
+        )
+    }
+
+    @Test
+    fun emptyJourneysProduceInitialLevelOneAndFirstSuggestedChallenge() {
+        val progression = ProgressionEngine.derive(
+            journeys = emptyList(),
+            territories = territories,
+            modeCatalogs = modeCatalogs,
+        )
+
+        assertEquals(0, progression.journeysCount)
+        assertEquals(0, progression.discoveredLocationCount)
+        assertEquals(0, progression.totalXp)
+        assertEquals(1, progression.level.level)
+        assertEquals(0, progression.level.currentLevelMinXp)
+        assertEquals(50, progression.level.nextLevelMinXp)
+        assertEquals(0, progression.unlockedAchievementsCount)
+        assertEquals(ProgressionEngine.CHALLENGE_FIRST_JOURNEY, progression.activeSuggestedChallenge?.id)
+        assertEquals(30, progression.modeProgress.first { it.mode == CatalogMode.METRO }.totalCount)
+        assertEquals(0, progression.modeProgress.first { it.mode == CatalogMode.METRO }.discoveredCount)
+    }
+
+    @Test
+    fun childStopsRollUpToParentStationOnceWhilePreservingExactStopIds() {
+        val kamppiPlatform1 = JourneyVisitedStop(
+            stopId = "HSL:1020601",
+            stopName = "Kamppi platform 1",
+            stopPosition = GeoPoint(60.1689, 24.9317),
+            stopKind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.METRO),
+            visitedAtEpochMillis = 1_000L,
+            parentStationId = "HSL:1000002",
+            parentStationName = "Kamppi",
+            parentStationPosition = GeoPoint(60.1689, 24.9317),
+        )
+        val kamppiPlatform2 = JourneyVisitedStop(
+            stopId = "HSL:1020602",
+            stopName = "Kamppi platform 2",
+            stopPosition = GeoPoint(60.1690, 24.9318),
+            stopKind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.BUS),
+            visitedAtEpochMillis = 1_200L,
+            parentStationId = "HSL:1000002",
+            parentStationName = "Kamppi",
+            parentStationPosition = GeoPoint(60.1689, 24.9317),
+        )
+        val journey = journey(
+            id = "j-1",
+            startedAt = 1_000L,
+            finishedAt = 2_000L,
+            stops = listOf(kamppiPlatform1, kamppiPlatform2),
+        )
+
+        val progression = ProgressionEngine.derive(listOf(journey), territories, modeCatalogs)
+
+        assertEquals(1, progression.discoveredLocationCount)
+        val kamppi = progression.discoveries.getValue("HSL:1000002")
+        assertEquals("Kamppi", kamppi.location.name)
+        assertEquals(TransitLocationKind.STATION, kamppi.location.kind)
+        assertEquals(setOf(TransitMode.METRO, TransitMode.BUS), kamppi.location.modes)
+        assertEquals(setOf("HSL:1020601", "HSL:1020602"), kamppi.exactStopIds)
+        assertEquals("central-helsinki", kamppi.territoryId)
+        assertEquals(1, kamppi.visitCount)
+
+        // 1 discovery (10 XP) + First Ride achievement (25 XP) + First Journey challenge (20 XP) = 55 XP -> Level 2!
+        assertEquals(55, progression.totalXp)
+        assertEquals(2, progression.level.level)
+        assertEquals(1, progression.modeProgress.first { it.mode == CatalogMode.METRO }.discoveredCount)
+    }
+
+    @Test
+    fun repeatRideEarnsRepeatJourneyXpWithoutDoubleCountingDiscoveries() {
+        val kamppi = metroStationStop("HSL:1020601", "HSL:1000002", "Kamppi", 60.1689, 24.9317, 1_000L)
+        val firstJourney = journey("j-1", 1_000L, 2_000L, listOf(kamppi))
+        val repeatJourney = journey(
+            "j-2",
+            3_000L,
+            4_000L,
+            listOf(kamppi.copy(stopId = "HSL:1020602", visitedAtEpochMillis = 3_100L)),
+        )
+
+        val reward = ProgressionEngine.summarizeJourneyRewards(
+            priorJourneys = listOf(firstJourney),
+            acceptedJourney = repeatJourney,
+            territories = territories,
+            modeCatalogs = modeCatalogs,
+        )
+
+        assertTrue(reward.newlyDiscoveredLocations.isEmpty())
+        assertEquals(listOf("HSL:1000002"), reward.repeatVisitLocations.map { it.id })
+        assertEquals(0, reward.discoveryXp)
+        assertEquals(ProgressionEngine.REPEAT_JOURNEY_XP, reward.repeatJourneyXp)
+        assertEquals(5, reward.totalXpEarned)
+        assertTrue(reward.updatedTerritories.isEmpty())
+        assertTrue(reward.newlyUnlockedAchievements.isEmpty())
+        assertTrue(reward.completedChallenges.isEmpty())
+    }
+
+    @Test
+    fun territoryAchievementsAndSuggestedChallengeLadderAdvanceDeterministically() {
+        // Journey 1: 3 stations in Central Helsinki -> unlocks First Ride, Explore Central Helsinki,
+        // and completes challenges 1 (first journey), 2 (discover 3), 3 (reach territory milestone).
+        val centralJourney = journey(
+            id = "j-central",
+            startedAt = 1_000L,
+            finishedAt = 2_000L,
+            stops = listOf(
+                metroStationStop("HSL:1020601", "HSL:1000002", "Kamppi", 60.1689, 24.9317, 1_100L),
+                metroStationStop("HSL:1020603", "HSL:1000001", "Rautatientori", 60.1712, 24.9414, 1_400L),
+                metroStationStop("HSL:1020605", "HSL:1000011", "Ruoholahti", 60.1632, 24.9154, 1_800L),
+            ),
+        )
+        val afterFirst = ProgressionEngine.derive(listOf(centralJourney), territories, modeCatalogs)
+
+        val centralProgress = afterFirst.territoryProgress.first { it.territory.id == "central-helsinki" }
+        assertEquals(3, centralProgress.discoveredCount)
+        assertTrue(centralProgress.isMilestoneReached)
+        assertFalse(centralProgress.isClaimed)
+        assertNotNull(
+            afterFirst.achievements
+                .first { it.id == ProgressionEngine.territoryExploreAchievementId("central-helsinki") }
+                .unlockedAtEpochMillis,
+        )
+        assertEquals(
+            ProgressionEngine.CHALLENGE_TWO_TERRITORIES,
+            afterFirst.activeSuggestedChallenge?.id,
+        )
+
+        // Journey 2: Suomenlinna ferry pier (target=1, claim=3) + 2 more piers in Suomenlinna -> claims Suomenlinna!
+        val islandJourney = journey(
+            id = "j-island",
+            startedAt = 5_000L,
+            finishedAt = 6_000L,
+            stops = listOf(
+                standaloneStop("HSL:1000201", "Suomenlinna (päälaituri)", 60.1489, 24.9841, TransitMode.FERRY, 5_100L),
+                standaloneStop("HSL:1000202", "Suomenlinna (huoltolaituri)", 60.1465, 24.9912, TransitMode.FERRY, 5_300L),
+                standaloneStop("HSL:1000204", "Kruunuvuorenranta", 60.1665, 25.0125, TransitMode.FERRY, 5_600L),
+            ),
+        )
+        val reward2 = ProgressionEngine.summarizeJourneyRewards(
+            priorJourneys = listOf(centralJourney),
+            acceptedJourney = islandJourney,
+            territories = territories,
+            modeCatalogs = modeCatalogs,
+        )
+
+        assertEquals(3, reward2.newlyDiscoveredLocations.size)
+        val islandDelta = reward2.updatedTerritories.single()
+        assertEquals("suomenlinna-islands", islandDelta.territory.id)
+        assertTrue(islandDelta.newlyReachedMilestone)
+        assertTrue(islandDelta.newlyClaimed)
+        assertTrue(
+            reward2.newlyUnlockedAchievements.any {
+                it.id == ProgressionEngine.territoryClaimAchievementId("suomenlinna-islands")
+            },
+        )
+        assertEquals(
+            reward2.discoveryXp + reward2.repeatJourneyXp + reward2.achievementXp + reward2.challengeXp,
+            reward2.totalXpEarned,
+        )
+        assertEquals(ProgressionEngine.CHALLENGE_DISCOVER_8, reward2.nextSuggestedChallenge?.id)
+
+        // Journey 3: Kallio + East Helsinki stops -> completes Discover 8 and Venture across 4 territories!
+        val crossCityJourney = journey(
+            id = "j-cross",
+            startedAt = 8_000L,
+            finishedAt = 9_000L,
+            stops = listOf(
+                metroStationStop("HSL:1020607", "HSL:1000004", "Hakaniemi", 60.1795, 24.9506, 8_100L),
+                metroStationStop("HSL:1020609", "HSL:1000010", "Itäkeskus", 60.2098, 25.0777, 8_500L),
+            ),
+        )
+        val afterThird = ProgressionEngine.derive(
+            listOf(centralJourney, islandJourney, crossCityJourney),
+            territories,
+            modeCatalogs,
+        )
+        // All 7 ladder challenges are now completed (including Claim territory from Suomenlinna)!
+        assertEquals(7, afterThird.completedChallenges.size)
+        assertNull(afterThird.activeSuggestedChallenge)
+        assertTrue(
+            afterThird.achievements
+                .first { it.id == ProgressionEngine.ACHIEVEMENT_ACROSS_HELSINKI }
+                .isUnlocked,
+        )
+    }
+
+    @Test
+    fun levelCurveScalesMonotonicallyWithExpectedThresholds() {
+        assertEquals(1, ProgressionEngine.levelForXp(0).level)
+        assertEquals(1, ProgressionEngine.levelForXp(49).level)
+        assertEquals(2, ProgressionEngine.levelForXp(50).level)
+        assertEquals(2, ProgressionEngine.levelForXp(124).level)
+        assertEquals(3, ProgressionEngine.levelForXp(125).level)
+        assertEquals(4, ProgressionEngine.levelForXp(225).level)
+        assertEquals(5, ProgressionEngine.levelForXp(350).level)
+    }
+}
+
+private fun metroStationStop(
+    childStopId: String,
+    parentId: String,
+    name: String,
+    lat: Double,
+    lon: Double,
+    visitedAt: Long,
+): JourneyVisitedStop = JourneyVisitedStop(
+    stopId = childStopId,
+    stopName = "$name platform",
+    stopPosition = GeoPoint(lat, lon),
+    stopKind = TransitLocationKind.STOP,
+    modes = setOf(TransitMode.METRO),
+    visitedAtEpochMillis = visitedAt,
+    parentStationId = parentId,
+    parentStationName = name,
+    parentStationPosition = GeoPoint(lat, lon),
+)
+
+private fun standaloneStop(
+    stopId: String,
+    name: String,
+    lat: Double,
+    lon: Double,
+    mode: TransitMode,
+    visitedAt: Long,
+): JourneyVisitedStop = JourneyVisitedStop(
+    stopId = stopId,
+    stopName = name,
+    stopPosition = GeoPoint(lat, lon),
+    stopKind = TransitLocationKind.STOP,
+    modes = setOf(mode),
+    visitedAtEpochMillis = visitedAt,
+)
+
+private fun journey(
+    id: String,
+    startedAt: Long,
+    finishedAt: Long,
+    stops: List<JourneyVisitedStop>,
+): Journey = Journey(
+    id = id,
+    title = "Test journey $id",
+    source = JourneySource.SIMULATED,
+    startedAtEpochMillis = startedAt,
+    finishedAtEpochMillis = finishedAt,
+    visitedStops = stops,
+    path = listOf(
+        JourneyPathPoint(GeoPoint(60.1689, 24.9317), startedAt),
+        JourneyPathPoint(GeoPoint(60.1712, 24.9414), finishedAt),
+    ),
+)

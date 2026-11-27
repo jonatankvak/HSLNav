@@ -10,9 +10,10 @@ plugins {
 }
 
 val allowedProjectDependencies = mapOf(
-    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network"),
+    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database"),
     ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem"),
-    ":core:data" to setOf(":core:model", ":core:network"),
+    ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
+    ":core:database" to emptySet(),
     ":core:network" to emptySet(),
     ":core:designsystem" to emptySet(),
     ":core:model" to emptySet(),
@@ -48,19 +49,21 @@ tasks.register("verifyModuleBoundaries") {
 
         mapOf(
             ":feature:explore" to "debugCompileClasspath",
-            ":core:data" to "compileClasspath",
+            ":core:data" to "debugCompileClasspath",
         ).forEach { (projectPath, configurationName) ->
             val componentNames = project(projectPath).configurations
                 .getByName(configurationName)
                 .incoming.resolutionResult.allComponents
                 .map { it.id.displayName }
             val forbidden = componentNames.filter { componentName ->
-                componentName.contains("project :core:network") && projectPath == ":feature:explore" ||
+                (componentName.contains("project :core:network") && projectPath == ":feature:explore") ||
+                    (componentName.contains("project :core:database") && projectPath == ":feature:explore") ||
                     componentName.contains("com.apollographql.apollo") ||
-                    componentName.contains("com.apollographql.cache")
+                    componentName.contains("com.apollographql.cache") ||
+                    componentName.contains("androidx.room")
             }
             check(forbidden.isEmpty()) {
-                "$projectPath leaks network implementation details onto its compile classpath: " +
+                "$projectPath leaks network or database implementation details onto its compile classpath: " +
                     forbidden.sorted().joinToString()
             }
         }
