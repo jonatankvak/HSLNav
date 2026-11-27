@@ -10,8 +10,6 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
@@ -28,6 +26,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
@@ -39,16 +38,15 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Single primary CTA button per screen (`#255773` Baltic blue-slate, `#1C445B` pressed, `#FFFFFF`
- * text). Meets `48.dp` minimum touch height with subtle no-bounce press scale (`0.98f`).
+ * The one accent-filled action on a screen (e.g. "Start journey", "Accept journey"). Pair any
+ * other actions on the same screen with [HslNavSecondaryButton].
  */
 @Composable
 fun HslNavPrimaryButton(
@@ -136,11 +134,7 @@ fun HslNavPrimaryButton(
     }
 }
 
-/**
- * Calm neutral secondary pill button (`surfaceSubtle` `#ECEFF2` fill, `inkPrimary` `#141A21` label).
- * Used alongside [HslNavPrimaryButton] (e.g. `Discard` beside `Accept journey`) so only one button
- * per viewport carries the primary accent.
- */
+/** Neutral grey action shown next to [HslNavPrimaryButton], e.g. "Discard". */
 @Composable
 fun HslNavSecondaryButton(
     text: String,
@@ -159,7 +153,6 @@ fun HslNavSecondaryButton(
         label = "HslNavSecondaryButtonScale",
     )
     val contentColor = if (enabled) colors.inkPrimary else colors.inkMuted
-    val shape = RoundedCornerShape(HslNavDimens.RadiusButton)
 
     Surface(
         onClick = onClick,
@@ -170,7 +163,7 @@ fun HslNavSecondaryButton(
             }
             .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget),
         enabled = enabled,
-        shape = shape,
+        shape = RoundedCornerShape(HslNavDimens.RadiusButton),
         color = colors.surfaceSubtle,
         contentColor = contentColor,
         interactionSource = interactionSource,
@@ -194,13 +187,10 @@ fun HslNavSecondaryButton(
 }
 
 /**
- * Nordic Slate checkbox matching Figma `Control / Checkbox` (`node-id=51:1048`):
- * `22.dp` visual box with `6.dp` radius (`accent` filled + `onAccent` check when checked;
- * `surface` fill + `1.8.dp` `undiscoveredPin` border when unchecked).
+ * Checkbox used to keep or drop stops in Journey Review.
  *
- * When [onCheckedChange] is provided, wraps the `22.dp` box in an accessible `48.dp × 48.dp`
- * toggleable touch target. Pass `onCheckedChange = null` when the enclosing [HslNavListRow] owns
- * the toggle interaction.
+ * @param onCheckedChange pass `null` when the surrounding row handles the tap; otherwise the
+ * checkbox gets its own 48 dp touch target.
  */
 @Composable
 fun HslNavCheckbox(
@@ -224,59 +214,45 @@ fun HslNavCheckbox(
         label = "HslNavCheckboxBorder",
     )
 
-    val boxShape = RoundedCornerShape(HslNavDimens.RadiusCheckbox)
-    val visualBox: @Composable () -> Unit = {
-        Box(
-            modifier = Modifier
-                .size(HslNavDimens.CheckboxVisualSize)
-                .clip(boxShape)
-                .background(fillColor)
-                .border(
-                    width = HslNavDimens.CheckboxBorder,
-                    color = borderColor,
-                    shape = boxShape,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            if (checked) {
-                Icon(
-                    imageVector = HslNavIcons.Check,
-                    contentDescription = null,
-                    modifier = Modifier.size(14.dp),
-                    tint = colors.onAccent,
-                )
-            }
-        }
-    }
-
-    if (onCheckedChange != null) {
-        Box(
-            modifier = modifier
-                .size(HslNavDimens.MinTouchTarget)
-                .toggleable(
-                    value = checked,
-                    enabled = enabled,
-                    role = Role.Checkbox,
-                    onValueChange = onCheckedChange,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            visualBox()
-        }
+    val toggleModifier = if (onCheckedChange != null) {
+        Modifier
+            .minimumInteractiveComponentSize()
+            .toggleable(
+                value = checked,
+                enabled = enabled,
+                role = Role.Checkbox,
+                onValueChange = onCheckedChange,
+            )
     } else {
-        Box(
-            modifier = modifier,
-            contentAlignment = Alignment.Center,
-        ) {
-            visualBox()
+        Modifier
+    }
+    val boxShape = RoundedCornerShape(HslNavDimens.RadiusCheckbox)
+
+    Box(
+        modifier = modifier
+            .then(toggleModifier)
+            .size(HslNavDimens.CheckboxVisualSize)
+            .clip(boxShape)
+            .background(fillColor)
+            .border(
+                width = HslNavDimens.CheckboxBorder,
+                color = borderColor,
+                shape = boxShape,
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (checked) {
+            Icon(
+                imageVector = HslNavIcons.Check,
+                contentDescription = null,
+                modifier = Modifier.size(14.dp),
+                tint = colors.onAccent,
+            )
         }
     }
 }
 
-/**
- * Slim `4.dp` single-accent progress track (`surfaceSubtle` track + `accent` indicator) matching
- * Figma `01A Explore` Suggested Challenge and `04 Profile` progress meters.
- */
+/** Thin 4 dp progress bar for challenge and territory progress. [progress] is clamped to 0..1. */
 @Composable
 fun HslNavProgressBar(
     progress: Float,
@@ -322,10 +298,7 @@ fun HslNavProgressBar(
     }
 }
 
-/**
- * Quiet interactive filter chip (`accentSoft` / `accentOnSoft` when selected, neutral `surface`
- * with `1.dp` `hairline` border when unselected). Reserves a `48.dp` accessible vertical hit area.
- */
+/** Selectable chip for transport-mode filters. */
 @Composable
 fun HslNavFilterChip(
     label: String,
@@ -339,68 +312,31 @@ fun HslNavFilterChip(
     val contentColor = if (selected) colors.accentOnSoft else colors.inkPrimary
     val border = if (selected) null else BorderStroke(HslNavDimens.Hairline, colors.hairline)
 
-    Box(
-        modifier = modifier.defaultMinSize(minHeight = HslNavDimens.MinTouchTarget),
-        contentAlignment = Alignment.Center,
+    Surface(
+        onClick = onClick,
+        modifier = modifier.minimumInteractiveComponentSize(),
+        shape = CircleShape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = border,
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
     ) {
-        Surface(
-            onClick = onClick,
-            shape = CircleShape,
-            color = containerColor,
-            contentColor = contentColor,
-            border = border,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
+        Row(
+            modifier = Modifier.padding(horizontal = HslNavDimens.Space12, vertical = HslNavDimens.Space8),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
         ) {
-            Row(
-                modifier = Modifier.padding(horizontal = HslNavDimens.Space12, vertical = HslNavDimens.Space8),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (leading != null) {
-                    leading()
-                }
-                Text(
-                    text = label,
-                    style = MaterialTheme.typography.labelMedium,
-                    color = contentColor,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
+            if (leading != null) {
+                leading()
             }
-        }
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
-@Composable
-private fun HslNavControlsPreview() {
-    HslNavTheme {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(HslNavDimens.Space16),
-            verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
-        ) {
-            HslNavProgressBar(progress = 0.34f)
-            Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
-                HslNavCheckbox(checked = true, onCheckedChange = {})
-                HslNavCheckbox(checked = false, onCheckedChange = {})
-                HslNavFilterChip(label = "Metro", selected = true, onClick = {})
-                HslNavFilterChip(label = "Tram", selected = false, onClick = {})
-            }
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
-            ) {
-                HslNavSecondaryButton(text = "Discard", onClick = {})
-                HslNavPrimaryButton(
-                    text = "Start journey",
-                    onClick = {},
-                    modifier = Modifier.weight(1f),
-                    trailingIcon = HslNavIcons.ArrowForward,
-                )
-            }
+            Text(
+                text = label,
+                style = MaterialTheme.typography.labelMedium,
+                color = contentColor,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
         }
     }
 }

@@ -8,20 +8,19 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
@@ -29,20 +28,23 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Floating map overlay pill (`surface` `#FFFFFF`, `1.dp` `hairline` border, whisper-soft
- * `#141A21` 8% map-float shadow). Reserved strictly for chrome floating over the OpenFreeMap
- * basemap (territory badge, mode filter trigger, remote-mode status pill).
+ * Compact pill for controls that float on top of the map, such as the territory badge, the mode
+ * filter button, or the "Exploring remotely" notice.
  *
- * When [onClick] is non-null, guarantees an accessible `48.dp` minimum touch height while keeping
- * the visible pill compact (`36–38.dp`).
+ * It is the only primitive (besides map-floating cards and buttons) allowed to cast a shadow, so it
+ * stays readable over streets and water. Do not use it on plain screen backgrounds.
+ *
+ * @param selected highlights the pill with the soft accent fill, e.g. when a mode filter is active.
+ * @param onClick makes the pill tappable; the touch target grows to 48 dp while the pill keeps its
+ * compact visual size. Leave `null` for purely informational pills.
  */
 @Composable
 fun HslNavMapOverlayPill(
@@ -59,62 +61,43 @@ fun HslNavMapOverlayPill(
     val borderColor = if (selected) colors.accentSoft else colors.hairline
     val shadowTint = colors.inkPrimary.copy(alpha = HslNavDimens.MapFloatShadowAlpha)
 
-    val pillModifier = Modifier.shadow(
-        elevation = HslNavDimens.MapFloatElevation,
-        shape = shape,
-        ambientColor = shadowTint,
-        spotColor = shadowTint,
-    )
-
-    if (onClick != null) {
-        Box(
-            modifier = modifier.defaultMinSize(minHeight = HslNavDimens.MinTouchTarget),
-            contentAlignment = Alignment.Center,
-        ) {
-            Surface(
-                onClick = onClick,
-                modifier = pillModifier,
-                shape = shape,
-                color = containerColor,
-                contentColor = contentColor,
-                border = BorderStroke(HslNavDimens.Hairline, borderColor),
-                tonalElevation = 0.dp,
-                shadowElevation = 0.dp,
-            ) {
-                Row(
-                    modifier = Modifier.padding(contentPadding),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
-                    content = content,
-                )
-            }
-        }
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
     } else {
-        Surface(
-            modifier = modifier.then(pillModifier),
-            shape = shape,
-            color = containerColor,
-            contentColor = contentColor,
-            border = BorderStroke(HslNavDimens.Hairline, borderColor),
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Row(
-                modifier = Modifier.padding(contentPadding),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
-                content = content,
+        Modifier
+    }
+
+    Surface(
+        modifier = modifier
+            .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
+            .shadow(
+                elevation = HslNavDimens.MapFloatElevation,
+                shape = shape,
+                ambientColor = shadowTint,
+                spotColor = shadowTint,
             )
-        }
+            .then(clickModifier),
+        shape = shape,
+        color = containerColor,
+        contentColor = contentColor,
+        border = BorderStroke(HslNavDimens.Hairline, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier.padding(contentPadding),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+            content = content,
+        )
     }
 }
 
 /**
- * Quiet floating recording status pill matching Figma `02B Journey in Progress` (`node-id=52:285`):
- * neutral `surface` pill with `1.dp` `hairline` border, `8.dp` `#B54434` (`live`) dot with a
- * gentle low-amplitude pulse, and tabular-numeral elapsed duration (`"Live  ·  06:42"`).
- *
- * Respects reduced motion (`ANIMATOR_DURATION_SCALE == 0f`) by keeping the dot steady without pulse.
+ * "Live · 06:42" indicator shown while a journey is being recorded. The red dot pulses gently
+ * unless the user has turned off system animations.
  */
 @Composable
 fun HslNavLiveRecordingPill(
@@ -166,36 +149,5 @@ fun HslNavLiveRecordingPill(
             color = colors.inkPrimary,
             maxLines = 1,
         )
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFFF2F3F0)
-@Composable
-private fun HslNavMapChromePreview() {
-    HslNavTheme {
-        Column(
-            modifier = Modifier.padding(HslNavDimens.Space16),
-            verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
-        ) {
-            HslNavMapOverlayPill {
-                Box(
-                    modifier = Modifier
-                        .size(HslNavDimens.LiveDotSize)
-                        .clip(CircleShape)
-                        .background(HslNavTheme.colors.accent),
-                )
-                Text(
-                    text = "Central Helsinki",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = HslNavTheme.colors.inkPrimary,
-                )
-                HslNavTabularText(
-                    text = "9 / 16",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HslNavTheme.colors.inkMuted,
-                )
-            }
-            HslNavLiveRecordingPill(elapsedText = "06:42")
-        }
     }
 }

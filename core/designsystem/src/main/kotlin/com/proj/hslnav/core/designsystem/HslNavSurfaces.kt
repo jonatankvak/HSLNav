@@ -20,21 +20,19 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Flat `1.dp` hairline surface card aligned to `DESIGN.md` rule 4.
- *
- * Uses subtle luminance lift (`surface` `#FFFFFF` over `canvas` `#F4F6F8`) plus a crisp `1.dp`
- * `hairline` border with **zero** drop shadow for static screens. Set [floatingOverMap] to `true`
- * strictly when the card floats directly over the OpenFreeMap basemap (whisper-soft ambient lift).
- * Never nest bordered cards inside another [HslNavSurfaceCard].
+ * Flat white card with a 1 dp hairline border. Use [floatingOverMap] only when the card sits on
+ * top of the map (adds a soft shadow); on regular screens cards stay flat. Never nest cards.
  */
 @Composable
 fun HslNavSurfaceCard(
@@ -51,6 +49,7 @@ fun HslNavSurfaceCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HslNavTheme.colors
+
     val shadowModifier = if (floatingOverMap) {
         val shadowTint = colors.inkPrimary.copy(alpha = HslNavDimens.MapFloatShadowAlpha)
         Modifier.shadow(
@@ -62,47 +61,33 @@ fun HslNavSurfaceCard(
     } else {
         Modifier
     }
-
-    val surfaceModifier = modifier.then(shadowModifier)
-    val border = BorderStroke(HslNavDimens.Hairline, borderColor)
-
-    if (onClick != null) {
-        Surface(
-            onClick = onClick,
-            modifier = surfaceModifier.defaultMinSize(minHeight = HslNavDimens.MinTouchTarget),
-            shape = shape,
-            color = containerColor,
-            contentColor = colors.inkPrimary,
-            border = border,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(contentPadding),
-                content = content,
-            )
-        }
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
     } else {
-        Surface(
-            modifier = surfaceModifier,
-            shape = shape,
-            color = containerColor,
-            contentColor = colors.inkPrimary,
-            border = border,
-            tonalElevation = 0.dp,
-            shadowElevation = 0.dp,
-        ) {
-            Column(
-                modifier = Modifier.padding(contentPadding),
-                content = content,
-            )
-        }
+        Modifier
+    }
+
+    Surface(
+        modifier = modifier
+            .then(shadowModifier)
+            .then(clickModifier),
+        shape = shape,
+        color = containerColor,
+        contentColor = colors.inkPrimary,
+        border = BorderStroke(HslNavDimens.Hairline, borderColor),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Column(
+            modifier = Modifier.padding(contentPadding),
+            content = content,
+        )
     }
 }
 
-/**
- * Structural `1.dp` hairline divider (`#DCE2E8`) used between full-width list rows and bar edges.
- */
 @Composable
 fun HslNavHairlineDivider(
     modifier: Modifier = Modifier,
@@ -117,9 +102,8 @@ fun HslNavHairlineDivider(
 }
 
 /**
- * Full-width flat hairline list row for collections (Nearby stops, Review stops, Simulated rides,
- * Territories, Journey history). Enforces a `48.dp` minimum touch height and single-line ellipsized
- * Finnish/Swedish place names.
+ * Full-width list row used instead of nested cards (nearby stops, review stops, journey history).
+ * Titles and subtitles are single-line and ellipsized, since Helsinki stop names can be long.
  */
 @Composable
 fun HslNavListRow(
@@ -136,20 +120,16 @@ fun HslNavListRow(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
-    val rowModifier = if (onClick != null) {
-        Modifier
-            .fillMaxWidth()
-            .clickable(onClick = onClick)
-    } else {
-        Modifier.fillMaxWidth()
-    }
+    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
 
     Column(modifier = modifier.fillMaxWidth()) {
         if (showTopDivider) {
             HslNavHairlineDivider(startIndent = dividerStartIndent)
         }
         Row(
-            modifier = rowModifier
+            modifier = Modifier
+                .fillMaxWidth()
+                .then(clickModifier)
                 .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
                 .padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
@@ -175,7 +155,7 @@ fun HslNavListRow(
                         Text(
                             text = subtitle,
                             style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = androidx.compose.ui.text.font.FontWeight.Normal,
+                                fontWeight = FontWeight.Normal,
                             ),
                             color = colors.inkMuted,
                             maxLines = 1,
@@ -191,46 +171,6 @@ fun HslNavListRow(
         }
         if (showBottomDivider) {
             HslNavHairlineDivider(startIndent = dividerStartIndent)
-        }
-    }
-}
-
-@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
-@Composable
-private fun HslNavSurfaceCardAndRowsPreview() {
-    HslNavTheme {
-        HslNavSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(HslNavDimens.Space16),
-            contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space4),
-        ) {
-            HslNavListRow(
-                title = "Hakaniemi",
-                subtitle = "Station · Kallio & Sörnäinen",
-                leading = { HslNavCheckbox(checked = true, onCheckedChange = null) },
-                trailing = {
-                    HslNavTabularText(
-                        text = "New · +10 XP",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HslNavTheme.colors.accentOnSoft,
-                    )
-                },
-            )
-            HslNavListRow(
-                title = "Kallion virastotalo",
-                subtitle = "Stop · Excluded",
-                muted = true,
-                showTopDivider = true,
-                leading = { HslNavCheckbox(checked = false, onCheckedChange = null) },
-                trailing = {
-                    Text(
-                        text = "Skipped",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HslNavTheme.colors.inkMuted,
-                    )
-                },
-            )
         }
     }
 }

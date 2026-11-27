@@ -22,12 +22,8 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
-import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
 
-/**
- * Primary top-level destinations for HSLNav's v1 Showcase navigation bar.
- */
 enum class HslNavBottomTab(
     val label: String,
     val icon: ImageVector,
@@ -37,14 +33,6 @@ enum class HslNavBottomTab(
     Profile(label = "Profile", icon = HslNavIcons.Profile),
 }
 
-/**
- * Calm flat 3-tab bottom navigation bar (`Explore`, `Journeys`, `Profile`) matching Figma
- * `Nav / Bottom Bar` (`node-id=51:1043`):
- * - `surface` (`#FFFFFF`) fill with a crisp `1.dp` top `hairline` (`#DCE2E8`) divider
- * - Zero Material 3 active container pill
- * - Selected tab uses `accent` (`#255773`) + Bold; inactive tabs use `inkMuted` (`#647281`) + Medium
- * - Edge-to-edge safe via [navigationBarsPadding] and `48.dp` minimum tab touch height
- */
 @Composable
 fun HslNavBottomBar(
     selectedTab: HslNavBottomTab,
@@ -113,16 +101,5 @@ fun HslNavBottomBar(
                 }
             }
         }
-    }
-}
-
-@Preview(showBackground = true)
-@Composable
-private fun HslNavBottomBarPreview() {
-    HslNavTheme {
-        HslNavBottomBar(
-            selectedTab = HslNavBottomTab.Explore,
-            onSelectTab = {},
-        )
     }
 }
