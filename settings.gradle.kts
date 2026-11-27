@@ -28,5 +28,6 @@ include(":core:network")
 include(":core:database")
 include(":core:data")
 include(":core:designsystem")
+include(":core:maps")
 include(":feature:explore")
  

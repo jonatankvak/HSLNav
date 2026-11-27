@@ -11,12 +11,13 @@ plugins {
 }
 
 val allowedProjectDependencies = mapOf(
-    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database"),
+    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database", ":core:maps"),
     ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem"),
     ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
     ":core:database" to emptySet(),
     ":core:network" to emptySet(),
     ":core:designsystem" to emptySet(),
+    ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),
 )
 
