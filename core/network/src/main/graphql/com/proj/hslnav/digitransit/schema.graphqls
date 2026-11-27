@@ -1,0 +1,71 @@
+# Minimal client schema for the fields HSLNav consumes. Its field types and
+# enums were validated by authenticated production introspection on 2026-09-11
+# at https://api.digitransit.fi/routing/v2/hsl/gtfs/v1. It was also reviewed
+# against OpenTripPlanner GTFS revision b9e1f7b26fb5494f60881bb81332f2d6ffe622c1.
+schema {
+  query: QueryType
+}
+
+type QueryType {
+  stopsByRadius(
+    after: String
+    before: String
+    feeds: [String!]
+    first: Int
+    last: Int
+    lat: Float!
+    lon: Float!
+    radius: Int!
+  ): stopAtDistanceConnection
+}
+
+type stopAtDistanceConnection {
+  edges: [stopAtDistanceEdge]
+}
+
+type stopAtDistanceEdge {
+  node: stopAtDistance
+}
+
+type stopAtDistance {
+  distance: Int
+  stop: Stop
+}
+
+type Stop {
+  gtfsId: String!
+  lat: Float
+  locationType: LocationType
+  lon: Float
+  name(language: String): String!
+  parentStation: Stop
+  routes: [Route!]
+}
+
+type Route {
+  mode: TransitMode
+}
+
+enum LocationType {
+  ENTRANCE
+  STATION
+  STOP
+}
+
+enum TransitMode {
+  AIRPLANE
+  BUS
+  CABLE_CAR
+  CARPOOL
+  COACH
+  FERRY
+  FUNICULAR
+  GONDOLA
+  MONORAIL
+  RAIL
+  SNOW_AND_ICE
+  SUBWAY
+  TAXI
+  TRAM
+  TROLLEYBUS
+}

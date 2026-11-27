@@ -82,11 +82,18 @@ Check the tracker before starting a new feature and keep task status aligned wit
 
 ## Architecture
 
-HSLNav is currently a single-module Kotlin and Jetpack Compose Android app. Keep the structure simple while the first playable is still being defined; introduce additional modules only when clear ownership or build boundaries justify them.
+HSLNav uses feature and core modules so the first playable can grow without coupling transport, persistence, and UI concerns. Keep module APIs narrow and introduce another module only when it has clear ownership and a useful build boundary.
 
 ```text
-:app    Application code, UI, data access, and composition root
+:app                Application, composition root, and platform configuration
+:feature:explore    Explore UI and feature-owned UI state
+:core:designsystem  Shared Compose theme and reusable visual primitives
+:core:data          Repositories and network-to-domain mapping
+:core:network       Apollo, Digitransit operations, cache, and network DTOs
+:core:model         Stable domain models
 ```
+
+Dependency direction is `app -> feature -> data -> network`, with domain models shared downward as needed. Apollo-generated types never leave `:core:network`; feature modules receive Kotlin `Result` values containing domain models and define their own UI state. Run `./gradlew verifyModuleBoundaries` to enforce the approved project-dependency graph.
 
 Existing conventions:
 
@@ -95,7 +102,7 @@ Existing conventions:
 - Sealed UI states for loading, permission, tracking, and error conditions
 - Edge-to-edge enabled at the activity level
 
-Keep networking and persistence outside Composables. Organize code by responsibility inside `:app` before considering new Gradle modules.
+Keep networking and persistence outside Composables. Prefer responsibility-based packages inside each module; new Gradle modules still require a clear ownership or build-boundary benefit.
 
 ## Development workflow
 

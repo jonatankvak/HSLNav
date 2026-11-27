@@ -1,0 +1,29 @@
+query NearbyTransit($latitude: Float!, $longitude: Float!, $radiusMeters: Int!) {
+  stopsByRadius(lat: $latitude, lon: $longitude, radius: $radiusMeters) {
+    edges {
+      node {
+        distance
+        stop {
+          gtfsId
+          name
+          lat
+          lon
+          locationType
+          routes {
+            mode
+          }
+          parentStation {
+            gtfsId
+            name
+            lat
+            lon
+            locationType
+            routes {
+              mode
+            }
+          }
+        }
+      }
+    }
+  }
+}

@@ -1,5 +1,68 @@
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
     alias(libs.plugins.android.application) apply false
+    alias(libs.plugins.android.library) apply false
     alias(libs.plugins.kotlin.compose) apply false
+    alias(libs.plugins.kotlin.jvm) apply false
+    alias(libs.plugins.ksp) apply false
+    alias(libs.plugins.hilt) apply false
+    alias(libs.plugins.apollo) apply false
+}
+
+val allowedProjectDependencies = mapOf(
+    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network"),
+    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem"),
+    ":core:data" to setOf(":core:model", ":core:network"),
+    ":core:network" to emptySet(),
+    ":core:designsystem" to emptySet(),
+    ":core:model" to emptySet(),
+)
+
+tasks.register("verifyModuleBoundaries") {
+    group = "verification"
+    description = "Fails when a module adds a project dependency outside the approved graph."
+
+    doLast {
+        val declaredDependencyConfigurations = setOf(
+            "api",
+            "implementation",
+            "testImplementation",
+            "androidTestImplementation",
+            "debugImplementation",
+        )
+        allowedProjectDependencies.forEach { (sourcePath, allowedTargets) ->
+            val actualTargets = project(sourcePath).configurations
+                .filter { it.name in declaredDependencyConfigurations }
+                .flatMap { configuration ->
+                    configuration.dependencies
+                        .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
+                        .map { dependency -> dependency.name }
+                }
+                .toSet()
+            val allowedTargetNames = allowedTargets.mapTo(mutableSetOf()) { it.substringAfterLast(':') }
+            val violations = actualTargets - allowedTargetNames
+            check(violations.isEmpty()) {
+                "$sourcePath has forbidden project dependencies: ${violations.sorted().joinToString()}"
+            }
+        }
+
+        mapOf(
+            ":feature:explore" to "debugCompileClasspath",
+            ":core:data" to "compileClasspath",
+        ).forEach { (projectPath, configurationName) ->
+            val componentNames = project(projectPath).configurations
+                .getByName(configurationName)
+                .incoming.resolutionResult.allComponents
+                .map { it.id.displayName }
+            val forbidden = componentNames.filter { componentName ->
+                componentName.contains("project :core:network") && projectPath == ":feature:explore" ||
+                    componentName.contains("com.apollographql.apollo") ||
+                    componentName.contains("com.apollographql.cache")
+            }
+            check(forbidden.isEmpty()) {
+                "$projectPath leaks network implementation details onto its compile classpath: " +
+                    forbidden.sorted().joinToString()
+            }
+        }
+    }
 }
