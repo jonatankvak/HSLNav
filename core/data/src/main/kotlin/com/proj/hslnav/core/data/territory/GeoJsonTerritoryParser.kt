@@ -1,51 +1,54 @@
 package com.proj.hslnav.core.data.territory
 
-import com.proj.hslnav.core.data.json.JsonValue
-import com.proj.hslnav.core.data.json.asArray
-import com.proj.hslnav.core.data.json.asDouble
-import com.proj.hslnav.core.data.json.asInt
-import com.proj.hslnav.core.data.json.asObject
-import com.proj.hslnav.core.data.json.asString
-import com.proj.hslnav.core.data.json.parseJson
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryPolygon
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 internal object GeoJsonTerritoryParser {
     fun parseFeatureCollection(geoJson: String): List<Territory> {
-        val root = parseJson(geoJson).asObject().entries
-        require(root["type"]?.asString() == "FeatureCollection") {
+        val root = Json.parseToJsonElement(geoJson).jsonObject
+        require(root["type"]?.jsonPrimitive?.content == "FeatureCollection") {
             "GeoJSON root must be a FeatureCollection."
         }
-        val features = root["features"]?.asArray()?.items
+        val features = root["features"]?.jsonArray
             ?: error("GeoJSON FeatureCollection must contain a features array.")
         return features.map(::parseFeature)
     }
 
-    private fun parseFeature(value: JsonValue): Territory {
-        val feature = value.asObject().entries
-        val properties = feature["properties"]?.asObject()?.entries
+    private fun parseFeature(element: JsonElement): Territory {
+        val feature = element.jsonObject
+        val properties = feature["properties"]?.jsonObject
             ?: error("GeoJSON Feature must contain properties.")
-        val geometry = feature["geometry"]?.asObject()?.entries
+        val geometry = feature["geometry"]?.jsonObject
             ?: error("GeoJSON Feature must contain geometry.")
 
-        val id = properties["id"]?.asString() ?: error("Territory feature missing 'id'.")
-        val name = properties["name"]?.asString() ?: error("Territory feature missing 'name'.")
-        val description = properties["description"]?.asString().orEmpty()
-        val targetDiscoveryCount = properties["targetDiscoveryCount"]?.asInt()
+        val id = properties["id"]?.jsonPrimitive?.content
+            ?: error("Territory feature missing 'id'.")
+        val name = properties["name"]?.jsonPrimitive?.content
+            ?: error("Territory feature missing 'name'.")
+        val description = properties["description"]?.jsonPrimitive?.content.orEmpty()
+        val targetDiscoveryCount = properties["targetDiscoveryCount"]?.jsonPrimitive?.int
             ?: error("Territory '$id' missing 'targetDiscoveryCount'.")
-        val claimDiscoveryCount = properties["claimDiscoveryCount"]?.asInt()
+        val claimDiscoveryCount = properties["claimDiscoveryCount"]?.jsonPrimitive?.int
             ?: error("Territory '$id' missing 'claimDiscoveryCount'.")
 
-        val geometryType = geometry["type"]?.asString()
+        val geometryType = geometry["type"]?.jsonPrimitive?.content
             ?: error("Territory '$id' geometry missing 'type'.")
-        val coordinates = geometry["coordinates"]?.asArray()?.items
+        val coordinates = geometry["coordinates"]?.jsonArray
             ?: error("Territory '$id' geometry missing 'coordinates'.")
 
         val polygons = when (geometryType) {
             "Polygon" -> listOf(parsePolygon(coordinates))
-            "MultiPolygon" -> coordinates.map { polygonValue ->
-                parsePolygon(polygonValue.asArray().items)
+            "MultiPolygon" -> coordinates.map { polygonElement ->
+                parsePolygon(polygonElement.jsonArray)
             }
             else -> error("Unsupported GeoJSON geometry type '$geometryType' for territory '$id'.")
         }
@@ -60,19 +63,19 @@ internal object GeoJsonTerritoryParser {
         )
     }
 
-    private fun parsePolygon(rings: List<JsonValue>): TerritoryPolygon {
+    private fun parsePolygon(rings: JsonArray): TerritoryPolygon {
         require(rings.isNotEmpty()) { "Polygon must contain an exterior ring." }
-        val exterior = parseRing(rings.first().asArray().items)
-        val holes = rings.drop(1).map { parseRing(it.asArray().items) }
+        val exterior = parseRing(rings.first().jsonArray)
+        val holes = rings.drop(1).map { parseRing(it.jsonArray) }
         return TerritoryPolygon(exteriorRing = exterior, holes = holes)
     }
 
-    private fun parseRing(points: List<JsonValue>): List<GeoPoint> {
-        val parsed = points.map { coordValue ->
-            val coord = coordValue.asArray().items
+    private fun parseRing(points: JsonArray): List<GeoPoint> {
+        val parsed = points.map { coordElement ->
+            val coord = coordElement.jsonArray
             require(coord.size >= 2) { "GeoJSON coordinate must contain [longitude, latitude]." }
-            val longitude = coord[0].asDouble()
-            val latitude = coord[1].asDouble()
+            val longitude = coord[0].jsonPrimitive.double
+            val latitude = coord[1].jsonPrimitive.double
             GeoPoint(latitude = latitude, longitude = longitude)
         }
         return if (parsed.size > 3 && parsed.first() == parsed.last()) {

@@ -1,16 +1,16 @@
 package com.proj.hslnav.core.data.catalog
 
-import com.proj.hslnav.core.data.json.asArray
-import com.proj.hslnav.core.data.json.asDouble
-import com.proj.hslnav.core.data.json.asObject
-import com.proj.hslnav.core.data.json.asString
-import com.proj.hslnav.core.data.json.parseJson
 import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.double
+import kotlinx.serialization.json.jsonArray
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Singleton
 class OfflineModeCatalogLoader @Inject constructor() {
@@ -27,19 +27,19 @@ class OfflineModeCatalogLoader @Inject constructor() {
         cachedCatalogs[mode].orEmpty()
 
     private fun parseCatalogs(json: String): Map<CatalogMode, List<TransitLocation>> {
-        val root = parseJson(json).asObject().entries
+        val root = Json.parseToJsonElement(json).jsonObject
         return CatalogMode.entries.associateWith { catalogMode ->
-            val items = root[catalogMode.name]?.asArray()?.items.orEmpty()
+            val items = root[catalogMode.name]?.jsonArray.orEmpty()
             items.map { item ->
-                val obj = item.asObject().entries
+                val obj = item.jsonObject
                 TransitLocation(
-                    id = obj["id"]?.asString() ?: error("Catalog entry missing 'id'."),
-                    name = obj["name"]?.asString() ?: error("Catalog entry missing 'name'."),
+                    id = obj["id"]?.jsonPrimitive?.content ?: error("Catalog entry missing 'id'."),
+                    name = obj["name"]?.jsonPrimitive?.content ?: error("Catalog entry missing 'name'."),
                     position = GeoPoint(
-                        latitude = obj["lat"]?.asDouble() ?: error("Catalog entry missing 'lat'."),
-                        longitude = obj["lon"]?.asDouble() ?: error("Catalog entry missing 'lon'."),
+                        latitude = obj["lat"]?.jsonPrimitive?.double ?: error("Catalog entry missing 'lat'."),
+                        longitude = obj["lon"]?.jsonPrimitive?.double ?: error("Catalog entry missing 'lon'."),
                     ),
-                    kind = when (obj["kind"]?.asString()) {
+                    kind = when (obj["kind"]?.jsonPrimitive?.content) {
                         "STATION" -> TransitLocationKind.STATION
                         else -> TransitLocationKind.STOP
                     },

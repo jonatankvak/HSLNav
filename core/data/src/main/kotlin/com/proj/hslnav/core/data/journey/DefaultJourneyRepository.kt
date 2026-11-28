@@ -102,39 +102,7 @@ private fun DatabaseJourney.toDomain(): Journey = Journey(
     source = JourneySource.entries.firstOrNull { it.name == source } ?: JourneySource.LIVE_GPS,
     startedAtEpochMillis = startedAtEpochMillis,
     finishedAtEpochMillis = finishedAtEpochMillis,
-    visitedStops = visitedStops.map { stop ->
-        val parentId = stop.parentStationId
-        val parentName = stop.parentStationName
-        val parentLat = stop.parentStationLatitude
-        val parentLon = stop.parentStationLongitude
-        val parentPosition = if (
-            parentId != null &&
-            parentName != null &&
-            parentLat != null &&
-            parentLon != null
-        ) {
-            GeoPoint(parentLat, parentLon)
-        } else {
-            null
-        }
-        JourneyVisitedStop(
-            stopId = stop.stopId,
-            stopName = stop.stopName,
-            stopPosition = GeoPoint(stop.stopLatitude, stop.stopLongitude),
-            stopKind = if (stop.stopKind == TransitLocationKind.STATION.name) {
-                TransitLocationKind.STATION
-            } else {
-                TransitLocationKind.STOP
-            },
-            modes = stop.modes.mapNotNullTo(linkedSetOf()) { modeName ->
-                TransitMode.entries.firstOrNull { it.name == modeName }
-            },
-            visitedAtEpochMillis = stop.visitedAtEpochMillis,
-            parentStationId = if (parentPosition != null) parentId else null,
-            parentStationName = if (parentPosition != null) parentName else null,
-            parentStationPosition = parentPosition,
-        )
-    },
+    visitedStops = visitedStops.map(DatabaseJourneyStop::toDomain),
     path = pathPoints.map { point ->
         JourneyPathPoint(
             position = GeoPoint(point.latitude, point.longitude),
@@ -142,3 +110,37 @@ private fun DatabaseJourney.toDomain(): Journey = Journey(
         )
     },
 )
+
+private fun DatabaseJourneyStop.toDomain(): JourneyVisitedStop {
+    val parentId = parentStationId
+    val parentName = parentStationName
+    val parentLat = parentStationLatitude
+    val parentLon = parentStationLongitude
+    val parentPosition = if (
+        parentId != null &&
+        parentName != null &&
+        parentLat != null &&
+        parentLon != null
+    ) {
+        GeoPoint(parentLat, parentLon)
+    } else {
+        null
+    }
+    return JourneyVisitedStop(
+        stopId = stopId,
+        stopName = stopName,
+        stopPosition = GeoPoint(stopLatitude, stopLongitude),
+        stopKind = if (stopKind == TransitLocationKind.STATION.name) {
+            TransitLocationKind.STATION
+        } else {
+            TransitLocationKind.STOP
+        },
+        modes = modes.mapNotNullTo(linkedSetOf()) { modeName ->
+            TransitMode.entries.firstOrNull { it.name == modeName }
+        },
+        visitedAtEpochMillis = visitedAtEpochMillis,
+        parentStationId = if (parentPosition != null) parentId else null,
+        parentStationName = if (parentPosition != null) parentName else null,
+        parentStationPosition = parentPosition,
+    )
+}
