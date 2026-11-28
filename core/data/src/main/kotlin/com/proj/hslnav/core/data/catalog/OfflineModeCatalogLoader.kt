@@ -6,11 +6,8 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.double
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 
 @Singleton
 class OfflineModeCatalogLoader @Inject constructor() {
@@ -26,30 +23,38 @@ class OfflineModeCatalogLoader @Inject constructor() {
     fun getCatalogLocations(mode: CatalogMode): List<TransitLocation> =
         cachedCatalogs[mode].orEmpty()
 
-    private fun parseCatalogs(json: String): Map<CatalogMode, List<TransitLocation>> {
-        val root = Json.parseToJsonElement(json).jsonObject
+    private fun parseCatalogs(text: String): Map<CatalogMode, List<TransitLocation>> {
+        val decoded = json.decodeFromString<Map<String, List<OfflineCatalogLocationDto>>>(text)
         return CatalogMode.entries.associateWith { catalogMode ->
-            val items = root[catalogMode.name]?.jsonArray.orEmpty()
-            items.map { item ->
-                val obj = item.jsonObject
-                TransitLocation(
-                    id = obj["id"]?.jsonPrimitive?.content ?: error("Catalog entry missing 'id'."),
-                    name = obj["name"]?.jsonPrimitive?.content ?: error("Catalog entry missing 'name'."),
-                    position = GeoPoint(
-                        latitude = obj["lat"]?.jsonPrimitive?.double ?: error("Catalog entry missing 'lat'."),
-                        longitude = obj["lon"]?.jsonPrimitive?.double ?: error("Catalog entry missing 'lon'."),
-                    ),
-                    kind = when (obj["kind"]?.jsonPrimitive?.content) {
-                        "STATION" -> TransitLocationKind.STATION
-                        else -> TransitLocationKind.STOP
-                    },
-                    modes = setOf(catalogMode.transitMode),
-                )
-            }.sortedWith(compareBy(TransitLocation::name, TransitLocation::id))
+            decoded[catalogMode.name]
+                .orEmpty()
+                .map { dto -> dto.toDomain(catalogMode) }
+                .sortedWith(compareBy(TransitLocation::name, TransitLocation::id))
         }
     }
 
     private companion object {
         const val RESOURCE_PATH = "catalogs/offline_mode_catalogs.json"
+        val json = Json { ignoreUnknownKeys = true }
     }
+}
+
+@Serializable
+private data class OfflineCatalogLocationDto(
+    val id: String,
+    val name: String,
+    val lat: Double,
+    val lon: Double,
+    val kind: String,
+) {
+    fun toDomain(catalogMode: CatalogMode): TransitLocation = TransitLocation(
+        id = id,
+        name = name,
+        position = GeoPoint(latitude = lat, longitude = lon),
+        kind = when (kind) {
+            "STATION" -> TransitLocationKind.STATION
+            else -> TransitLocationKind.STOP
+        },
+        modes = setOf(catalogMode.transitMode),
+    )
 }

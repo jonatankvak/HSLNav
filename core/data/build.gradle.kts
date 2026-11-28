@@ -1,6 +1,7 @@
 plugins {
     id("hslnav.android.library")
     id("hslnav.hilt")
+    alias(libs.plugins.kotlin.serialization)
 }
 
 android {
