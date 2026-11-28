@@ -1,0 +1,185 @@
+{
+  "type": "FeatureCollection",
+  "features": [
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "central-helsinki",
+        "name": "Central Helsinki",
+        "description": "Kamppi, Rautatientori, Kruununhaka, Kauppatori, Punavuori, and Ruoholahti.",
+        "targetDiscoveryCount": 3,
+        "claimDiscoveryCount": 8
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.908, 60.151],
+            [24.962, 60.151],
+            [24.962, 60.178],
+            [24.908, 60.178],
+            [24.908, 60.151]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "suomenlinna-islands",
+        "name": "Suomenlinna & Islands",
+        "description": "Suomenlinna sea fortress, Katajanokka eastern harbor, and southern island piers.",
+        "targetDiscoveryCount": 1,
+        "claimDiscoveryCount": 3
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.965, 60.132],
+            [25.035, 60.132],
+            [25.035, 60.172],
+            [24.965, 60.172],
+            [24.965, 60.132]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "kallio-sornainen",
+        "name": "Kallio & Sörnäinen",
+        "description": "Hakaniemi, Kallio, Sörnäinen, Kurvi, and Kalasatama.",
+        "targetDiscoveryCount": 2,
+        "claimDiscoveryCount": 5
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.940, 60.178],
+            [24.995, 60.178],
+            [24.995, 60.197],
+            [24.940, 60.197],
+            [24.940, 60.178]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "pasila-vallila",
+        "name": "Pasila & Vallila",
+        "description": "Pasila, Vallila, Käpylä, Arabianranta, Ilmala, and Oulunkylä.",
+        "targetDiscoveryCount": 2,
+        "claimDiscoveryCount": 5
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.912, 60.197],
+            [24.995, 60.197],
+            [24.995, 60.255],
+            [24.912, 60.255],
+            [24.912, 60.197]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "west-helsinki",
+        "name": "West Helsinki",
+        "description": "Lauttasaari, Meilahti, Munkkiniemi, Haaga, Huopalahti, and Kannelmäki.",
+        "targetDiscoveryCount": 2,
+        "claimDiscoveryCount": 6
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.840, 60.148],
+            [24.908, 60.148],
+            [24.908, 60.178],
+            [24.940, 60.178],
+            [24.940, 60.197],
+            [24.912, 60.197],
+            [24.912, 60.255],
+            [24.840, 60.255],
+            [24.840, 60.148]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "east-helsinki",
+        "name": "East Helsinki",
+        "description": "Kulosaari, Herttoniemi, Itäkeskus, Vuosaari, Kontula, and Mellunmäki.",
+        "targetDiscoveryCount": 3,
+        "claimDiscoveryCount": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.995, 60.172],
+            [25.210, 60.172],
+            [25.210, 60.255],
+            [24.995, 60.255],
+            [24.995, 60.172]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "espoo-tapiola",
+        "name": "Espoo & Tapiola",
+        "description": "Keilaniemi, Otaniemi, Tapiola, Matinkylä, Espoonlahti, and Leppävaara.",
+        "targetDiscoveryCount": 3,
+        "claimDiscoveryCount": 7
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.580, 60.130],
+            [24.840, 60.130],
+            [24.840, 60.285],
+            [24.580, 60.285],
+            [24.580, 60.130]
+          ]
+        ]
+      }
+    },
+    {
+      "type": "Feature",
+      "properties": {
+        "id": "vantaa",
+        "name": "Vantaa",
+        "description": "Myyrmäki, Martinlaakso, Aviapolis, Helsinki Airport, Tikkurila, and Korso.",
+        "targetDiscoveryCount": 2,
+        "claimDiscoveryCount": 6
+      },
+      "geometry": {
+        "type": "Polygon",
+        "coordinates": [
+          [
+            [24.800, 60.255],
+            [25.180, 60.255],
+            [25.180, 60.380],
+            [24.800, 60.380],
+            [24.800, 60.255]
+          ]
+        ]
+      }
+    }
+  ]
+}
