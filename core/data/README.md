@@ -1,3 +1,3 @@
 # Core data
 
-Owns repository contracts and implementations, domain mapping, and data-layer failures returned through Kotlin `Result`. It has no repository-local cache.
+Owns repository contracts and implementations, domain mapping, bundled Helsinki-region GeoJSON Territories, Room-cached Mode Catalogs with offline fallback, immutable accepted journey persistence, and pure domain progression derivation.

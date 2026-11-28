@@ -17,6 +17,12 @@ type QueryType {
     lon: Float!
     radius: Int!
   ): stopAtDistanceConnection
+  routes(
+    feeds: [String!]
+    ids: [String!]
+    name: String
+    transportModes: [Mode]
+  ): [Route]
 }
 
 type stopAtDistanceConnection {
@@ -44,6 +50,15 @@ type Stop {
 
 type Route {
   mode: TransitMode
+  stops: [Stop]
+}
+
+enum Mode {
+  BUS
+  FERRY
+  RAIL
+  SUBWAY
+  TRAM
 }
 
 enum LocationType {
