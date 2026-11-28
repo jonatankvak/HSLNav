@@ -106,6 +106,9 @@ Keep networking and persistence outside Composables. Prefer responsibility-based
 
 ## Development workflow
 
+- **Starting work**: Use the `kickoff-work` project skill ([`.agents/skills/kickoff-work/SKILL.md`](.agents/skills/kickoff-work/SKILL.md)) to pull Linear issue context, link the issue, and create a compliant worktree/branch (`jon-<id>-<short-kebab-description>` or `release/<versionName>-<versionCode>` for `app/version.properties`-only version bumps).
+- **Committing, verifying, and opening PRs**: Use the `push` project skill ([`.agents/skills/push/SKILL.md`](.agents/skills/push/SKILL.md)). Agents must **only** commit changes through `/push` — it runs required checks (`verifyModuleBoundaries`, `ktlintCheck`, `detekt`, `test`, `lint`, `assembleDebug`), captures before/after UI screenshots when applicable, pushes, and opens a PR titled `JON-<id> - <short description>` (or `Release v<versionName>-<versionCode>`). See `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
+
 Common verification commands:
 
 ```bash

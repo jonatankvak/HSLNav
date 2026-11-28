@@ -1,0 +1,108 @@
+---
+name: push
+description: >-
+  Standard workflow for committing changes, running required local verification
+  checks (verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
+  assembleDebug), capturing before/after UI screenshots when applicable,
+  pushing the branch, and opening a compliant PR/MR on HSLNav. This is the only
+  way an agent may commit changes in this repository.
+---
+
+# Push
+
+Use this skill whenever the user invokes `/push` or asks to commit, push, and
+open/update a PR. **Agents must not commit changes outside this skill.**
+
+Reference: `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
+
+## Push sequence
+
+Follow these steps in order:
+
+### 1. Validate branch and changes
+
+- Run `git status -sb` and `git diff --stat` to inspect all modified and
+  untracked files.
+- Verify no credentials, local config (`local.properties`), generated output,
+  or IDE-local files are included.
+- Verify the current branch matches the `pr-metadata` CI rules:
+  - Linear issue work: `jon-<id>-<short-kebab-description>` matching
+    `^(jon|JON)-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$`
+  - Version bump (`app/version.properties` only):
+    `release/<versionName>-<versionCode>`
+- If the branch is non-compliant, stop and fix it before pushing.
+
+### 2. Run required local verification checks
+
+Run all required checks before committing:
+
+```bash
+./gradlew verifyModuleBoundaries ktlintCheck
+./gradlew detekt test lint assembleDebug
+```
+
+- All checks must pass before committing and pushing.
+- If a check fails, fix the issue and re-run; do not bypass checks or push
+  known failures unless the user explicitly asks.
+
+### 3. Capture UI screenshots (when applicable)
+
+If the changes modify or add user-facing UI:
+
+- Capture **Before** screenshots (when modifying existing UI, if applicable)
+  and **After** screenshots of the affected screens/states (for example,
+  default, loading, empty, or error states).
+- In T3 Code, use the `device_*` tools (`device_list`, `device_open`,
+  `device_screenshot`) and the bound `agent-device` CLI to capture screenshots.
+- Do **not** commit temporary screenshot files into the repository branch.
+- Organize screenshots in a Markdown table in the PR description for easy
+  side-by-side comparison:
+
+```markdown
+## Screenshots
+
+| Screen / State | Before | After |
+| :--- | :---: | :---: |
+| Explore — default | ![Before](<url>) | ![After](<url>) |
+```
+
+For net-new UI without a prior state, use a two-column `Screen / State | After`
+table.
+
+### 4. Commit changes
+
+- Stage only the intended changes for this issue/PR.
+- Write a concise, clear commit message summarizing what changed.
+
+### 5. Push and open (or update) the PR
+
+- Confirm the Linear issue is linked to the thread (`link_issue`).
+- Push the branch and open the PR via `pull_request_create` (or push and update
+  via `pull_request_update` if a PR already exists for this branch).
+- Enforce the required PR title format (squash-only merges to `main` use the PR
+  title as the commit subject):
+  - **Issue PRs**: `JON-<id> - <short description>`
+    (for example, `JON-22 - Add kickoff-work and push agent skills`)
+  - **Version-bump PRs** (`app/version.properties` only):
+    `Release v<versionName>-<versionCode>`
+    (for example, `Release v0.1.0-2`)
+
+#### PR description format
+
+Keep the PR description short and easy to understand:
+
+```markdown
+## Summary
+- <Short, plain-language bullet explaining what changed and why>
+- <Additional bullet if needed>
+
+## Linear
+- `JON-<id>` (<Linear issue URL>)
+
+## Verification
+- `./gradlew verifyModuleBoundaries ktlintCheck`
+- `./gradlew detekt test lint assembleDebug`
+
+## Screenshots
+<!-- Include Before/After table only for UI changes; omit this section otherwise -->
+```
