@@ -112,9 +112,13 @@ Keep networking and persistence outside Composables. Prefer responsibility-based
 Common verification commands:
 
 ```bash
+./gradlew verifyModuleBoundaries
+./gradlew ktlintCheck
+./gradlew ktlintFormat
+./gradlew detekt
 ./gradlew test
-./gradlew assembleDebug
 ./gradlew lint
+./gradlew assembleDebug
 ```
 
 Instrumented tests require a connected device or emulator:

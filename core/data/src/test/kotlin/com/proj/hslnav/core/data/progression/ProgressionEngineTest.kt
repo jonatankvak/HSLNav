@@ -164,7 +164,14 @@ class ProgressionEngineTest {
             finishedAt = 6_000L,
             stops = listOf(
                 standaloneStop("HSL:1000201", "Suomenlinna (päälaituri)", 60.1489, 24.9841, TransitMode.FERRY, 5_100L),
-                standaloneStop("HSL:1000202", "Suomenlinna (huoltolaituri)", 60.1465, 24.9912, TransitMode.FERRY, 5_300L),
+                standaloneStop(
+                    "HSL:1000202",
+                    "Suomenlinna (huoltolaituri)",
+                    60.1465,
+                    24.9912,
+                    TransitMode.FERRY,
+                    5_300L,
+                ),
                 standaloneStop("HSL:1000204", "Kruunuvuorenranta", 60.1665, 25.0125, TransitMode.FERRY, 5_600L),
             ),
         )

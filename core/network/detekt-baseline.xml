@@ -1,0 +1,10 @@
+<?xml version="1.0" ?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>ReturnCount:ApolloModeCatalogDataSource.kt:private fun ModeCatalogQuery.Stop.toCanonicalNetworkLocation: NetworkTransitLocation?</ID>
+    <ID>ThrowsCount:ApolloModeCatalogDataSource.kt:ApolloModeCatalogDataSource$override suspend fun getModeCatalog: NetworkModeCatalog</ID>
+    <ID>ThrowsCount:ApolloNearbyTransitDataSource.kt:ApolloNearbyTransitDataSource$override suspend fun getNearbyTransit: NetworkNearbyTransitData</ID>
+    <ID>ThrowsCount:ApolloNearbyTransitDataSource.kt:internal fun NearbyTransitQuery.Data.mapNetworkNearbyTransitData: MappedNearbyTransitResponse</ID>
+  </CurrentIssues>
+</SmellBaseline>

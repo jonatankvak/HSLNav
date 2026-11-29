@@ -1,0 +1,27 @@
+root = true
+
+[*]
+charset = utf-8
+end_of_line = lf
+indent_style = space
+indent_size = 4
+insert_final_newline = true
+trim_trailing_whitespace = true
+
+[*.{kt,kts}]
+max_line_length = 120
+ktlint_code_style = android_studio
+ij_kotlin_allow_trailing_comma = true
+ij_kotlin_allow_trailing_comma_on_call_site = true
+
+# Compose-aware ktlint rules: @Composable functions use PascalCase naming,
+# and Compose design tokens (e.g. HslNavDimens / HslNavMotion) use PascalCase const vals.
+ktlint_function_naming_ignore_when_annotated_with = Composable
+ktlint_standard_property-naming = disabled
+
+# Preserve intentional multiline class constructors and function signatures (matches Android Studio)
+ktlint_standard_class-signature = disabled
+ktlint_standard_function-signature = disabled
+
+[*.{yml,yaml,xml,json}]
+indent_size = 2

@@ -8,6 +8,32 @@ plugins {
     alias(libs.plugins.ksp) apply false
     alias(libs.plugins.hilt) apply false
     alias(libs.plugins.apollo) apply false
+    alias(libs.plugins.ktlint) apply false
+    alias(libs.plugins.detekt) apply false
+}
+
+tasks.register("ktlintCheck") {
+    group = "verification"
+    description = "Runs ktlint checks on build-logic Kotlin sources."
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:ktlintCheck"))
+}
+
+tasks.register("ktlintFormat") {
+    group = "formatting"
+    description = "Formats build-logic Kotlin sources with ktlint."
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:ktlintFormat"))
+}
+
+tasks.register("detekt") {
+    group = "verification"
+    description = "Runs detekt on build-logic Kotlin sources."
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:detekt"))
+}
+
+tasks.register("detektBaseline") {
+    group = "verification"
+    description = "Generates detekt baseline for build-logic Kotlin sources."
+    dependsOn(gradle.includedBuild("build-logic").task(":convention:detektBaseline"))
 }
 
 val allowedProjectDependencies = mapOf(
