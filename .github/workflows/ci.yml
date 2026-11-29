@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 concurrency:
   group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-main-{0}', github.run_id) }}
@@ -20,6 +21,8 @@ jobs:
   fast-checks:
     name: fast-checks
     runs-on: ubuntu-latest
+    outputs:
+      version_bumped: ${{ steps.detect-release.outputs.version_bumped }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -36,6 +39,18 @@ jobs:
           PR_HEAD_REF: ${{ github.head_ref }}
         run: |
           bash .github/scripts/check-version-properties.sh "$BASE_SHA" "$HEAD_SHA" "$PR_HEAD_REF"
+
+      - name: Detect app/version.properties change on main
+        id: detect-release
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          set -euo pipefail
+          if git rev-parse --verify HEAD~1 >/dev/null 2>&1 && \
+             git diff --name-only HEAD~1..HEAD | grep -Fxq "app/version.properties"; then
+            echo "version_bumped=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "version_bumped=false" >> "$GITHUB_OUTPUT"
+          fi
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -110,4 +125,249 @@ jobs:
             if [[ "${VERIFY_OUTCOME}" != "success" ]]; then
               echo "- Diagnostic HTML/XML reports uploaded as artifact \`verify-android-reports\`."
             fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  emulator-tests:
+    name: emulator-tests
+    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Enable KVM group permissions
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Cache AVD snapshot
+        id: avd-cache
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.android/avd/*
+            ~/.android/adb*
+          key: avd-api-35-google-apis-x86_64-v1
+
+      - name: Create AVD and generate snapshot for caching
+        if: steps.avd-cache.outputs.cache-hit != 'true'
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: false
+          script: echo "Generated AVD snapshot for caching."
+
+      - name: Run instrumented tests on Android Emulator
+        id: emulator
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_6
+          force-avd-creation: false
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          disable-animations: true
+          script: |
+            set -euo pipefail
+            adb logcat -c
+            set +e
+            ./gradlew connectedDebugAndroidTest --stacktrace
+            status=$?
+            set -e
+            if [[ $status -ne 0 ]]; then
+              mkdir -p build/reports/emulator
+              adb logcat -d > build/reports/emulator/logcat.txt || true
+            fi
+            exit $status
+
+      - name: Upload emulator test reports and logcat on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: emulator-test-reports
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            **/build/reports/androidTests/**
+            **/build/outputs/androidTest-results/**
+            build/reports/emulator/logcat.txt
+
+      - name: Write job summary
+        if: always()
+        env:
+          EMULATOR_OUTCOME: ${{ steps.emulator.outcome }}
+        run: |
+          {
+            echo "### Emulator Tests Summary"
+            echo "- Outcome: **${EMULATOR_OUTCOME}**"
+            echo "- Target: Android API 35 (\`google_apis\`, \`x86_64\`, \`pixel_6\`)"
+            echo "- Task: \`./gradlew connectedDebugAndroidTest\`"
+            if [[ "${EMULATOR_OUTCOME}" != "success" ]]; then
+              echo "- Test reports and \`logcat.txt\` uploaded as artifact \`emulator-test-reports\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: release
+    needs: [fast-checks, verify-android, emulator-tests]
+    if: >-
+      success() &&
+      github.event_name == 'push' &&
+      github.ref == 'refs/heads/main' &&
+      needs.fast-checks.outputs.version_bumped == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - name: Validate version bump and resolve release metadata
+        id: version
+        run: |
+          set -euo pipefail
+          bash .github/scripts/check-version-properties.sh HEAD~1 HEAD
+
+          read_prop() {
+            grep -E "^[[:space:]]*${1}=" app/version.properties \
+              | tail -n 1 \
+              | sed -E "s/^[[:space:]]*${1}=//" \
+              | tr -d '\r' \
+              | sed -E 's/^[[:space:]]+|[[:space:]]+$//g'
+          }
+
+          version_name="$(read_prop VERSION_NAME)"
+          version_code="$(read_prop VERSION_CODE)"
+          short_sha="$(git rev-parse --short=7 HEAD)"
+          release_tag="v${version_name}-${version_code}"
+          apk_name="hslnav-${version_name}-${version_code}-${short_sha}.apk"
+
+          {
+            echo "version_name=${version_name}"
+            echo "version_code=${version_code}"
+            echo "short_sha=${short_sha}"
+            echo "release_tag=${release_tag}"
+            echo "apk_name=${apk_name}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Validate required release secrets
+        env:
+          DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          missing=()
+          for var in \
+            DIGITRANSIT_API_KEY \
+            RELEASE_KEYSTORE_BASE64 \
+            RELEASE_KEYSTORE_PASSWORD \
+            RELEASE_KEY_ALIAS \
+            RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!var}" ]]; then
+              missing+=("$var")
+            fi
+          done
+          if (( ${#missing[@]} > 0 )); then
+            echo "::error::Missing required release secrets: ${missing[*]}"
+            exit 1
+          fi
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Build signed release APK and SHA-256 checksum
+        env:
+          DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          keystore_path="${RUNNER_TEMP}/release.keystore"
+          trap 'rm -f "$keystore_path"' EXIT
+
+          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
+          chmod 600 "$keystore_path"
+
+          RELEASE_KEYSTORE_PATH="$keystore_path" ./gradlew :app:assembleRelease --stacktrace
+
+          source_apk="app/build/outputs/apk/release/app-release.apk"
+          if [[ ! -f "$source_apk" ]]; then
+            echo "::error::Expected signed release APK at ${source_apk}, but it was not found."
+            exit 1
+          fi
+
+          mkdir -p build/release
+          cp "$source_apk" "build/release/${APK_NAME}"
+          (
+            cd build/release
+            sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
+          )
+
+      - name: Create git tag and publish GitHub Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          set -euo pipefail
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$GITHUB_SHA"
+          git push origin "refs/tags/$RELEASE_TAG"
+
+          gh release create "$RELEASE_TAG" \
+            "build/release/${APK_NAME}" \
+            "build/release/${APK_NAME}.sha256" \
+            --title "HSLNav ${RELEASE_TAG}" \
+            --generate-notes
+
+      - name: Write job summary
+        if: always()
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
+          APK_NAME: ${{ steps.version.outputs.apk_name }}
+        run: |
+          {
+            echo "### Release Summary"
+            echo "- Outcome: **${{ job.status }}**"
+            echo "- Tag: \`${RELEASE_TAG}\`"
+            echo "- Artifacts: \`${APK_NAME}\`, \`${APK_NAME}.sha256\`"
           } >> "$GITHUB_STEP_SUMMARY"
