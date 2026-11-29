@@ -1,0 +1,113 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+
+concurrency:
+  group: ${{ github.event_name == 'pull_request' && format('ci-pr-{0}', github.event.pull_request.number) || format('ci-main-{0}', github.run_id) }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+permissions:
+  contents: read
+
+env:
+  DIGITRANSIT_API_KEY: ""
+
+jobs:
+  fast-checks:
+    name: fast-checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Validate app/version.properties PR guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          bash .github/scripts/check-version-properties.sh "$BASE_SHA" "$HEAD_SHA" "$PR_HEAD_REF"
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Run compile-free checks (module boundaries & ktlint)
+        run: ./gradlew verifyModuleBoundaries ktlintCheck --stacktrace
+
+      - name: Write job summary
+        if: always()
+        run: |
+          {
+            echo "### Fast Checks Summary"
+            echo "- Outcome: **${{ job.status }}**"
+            echo "- Checks: \`verifyModuleBoundaries\`, \`ktlintCheck\` (including \`build-logic\`), and \`app/version.properties\` PR guard"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify-android:
+    name: verify-android
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Run detekt, unit tests, Android Lint, and assembleDebug
+        id: verify
+        run: ./gradlew detekt test lint assembleDebug --continue --stacktrace
+
+      - name: Upload verification reports on failure
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: verify-android-reports
+          if-no-files-found: ignore
+          retention-days: 14
+          path: |
+            **/build/reports/detekt/**
+            **/build/reports/tests/**
+            **/build/test-results/**/*.xml
+            **/build/reports/lint-results*.html
+            **/build/reports/lint-results*.xml
+
+      - name: Write job summary
+        if: always()
+        env:
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          {
+            echo "### Android Verification Summary"
+            echo "- Outcome: **${VERIFY_OUTCOME}**"
+            echo "- Tasks: \`detekt\`, \`test\`, \`lint\`, \`assembleDebug\`"
+            if [[ "${VERIFY_OUTCOME}" != "success" ]]; then
+              echo "- Diagnostic HTML/XML reports uploaded as artifact \`verify-android-reports\`."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
