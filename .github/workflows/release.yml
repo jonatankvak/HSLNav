@@ -23,7 +23,7 @@ jobs:
       - name: Validate version and resolve release metadata
         id: version
         env:
-          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           REF_NAME: ${{ github.ref_name }}
         run: |
           set -euo pipefail
@@ -42,11 +42,7 @@ jobs:
           release_tag="v${version_name}-${version_code}"
           apk_name="hslnav-${version_name}-${version_code}-${short_sha}.apk"
 
-          if [[ "$EVENT_NAME" == "workflow_call" ]]; then
-            # Called from ci.yml on a version-bump merge to main: re-validate full bump rules
-            # and ensure the target tag does not already exist before we create it.
-            bash .github/scripts/check-version-properties.sh HEAD~1 HEAD
-          else
+          if [[ "$REF_TYPE" == "tag" ]]; then
             # Triggered directly by pushing a v* tag: validate formats and tag consistency.
             if [[ ! "$version_code" =~ ^[1-9][0-9]*$ ]]; then
               echo "::error::Invalid VERSION_CODE '${version_code}' in app/version.properties."
@@ -60,6 +56,10 @@ jobs:
               echo "::error::Pushed tag '${REF_NAME}' does not match app/version.properties ('${release_tag}')."
               exit 1
             fi
+          else
+            # Called from ci.yml on a version-bump merge to main: re-validate full bump rules
+            # and ensure the target tag does not already exist before we create it.
+            bash .github/scripts/check-version-properties.sh HEAD~1 HEAD
           fi
 
           {
@@ -140,12 +140,12 @@ jobs:
       - name: Create git tag and publish GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
-          EVENT_NAME: ${{ github.event_name }}
+          REF_TYPE: ${{ github.ref_type }}
           RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
           APK_NAME: ${{ steps.version.outputs.apk_name }}
         run: |
           set -euo pipefail
-          if [[ "$EVENT_NAME" == "workflow_call" ]]; then
+          if [[ "$REF_TYPE" != "tag" ]]; then
             git config user.name "github-actions[bot]"
             git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
             git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$GITHUB_SHA"
