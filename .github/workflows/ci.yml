@@ -188,18 +188,7 @@ jobs:
           force-avd-creation: false
           emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
           disable-animations: true
-          script: |
-            set -euo pipefail
-            adb logcat -c
-            set +e
-            ./gradlew connectedDebugAndroidTest --stacktrace
-            status=$?
-            set -e
-            if [[ $status -ne 0 ]]; then
-              mkdir -p build/reports/emulator
-              adb logcat -d > build/reports/emulator/logcat.txt || true
-            fi
-            exit $status
+          script: bash .github/scripts/run-emulator-tests.sh
 
       - name: Upload emulator test reports and logcat on failure
         if: failure()
