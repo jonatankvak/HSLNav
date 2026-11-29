@@ -128,7 +128,11 @@ private class FakeJourneyDao : JourneyDao {
     override suspend fun insertJourney(journey: JourneyEntity) {
         check(rows.value.none { it.journey.id == journey.id }) { "Duplicate journey ID ${journey.id}" }
         rows.value = (rows.value + JourneyWithDetails(journey, emptyList(), emptyList()))
-            .sortedWith(compareBy({ it.journey.startedAtEpochMillis }, { it.journey.finishedAtEpochMillis }, { it.journey.id }))
+            .sortedWith(
+                compareBy({
+                    it.journey.startedAtEpochMillis
+                }, { it.journey.finishedAtEpochMillis }, { it.journey.id }),
+            )
     }
 
     override suspend fun insertVisitedStops(stops: List<JourneyVisitedStopEntity>) {
@@ -164,7 +168,14 @@ private class FakeModeCatalogDao : ModeCatalogDao {
 
     override suspend fun insertCatalogLocations(entries: List<ModeCatalogLocationEntity>) {
         val incomingKeys = entries.mapTo(hashSetOf()) { it.catalogMode to it.locationId }
-        this.entries.value = (this.entries.value.filterNot { (it.catalogMode to it.locationId) in incomingKeys } + entries)
-            .sortedWith(compareBy(ModeCatalogLocationEntity::catalogMode, ModeCatalogLocationEntity::name, ModeCatalogLocationEntity::locationId))
+        this.entries.value =
+            (this.entries.value.filterNot { (it.catalogMode to it.locationId) in incomingKeys } + entries)
+                .sortedWith(
+                    compareBy(
+                        ModeCatalogLocationEntity::catalogMode,
+                        ModeCatalogLocationEntity::name,
+                        ModeCatalogLocationEntity::locationId,
+                    ),
+                )
     }
 }

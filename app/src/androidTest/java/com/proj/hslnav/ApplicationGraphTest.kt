@@ -19,8 +19,11 @@ class ApplicationGraphTest {
     val hiltRule = HiltAndroidRule(this)
 
     @Inject lateinit var repositoryA: NearbyTransitRepository
+
     @Inject lateinit var repositoryB: NearbyTransitRepository
+
     @Inject lateinit var apolloClientA: ApolloClient
+
     @Inject lateinit var apolloClientB: ApolloClient
 
     @Before

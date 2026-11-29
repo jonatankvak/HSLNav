@@ -29,8 +29,11 @@ enum class NearbyTransitUiError {
 
 fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
     onSuccess = { data ->
-        if (data.items.isEmpty()) NearbyTransitUiState.Empty
-        else NearbyTransitUiState.Content(data.items)
+        if (data.items.isEmpty()) {
+            NearbyTransitUiState.Empty
+        } else {
+            NearbyTransitUiState.Content(data.items)
+        }
     },
     onFailure = { error ->
         when (error) {

@@ -8,10 +8,10 @@ import com.apollographql.cache.normalized.apolloStore
 import com.apollographql.cache.normalized.doNotStore
 import com.apollographql.cache.normalized.fetchPolicy
 import com.apollographql.cache.normalized.isFromCache
+import com.proj.hslnav.core.network.di.DigitransitApiKey
 import com.proj.hslnav.core.network.digitransit.generated.NearbyTransitQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
 import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
-import com.proj.hslnav.core.network.di.DigitransitApiKey
 import java.time.Duration
 import java.time.Instant
 import java.time.ZonedDateTime
@@ -81,9 +81,11 @@ internal fun NearbyTransitQuery.Data.mapNetworkNearbyTransitData(): MappedNearby
                 ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.stop")
             val distance = node.distance
                 ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
-            if (distance < 0) throw NetworkFailure.InvalidPayload(
-                "stopsByRadius.edges[$index].node.distance",
-            )
+            if (distance < 0) {
+                throw NetworkFailure.InvalidPayload(
+                    "stopsByRadius.edges[$index].node.distance",
+                )
+            }
 
             NetworkNearbyTransitItem(
                 location = stop.toNetworkLocation(index),

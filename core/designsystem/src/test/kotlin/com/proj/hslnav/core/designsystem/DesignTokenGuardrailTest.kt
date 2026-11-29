@@ -196,14 +196,16 @@ internal object DesignTokenGuardrailScanner {
                     val allowedInCartography = relativePath in cartographyPaletteFiles &&
                         normalizedHex in allowedDirectionAHexLiterals
                     if (!allowedInCartography) {
-                        violations += "$relativePath:$lineNumber: Raw Color(0x...) literal '${match.value}' is forbidden outside :core:designsystem"
+                        violations +=
+                            "$relativePath:$lineNumber: Raw Color(0x...) literal '${match.value}' is forbidden outside :core:designsystem"
                     }
                 }
             }
 
             if (isFeatureOrApp) {
                 bannedContainerRegex.find(codeLine)?.let { match ->
-                    violations += "$relativePath:$lineNumber: Material 3 '${match.value}' is forbidden in :feature:* / :app (use HslNavTheme.colors.*)"
+                    violations +=
+                        "$relativePath:$lineNumber: Material 3 '${match.value}' is forbidden in :feature:* / :app (use HslNavTheme.colors.*)"
                 }
             }
         }

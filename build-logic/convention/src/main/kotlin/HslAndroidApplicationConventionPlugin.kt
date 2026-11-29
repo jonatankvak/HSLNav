@@ -7,6 +7,7 @@ import org.gradle.kotlin.dsl.configure
 class HslAndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.application")
+        pluginManager.apply("hslnav.code.quality")
         extensions.configure<ApplicationExtension> {
             compileSdk { version = release(37) }
             defaultConfig {

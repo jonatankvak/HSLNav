@@ -188,7 +188,8 @@ private fun TransitLocationLayers(
 ) {
     val undiscoveredSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscovered))
     val newlyDiscoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStops))
-    val newlyDiscoveredStationsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStations))
+    val newlyDiscoveredStationsSource =
+        rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStations))
     val discoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStops))
     val discoveredStationsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStations))
 
