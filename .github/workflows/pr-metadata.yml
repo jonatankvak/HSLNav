@@ -1,0 +1,97 @@
+name: PR Metadata
+
+on:
+  pull_request:
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - edited
+
+concurrency:
+  group: pr-metadata-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  pr-metadata:
+    name: pr-metadata
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch name and PR title
+        env:
+          PR_HEAD_REF: ${{ github.head_ref }}
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          set -euo pipefail
+
+          branch_regex='^(jon|JON)-[1-9][0-9]*-[a-z0-9]+(-[a-z0-9]+)*$'
+          issue_title_regex='^JON-[1-9][0-9]* - .+'
+          release_title_regex='^Release v[0-9]+\.[0-9]+\.[0-9]+-[1-9][0-9]*$'
+
+          if [[ "$PR_HEAD_REF" == dependabot/* ]]; then
+            echo "Exempt Dependabot branch: ${PR_HEAD_REF}"
+            {
+              echo "### PR Metadata Check"
+              echo "- Status: **Passed** (Dependabot exemption)"
+              echo "- Branch: \`${PR_HEAD_REF}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 0
+          fi
+
+          if [[ "$PR_HEAD_REF" == release/* ]]; then
+            if [[ "$PR_TITLE" =~ $release_title_regex || "$PR_TITLE" =~ $issue_title_regex ]]; then
+              echo "Valid release PR metadata: branch='${PR_HEAD_REF}', title='${PR_TITLE}'"
+              {
+                echo "### PR Metadata Check"
+                echo "- Status: **Passed** (release branch)"
+                echo "- Branch: \`${PR_HEAD_REF}\`"
+                echo "- Title: \`${PR_TITLE}\`"
+              } >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+
+            echo "::error::Invalid PR title for release/* branch: '${PR_TITLE}'. Expected 'Release v<X.Y.Z>-<code>' (e.g. 'Release v0.0.2-2') or 'JON-<id> - <short description>'."
+            {
+              echo "### PR Metadata Check"
+              echo "- Status: **Failed**"
+              echo "- Branch: \`${PR_HEAD_REF}\`"
+              echo "- Title: \`${PR_TITLE}\`"
+              echo "- Expected title: \`Release v<X.Y.Z>-<code>\` or \`JON-<id> - <short description>\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          failed=false
+
+          if [[ ! "$PR_HEAD_REF" =~ $branch_regex ]]; then
+            echo "::error::Invalid branch name: '${PR_HEAD_REF}'. Expected 'jon-<id>-<short-kebab-description>' matching '${branch_regex}'."
+            failed=true
+          fi
+
+          if [[ ! "$PR_TITLE" =~ $issue_title_regex ]]; then
+            echo "::error::Invalid PR title: '${PR_TITLE}'. Expected 'JON-<id> - <short description>' matching '${issue_title_regex}'."
+            failed=true
+          fi
+
+          if [[ "$failed" == true ]]; then
+            {
+              echo "### PR Metadata Check"
+              echo "- Status: **Failed**"
+              echo "- Branch: \`${PR_HEAD_REF}\`"
+              echo "- Title: \`${PR_TITLE}\`"
+              echo "- Expected branch: \`jon-<id>-<short-kebab-description>\` (or \`release/*\`, \`dependabot/*\`)"
+              echo "- Expected title: \`JON-<id> - <short description>\`"
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit 1
+          fi
+
+          echo "Valid PR metadata: branch='${PR_HEAD_REF}', title='${PR_TITLE}'"
+          {
+            echo "### PR Metadata Check"
+            echo "- Status: **Passed**"
+            echo "- Branch: \`${PR_HEAD_REF}\`"
+            echo "- Title: \`${PR_TITLE}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
