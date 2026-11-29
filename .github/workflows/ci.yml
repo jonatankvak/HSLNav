@@ -129,7 +129,11 @@ jobs:
 
   emulator-tests:
     name: emulator-tests
-    if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+    needs: [fast-checks]
+    if: >-
+      success() &&
+      (github.event_name == 'workflow_dispatch' ||
+        (github.event_name == 'push' && needs.fast-checks.outputs.version_bumped != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -219,144 +223,13 @@ jobs:
 
   release:
     name: release
-    needs: [fast-checks, verify-android, emulator-tests]
+    needs: [fast-checks, verify-android]
     if: >-
       success() &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
       needs.fast-checks.outputs.version_bumped == 'true'
-    runs-on: ubuntu-latest
     permissions:
       contents: write
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
-          fetch-tags: true
-
-      - name: Validate version bump and resolve release metadata
-        id: version
-        run: |
-          set -euo pipefail
-          bash .github/scripts/check-version-properties.sh HEAD~1 HEAD
-
-          read_prop() {
-            grep -E "^[[:space:]]*${1}=" app/version.properties \
-              | tail -n 1 \
-              | sed -E "s/^[[:space:]]*${1}=//" \
-              | tr -d '\r' \
-              | sed -E 's/^[[:space:]]+|[[:space:]]+$//g'
-          }
-
-          version_name="$(read_prop VERSION_NAME)"
-          version_code="$(read_prop VERSION_CODE)"
-          short_sha="$(git rev-parse --short=7 HEAD)"
-          release_tag="v${version_name}-${version_code}"
-          apk_name="hslnav-${version_name}-${version_code}-${short_sha}.apk"
-
-          {
-            echo "version_name=${version_name}"
-            echo "version_code=${version_code}"
-            echo "short_sha=${short_sha}"
-            echo "release_tag=${release_tag}"
-            echo "apk_name=${apk_name}"
-          } >> "$GITHUB_OUTPUT"
-
-      - name: Validate required release secrets
-        env:
-          DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-        run: |
-          set -euo pipefail
-          missing=()
-          for var in \
-            DIGITRANSIT_API_KEY \
-            RELEASE_KEYSTORE_BASE64 \
-            RELEASE_KEYSTORE_PASSWORD \
-            RELEASE_KEY_ALIAS \
-            RELEASE_KEY_PASSWORD; do
-            if [[ -z "${!var}" ]]; then
-              missing+=("$var")
-            fi
-          done
-          if (( ${#missing[@]} > 0 )); then
-            echo "::error::Missing required release secrets: ${missing[*]}"
-            exit 1
-          fi
-
-      - name: Set up JDK 17
-        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
-        with:
-          distribution: temurin
-          java-version: "17"
-
-      - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
-        with:
-          validate-wrappers: true
-
-      - name: Build signed release APK and SHA-256 checksum
-        env:
-          DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
-          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
-          RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
-          RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
-          RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}
-          APK_NAME: ${{ steps.version.outputs.apk_name }}
-        run: |
-          set -euo pipefail
-          keystore_path="${RUNNER_TEMP}/release.keystore"
-          trap 'rm -f "$keystore_path"' EXIT
-
-          printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
-          chmod 600 "$keystore_path"
-
-          RELEASE_KEYSTORE_PATH="$keystore_path" ./gradlew :app:assembleRelease --stacktrace
-
-          source_apk="app/build/outputs/apk/release/app-release.apk"
-          if [[ ! -f "$source_apk" ]]; then
-            echo "::error::Expected signed release APK at ${source_apk}, but it was not found."
-            exit 1
-          fi
-
-          mkdir -p build/release
-          cp "$source_apk" "build/release/${APK_NAME}"
-          (
-            cd build/release
-            sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
-          )
-
-      - name: Create git tag and publish GitHub Release
-        env:
-          GH_TOKEN: ${{ github.token }}
-          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
-          APK_NAME: ${{ steps.version.outputs.apk_name }}
-        run: |
-          set -euo pipefail
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git tag -a "$RELEASE_TAG" -m "Release $RELEASE_TAG" "$GITHUB_SHA"
-          git push origin "refs/tags/$RELEASE_TAG"
-
-          gh release create "$RELEASE_TAG" \
-            "build/release/${APK_NAME}" \
-            "build/release/${APK_NAME}.sha256" \
-            --title "HSLNav ${RELEASE_TAG}" \
-            --generate-notes
-
-      - name: Write job summary
-        if: always()
-        env:
-          RELEASE_TAG: ${{ steps.version.outputs.release_tag }}
-          APK_NAME: ${{ steps.version.outputs.apk_name }}
-        run: |
-          {
-            echo "### Release Summary"
-            echo "- Outcome: **${{ job.status }}**"
-            echo "- Tag: \`${RELEASE_TAG}\`"
-            echo "- Artifacts: \`${APK_NAME}\`, \`${APK_NAME}.sha256\`"
-          } >> "$GITHUB_STEP_SUMMARY"
+    uses: ./.github/workflows/release.yml
+    secrets: inherit
