@@ -8,13 +8,17 @@ class HslAndroidApplicationConventionPlugin : Plugin<Project> {
     override fun apply(target: Project) = with(target) {
         pluginManager.apply("com.android.application")
         pluginManager.apply("hslnav.code.quality")
+        val appVersion = resolveAppVersion()
         extensions.configure<ApplicationExtension> {
             compileSdk { version = release(37) }
             defaultConfig {
                 minSdk = 30
                 targetSdk = 37
+                versionCode = appVersion.code
+                versionName = appVersion.name
                 testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
             }
+            configureReleaseSigning(this)
             compileOptions {
                 sourceCompatibility = JavaVersion.VERSION_17
                 targetCompatibility = JavaVersion.VERSION_17

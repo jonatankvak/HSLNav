@@ -23,13 +23,14 @@ android {
 
     defaultConfig {
         applicationId = "com.proj.hslnav"
-        versionCode = 1
-        versionName = "1.0"
         testInstrumentationRunner = "com.proj.hslnav.HslNavTestRunner"
         buildConfigField("String", "DIGITRANSIT_API_KEY", "\"$escapedDigitransitApiKey\"")
     }
 
     buildTypes {
+        debug {
+            applicationIdSuffix = ".debug"
+        }
         release {
             isMinifyEnabled = false
             proguardFiles(
