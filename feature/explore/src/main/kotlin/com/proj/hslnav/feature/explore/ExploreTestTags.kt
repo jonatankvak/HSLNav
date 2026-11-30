@@ -1,0 +1,24 @@
+package com.proj.hslnav.feature.explore
+
+import com.proj.hslnav.core.model.TransitMode
+
+object ExploreTestTags {
+    const val Root = "explore_root"
+    const val MapContainer = "explore_map_container"
+    const val TerritoryPill = "explore_territory_pill"
+    const val LevelPill = "explore_level_pill"
+    const val ModeFilterRow = "explore_mode_filter_row"
+    const val LoadingBanner = "explore_loading_banner"
+    const val EmptyCard = "explore_empty_card"
+    const val FilteredEmptyCard = "explore_filtered_empty_card"
+    const val ErrorCard = "explore_error_card"
+    const val RetryButton = "explore_retry_button"
+    const val ClearFilterButton = "explore_clear_filter_button"
+    const val RecenterButton = "explore_recenter_button"
+    const val SelectedStopCard = "explore_selected_stop_card"
+    const val ProgressChallengeCard = "explore_progress_challenge_card"
+    const val StartJourneyButton = "explore_start_journey_button"
+    const val BottomBar = "explore_bottom_bar"
+
+    fun modeChip(mode: TransitMode?): String = "explore_mode_chip_${mode?.name ?: "ALL"}"
+}
