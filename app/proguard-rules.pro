@@ -1,21 +1,10 @@
-# Add project specific ProGuard rules here.
-# You can control the set of applied configuration files using the
-# proguardFiles setting in build.gradle.
+# Project-specific R8/ProGuard rules.
 #
-# For more details, see
-#   http://developer.android.com/guide/developing/tools/proguard.html
+# Consumer R8 rules are automatically merged from Hilt, Room, MapLibre Compose /
+# MapLibre Native FFI, kotlinx.serialization, OkHttp, and kotlinx.coroutines.
+# Apollo Kotlin 5 generates reflection-free Kotlin models and adapters.
 
-# If your project uses WebView with JS, uncomment the following
-# and specify the fully qualified class name to the JavaScript interface
-# class:
-#-keepclassmembers class fqcn.of.javascript.interface.for.webview {
-#   public *;
-#}
-
-# Uncomment this to preserve the line number information for
-# debugging stack traces.
-#-keepattributes SourceFile,LineNumberTable
-
-# If you keep the line number information, uncomment this to
-# hide the original source file name.
-#-renamesourcefileattribute SourceFile
+# Preserve line number tables so release stack traces can be deobfuscated with mapping.txt,
+# while hiding original source file names in the shipped APK.
+-keepattributes SourceFile,LineNumberTable
+-renamesourcefileattribute SourceFile
