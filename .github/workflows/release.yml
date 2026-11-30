@@ -106,7 +106,7 @@ jobs:
         with:
           validate-wrappers: true
 
-      - name: Build signed release APK and SHA-256 checksum
+      - name: Build signed release APK, SHA-256 checksum, and mapping.txt
         env:
           DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
@@ -130,8 +130,15 @@ jobs:
             exit 1
           fi
 
+          source_mapping="app/build/outputs/mapping/release/mapping.txt"
+          if [[ ! -f "$source_mapping" ]]; then
+            echo "::error::Expected R8 mapping file at ${source_mapping}, but it was not found."
+            exit 1
+          fi
+
           mkdir -p build/release
           cp "$source_apk" "build/release/${APK_NAME}"
+          cp "$source_mapping" "build/release/mapping.txt"
           (
             cd build/release
             sha256sum "${APK_NAME}" > "${APK_NAME}.sha256"
@@ -155,6 +162,7 @@ jobs:
           gh release create "$RELEASE_TAG" \
             "build/release/${APK_NAME}" \
             "build/release/${APK_NAME}.sha256" \
+            "build/release/mapping.txt" \
             --title "HSLNav ${RELEASE_TAG}" \
             --generate-notes
 
@@ -168,5 +176,5 @@ jobs:
             echo "### Release Summary"
             echo "- Outcome: **${{ job.status }}**"
             echo "- Tag: \`${RELEASE_TAG}\`"
-            echo "- Artifacts: \`${APK_NAME}\`, \`${APK_NAME}.sha256\`"
+            echo "- Artifacts: \`${APK_NAME}\`, \`${APK_NAME}.sha256\`, \`mapping.txt\`"
           } >> "$GITHUB_STEP_SUMMARY"
