@@ -38,7 +38,7 @@ tasks.register("detektBaseline") {
 
 val allowedProjectDependencies = mapOf(
     ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database", ":core:maps"),
-    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem"),
+    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:maps"),
     ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
     ":core:database" to emptySet(),
     ":core:network" to emptySet(),

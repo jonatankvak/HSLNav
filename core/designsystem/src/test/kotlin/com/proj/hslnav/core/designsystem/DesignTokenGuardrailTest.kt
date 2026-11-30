@@ -98,7 +98,6 @@ class DesignTokenGuardrailTest {
          * Shrink-only: remove each entry once migrated; never add new files here.
          */
         private val LEGACY_RAW_COLOR_ALLOWLIST = setOf(
-            "feature/explore/src/main/kotlin/com/proj/hslnav/feature/explore/ExploreScreen.kt",
             "core/maps/src/main/kotlin/com/proj/hslnav/core/maps/TransitMap.kt",
         )
 
