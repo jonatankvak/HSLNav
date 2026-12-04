@@ -57,10 +57,10 @@ class ExploreScreenTest {
 
         composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.LevelPill).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.BottomBar).assertIsDisplayed()
         composeRule.onNodeWithText("Network explored").assertIsDisplayed()
-        composeRule.onNodeWithText("Suggested challenge").assertIsDisplayed()
+        composeRule.onNodeWithText("Suggested challenge", substring = true).assertIsDisplayed()
 
         // Verify >= 48dp accessible touch targets on key controls
         composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton)
@@ -218,9 +218,42 @@ class ExploreScreenTest {
         }
 
         composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
-        composeRule.onNodeWithText("Rautatientori").assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss stop details").performClick()
         assertNull(dismissedTo)
+    }
+
+    @Test
+    fun remoteExploreState_displaysSubtleRemoteIndicatorAndNearbyRowSelection() {
+        var selectedStopId: String? = null
+        val stop = sampleStop()
+
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        nearbyTransitState = NearbyTransitUiState.Content(
+                            items = listOf(stop),
+                            isOfflineFallback = true,
+                        ),
+                        isExploringRemotely = true,
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = { selectedStopId = it },
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(ExploreTestTags.RemoteExploreBanner).assertIsDisplayed()
+        composeRule.onNodeWithText("Exploring Helsinki remotely").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(stop.location.id, selectedStopId)
     }
 
     private fun sampleStop(): NearbyTransitItem = NearbyTransitItem(

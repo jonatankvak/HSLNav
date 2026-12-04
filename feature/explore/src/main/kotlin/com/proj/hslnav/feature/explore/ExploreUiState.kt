@@ -9,7 +9,7 @@ import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitMode
 
 /**
- * Simulated progression and challenge data for the first playable Explore screen (JON-6).
+ * Simulated progression and challenge data for the first playable Explore screen.
  * Replaced by live [com.proj.hslnav.core.data.progression.ProgressionRepository] state once
  * journey recording is wired end-to-end.
  */
@@ -49,33 +49,36 @@ data class ExploreUiState(
     val selectedModeFilter: TransitMode? = null,
     val availableModeFilters: List<TransitMode> = DefaultModeFilters,
     val userPosition: GeoPoint = HelsinkiCenter,
+    val isExploringRemotely: Boolean = false,
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
     val currentTerritoryName: String = DefaultTerritoryName,
     val progress: SimulatedExplorationProgress = SimulatedExplorationProgress(),
     val selectedStopId: String? = null,
 ) {
-    val filteredItems: List<NearbyTransitItem>
+    private val nearbyLocations: List<NearbyTransitItem>
         get() {
             val content = nearbyTransitState as? NearbyTransitUiState.Content ?: return emptyList()
-            val filter = selectedModeFilter ?: return content.items
-            return content.items.filter { filter in it.location.modes }
+            return rollUpNearbyTransitItems(content.items)
+        }
+
+    val filteredItems: List<NearbyTransitItem>
+        get() {
+            val filter = selectedModeFilter ?: return nearbyLocations
+            return nearbyLocations.filter { filter in it.location.modes }
         }
 
     val isFilteredEmpty: Boolean
         get() = nearbyTransitState is NearbyTransitUiState.Content && filteredItems.isEmpty()
 
+    val isOfflineFallback: Boolean
+        get() = (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
+
     val mapItems: List<TransitMapItem>
-        get() = filteredItems.mapIndexed { index, item ->
-            TransitMapItem(
-                id = item.location.id,
-                name = item.location.name,
-                position = item.location.position,
-                kind = item.location.kind,
-                modes = item.location.modes,
-                discovered = isSimulatedDiscovered(item.location.id, index),
-            )
-        }
+        get() = mapNearbyItemsToMapItems(
+            items = filteredItems,
+            isDiscovered = ::isSimulatedDiscovered,
+        )
 
     val selectedItem: NearbyTransitItem?
         get() = selectedStopId?.let { id -> filteredItems.firstOrNull { it.location.id == id } }
