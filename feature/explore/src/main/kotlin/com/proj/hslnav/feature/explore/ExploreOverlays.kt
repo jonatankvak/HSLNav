@@ -14,6 +14,7 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -28,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavFilterChip
+import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
@@ -71,6 +73,12 @@ internal fun ExploreTopChrome(
             selectedMode = uiState.selectedModeFilter,
             onSelectMode = onSelectModeFilter,
         )
+
+        if (uiState.isExploringRemotely) {
+            RemoteExplorePill(
+                modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
+            )
+        }
 
         MapStatusOverlay(
             nearbyTransitState = uiState.nearbyTransitState,
@@ -141,6 +149,31 @@ private fun LevelIndicatorPill(
             style = MaterialTheme.typography.labelMedium,
             color = colors.inkSecondary,
             maxLines = 1,
+        )
+    }
+}
+
+@Composable
+private fun RemoteExplorePill(
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    HslNavMapOverlayPill(
+        modifier = modifier.testTag(ExploreTestTags.RemoteExploreBanner),
+        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
+    ) {
+        Icon(
+            imageVector = HslNavIcons.Explore,
+            contentDescription = null,
+            modifier = Modifier.size(14.dp),
+            tint = colors.accent,
+        )
+        Text(
+            text = "Exploring Helsinki remotely",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.inkSecondary,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }

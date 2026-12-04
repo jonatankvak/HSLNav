@@ -17,6 +17,8 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultNearbyTransitRepositoryTest {
+    private val offlineLoader = OfflineNearbyTransitLoader()
+
     @Test
     fun mapsNetworkModelsToDomainModels() = runTest {
         val repository = DefaultNearbyTransitRepository(
@@ -37,6 +39,7 @@ class DefaultNearbyTransitRepositoryTest {
                     ),
                 ),
             ),
+            offlineLoader,
         )
 
         val item = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow().items.single()
@@ -45,6 +48,27 @@ class DefaultNearbyTransitRepositoryTest {
         assertEquals(TransitLocationKind.STATION, item.location.kind)
         assertEquals(setOf(TransitMode.TRAIN, TransitMode.METRO), item.location.modes)
         assertEquals(140, item.walkingDistanceMeters)
+    }
+
+    @Test
+    fun fallsBackToOfflineHelsinkiDatasetWhenApiKeyIsBlank() = runTest {
+        val repository = DefaultNearbyTransitRepository(
+            object : NearbyTransitDataSource {
+                override suspend fun getNearbyTransit(
+                    latitude: Double,
+                    longitude: Double,
+                    radiusMeters: Int,
+                    forceRefresh: Boolean,
+                ): NetworkNearbyTransitData = throw NetworkFailure.Configuration()
+            },
+            offlineLoader,
+        )
+
+        val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+
+        assertTrue(data.isOfflineFallback)
+        assertTrue(data.items.isNotEmpty())
+        assertTrue(data.items.any { it.location.name == "Rautatientori" })
     }
 
     @Test
@@ -58,6 +82,7 @@ class DefaultNearbyTransitRepositoryTest {
                     forceRefresh: Boolean,
                 ): NetworkNearbyTransitData = throw NetworkFailure.Transport(IllegalStateException())
             },
+            offlineLoader,
         )
 
         assertTrue(repository.getNearbyTransit(60.17, 24.94, 800).exceptionOrNull() is NearbyTransitFailure.Connection)
@@ -78,6 +103,7 @@ class DefaultNearbyTransitRepositoryTest {
                     cause = IllegalStateException(),
                 )
             },
+            offlineLoader,
         )
 
         val error = repository.getNearbyTransit(60.17, 24.94, 800).exceptionOrNull()
@@ -88,7 +114,7 @@ class DefaultNearbyTransitRepositoryTest {
     @Test
     fun rejectsInvalidInputBeforeCallingNetwork() = runTest {
         val dataSource = FakeDataSource(NetworkNearbyTransitData(emptyList()))
-        val result = DefaultNearbyTransitRepository(dataSource)
+        val result = DefaultNearbyTransitRepository(dataSource, offlineLoader)
             .getNearbyTransit(Double.NaN, 24.94, 800)
 
         assertTrue(result.exceptionOrNull() is NearbyTransitFailure.InvalidQuery)
@@ -106,6 +132,7 @@ class DefaultNearbyTransitRepositoryTest {
                     forceRefresh: Boolean,
                 ): NetworkNearbyTransitData = throw CancellationException()
             },
+            offlineLoader,
         ).getNearbyTransit(60.17, 24.94, 800)
     }
 }

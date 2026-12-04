@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.NearbyTransitFailure
 import com.proj.hslnav.core.data.NearbyTransitRepository
+import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
@@ -49,7 +50,7 @@ class ExploreViewModelTest {
         )
         val territories = FakeTerritoryRepository(listOf(centralTerritory(), kallioTerritory()))
 
-        val viewModel = ExploreViewModel(repository, territories)
+        val viewModel = createViewModel(repository, territories)
         assertEquals(NearbyTransitUiState.Loading, viewModel.uiState.value.nearbyTransitState)
         assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
         assertEquals(2, viewModel.uiState.value.territories.size)
@@ -76,7 +77,7 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             responses = ArrayDeque(listOf(Result.success(NearbyTransitData(sampleItems())))),
         )
-        val viewModel = ExploreViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
         advanceUntilIdle()
 
         viewModel.onSelectStop("HSL:1020601")
@@ -110,7 +111,7 @@ class ExploreViewModelTest {
                 ),
             ),
         )
-        val viewModel = ExploreViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
         advanceUntilIdle()
 
         val errorState = viewModel.uiState.value.nearbyTransitState as NearbyTransitUiState.Error
@@ -129,7 +130,7 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             responses = ArrayDeque(listOf(Result.success(NearbyTransitData(emptyList())))),
         )
-        val viewModel = ExploreViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
         advanceUntilIdle()
 
         assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
@@ -140,13 +141,54 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             responses = ArrayDeque(listOf(Result.success(NearbyTransitData(emptyList())))),
         )
-        val viewModel = ExploreViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
         assertEquals(0, viewModel.uiState.value.recenterRequest)
 
         viewModel.onRecenterMap()
         viewModel.onRecenterMap()
         assertEquals(2, viewModel.uiState.value.recenterRequest)
     }
+
+    @Test
+    fun deviceLocationUpdates_applyHslGeofenceAndReloadWhenAnchorChanges() = runTest(testDispatcher) {
+        val kallioPoint = GeoPoint(latitude = 60.1840, longitude = 24.9500)
+        val outsideHsl = GeoPoint(latitude = 37.4220, longitude = -122.0841)
+        val repository = FakeNearbyTransitRepository(
+            responses = ArrayDeque(
+                listOf(
+                    Result.success(NearbyTransitData(sampleItems())),
+                    Result.success(NearbyTransitData(sampleItems())),
+                    Result.success(NearbyTransitData(sampleItems())),
+                ),
+            ),
+        )
+        val viewModel = createViewModel(repository, FakeTerritoryRepository(listOf(centralTerritory())))
+        advanceUntilIdle()
+
+        // Default startup without device GPS fix anchors to Central Helsinki remotely.
+        assertTrue(viewModel.uiState.value.isExploringRemotely)
+
+        // Device inside HSL Region clears remote mode and reloads around device position.
+        viewModel.onDeviceLocationUpdated(kallioPoint)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.isExploringRemotely)
+        assertEquals(kallioPoint, viewModel.uiState.value.userPosition)
+
+        // Device outside HSL Region re-anchors to Central Helsinki with remote indicator.
+        viewModel.onDeviceLocationUpdated(outsideHsl)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isExploringRemotely)
+        assertEquals(3, repository.forceRefreshCalls.size)
+    }
+
+    private fun createViewModel(
+        repository: NearbyTransitRepository,
+        territories: TerritoryRepository,
+    ): ExploreViewModel = ExploreViewModel(
+        nearbyTransitRepository = repository,
+        territoryRepository = territories,
+        locationResolver = ExploreLocationResolver(territories),
+    )
 
     private fun sampleItems(): List<NearbyTransitItem> = listOf(
         NearbyTransitItem(
@@ -228,6 +270,7 @@ class ExploreViewModelTest {
     ) : TerritoryRepository {
         override fun getTerritories(): List<Territory> = territories
 
-        override fun findTerritory(position: GeoPoint): Territory? = territories.firstOrNull()
+        override fun findTerritory(position: GeoPoint): Territory? =
+            TerritoryMatcher.findTerritory(position, territories)
     }
 }

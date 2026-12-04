@@ -33,6 +33,7 @@ private fun ExploreScreenPopulatedPreview() {
             uiState = ExploreUiState(
                 nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
                 selectedStopId = sampleStop.location.id,
+                isExploringRemotely = true,
             ),
             onSelectModeFilter = {},
             onSelectStop = {},

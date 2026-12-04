@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.NearbyTransitRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
-import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
@@ -23,15 +22,25 @@ import kotlinx.coroutines.launch
 class ExploreViewModel @Inject constructor(
     private val nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
+    private val locationResolver: ExploreLocationResolver,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(createInitialState())
+    private val _uiState = MutableStateFlow(createInitialState(devicePosition = null))
     val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
 
     private var loadJob: Job? = null
 
     init {
         loadNearbyTransit(forceRefresh = false)
+    }
+
+    fun onDeviceLocationUpdated(devicePosition: GeoPoint?) {
+        val resolved = locationResolver.resolve(devicePosition)
+        val previousPosition = _uiState.value.userPosition
+        _uiState.update { it.withResolvedLocation(resolved) }
+        if (resolved.anchorPosition != previousPosition) {
+            loadNearbyTransit(forceRefresh = false)
+        }
     }
 
     fun onSelectModeFilter(mode: TransitMode?) {
@@ -78,14 +87,19 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
-    private fun createInitialState(initialPosition: GeoPoint = HelsinkiCenter): ExploreUiState {
-        val territories = territoryRepository.getTerritories()
-        val currentTerritory = territoryRepository.findTerritory(initialPosition)
-        val overlays = territories.map { territory ->
+    private fun createInitialState(devicePosition: GeoPoint?): ExploreUiState =
+        ExploreUiState().withResolvedLocation(locationResolver.resolve(devicePosition))
+
+    private fun ExploreUiState.withResolvedLocation(
+        resolved: ResolvedExploreLocation,
+    ): ExploreUiState {
+        val currentTerritory = territoryRepository.findTerritory(resolved.anchorPosition)
+        val overlays = territoryRepository.getTerritories().map { territory ->
             territory.toOverlay(isCurrent = territory.id == currentTerritory?.id)
         }
-        return ExploreUiState(
-            userPosition = initialPosition,
+        return copy(
+            userPosition = resolved.anchorPosition,
+            isExploringRemotely = resolved.isExploringRemotely,
             territories = overlays,
             currentTerritoryName = currentTerritory?.name ?: ExploreUiState.DefaultTerritoryName,
         )

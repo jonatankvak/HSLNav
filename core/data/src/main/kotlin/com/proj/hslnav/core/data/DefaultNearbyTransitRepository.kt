@@ -15,7 +15,9 @@ import kotlinx.coroutines.CancellationException
 
 class DefaultNearbyTransitRepository @Inject constructor(
     private val dataSource: NearbyTransitDataSource,
+    private val offlineLoader: OfflineNearbyTransitLoader,
 ) : NearbyTransitRepository {
+
     override suspend fun getNearbyTransit(
         latitude: Double,
         longitude: Double,
@@ -39,6 +41,8 @@ class DefaultNearbyTransitRepository @Inject constructor(
             )
         } catch (error: CancellationException) {
             throw error
+        } catch (_: NetworkFailure.Configuration) {
+            Result.success(offlineLoader.getNearbyTransit(latitude, longitude, radiusMeters))
         } catch (error: NetworkFailure) {
             Result.failure(error.toDataFailure())
         } catch (error: IllegalArgumentException) {

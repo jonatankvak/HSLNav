@@ -1,0 +1,178 @@
+[
+  {
+    "id": "HSL:1000001",
+    "name": "Rautatientori",
+    "lat": 60.1712,
+    "lon": 24.9414,
+    "kind": "STATION",
+    "modes": ["METRO", "TRAIN", "TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020451",
+    "name": "Rautatieasema",
+    "lat": 60.1704,
+    "lon": 24.9403,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020452",
+    "name": "Lasipalatsi",
+    "lat": 60.1700,
+    "lon": 24.9367,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020453",
+    "name": "Ylioppilastalo",
+    "lat": 60.1687,
+    "lon": 24.9409,
+    "kind": "STOP",
+    "modes": ["TRAM"]
+  },
+  {
+    "id": "HSL:1020454",
+    "name": "Aleksanterinkatu",
+    "lat": 60.1688,
+    "lon": 24.9447,
+    "kind": "STOP",
+    "modes": ["TRAM"]
+  },
+  {
+    "id": "HSL:1000002",
+    "name": "Kamppi",
+    "lat": 60.1689,
+    "lon": 24.9317,
+    "kind": "STATION",
+    "modes": ["METRO", "BUS", "TRAM"]
+  },
+  {
+    "id": "HSL:1000003",
+    "name": "Helsingin yliopisto",
+    "lat": 60.1713,
+    "lon": 24.9478,
+    "kind": "STATION",
+    "modes": ["METRO", "TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020459",
+    "name": "Bulevardi",
+    "lat": 60.1643,
+    "lon": 24.9395,
+    "kind": "STOP",
+    "modes": ["TRAM"]
+  },
+  {
+    "id": "HSL:1020110",
+    "name": "Erottaja",
+    "lat": 60.1665,
+    "lon": 24.9437,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020112",
+    "name": "Simonkatu",
+    "lat": 60.1695,
+    "lon": 24.9348,
+    "kind": "STOP",
+    "modes": ["TRAM"]
+  },
+  {
+    "id": "HSL:1020115",
+    "name": "Elielinaukio",
+    "lat": 60.1715,
+    "lon": 24.9391,
+    "kind": "STOP",
+    "modes": ["BUS"]
+  },
+  {
+    "id": "HSL:1020118",
+    "name": "Kaisaniemenpuisto",
+    "lat": 60.1726,
+    "lon": 24.9465,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020120",
+    "name": "Kansallismuseo",
+    "lat": 60.1749,
+    "lon": 24.9324,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020455",
+    "name": "Senaatintori",
+    "lat": 60.1689,
+    "lon": 24.9524,
+    "kind": "STOP",
+    "modes": ["TRAM"]
+  },
+  {
+    "id": "HSL:1000200",
+    "name": "Kauppatori",
+    "lat": 60.1674,
+    "lon": 24.9553,
+    "kind": "STOP",
+    "modes": ["FERRY", "TRAM"]
+  },
+  {
+    "id": "HSL:1020125",
+    "name": "Fredrikinkatu",
+    "lat": 60.1656,
+    "lon": 24.9334,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1000004",
+    "name": "Hakaniemi",
+    "lat": 60.1795,
+    "lon": 24.9506,
+    "kind": "STATION",
+    "modes": ["METRO", "TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020461",
+    "name": "Töölöntori",
+    "lat": 60.1795,
+    "lon": 24.9248,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1020462",
+    "name": "Ooppera",
+    "lat": 60.1812,
+    "lon": 24.9293,
+    "kind": "STOP",
+    "modes": ["TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1000011",
+    "name": "Ruoholahti",
+    "lat": 60.1632,
+    "lon": 24.9154,
+    "kind": "STATION",
+    "modes": ["METRO", "TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1000005",
+    "name": "Sörnäinen",
+    "lat": 60.1877,
+    "lon": 24.9612,
+    "kind": "STATION",
+    "modes": ["METRO", "TRAM", "BUS"]
+  },
+  {
+    "id": "HSL:1000101",
+    "name": "Pasila",
+    "lat": 60.1988,
+    "lon": 24.9336,
+    "kind": "STATION",
+    "modes": ["TRAIN", "TRAM", "BUS"]
+  }
+]
