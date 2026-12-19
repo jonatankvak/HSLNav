@@ -1,20 +1,15 @@
 package com.proj.hslnav.core.designsystem
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.tooling.preview.Preview
 
 // Previews live in the debug source set so they (and ui-tooling) never ship in release builds.
@@ -30,7 +25,7 @@ private fun HslNavBottomBarPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
 private fun HslNavControlsPreview() {
     HslNavTheme {
@@ -40,12 +35,26 @@ private fun HslNavControlsPreview() {
                 .padding(HslNavDimens.Space16),
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
         ) {
-            HslNavProgressBar(progress = 0.34f)
+            HslNavProgressBar(progress = 0.65f, fillColor = HslNavTheme.colors.reward)
             Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
-                HslNavCheckbox(checked = true, onCheckedChange = {})
-                HslNavCheckbox(checked = false, onCheckedChange = {})
-                HslNavFilterChip(label = "Metro", selected = true, onClick = {})
-                HslNavFilterChip(label = "Tram", selected = false, onClick = {})
+                HslNavFilterChip(
+                    label = "Metro",
+                    selected = true,
+                    onClick = {},
+                    modeTone = HslNavModeTone.Metro,
+                )
+                HslNavFilterChip(
+                    label = "Tram",
+                    selected = true,
+                    onClick = {},
+                    modeTone = HslNavModeTone.Tram,
+                )
+                HslNavFilterChip(
+                    label = "Bus",
+                    selected = false,
+                    onClick = {},
+                    modeTone = HslNavModeTone.Bus,
+                )
             }
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -63,7 +72,7 @@ private fun HslNavControlsPreview() {
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF2F3F0)
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
 private fun HslNavMapChromePreview() {
     HslNavTheme {
@@ -71,30 +80,27 @@ private fun HslNavMapChromePreview() {
             modifier = Modifier.padding(HslNavDimens.Space16),
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
         ) {
-            HslNavMapOverlayPill {
-                Box(
-                    modifier = Modifier
-                        .size(HslNavDimens.LiveDotSize)
-                        .clip(CircleShape)
-                        .background(HslNavTheme.colors.accent),
+            Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+                HslNavLevelHudPill(
+                    level = 8,
+                    totalXp = 1820,
+                    levelProgressFraction = 0.82f,
                 )
-                Text(
-                    text = "Central Helsinki",
-                    style = MaterialTheme.typography.titleSmall,
-                    color = HslNavTheme.colors.inkPrimary,
-                )
-                HslNavTabularText(
-                    text = "9 / 16",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HslNavTheme.colors.inkMuted,
-                )
+                HslNavRecenterFab(onClick = {})
             }
-            HslNavLiveRecordingPill(elapsedText = "06:42")
+            HslNavChallengeCard(
+                eyebrow = "Suggested challenge",
+                title = "Discover 1 Tram stop nearby",
+                subtitle = "Ride past Kallion virastotalo · 0 / 1 stop",
+                xpRewardLabel = "+50 XP",
+                modeTone = HslNavModeTone.Tram,
+            )
+            HslNavLiveRecordingPill(elapsedText = "12:48")
         }
     }
 }
 
-@Preview(showBackground = true, backgroundColor = 0xFFF4F6F8)
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
 private fun HslNavSurfaceCardAndRowsPreview() {
     HslNavTheme {
@@ -105,20 +111,14 @@ private fun HslNavSurfaceCardAndRowsPreview() {
             contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space4),
         ) {
             HslNavListRow(
-                title = "Hakaniemi",
-                subtitle = "Station · Kallio & Sörnäinen",
+                title = "Kallion virastotalo",
+                subtitle = "Tram · 120 m away",
                 leading = { HslNavCheckbox(checked = true, onCheckedChange = null) },
-                trailing = {
-                    HslNavTabularText(
-                        text = "New · +10 XP",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = HslNavTheme.colors.accentOnSoft,
-                    )
-                },
+                trailing = { HslNavXpPill(text = "+10 XP") },
             )
             HslNavListRow(
-                title = "Kallion virastotalo",
-                subtitle = "Stop · Excluded",
+                title = "Hakaniemi",
+                subtitle = "Metro · Tram · Visited",
                 muted = true,
                 showTopDivider = true,
                 leading = { HslNavCheckbox(checked = false, onCheckedChange = null) },

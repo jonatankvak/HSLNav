@@ -189,6 +189,7 @@ private fun ExploreMapStage(
 
         if (expansionFraction < 0.85f) {
             ExploreMapActionOverlay(
+                progress = uiState.progress,
                 selectedItem = uiState.selectedItem,
                 isSelectedItemDiscovered = uiState.isSelectedItemDiscovered,
                 showRestoreSheetPill = sheetState.currentValue == SheetValue.Hidden,

@@ -7,10 +7,12 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavColors
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.TransitMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -49,7 +51,7 @@ fun TransitMap(
     modifier: Modifier = Modifier,
     territories: List<TerritoryOverlay> = emptyList(),
     journeyTrails: List<JourneyTrail> = emptyList(),
-    styleUri: String = OpenFreeMapPositronStyleUri,
+    styleUri: String = OpenFreeMapLibertyStyleUri,
     onItemClick: ((String) -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
@@ -118,40 +120,49 @@ private fun TerritoryLayers(
     val inProgressSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.inProgress))
     val claimedSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.claimed))
 
+    // Unclaimed territory: subtle 10% slate mist veil + dashed muted boundary
+    FillLayer(
+        id = TerritoriesUnclaimedFillLayer,
+        source = unclaimedSource,
+        color = const(colors.borderStrong),
+        opacity = const(0.10f),
+    )
     LineLayer(
         id = TerritoriesUnclaimedBorderLayer,
         source = unclaimedSource,
-        color = const(colors.hairline),
-        width = const(1.dp),
+        color = const(colors.inkMuted),
+        width = const(1.5.dp),
         dasharray = const(listOf(4f, 3f)),
     )
 
+    // In-progress territory: soft 12% Reward Gold tint + 1.5dp gold boundary
     FillLayer(
         id = TerritoriesInProgressFillLayer,
         source = inProgressSource,
-        color = const(colors.accent),
-        opacity = const(0.07f),
+        color = const(colors.reward),
+        opacity = const(0.12f),
     )
     LineLayer(
         id = TerritoriesInProgressBorderLayer,
         source = inProgressSource,
-        color = const(colors.accent),
-        opacity = const(0.30f),
-        width = const(1.dp),
+        color = const(colors.reward),
+        opacity = const(0.85f),
+        width = const(1.5.dp),
     )
 
+    // Claimed territory: crisp clear map with subtle 8% accent edge + 2dp Tram Green boundary
     FillLayer(
         id = TerritoriesClaimedFillLayer,
         source = claimedSource,
-        color = const(colors.accent),
-        opacity = const(0.15f),
+        color = const(colors.action),
+        opacity = const(0.08f),
     )
     LineLayer(
         id = TerritoriesClaimedBorderLayer,
         source = claimedSource,
-        color = const(colors.accent),
-        opacity = const(0.55f),
-        width = const(1.5.dp),
+        color = const(colors.action),
+        opacity = const(0.90f),
+        width = const(2.dp),
     )
 }
 
@@ -163,18 +174,26 @@ private fun JourneyTrailLayers(
     val trailSource = rememberGeoJsonSource(data = GeoJsonData.Features(trails))
 
     LineLayer(
+        id = JourneyTrailInkCasingLayer,
+        source = trailSource,
+        color = const(colors.borderStrong),
+        width = const(8.dp),
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round),
+    )
+    LineLayer(
         id = JourneyTrailCasingLayer,
         source = trailSource,
         color = const(colors.surface),
-        width = const(5.5.dp),
+        width = const(6.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
     LineLayer(
         id = JourneyTrailLayer,
         source = trailSource,
-        color = const(colors.accent),
-        width = const(3.5.dp),
+        color = const(colors.action),
+        width = const(4.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
@@ -186,12 +205,11 @@ private fun TransitLocationLayers(
     colors: HslNavColors,
     onItemClick: ((String) -> Unit)?,
 ) {
+    val undiscoveredGlintSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscoveredNearbyGlint))
     val undiscoveredSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscovered))
     val newlyDiscoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStops))
     val newlyDiscoveredStationsSource =
         rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStations))
-    val discoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStops))
-    val discoveredStationsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStations))
 
     val clickHandler: (List<Feature<Geometry, JsonObject?>>) -> ClickResult = { features ->
         val clickedId = features.firstOrNull()?.properties?.get(PropertyId)?.jsonPrimitive?.contentOrNull
@@ -203,52 +221,100 @@ private fun TransitLocationLayers(
         }
     }
 
+    // Subtle Reward Gold glint beacon behind up to 4 nearby undiscovered targets
+    CircleLayer(
+        id = UndiscoveredGlintLayer,
+        source = undiscoveredGlintSource,
+        radius = const(11.dp),
+        color = const(colors.reward),
+        opacity = const(0.24f),
+        strokeColor = const(colors.reward),
+        strokeWidth = const(1.5.dp),
+    )
+
+    // Hollow undiscovered stops: white fill + 2dp undiscoveredPin stroke
     CircleLayer(
         id = UndiscoveredLayer,
         source = undiscoveredSource,
-        radius = const(3.5.dp),
+        radius = const(4.5.dp),
         color = const(colors.surface),
         strokeColor = const(colors.undiscoveredPin),
-        strokeWidth = const(1.5.dp),
-        hitPadding = 16.dp,
-        onClick = { features -> clickHandler(features) },
-    )
-
-    CircleLayer(
-        id = NewlyDiscoveredStopsHaloLayer,
-        source = newlyDiscoveredStopsSource,
-        radius = const(10.dp),
-        color = const(colors.accent),
-        opacity = const(0.20f),
-    )
-    CircleLayer(
-        id = NewlyDiscoveredStationsHaloLayer,
-        source = newlyDiscoveredStationsSource,
-        radius = const(12.dp),
-        color = const(colors.accent),
-        opacity = const(0.20f),
-    )
-
-    CircleLayer(
-        id = DiscoveredStopsLayer,
-        source = discoveredStopsSource,
-        radius = const(5.dp),
-        color = const(colors.accent),
-        strokeColor = const(colors.surface),
-        strokeWidth = const(1.5.dp),
-        hitPadding = 16.dp,
-        onClick = { features -> clickHandler(features) },
-    )
-    CircleLayer(
-        id = DiscoveredStationsLayer,
-        source = discoveredStationsSource,
-        radius = const(7.dp),
-        color = const(colors.accent),
-        strokeColor = const(colors.surface),
         strokeWidth = const(2.dp),
         hitPadding = 16.dp,
         onClick = { features -> clickHandler(features) },
     )
+
+    // Gold celebration ripple halos for newly discovered stops/stations
+    CircleLayer(
+        id = NewlyDiscoveredStopsHaloLayer,
+        source = newlyDiscoveredStopsSource,
+        radius = const(12.dp),
+        color = const(colors.reward),
+        opacity = const(0.26f),
+    )
+    CircleLayer(
+        id = NewlyDiscoveredStationsHaloLayer,
+        source = newlyDiscoveredStationsSource,
+        radius = const(15.dp),
+        color = const(colors.reward),
+        opacity = const(0.26f),
+    )
+
+    // Discovered stops per authentic HSL transport mode (white inner halo + dark ink outer ring)
+    TransitMode.entries.forEach { mode ->
+        val stopFeatures = buckets.discoveredStopsByMode[mode] ?: FeatureCollection(emptyList())
+        val stopSource = rememberGeoJsonSource(data = GeoJsonData.Features(stopFeatures))
+        val modeColor = colors.pinColorFor(mode)
+
+        CircleLayer(
+            id = "${DiscoveredStopsRingPrefix}${mode.name.lowercase()}",
+            source = stopSource,
+            radius = const(7.5.dp),
+            color = const(colors.surface),
+            strokeColor = const(colors.borderStrong),
+            strokeWidth = const(1.5.dp),
+        )
+        CircleLayer(
+            id = "${DiscoveredStopsLayerPrefix}${mode.name.lowercase()}",
+            source = stopSource,
+            radius = const(5.dp),
+            color = const(modeColor),
+            hitPadding = 16.dp,
+            onClick = { features -> clickHandler(features) },
+        )
+    }
+
+    // Multi-mode hubs & stations: 25%+ larger double-ring hub halo using mode precedence
+    TransitMode.entries.forEach { mode ->
+        val stationFeatures = buckets.discoveredStationsByMode[mode] ?: FeatureCollection(emptyList())
+        val stationSource = rememberGeoJsonSource(data = GeoJsonData.Features(stationFeatures))
+        val modeColor = colors.pinColorFor(mode)
+
+        CircleLayer(
+            id = "${DiscoveredStationsOuterRingPrefix}${mode.name.lowercase()}",
+            source = stationSource,
+            radius = const(10.5.dp),
+            color = const(colors.surface),
+            strokeColor = const(colors.borderStrong),
+            strokeWidth = const(1.5.dp),
+        )
+        CircleLayer(
+            id = "${DiscoveredStationsLayerPrefix}${mode.name.lowercase()}",
+            source = stationSource,
+            radius = const(7.5.dp),
+            color = const(modeColor),
+            strokeColor = const(colors.borderStrong),
+            strokeWidth = const(1.5.dp),
+            hitPadding = 16.dp,
+            onClick = { features -> clickHandler(features) },
+        )
+        CircleLayer(
+            id = "${DiscoveredStationsCenterPipPrefix}${mode.name.lowercase()}",
+            source = stationSource,
+            radius = const(2.2.dp),
+            color = const(colors.surface),
+        )
+    }
 }
 
 @Composable
@@ -261,31 +327,55 @@ private fun UserLocationPuckLayers(
     CircleLayer(
         id = UserHaloLayer,
         source = userSource,
-        radius = const(14.dp),
-        color = const(colors.accent),
+        radius = const(16.dp),
+        color = const(colors.modeBus),
         opacity = const(0.16f),
+        strokeColor = const(colors.modeBus),
+        strokeWidth = const(1.dp),
+    )
+    CircleLayer(
+        id = UserRingLayer,
+        source = userSource,
+        radius = const(8.5.dp),
+        color = const(colors.surface),
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(1.5.dp),
     )
     CircleLayer(
         id = UserPuckLayer,
         source = userSource,
-        radius = const(6.5.dp),
-        color = const(colors.accent),
-        strokeColor = const(colors.surface),
-        strokeWidth = const(2.5.dp),
+        radius = const(5.dp),
+        color = const(colors.modeBus),
     )
 }
 
+private fun HslNavColors.pinColorFor(mode: TransitMode): Color = when (mode) {
+    TransitMode.METRO -> modeMetro
+    TransitMode.TRAM -> modeTram
+    TransitMode.BUS -> modeBus
+    TransitMode.TRAIN -> modeRail
+    TransitMode.FERRY -> modeFerry
+    TransitMode.OTHER -> action
+}
+
+private const val TerritoriesUnclaimedFillLayer = "hslnav-territories-unclaimed-fill"
 private const val TerritoriesUnclaimedBorderLayer = "hslnav-territories-unclaimed-border"
 private const val TerritoriesInProgressFillLayer = "hslnav-territories-in-progress-fill"
 private const val TerritoriesInProgressBorderLayer = "hslnav-territories-in-progress-border"
 private const val TerritoriesClaimedFillLayer = "hslnav-territories-claimed-fill"
 private const val TerritoriesClaimedBorderLayer = "hslnav-territories-claimed-border"
+private const val JourneyTrailInkCasingLayer = "hslnav-journey-trail-ink-casing"
 private const val JourneyTrailCasingLayer = "hslnav-journey-trail-casing"
 private const val JourneyTrailLayer = "hslnav-journey-trail"
+private const val UndiscoveredGlintLayer = "hslnav-undiscovered-glint"
 private const val UndiscoveredLayer = "hslnav-undiscovered-stops"
 private const val NewlyDiscoveredStopsHaloLayer = "hslnav-newly-discovered-stops-halo"
 private const val NewlyDiscoveredStationsHaloLayer = "hslnav-newly-discovered-stations-halo"
-private const val DiscoveredStopsLayer = "hslnav-discovered-stops"
-private const val DiscoveredStationsLayer = "hslnav-discovered-stations"
+private const val DiscoveredStopsRingPrefix = "hslnav-discovered-stops-ring-"
+private const val DiscoveredStopsLayerPrefix = "hslnav-discovered-stops-"
+private const val DiscoveredStationsOuterRingPrefix = "hslnav-discovered-stations-outer-"
+private const val DiscoveredStationsLayerPrefix = "hslnav-discovered-stations-"
+private const val DiscoveredStationsCenterPipPrefix = "hslnav-discovered-stations-pip-"
 private const val UserHaloLayer = "hslnav-user-location-halo"
+private const val UserRingLayer = "hslnav-user-location-ring"
 private const val UserPuckLayer = "hslnav-user-location-puck"

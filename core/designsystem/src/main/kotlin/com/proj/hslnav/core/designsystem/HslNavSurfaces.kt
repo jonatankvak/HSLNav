@@ -1,15 +1,20 @@
 package com.proj.hslnav.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -21,7 +26,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -31,15 +38,36 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 
 /**
- * Flat white card with a 1 dp hairline border. Use [floatingOverMap] only when the card sits on
- * top of the map (adds a soft shadow); on regular screens cards stay flat. Never nest cards.
+ * Draws a crisp, zero-blur **Street Tactile** bottom offset shadow (`3.dp` for floating cards,
+ * `2.dp` for active chips/stamps) in solid asphalt ink (`#14191F`).
+ */
+fun Modifier.tactileOffsetShadow(
+    offsetY: Dp,
+    cornerRadius: Dp,
+    color: Color,
+): Modifier = drawBehind {
+    val radiusPx = cornerRadius.toPx().coerceAtMost(size.minDimension / 2f)
+    drawRoundRect(
+        color = color,
+        topLeft = Offset(x = 0f, y = offsetY.toPx()),
+        size = size,
+        cornerRadius = CornerRadius(x = radiusPx, y = radiusPx),
+    )
+}
+
+/**
+ * Crisp Street Tactile card with a `1.5.dp` asphalt ink outline (`borderStrong`). When
+ * [floatingOverMap] is `true`, adds a `3.dp` solid bottom offset shadow for sunlit poster
+ * crispness over the Helsinki map. Never nest bordered cards inside sheets or lists.
  */
 @Composable
 fun HslNavSurfaceCard(
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(HslNavDimens.RadiusCard),
+    cornerRadius: Dp = HslNavDimens.RadiusCard,
     containerColor: Color = HslNavTheme.colors.surface,
-    borderColor: Color = HslNavTheme.colors.hairline,
+    borderColor: Color = HslNavTheme.colors.borderStrong,
+    borderWidth: Dp = HslNavDimens.BorderStrong,
     floatingOverMap: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(
         horizontal = HslNavDimens.Space16,
@@ -49,14 +77,11 @@ fun HslNavSurfaceCard(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HslNavTheme.colors
-
     val shadowModifier = if (floatingOverMap) {
-        val shadowTint = colors.inkPrimary.copy(alpha = HslNavDimens.MapFloatShadowAlpha)
-        Modifier.shadow(
-            elevation = HslNavDimens.MapFloatElevation,
-            shape = shape,
-            ambientColor = shadowTint,
-            spotColor = shadowTint,
+        Modifier.tactileOffsetShadow(
+            offsetY = HslNavDimens.TactileLip,
+            cornerRadius = cornerRadius,
+            color = colors.borderStrong,
         )
     } else {
         Modifier
@@ -72,12 +97,13 @@ fun HslNavSurfaceCard(
 
     Surface(
         modifier = modifier
+            .padding(bottom = if (floatingOverMap) HslNavDimens.TactileLip else 0.dp)
             .then(shadowModifier)
             .then(clickModifier),
         shape = shape,
         color = containerColor,
         contentColor = colors.inkPrimary,
-        border = BorderStroke(HslNavDimens.Hairline, borderColor),
+        border = BorderStroke(borderWidth, borderColor),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -85,6 +111,107 @@ fun HslNavSurfaceCard(
             modifier = Modifier.padding(contentPadding),
             content = content,
         )
+    }
+}
+
+/**
+ * Floating **Suggested Challenge** card from `DESIGN.md` §7.1: crisp white card with `1.5.dp`
+ * ink border, `3.dp` solid bottom offset shadow, left vertical HSL mode-color stripe, and Gold
+ * XP reward pill.
+ */
+@Composable
+fun HslNavChallengeCard(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    xpRewardLabel: String,
+    modifier: Modifier = Modifier,
+    modeTone: HslNavModeTone = HslNavModeTone.Tram,
+    floatingOverMap: Boolean = true,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = HslNavTheme.colors
+    val modeColors = colors.modeColors(modeTone)
+    val shape = RoundedCornerShape(HslNavDimens.RadiusCard)
+
+    val shadowModifier = if (floatingOverMap) {
+        Modifier.tactileOffsetShadow(
+            offsetY = HslNavDimens.TactileLip,
+            cornerRadius = HslNavDimens.RadiusCard,
+            color = colors.borderStrong,
+        )
+    } else {
+        Modifier
+    }
+    val clickModifier = if (onClick != null) {
+        Modifier
+            .clip(shape)
+            .clickable(role = Role.Button, onClick = onClick)
+    } else {
+        Modifier
+    }
+
+    Surface(
+        modifier = modifier
+            .padding(bottom = if (floatingOverMap) HslNavDimens.TactileLip else 0.dp)
+            .then(shadowModifier)
+            .then(clickModifier),
+        shape = shape,
+        color = colors.surface,
+        contentColor = colors.inkPrimary,
+        border = BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(IntrinsicSize.Min),
+        ) {
+            Box(
+                modifier = Modifier
+                    .width(HslNavDimens.ChallengeStripeWidth)
+                    .fillMaxHeight()
+                    .background(modeColors.fill),
+            )
+            Column(
+                modifier = Modifier
+                    .weight(1f)
+                    .padding(horizontal = 14.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = eyebrow,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = modeColors.onSoft,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+                    Spacer(modifier = Modifier.width(HslNavDimens.Space8))
+                    HslNavXpPill(text = xpRewardLabel)
+                }
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.inkPrimary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                HslNavTabularText(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
     }
 }
 
@@ -102,8 +229,8 @@ fun HslNavHairlineDivider(
 }
 
 /**
- * Full-width list row used instead of nested cards (nearby stops, review stops, journey history).
- * Titles and subtitles are single-line and ellipsized, since Helsinki stop names can be long.
+ * Quiet full-width list row separated by `1.dp` hairline dividers (never nested bordered cards).
+ * Titles and subtitles are single-line and ellipsized since Helsinki stop names can be long.
  */
 @Composable
 fun HslNavListRow(
@@ -114,7 +241,7 @@ fun HslNavListRow(
     showTopDivider: Boolean = false,
     showBottomDivider: Boolean = false,
     dividerStartIndent: Dp = 0.dp,
-    contentPadding: PaddingValues = PaddingValues(vertical = 14.dp),
+    contentPadding: PaddingValues = PaddingValues(vertical = 12.dp),
     leading: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null,

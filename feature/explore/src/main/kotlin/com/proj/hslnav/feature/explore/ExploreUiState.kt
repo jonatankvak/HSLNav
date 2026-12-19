@@ -28,6 +28,13 @@ data class SimulatedExplorationProgress(
     val challengeTargetCount: Int = 3,
     val challengeXpReward: Int = 50,
 ) {
+    val levelProgressFraction: Float
+        get() = if (xpForNextLevel <= 0) {
+            1f
+        } else {
+            (xpIntoCurrentLevel.toFloat() / xpForNextLevel).coerceIn(0f, 1f)
+        }
+
     val explorationProgressFraction: Float
         get() = if (totalAreaStopsCount <= 0) {
             0f

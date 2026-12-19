@@ -52,7 +52,7 @@ class DesignTokenGuardrailTest {
             relativePath = "feature/profile/src/main/kotlin/ProfileScreen.kt",
             content = """
                 package com.proj.hslnav.feature.profile
-                val accent = HslNavTheme.colors.accent
+                val action = HslNavTheme.colors.action
                 val clear = Color.Transparent
                 val unset = Color.Unspecified
             """.trimIndent(),
@@ -64,12 +64,7 @@ class DesignTokenGuardrailTest {
     @Test
     fun repository_conformsToDesignTokenGuardrails() {
         val repoRoot = findRepositoryRoot()
-        val violations = DesignTokenGuardrailScanner.scanRepository(
-            repoRoot = repoRoot,
-            legacyRawColorAllowlist = LEGACY_RAW_COLOR_ALLOWLIST,
-            cartographyPaletteFiles = DECOUPLED_CARTOGRAPHY_PALETTE_FILES,
-            allowedDirectionAHexLiterals = LOCKED_DIRECTION_A_AND_POSITRON_HEXES,
-        )
+        val violations = DesignTokenGuardrailScanner.scanRepository(repoRoot = repoRoot)
 
         assertTrue(
             buildString {
@@ -91,43 +86,6 @@ class DesignTokenGuardrailTest {
         }
         error("Could not locate HSLNav repository root containing settings.gradle.kts")
     }
-
-    companion object {
-        /**
-         * Pre-migration legacy files that predated Direction A / parallel JON-8 work.
-         * Shrink-only: remove each entry once migrated; never add new files here.
-         */
-        private val LEGACY_RAW_COLOR_ALLOWLIST = setOf(
-            "core/maps/src/main/kotlin/com/proj/hslnav/core/maps/TransitMap.kt",
-        )
-
-        /**
-         * `:core:maps` is intentionally decoupled from `:core:designsystem` in module boundaries;
-         * its default palette file may only reference locked Direction A or Positron hex values.
-         */
-        private val DECOUPLED_CARTOGRAPHY_PALETTE_FILES = setOf(
-            "core/maps/src/main/kotlin/com/proj/hslnav/core/maps/TransitMapItem.kt",
-        )
-
-        private val LOCKED_DIRECTION_A_AND_POSITRON_HEXES = setOf(
-            "0xFFF4F6F8", // canvas
-            "0xFFFFFFFF", // surface / onAccent
-            "0xFFECEFF2", // surfaceSubtle
-            "0xFFDCE2E8", // hairline
-            "0xFF141A21", // inkPrimary
-            "0xFF495664", // inkSecondary
-            "0xFF647281", // inkMuted
-            "0xFF255773", // accent
-            "0xFF1C445B", // accentPressed
-            "0xFFE7F0F5", // accentSoft
-            "0xFF1A4259", // accentOnSoft
-            "0xFFB54434", // live
-            "0xFFF9ECEA", // liveSoft
-            "0xFF7F8D9B", // undiscoveredPin
-            "0xFFF2F3F0", // OpenFreeMap Positron land
-            "0xFFD9E1E8", // OpenFreeMap Positron water
-        )
-    }
 }
 
 internal object DesignTokenGuardrailScanner {
@@ -139,12 +97,7 @@ internal object DesignTokenGuardrailScanner {
     private val blockCommentRegex = Regex("""/\*[\s\S]*?\*/""")
     private val lineCommentRegex = Regex("""//.*$""")
 
-    fun scanRepository(
-        repoRoot: File,
-        legacyRawColorAllowlist: Set<String> = emptySet(),
-        cartographyPaletteFiles: Set<String> = emptySet(),
-        allowedDirectionAHexLiterals: Set<String> = emptySet(),
-    ): List<String> {
+    fun scanRepository(repoRoot: File): List<String> {
         val sourceRoots = listOf("app", "feature", "core")
             .map { File(repoRoot, it) }
             .filter { it.isDirectory }
@@ -162,9 +115,6 @@ internal object DesignTokenGuardrailScanner {
                     violations += scanSource(
                         relativePath = relativePath,
                         content = file.readText(),
-                        legacyRawColorAllowlist = legacyRawColorAllowlist,
-                        cartographyPaletteFiles = cartographyPaletteFiles,
-                        allowedDirectionAHexLiterals = allowedDirectionAHexLiterals,
                     )
                 }
         }
@@ -174,9 +124,6 @@ internal object DesignTokenGuardrailScanner {
     fun scanSource(
         relativePath: String,
         content: String,
-        legacyRawColorAllowlist: Set<String> = emptySet(),
-        cartographyPaletteFiles: Set<String> = emptySet(),
-        allowedDirectionAHexLiterals: Set<String> = emptySet(),
     ): List<String> {
         val isDesignSystem = relativePath.startsWith("core/designsystem/")
         val isFeatureOrApp = relativePath.startsWith("feature/") || relativePath.startsWith("app/")
@@ -188,16 +135,10 @@ internal object DesignTokenGuardrailScanner {
             val lineNumber = index + 1
             val codeLine = lineCommentRegex.replace(rawLine, "")
 
-            if (!isDesignSystem && relativePath !in legacyRawColorAllowlist) {
+            if (!isDesignSystem) {
                 rawColorRegex.findAll(codeLine).forEach { match ->
-                    val normalizedHex = match.groupValues[1].replace("_", "").uppercase()
-                        .replace("0X", "0x")
-                    val allowedInCartography = relativePath in cartographyPaletteFiles &&
-                        normalizedHex in allowedDirectionAHexLiterals
-                    if (!allowedInCartography) {
-                        violations +=
-                            "$relativePath:$lineNumber: Raw Color(0x...) literal '${match.value}' is forbidden outside :core:designsystem"
-                    }
+                    violations +=
+                        "$relativePath:$lineNumber: Raw Color(0x...) literal '${match.value}' is forbidden outside :core:designsystem"
                 }
             }
 

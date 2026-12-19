@@ -11,32 +11,71 @@ import org.junit.Test
 
 class HslNavColorContractTest {
 
-    private val positronLand = Color(0xFFF2F3F0)
-    private val positronWater = Color(0xFFD9E1E8)
-
     @Test
-    fun directionA_paletteMatchesLocked15TokenHexContract() {
-        val c = NordicSlateColors
-        assertColorHex(0xFFF4F6F8, c.canvas, "canvas")
+    fun helsinkiStreetTactile_paletteMatchesDesignMdHexContract() {
+        val c = HelsinkiStreetTactileColors
+        // Structural neutrals & inks
+        assertColorHex(0xFFF6F4EE, c.canvas, "canvas")
         assertColorHex(0xFFFFFFFF, c.surface, "surface")
-        assertColorHex(0xFFECEFF2, c.surfaceSubtle, "surfaceSubtle")
-        assertColorHex(0xFFDCE2E8, c.hairline, "hairline")
-        assertColorHex(0xFF141A21, c.inkPrimary, "inkPrimary")
-        assertColorHex(0xFF495664, c.inkSecondary, "inkSecondary")
-        assertColorHex(0xFF647281, c.inkMuted, "inkMuted")
-        assertColorHex(0xFF255773, c.accent, "accent")
-        assertColorHex(0xFF1C445B, c.accentPressed, "accentPressed")
-        assertColorHex(0xFFFFFFFF, c.onAccent, "onAccent")
-        assertColorHex(0xFFE7F0F5, c.accentSoft, "accentSoft")
-        assertColorHex(0xFF1A4259, c.accentOnSoft, "accentOnSoft")
-        assertColorHex(0xFFB54434, c.live, "live")
-        assertColorHex(0xFFF9ECEA, c.liveSoft, "liveSoft")
-        assertColorHex(0xFF7F8D9B, c.undiscoveredPin, "undiscoveredPin")
+        assertColorHex(0xFFEAE6DC, c.surfaceSubtle, "surfaceSubtle")
+        assertColorHex(0xFFD4CFC4, c.hairline, "hairline")
+        assertColorHex(0xFF14191F, c.borderStrong, "borderStrong")
+        assertColorHex(0xFF14191F, c.inkPrimary, "inkPrimary")
+        assertColorHex(0xFF444D57, c.inkSecondary, "inkSecondary")
+        assertColorHex(0xFF5C6670, c.inkMuted, "inkMuted")
+
+        // Primary action (Tram Green)
+        assertColorHex(0xFF008552, c.action, "action")
+        assertColorHex(0xFF006B42, c.actionPressed, "actionPressed")
+        assertColorHex(0xFFFFFFFF, c.onAction, "onAction")
+        assertColorHex(0xFFDFF3EA, c.actionSoft, "actionSoft")
+        assertColorHex(0xFF005936, c.actionOnSoft, "actionOnSoft")
+
+        // Authentic HSL modes
+        assertColorHex(0xFFFF6319, c.modeMetro, "modeMetro")
+        assertColorHex(0xFF14191F, c.onModeMetro, "onModeMetro")
+        assertColorHex(0xFFFFE8DC, c.modeMetroSoft, "modeMetroSoft")
+        assertColorHex(0xFF9E3500, c.modeMetroOnSoft, "modeMetroOnSoft")
+
+        assertColorHex(0xFF008552, c.modeTram, "modeTram")
+        assertColorHex(0xFFFFFFFF, c.onModeTram, "onModeTram")
+        assertColorHex(0xFFDFF3EA, c.modeTramSoft, "modeTramSoft")
+        assertColorHex(0xFF005936, c.modeTramOnSoft, "modeTramOnSoft")
+
+        assertColorHex(0xFF006CB5, c.modeBus, "modeBus")
+        assertColorHex(0xFFFFFFFF, c.onModeBus, "onModeBus")
+        assertColorHex(0xFFDFF0FC, c.modeBusSoft, "modeBusSoft")
+        assertColorHex(0xFF004B80, c.modeBusOnSoft, "modeBusOnSoft")
+
+        assertColorHex(0xFF7D3B8A, c.modeRail, "modeRail")
+        assertColorHex(0xFFFFFFFF, c.onModeRail, "onModeRail")
+        assertColorHex(0xFFF1E3F5, c.modeRailSoft, "modeRailSoft")
+        assertColorHex(0xFF5A2466, c.modeRailOnSoft, "modeRailOnSoft")
+
+        assertColorHex(0xFF00B9E4, c.modeFerry, "modeFerry")
+        assertColorHex(0xFF14191F, c.onModeFerry, "onModeFerry")
+        assertColorHex(0xFFDCF6FC, c.modeFerrySoft, "modeFerrySoft")
+        assertColorHex(0xFF005E75, c.modeFerryOnSoft, "modeFerryOnSoft")
+
+        // Rewards, live & map neutral
+        assertColorHex(0xFFFFB800, c.reward, "reward")
+        assertColorHex(0xFF14191F, c.onReward, "onReward")
+        assertColorHex(0xFFCC9300, c.rewardLip, "rewardLip")
+        assertColorHex(0xFFFFF3CC, c.rewardSoft, "rewardSoft")
+        assertColorHex(0xFF7A5200, c.rewardOnSoft, "rewardOnSoft")
+
+        assertColorHex(0xFFD93829, c.live, "live")
+        assertColorHex(0xFFFFFFFF, c.onLive, "onLive")
+        assertColorHex(0xFFA8261B, c.liveLip, "liveLip")
+        assertColorHex(0xFFFCE5E3, c.liveSoft, "liveSoft")
+        assertColorHex(0xFFA32217, c.liveOnSoft, "liveOnSoft")
+
+        assertColorHex(0xFF6E7782, c.undiscoveredPin, "undiscoveredPin")
     }
 
     @Test
-    fun material3ColorScheme_mapsConservativelyWithZeroMultiHueContainers() {
-        val colors = NordicSlateColors
+    fun colorSchemeBridge_mapsCleanlyOntoCustomTokensWithoutRogueContainers() {
+        val colors = HelsinkiStreetTactileColors
         val scheme = hslNavLightColorScheme(colors)
 
         assertEquals(colors.canvas, scheme.background)
@@ -45,68 +84,83 @@ class HslNavColorContractTest {
         assertEquals(colors.inkPrimary, scheme.onSurface)
         assertEquals(colors.surfaceSubtle, scheme.surfaceVariant)
         assertEquals(colors.inkSecondary, scheme.onSurfaceVariant)
-        assertEquals(colors.hairline, scheme.outline)
+        assertEquals(colors.borderStrong, scheme.outline)
         assertEquals(colors.hairline, scheme.outlineVariant)
-        assertEquals(colors.accent, scheme.primary)
-        assertEquals(colors.onAccent, scheme.onPrimary)
-        assertEquals(colors.accentSoft, scheme.primaryContainer)
-        assertEquals(colors.accentOnSoft, scheme.onPrimaryContainer)
+        assertEquals(colors.action, scheme.primary)
+        assertEquals(colors.onAction, scheme.onPrimary)
+        assertEquals(colors.actionSoft, scheme.primaryContainer)
+        assertEquals(colors.actionOnSoft, scheme.onPrimaryContainer)
         assertEquals(colors.live, scheme.error)
+        assertEquals(colors.onLive, scheme.onError)
         assertEquals(colors.liveSoft, scheme.errorContainer)
+        assertEquals(colors.liveOnSoft, scheme.onErrorContainer)
         assertEquals(Color.Transparent, scheme.surfaceTint)
 
-        // Secondary and tertiary remain neutral slate — never green/violet/amber rainbow fills.
-        assertEquals(colors.inkSecondary, scheme.secondary)
         assertEquals(colors.surfaceSubtle, scheme.secondaryContainer)
         assertEquals(colors.inkPrimary, scheme.onSecondaryContainer)
-        assertEquals(colors.inkMuted, scheme.tertiary)
         assertEquals(colors.surfaceSubtle, scheme.tertiaryContainer)
         assertEquals(colors.inkPrimary, scheme.onTertiaryContainer)
     }
 
     @Test
-    fun wcag21Contrast_meetsAllDesignMdAndOutdoorCartographyTargets() {
-        val c = NordicSlateColors
+    fun wcag21Contrast_meetsAllHelsinkiStreetTactileTargets() {
+        val c = HelsinkiStreetTactileColors
 
-        // Typographic inks on canvas and surface
+        // Structural inks
         assertContrastAtLeast("inkPrimary on canvas", c.inkPrimary, c.canvas, 15.0)
         assertContrastAtLeast("inkPrimary on surface", c.inkPrimary, c.surface, 17.0)
-        assertContrastAtLeast("inkSecondary on canvas", c.inkSecondary, c.canvas, 6.5)
-        assertContrastAtLeast("inkSecondary on surface", c.inkSecondary, c.surface, 7.0)
+        assertContrastAtLeast("inkSecondary on canvas", c.inkSecondary, c.canvas, 7.0)
+        assertContrastAtLeast("inkSecondary on surface", c.inkSecondary, c.surface, 7.5)
         assertContrastAtLeast("inkMuted on canvas", c.inkMuted, c.canvas, 4.5)
-        assertContrastAtLeast("inkMuted on surface", c.inkMuted, c.surface, 4.5)
+        assertContrastAtLeast("inkMuted on surfaceSubtle", c.inkMuted, c.surfaceSubtle, 4.5)
 
-        // Primary accent pairs
-        assertContrastAtLeast("onAccent on accent", c.onAccent, c.accent, 7.0)
-        assertContrastAtLeast("onAccent on accentPressed", c.onAccent, c.accentPressed, 7.0)
-        assertContrastAtLeast("accent on canvas", c.accent, c.canvas, 7.0)
-        assertContrastAtLeast("accent on surface", c.accent, c.surface, 7.0)
-        assertContrastAtLeast("accentOnSoft on accentSoft", c.accentOnSoft, c.accentSoft, 7.0)
+        // Primary Tram Green action
+        assertContrastAtLeast("onAction on action", c.onAction, c.action, 4.5)
+        assertContrastAtLeast("onAction on actionPressed", c.onAction, c.actionPressed, 6.0)
+        assertContrastAtLeast("actionOnSoft on actionSoft", c.actionOnSoft, c.actionSoft, 7.0)
 
-        // Live / destructive pairs
-        assertContrastAtLeast("live on surface", c.live, c.surface, 4.5)
-        assertContrastAtLeast("live on liveSoft", c.live, c.liveSoft, 4.5)
+        // Authentic HSL modes — solid + soft WCAG AA
+        assertContrastAtLeast("onModeMetro on modeMetro", c.onModeMetro, c.modeMetro, 4.5)
+        assertContrastAtLeast("modeMetroOnSoft on modeMetroSoft", c.modeMetroOnSoft, c.modeMetroSoft, 4.5)
+        assertContrastAtLeast("onModeTram on modeTram", c.onModeTram, c.modeTram, 4.5)
+        assertContrastAtLeast("modeTramOnSoft on modeTramSoft", c.modeTramOnSoft, c.modeTramSoft, 4.5)
+        assertContrastAtLeast("onModeBus on modeBus", c.onModeBus, c.modeBus, 4.5)
+        assertContrastAtLeast("modeBusOnSoft on modeBusSoft", c.modeBusOnSoft, c.modeBusSoft, 4.5)
+        assertContrastAtLeast("onModeRail on modeRail", c.onModeRail, c.modeRail, 4.5)
+        assertContrastAtLeast("modeRailOnSoft on modeRailSoft", c.modeRailOnSoft, c.modeRailSoft, 4.5)
+        assertContrastAtLeast("onModeFerry on modeFerry", c.onModeFerry, c.modeFerry, 4.5)
+        assertContrastAtLeast("modeFerryOnSoft on modeFerrySoft", c.modeFerryOnSoft, c.modeFerrySoft, 4.5)
 
-        // OpenFreeMap positron basemap contrast (land #F2F3F0, water #D9E1E8)
-        assertContrastAtLeast("accent on Positron land", c.accent, positronLand, 5.5)
-        assertContrastAtLeast("accent on Positron water", c.accent, positronWater, 5.5)
-        assertContrastAtLeast("undiscoveredPin on surface", c.undiscoveredPin, c.surface, 3.0)
-        assertContrastAtLeast("undiscoveredPin on Positron land", c.undiscoveredPin, positronLand, 3.0)
+        // Reward Gold & Live Coral & Undiscovered Pin
+        assertContrastAtLeast("onReward on reward", c.onReward, c.reward, 9.5)
+        assertContrastAtLeast("rewardOnSoft on rewardSoft", c.rewardOnSoft, c.rewardSoft, 4.5)
+        assertContrastAtLeast("rewardOnSoft on canvas", c.rewardOnSoft, c.canvas, 4.5)
+        assertContrastAtLeast("onLive on live", c.onLive, c.live, 4.5)
+        assertContrastAtLeast("liveOnSoft on liveSoft", c.liveOnSoft, c.liveSoft, 4.5)
+        assertContrastAtLeast("undiscoveredPin on surface", c.undiscoveredPin, c.surface, 4.5)
+        assertContrastAtLeast("undiscoveredPin on canvas", c.undiscoveredPin, c.canvas, 4.0)
     }
 
     @Test
-    fun typography_appliesTabularNumsAndClearScaleHierarchy() {
+    fun typography_usesBundledFontsTabularNumsAndClearScaleHierarchy() {
+        assertEquals(SpaceGroteskFontFamily, HslNavTypography.displaySmall.fontFamily)
+        assertEquals(SpaceGroteskFontFamily, HslNavTypography.headlineSmall.fontFamily)
+        assertEquals(SpaceGroteskFontFamily, HslNavTypography.labelLarge.fontFamily)
+        assertEquals(PlusJakartaSansFontFamily, HslNavTypography.titleSmall.fontFamily)
+        assertEquals(PlusJakartaSansFontFamily, HslNavTypography.bodyMedium.fontFamily)
+        assertEquals(PlusJakartaSansFontFamily, HslNavTypography.labelSmall.fontFamily)
         assertEquals("tnum", HslNavTypography.bodyMedium.tabularNums().fontFeatureSettings)
         assertEquals("tnum", HslNavTypography.displaySmall.fontFeatureSettings)
         assertTrue(HslNavTypography.displaySmall.fontSize > HslNavTypography.headlineSmall.fontSize)
-        assertTrue(HslNavTypography.headlineSmall.fontSize > HslNavTypography.titleMedium.fontSize)
+        assertTrue(HslNavTypography.headlineSmall.fontSize > HslNavTypography.titleLarge.fontSize)
+        assertTrue(HslNavTypography.titleLarge.fontSize > HslNavTypography.titleMedium.fontSize)
         assertTrue(HslNavTypography.titleMedium.fontSize > HslNavTypography.bodyMedium.fontSize)
         assertTrue(HslNavTypography.bodyMedium.fontSize > HslNavTypography.labelSmall.fontSize)
     }
 
     private fun assertColorHex(expectedArgb: Long, actual: Color, tokenName: String) {
         assertEquals(
-            "Token $tokenName must match locked Direction A hex",
+            "Token $tokenName must match locked Helsinki Street Tactile hex",
             expectedArgb.toInt(),
             actual.toArgb(),
         )
