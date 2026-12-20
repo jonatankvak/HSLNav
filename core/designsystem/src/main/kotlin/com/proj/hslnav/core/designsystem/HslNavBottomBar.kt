@@ -103,7 +103,7 @@ fun HslNavBottomBar(
                                 onClick = { onSelectTab(tab) },
                                 role = Role.Tab,
                             )
-                            .padding(horizontal = HslNavDimens.Space12, vertical = 10.dp),
+                            .padding(horizontal = HslNavDimens.Space4, vertical = 10.dp),
                         horizontalArrangement = Arrangement.spacedBy(
                             space = 6.dp,
                             alignment = Alignment.CenterHorizontally,

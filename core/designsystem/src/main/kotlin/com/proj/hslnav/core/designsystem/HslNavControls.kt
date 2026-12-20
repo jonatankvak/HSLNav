@@ -74,11 +74,13 @@ fun HslNavPrimaryButton(
     val isPressedActive = pressed && enabled
 
     val palette = resolveButtonPalette(colors = colors, variant = variant)
-    val lipHeight by animateDpAsState(
+    val animatedLipHeight by animateDpAsState(
         targetValue = if (isPressedActive || !enabled) 0.dp else HslNavDimens.TactileLip,
         animationSpec = buttonLipAnimationSpec(isPressedActive, reducedMotion),
         label = "HslNavPrimaryButtonLip",
     )
+    // The release spring can overshoot, but padding cannot be negative.
+    val lipHeight = animatedLipHeight.coerceIn(0.dp, HslNavDimens.TactileLip)
     val scale by animateFloatAsState(
         targetValue = if (isPressedActive && !reducedMotion) HslNavMotion.PressScale else 1f,
         animationSpec = buttonPressAnimationSpec(isPressedActive),

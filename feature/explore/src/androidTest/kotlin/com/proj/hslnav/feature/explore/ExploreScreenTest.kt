@@ -2,7 +2,10 @@ package com.proj.hslnav.feature.explore
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -11,8 +14,14 @@ import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.proj.hslnav.core.designsystem.HslNavBottomBar
+import com.proj.hslnav.core.designsystem.HslNavBottomTab
+import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -31,6 +40,43 @@ class ExploreScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    @Test
+    fun primaryButton_heldPressAndReleaseSettlesWithoutInvalidPadding() {
+        var clicked = false
+        composeRule.setContent {
+            HslNavTheme {
+                HslNavPrimaryButton(text = "Start journey", onClick = { clicked = true })
+            }
+        }
+        val button = composeRule.onNodeWithText("Start journey")
+        composeRule.mainClock.autoAdvance = false
+        button.performTouchInput { down(center) }
+        composeRule.mainClock.advanceTimeBy(500)
+        button.performTouchInput { up() }
+        composeRule.mainClock.advanceTimeBy(500)
+        composeRule.mainClock.autoAdvance = true
+        button.assertHeightIsAtLeast(48.dp)
+        assertTrue(clicked)
+    }
+
+    @Test
+    fun compactBottomBar_showsFullJourneysLabel() {
+        composeRule.setContent {
+            HslNavTheme {
+                HslNavBottomBar(
+                    selectedTab = HslNavBottomTab.Journeys,
+                    onSelectTab = {},
+                    modifier = Modifier.width(320.dp),
+                )
+            }
+        }
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Journeys", useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val label = layouts.single()
+        assertTrue("Journeys label clipped at ${label.size}", !label.isLineEllipsized(0))
+    }
 
     @Test
     fun populatedState_rendersHierarchyAndTriggersStartJourney() {
@@ -109,13 +155,14 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun errorState_showsFeedbackAndTriggersRetry() {
+    fun compactErrorState_keepsRetryClearOfMapActions() {
         var retried = false
 
         composeRule.setContent {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
+                        isExploringRemotely = true,
                         nearbyTransitState = NearbyTransitUiState.Error(
                             reason = NearbyTransitUiError.RATE_LIMITED,
                             retryable = true,
@@ -125,6 +172,7 @@ class ExploreScreenTest {
                     onSelectModeFilter = {},
                     onSelectStop = {},
                     onRecenterMap = {},
+                    modifier = Modifier.height(600.dp),
                     onRetry = { retried = true },
                     onStartJourney = {},
                 ) {
@@ -134,6 +182,10 @@ class ExploreScreenTest {
         }
 
         composeRule.onNodeWithTag(ExploreTestTags.ErrorCard).assertIsDisplayed()
+        val error = composeRule.onNodeWithTag(ExploreTestTags.ErrorCard).fetchSemanticsNode()
+        val recenter = composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).fetchSemanticsNode()
+        assertTrue(error.boundsInRoot.bottom <= recenter.boundsInRoot.top)
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithText("Too many requests").assertIsDisplayed()
         composeRule.onNodeWithText("Digitransit rate limit reached. Try again in 15s.").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.RetryButton)

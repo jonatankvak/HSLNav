@@ -19,8 +19,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavChallengeCard
 import com.proj.hslnav.core.designsystem.HslNavDimens
@@ -96,6 +98,16 @@ internal fun ExploreMapActionOverlay(
                 floatingOverMap = true,
                 modifier = Modifier
                     .fillMaxWidth()
+                    .weight(1f, fill = false)
+                    .layout { measurable, constraints ->
+                        // Reserve space for the controls first. Only place a complete challenge card.
+                        val card = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+                        if (card.height <= constraints.maxHeight) {
+                            layout(card.width, card.height) { card.placeRelative(0, 0) }
+                        } else {
+                            layout(card.width, 0) {}
+                        }
+                    }
                     .testTag(ExploreTestTags.ProgressChallengeCard),
             )
         }
