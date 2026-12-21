@@ -1,6 +1,6 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.NearbyTransitFailure
+import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.NearbyTransitItem
 

@@ -1,13 +1,14 @@
 package com.proj.hslnav.core.data.journey
 
+import com.proj.hslnav.core.data.catalog.BundledModeCatalogAssetSource
 import com.proj.hslnav.core.data.catalog.DefaultModeCatalogRepository
-import com.proj.hslnav.core.data.catalog.InMemoryModeCatalogLocalDataSource
-import com.proj.hslnav.core.data.catalog.OfflineModeCatalogLoader
+import com.proj.hslnav.core.data.catalog.InMemoryModeCatalogApiCache
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
-import com.proj.hslnav.core.data.territory.BundledTerritoryRepository
-import com.proj.hslnav.core.database.DatabaseJourney
-import com.proj.hslnav.core.database.JourneyLocalDataSource
+import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
+import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
+import com.proj.hslnav.core.database.journey.StoredJourney
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
@@ -15,10 +16,10 @@ import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.network.ModeCatalogDataSource
-import com.proj.hslnav.core.network.NetworkCatalogMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkModeCatalog
+import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.NetworkCatalogMode
+import com.proj.hslnav.core.network.catalog.NetworkModeCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -29,19 +30,19 @@ import org.junit.Test
 class DefaultJourneyAndProgressionRepositoryTest {
     @Test
     fun acceptJourneyPersistsUpdatesProgressionAndGlobalResetClearsEverything() = runTest {
-        val journeyLocal = InMemoryJourneyLocalDataSource()
-        val catalogLocal = InMemoryModeCatalogLocalDataSource()
-        val territoryRepository = BundledTerritoryRepository()
+        val journeyStore = InMemoryJourneyDurableStore()
+        val catalogCache = InMemoryModeCatalogApiCache()
+        val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource())
         val modeCatalogRepository = DefaultModeCatalogRepository(
-            remoteDataSource = object : ModeCatalogDataSource {
+            remoteSource = object : ModeCatalogRemoteSource {
                 override suspend fun getModeCatalog(mode: NetworkCatalogMode): NetworkModeCatalog =
                     throw NetworkFailure.Configuration()
             },
-            localDataSource = catalogLocal,
-            offlineLoader = OfflineModeCatalogLoader(),
+            apiCache = catalogCache,
+            bundledAssetSource = BundledModeCatalogAssetSource(),
         )
         val journeyRepository = DefaultJourneyRepository(
-            localDataSource = journeyLocal,
+            durableStore = journeyStore,
             territoryRepository = territoryRepository,
             modeCatalogRepository = modeCatalogRepository,
         )
@@ -105,17 +106,17 @@ class DefaultJourneyAndProgressionRepositoryTest {
     }
 }
 
-private class InMemoryJourneyLocalDataSource : JourneyLocalDataSource {
-    private val journeys = MutableStateFlow<List<DatabaseJourney>>(emptyList())
+private class InMemoryJourneyDurableStore : JourneyDurableStore {
+    private val journeys = MutableStateFlow<List<StoredJourney>>(emptyList())
 
-    override fun observeJourneys(): Flow<List<DatabaseJourney>> = journeys
+    override fun observeJourneys(): Flow<List<StoredJourney>> = journeys
 
-    override suspend fun getJourneys(): List<DatabaseJourney> = journeys.value
+    override suspend fun getJourneys(): List<StoredJourney> = journeys.value
 
-    override suspend fun getJourneyById(id: String): DatabaseJourney? =
+    override suspend fun getJourneyById(id: String): StoredJourney? =
         journeys.value.firstOrNull { it.id == id }
 
-    override suspend fun saveAcceptedJourney(journey: DatabaseJourney) {
+    override suspend fun saveAcceptedJourney(journey: StoredJourney) {
         check(journeys.value.none { it.id == journey.id }) { "Duplicate journey ID ${journey.id}" }
         journeys.value = journeys.value + journey
     }

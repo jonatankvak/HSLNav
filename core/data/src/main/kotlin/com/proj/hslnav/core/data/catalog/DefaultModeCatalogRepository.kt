@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.data.catalog
 
-import com.proj.hslnav.core.database.DatabaseModeCatalogLocation
-import com.proj.hslnav.core.database.ModeCatalogLocalDataSource
+import com.proj.hslnav.core.database.cache.CachedModeCatalogLocation
+import com.proj.hslnav.core.database.cache.ModeCatalogApiCache
 import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.ModeCatalog
@@ -9,12 +9,12 @@ import com.proj.hslnav.core.model.ModeCatalogSource
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.network.ModeCatalogDataSource
-import com.proj.hslnav.core.network.NetworkCatalogMode
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
 import com.proj.hslnav.core.network.NetworkTransitMode
+import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.NetworkCatalogMode
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -23,31 +23,31 @@ import kotlinx.coroutines.flow.map
 
 @Singleton
 class DefaultModeCatalogRepository internal constructor(
-    private val remoteDataSource: ModeCatalogDataSource,
-    private val localDataSource: ModeCatalogLocalDataSource,
-    private val offlineLoader: OfflineModeCatalogLoader,
+    private val remoteSource: ModeCatalogRemoteSource,
+    private val apiCache: ModeCatalogApiCache,
+    private val bundledAssetSource: BundledModeCatalogAssetSource,
     private val clockMillis: () -> Long,
 ) : ModeCatalogRepository {
     @Inject
     constructor(
-        remoteDataSource: ModeCatalogDataSource,
-        localDataSource: ModeCatalogLocalDataSource,
-        offlineLoader: OfflineModeCatalogLoader,
+        remoteSource: ModeCatalogRemoteSource,
+        apiCache: ModeCatalogApiCache,
+        bundledAssetSource: BundledModeCatalogAssetSource,
     ) : this(
-        remoteDataSource = remoteDataSource,
-        localDataSource = localDataSource,
-        offlineLoader = offlineLoader,
+        remoteSource = remoteSource,
+        apiCache = apiCache,
+        bundledAssetSource = bundledAssetSource,
         clockMillis = System::currentTimeMillis,
     )
 
     override fun observeModeCatalogs(): Flow<List<ModeCatalog>> =
-        localDataSource.observeModeCatalogLocations().map { cachedByMode ->
+        apiCache.observeModeCatalogLocations().map { cachedByMode ->
             CatalogMode.entries.map { mode ->
                 val cached = cachedByMode[mode.name].orEmpty()
                 if (cached.isNotEmpty()) {
                     cached.toCachedModeCatalog(mode)
                 } else {
-                    offlineModeCatalog(mode)
+                    bundledModeCatalog(mode)
                 }
             }
         }
@@ -56,19 +56,19 @@ class DefaultModeCatalogRepository internal constructor(
         mode: CatalogMode,
         forceRefresh: Boolean,
     ): Result<ModeCatalog> {
-        val cached = localDataSource.getModeCatalogLocations(mode.name)
+        val cached = apiCache.getModeCatalogLocations(mode.name)
         if (!forceRefresh && cached.isNotEmpty()) {
             return Result.success(cached.toCachedModeCatalog(mode))
         }
 
         return try {
-            val remote = remoteDataSource.getModeCatalog(mode.toNetworkCatalogMode())
+            val remote = remoteSource.getModeCatalog(mode.toNetworkCatalogMode())
             val now = clockMillis()
             val domainLocations = remote.locations.map(NetworkTransitLocation::toDomain)
             if (domainLocations.isNotEmpty()) {
-                localDataSource.replaceModeCatalog(
+                apiCache.replaceModeCatalog(
                     catalogMode = mode.name,
-                    locations = domainLocations.map { it.toDatabaseEntry(mode, now) },
+                    locations = domainLocations.map { it.toCachedEntry(mode, now) },
                 )
                 Result.success(
                     ModeCatalog(
@@ -102,23 +102,23 @@ class DefaultModeCatalogRepository internal constructor(
 
     private fun fallbackCatalog(
         mode: CatalogMode,
-        cached: List<DatabaseModeCatalogLocation>,
+        cached: List<CachedModeCatalogLocation>,
     ): ModeCatalog =
         if (cached.isNotEmpty()) {
             cached.toCachedModeCatalog(mode)
         } else {
-            offlineModeCatalog(mode)
+            bundledModeCatalog(mode)
         }
 
-    private fun offlineModeCatalog(mode: CatalogMode): ModeCatalog = ModeCatalog(
+    private fun bundledModeCatalog(mode: CatalogMode): ModeCatalog = ModeCatalog(
         mode = mode,
-        locations = offlineLoader.getCatalogLocations(mode),
+        locations = bundledAssetSource.getCatalogLocations(mode),
         updatedAtEpochMillis = 0L,
         source = ModeCatalogSource.OFFLINE_FALLBACK,
     )
 }
 
-private fun List<DatabaseModeCatalogLocation>.toCachedModeCatalog(mode: CatalogMode): ModeCatalog =
+private fun List<CachedModeCatalogLocation>.toCachedModeCatalog(mode: CatalogMode): ModeCatalog =
     ModeCatalog(
         mode = mode,
         locations = map { entry ->
@@ -131,14 +131,14 @@ private fun List<DatabaseModeCatalogLocation>.toCachedModeCatalog(mode: CatalogM
                     .ifEmpty { linkedSetOf(mode.transitMode) },
             )
         },
-        updatedAtEpochMillis = maxOfOrNull(DatabaseModeCatalogLocation::updatedAtEpochMillis) ?: 0L,
+        updatedAtEpochMillis = maxOfOrNull(CachedModeCatalogLocation::updatedAtEpochMillis) ?: 0L,
         source = ModeCatalogSource.CACHE,
     )
 
-private fun TransitLocation.toDatabaseEntry(
+private fun TransitLocation.toCachedEntry(
     mode: CatalogMode,
     updatedAtEpochMillis: Long,
-): DatabaseModeCatalogLocation = DatabaseModeCatalogLocation(
+): CachedModeCatalogLocation = CachedModeCatalogLocation(
     catalogMode = mode.name,
     locationId = id,
     name = name,

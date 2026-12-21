@@ -3,11 +3,11 @@ package com.proj.hslnav.core.network.di
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.http.DefaultHttpEngine
 import com.apollographql.cache.normalized.memory.MemoryCacheFactory
-import com.proj.hslnav.core.network.ApolloModeCatalogDataSource
-import com.proj.hslnav.core.network.ApolloNearbyTransitDataSource
-import com.proj.hslnav.core.network.ModeCatalogDataSource
-import com.proj.hslnav.core.network.NearbyTransitDataSource
+import com.proj.hslnav.core.network.catalog.ApolloModeCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
 import com.proj.hslnav.core.network.digitransit.cache.Cache.cache
+import com.proj.hslnav.core.network.nearby.ApolloNearbyTransitRemoteSource
+import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -19,14 +19,14 @@ import javax.inject.Singleton
 @InstallIn(SingletonComponent::class)
 abstract class NetworkBindings {
     @Binds
-    abstract fun bindNearbyTransitDataSource(
-        implementation: ApolloNearbyTransitDataSource,
-    ): NearbyTransitDataSource
+    abstract fun bindNearbyTransitRemoteSource(
+        implementation: ApolloNearbyTransitRemoteSource,
+    ): NearbyTransitRemoteSource
 
     @Binds
-    abstract fun bindModeCatalogDataSource(
-        implementation: ApolloModeCatalogDataSource,
-    ): ModeCatalogDataSource
+    abstract fun bindModeCatalogRemoteSource(
+        implementation: ApolloModeCatalogRemoteSource,
+    ): ModeCatalogRemoteSource
 }
 
 @Module

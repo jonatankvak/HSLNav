@@ -1,0 +1,16 @@
+package com.proj.hslnav.core.data.territory
+
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.Territory
+import javax.inject.Inject
+import javax.inject.Singleton
+
+@Singleton
+class DefaultTerritoryRepository @Inject constructor(
+    private val bundledAssetSource: BundledTerritoryAssetSource,
+) : TerritoryRepository {
+    override fun getTerritories(): List<Territory> = bundledAssetSource.getTerritories()
+
+    override fun findTerritory(position: GeoPoint): Territory? =
+        TerritoryMatcher.findTerritory(position, bundledAssetSource.getTerritories())
+}
