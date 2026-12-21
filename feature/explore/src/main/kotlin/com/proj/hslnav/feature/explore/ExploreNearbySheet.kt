@@ -9,7 +9,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -20,6 +19,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -29,23 +29,29 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavHairlineDivider
+import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavListRow
 import com.proj.hslnav.core.designsystem.HslNavProgressBar
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.HslNavXpPill
+import com.proj.hslnav.core.designsystem.SpaceGroteskFontFamily
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 
-internal val NearbySheetPeekHeight: Dp = 204.dp
+internal val NearbySheetPeekHeight: Dp = 176.dp
 
 /**
- * Flat white Nearby sheet content rendered inside Material 3's standard `BottomSheetScaffold`.
+ * Street Tactile Nearby sheet (`DESIGN.md` §7.1): `24.dp` top corners, `1.5.dp` asphalt ink top
+ * border, chunky drag pill, compact network progress strip, and quiet `HslNavListRow` stops
+ * separated by `1.dp` hairline dividers (no nested cards).
  */
 @Composable
 internal fun ExploreNearbySheetContent(
@@ -63,6 +69,9 @@ internal fun ExploreNearbySheetContent(
         topStart = HslNavDimens.RadiusSheet,
         topEnd = HslNavDimens.RadiusSheet,
     )
+    val undiscoveredCount = items.indices.count { index ->
+        !ExploreUiState.isSimulatedDiscovered(items[index].location.id, index)
+    }
 
     Column(
         modifier = modifier
@@ -70,18 +79,18 @@ internal fun ExploreNearbySheetContent(
             .heightIn(max = maxSheetHeight)
             .clip(sheetShape)
             .background(colors.surface)
-            .border(BorderStroke(HslNavDimens.Hairline, colors.hairline), sheetShape)
+            .border(BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong), sheetShape)
             .testTag(ExploreTestTags.NearbySheet),
     ) {
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(top = HslNavDimens.Space8),
+                .padding(top = 10.dp),
             contentAlignment = Alignment.Center,
         ) {
             Box(
                 modifier = Modifier
-                    .width(36.dp)
+                    .width(40.dp)
                     .height(4.dp)
                     .clip(CircleShape)
                     .background(colors.hairline),
@@ -90,11 +99,12 @@ internal fun ExploreNearbySheetContent(
 
         NearbySheetHeader(
             stopCount = items.size,
+            undiscoveredCount = undiscoveredCount,
             expanded = expanded,
             onToggleExpand = onToggleExpand,
         )
 
-        CompactProgressStrip(
+        CompactNetworkProgressStrip(
             progress = progress,
             modifier = Modifier
                 .fillMaxWidth()
@@ -127,6 +137,7 @@ internal fun ExploreNearbySheetContent(
 @Composable
 private fun NearbySheetHeader(
     stopCount: Int,
+    undiscoveredCount: Int,
     expanded: Boolean,
     onToggleExpand: () -> Unit,
     modifier: Modifier = Modifier,
@@ -144,17 +155,17 @@ private fun NearbySheetHeader(
             horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
         ) {
             Text(
-                text = "Nearby",
-                style = MaterialTheme.typography.titleSmall,
+                text = "Nearby stops",
+                style = MaterialTheme.typography.titleMedium,
                 color = colors.inkPrimary,
                 maxLines = 1,
             )
-            HslNavTabularText(
-                text = "$stopCount",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.inkMuted,
-                maxLines = 1,
-            )
+            if (undiscoveredCount > 0) {
+                HslNavXpPill(
+                    text = "$undiscoveredCount new",
+                    soft = true,
+                )
+            }
         }
         if (stopCount > 1) {
             Box(
@@ -169,7 +180,7 @@ private fun NearbySheetHeader(
                 Text(
                     text = if (expanded) "Less" else "See all",
                     style = MaterialTheme.typography.labelMedium,
-                    color = colors.accent,
+                    color = colors.actionOnSoft,
                     maxLines = 1,
                 )
             }
@@ -178,13 +189,13 @@ private fun NearbySheetHeader(
 }
 
 @Composable
-private fun CompactProgressStrip(
+private fun CompactNetworkProgressStrip(
     progress: SimulatedExplorationProgress,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
     Column(
-        modifier = modifier.testTag(ExploreTestTags.ProgressChallengeCard),
+        modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space4),
     ) {
         Row(
@@ -200,39 +211,19 @@ private fun CompactProgressStrip(
             )
             HslNavTabularText(
                 text = "${progress.discoveredStopsCount} / ${progress.totalAreaStopsCount} stops",
-                style = MaterialTheme.typography.labelMedium,
+                style = MaterialTheme.typography.labelMedium.copy(
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                ),
                 color = colors.inkPrimary,
                 maxLines = 1,
             )
         }
-        HslNavProgressBar(progress = progress.explorationProgressFraction)
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                text = "Suggested challenge · ${progress.challengeTitle}",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.inkSecondary,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f),
-            )
-            Spacer(modifier = Modifier.width(HslNavDimens.Space8))
-            val challengeBadge = "${progress.challengeCurrentCount}/${progress.challengeTargetCount}" +
-                " · +${progress.challengeXpReward} XP"
-            HslNavTabularText(
-                text = challengeBadge,
-                style = MaterialTheme.typography.labelSmall,
-                color = colors.accentOnSoft,
-                maxLines = 1,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(HslNavDimens.RadiusPill))
-                    .background(colors.accentSoft)
-                    .padding(horizontal = HslNavDimens.Space8, vertical = 2.dp),
-            )
-        }
+        HslNavProgressBar(
+            progress = progress.explorationProgressFraction,
+            height = HslNavDimens.MiniProgressTrackHeight,
+            fillColor = colors.action,
+        )
     }
 }
 
@@ -246,6 +237,8 @@ private fun NearbyStopListRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
+    val primaryMode = item.location.modes.dominantMode()
+    val modeColors = colors.modeColors(primaryMode.toModeTone())
     val kindLabel = when (item.location.kind) {
         TransitLocationKind.STATION -> "Station"
         TransitLocationKind.STOP -> "Stop"
@@ -253,7 +246,8 @@ private fun NearbyStopListRow(
     val modesLabel = item.location.modes
         .map(TransitMode::displayLabel)
         .joinToString(" · ")
-    val subtitle = if (modesLabel.isNotEmpty()) "$kindLabel · $modesLabel" else kindLabel
+        .ifEmpty { kindLabel }
+    val subtitle = "$modesLabel · ${item.walkingDistanceMeters} m away"
 
     HslNavListRow(
         title = item.location.name,
@@ -262,40 +256,78 @@ private fun NearbyStopListRow(
         dividerStartIndent = HslNavDimens.Space16,
         contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = 10.dp),
         leading = {
-            DiscoveryStatusDot(discovered = discovered)
+            ModeBadgeSquare(
+                code = primaryMode.badgeShortCode(),
+                fill = modeColors.fill,
+                onFill = modeColors.onFill,
+            )
         },
         trailing = {
-            HslNavTabularText(
-                text = "${item.walkingDistanceMeters} m",
-                style = MaterialTheme.typography.labelMedium,
-                color = if (selected) colors.accentOnSoft else colors.inkMuted,
-                maxLines = 1,
-            )
+            if (discovered) {
+                DiscoveredModeCheckBadge(
+                    fill = modeColors.fill,
+                    onFill = modeColors.onFill,
+                )
+            } else {
+                HslNavXpPill(text = "+10 XP")
+            }
         },
         onClick = onClick,
         modifier = modifier
-            .background(if (selected) colors.accentSoft else colors.surface)
+            .background(if (selected) colors.actionSoft else colors.surface)
             .testTag(ExploreTestTags.nearbyStopRow(item.location.id)),
     )
 }
 
 @Composable
-private fun DiscoveryStatusDot(
-    discovered: Boolean,
+private fun ModeBadgeSquare(
+    code: String,
+    fill: androidx.compose.ui.graphics.Color,
+    onFill: androidx.compose.ui.graphics.Color,
     modifier: Modifier = Modifier,
 ) {
-    val colors = HslNavTheme.colors
-    val dotModifier = if (discovered) {
-        modifier
-            .size(10.dp)
-            .clip(CircleShape)
-            .background(colors.accent)
-    } else {
-        modifier
-            .size(10.dp)
-            .clip(CircleShape)
-            .background(colors.surface)
-            .border(width = 1.5.dp, color = colors.undiscoveredPin, shape = CircleShape)
+    val shape = RoundedCornerShape(10.dp)
+    Box(
+        modifier = modifier
+            .size(34.dp)
+            .clip(shape)
+            .background(fill)
+            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, shape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            text = code,
+            style = MaterialTheme.typography.labelSmall.copy(
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+                fontSize = 12.sp,
+                lineHeight = 14.sp,
+            ),
+            color = onFill,
+            maxLines = 1,
+        )
     }
-    Box(modifier = dotModifier)
+}
+
+@Composable
+private fun DiscoveredModeCheckBadge(
+    fill: androidx.compose.ui.graphics.Color,
+    onFill: androidx.compose.ui.graphics.Color,
+    modifier: Modifier = Modifier,
+) {
+    Box(
+        modifier = modifier
+            .size(28.dp)
+            .clip(CircleShape)
+            .background(fill)
+            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, CircleShape),
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(
+            imageVector = HslNavIcons.Check,
+            contentDescription = "Discovered",
+            modifier = Modifier.size(14.dp),
+            tint = onFill,
+        )
+    }
 }

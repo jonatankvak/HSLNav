@@ -38,7 +38,7 @@ Deferred until the core loop is proven:
 - Accounts and cloud sync
 - Social feeds, leaderboards, and monetary rewards
 
-`PRODUCT_BRIEF.md`, `FIRST_PLAYABLE.md`, this file, Figma, and the Notion tracker are the current sources of truth.
+`PRODUCT_BRIEF.md`, `FIRST_PLAYABLE.md`, `DESIGN.md`, this file, Figma, and the Notion tracker are the current sources of truth.
 
 ## Explore experience
 
@@ -56,21 +56,27 @@ Keep route planning, departure boards, and live vehicles out of the first Explor
 
 ## Data and maps
 
-- Mapbox renders the basemap and interactive map layers.
+- MapLibre Compose with OpenFreeMap (`liberty` daylight basemap) renders the basemap and interactive map layers in `:core:maps`.
 - HSL/Digitransit is the authoritative source for transit stops, stations, routes, patterns, and modes.
 - Stable remote identifiers should be preserved for discovery history.
-- Locations may support multiple transport modes; do not infer mode from a display name.
+- Locations may support multiple transport modes; do not infer mode from a display name. Multi-mode hubs follow the transit-hierarchy color precedence defined in `DESIGN.md`.
 - API and map credentials must come from local or environment configuration and must never be committed.
 
 ## Design direction
 
-The approved direction is a light Material 3 Android interface with warm neutral backgrounds, pale-mint tonal surfaces, deep green primary actions, violet route accents, and amber rewards.
+The approved direction is **Helsinki Street Tactile** — a bold daylight urban street aesthetic defined in `DESIGN.md`:
+
+- Warm concrete/paper surfaces (`#F6F4EE` / `#FFFFFF`) with crisp `1.5dp` asphalt ink borders (`#14191F`) and tactile `3dp` bottom-lip shadows on primary actions and key chips.
+- Vibrant Helsinki Tram Green (`#008552`) primary actions, authentic HSL transport-mode colors (Metro Orange `#FF6319`, Tram Green `#008552`, Bus Blue `#006CB5`, Commuter Rail Violet `#7D3B8A`, Ferry Cyan `#00B9E4`), electric Reward Gold (`#FFB800`) for XP/levels/achievements, and Live Coral (`#D93829`) for active recording.
+- Bundled **Space Grotesk** (display/headings/metrics with `tnum`) and **Plus Jakarta Sans** (body/lists).
+- Pure-Compose game-like motion (tactile press physics, living map beacons, tap-to-skip choreographed Journey Reveal, snappy springs) plus structured haptics, always respecting Android Reduced Motion.
+- Dark Mode is deferred until post-First-Playable.
 
 Figma source:
 
-- https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=25-2
+- https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=62-2
 
-Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets. Translate the Figma design into reusable components and theme tokens rather than literal canvas coordinates.
+Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HslNavTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HslNavColorContractTest`) and translate the Figma design into reusable components and theme tokens rather than literal canvas coordinates.
 
 ## Project tracking
 

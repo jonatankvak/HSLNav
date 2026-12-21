@@ -13,7 +13,11 @@ import org.junit.Test
 class TransitMapGeoJsonTest {
 
     @Test
-    fun openFreeMapPositronUriIsKeylessOpenFreeMapStyle() {
+    fun openFreeMapStyleUrisPointToKeylessOpenFreeMapEndpoints() {
+        assertEquals(
+            "https://tiles.openfreemap.org/styles/liberty",
+            OpenFreeMapLibertyStyleUri,
+        )
         assertEquals(
             "https://tiles.openfreemap.org/styles/positron",
             OpenFreeMapPositronStyleUri,
@@ -21,7 +25,23 @@ class TransitMapGeoJsonTest {
     }
 
     @Test
-    fun transitMapItemsPartitionByDiscoveryKindAndPreserveCoordinates() {
+    fun dominantTransitModeFollowsDesignMdHierarchyPrecedence() {
+        assertEquals(
+            TransitMode.METRO,
+            setOf(TransitMode.BUS, TransitMode.TRAM, TransitMode.METRO).dominantTransitMode(),
+        )
+        assertEquals(
+            TransitMode.TRAIN,
+            setOf(TransitMode.BUS, TransitMode.TRAM, TransitMode.TRAIN).dominantTransitMode(),
+        )
+        assertEquals(TransitMode.FERRY, setOf(TransitMode.BUS, TransitMode.FERRY).dominantTransitMode())
+        assertEquals(TransitMode.TRAM, setOf(TransitMode.BUS, TransitMode.TRAM).dominantTransitMode())
+        assertEquals(TransitMode.BUS, setOf(TransitMode.BUS).dominantTransitMode())
+        assertEquals(TransitMode.OTHER, emptySet<TransitMode>().dominantTransitMode())
+    }
+
+    @Test
+    fun transitMapItemsPartitionByDiscoveryKindModeAndNearbyGlint() {
         val items = listOf(
             TransitMapItem(
                 id = "HSL:1020601",
@@ -55,8 +75,11 @@ class TransitMapGeoJsonTest {
         val buckets = items.partitionToFeatureCollections()
 
         assertEquals(1, buckets.undiscovered.features.size)
+        assertEquals(1, buckets.undiscoveredNearbyGlint.features.size)
         assertEquals(1, buckets.discoveredStops.features.size)
         assertEquals(1, buckets.discoveredStations.features.size)
+        assertEquals(1, buckets.discoveredStopsByMode[TransitMode.BUS]?.features?.size)
+        assertEquals(1, buckets.discoveredStationsByMode[TransitMode.METRO]?.features?.size)
         assertEquals(0, buckets.newlyDiscoveredStops.features.size)
         assertEquals(1, buckets.newlyDiscoveredStations.features.size)
 
@@ -66,6 +89,7 @@ class TransitMapGeoJsonTest {
         assertEquals("HSL:1020601", stationFeature.properties[PropertyId]?.jsonPrimitive?.contentOrNull)
         assertEquals("Rautatientori", stationFeature.properties[PropertyName]?.jsonPrimitive?.contentOrNull)
         assertEquals("STATION", stationFeature.properties[PropertyKind]?.jsonPrimitive?.contentOrNull)
+        assertEquals("METRO", stationFeature.properties[PropertyPrimaryMode]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, stationFeature.properties[PropertyDiscovered]?.jsonPrimitive?.booleanOrNull)
         assertEquals(true, stationFeature.properties[PropertyNewlyDiscovered]?.jsonPrimitive?.booleanOrNull)
     }

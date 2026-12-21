@@ -11,115 +11,240 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
 
 /**
- * Locked 15-token similar-tone color contract for HSLNav (**Direction A — Nordic Slate & Baltic Mist**).
- *
- * Calibrated against OpenFreeMap `positron` (`land #F2F3F0`, `water #D9E1E8`) under a 90 / 8 / 2
- * chromatic budget: ~90% low-chroma slate neutrals, ~8% inks and `1.dp` hairlines, ~2–5% single
- * Baltic blue-slate accent (`#255773`).
+ * Semantic color triplet for an authentic Helsinki HSL transport mode, enforcing the mandatory
+ * ink-on-color contrast rule from `DESIGN.md`:
+ * - Bright fills (Metro, Ferry) pair with dark asphalt ink (`#14191F`).
+ * - Deep fills (Tram, Bus, Rail) pair with pure white ink (`#FFFFFF`).
+ * - Text on soft containers or daylight canvas uses darkened `*OnSoft` tokens.
+ */
+@Immutable
+data class HslModeColorSpec(
+    val fill: Color,
+    val onFill: Color,
+    val soft: Color,
+    val onSoft: Color,
+)
+
+/**
+ * Design-system transport-mode tones decoupled from `:core:model` to preserve strict Gradle
+ * module boundaries (`:core:designsystem` has zero project dependencies).
+ */
+enum class HslNavModeTone {
+    Metro,
+    Tram,
+    Bus,
+    Rail,
+    Ferry,
+    Default,
+}
+
+enum class HslNavButtonVariant {
+    Action,
+    Live,
+    Surface,
+}
+
+/**
+ * Custom **Helsinki Street Tactile** daylight color contract from `DESIGN.md` and Figma
+ * `v2 — Helsinki Street Tactile` (`node-id=62-2`).
  *
  * Feature modules must consume [HslNavTheme.colors] rather than raw `Color(0x...)` literals or
  * Material 3 `secondaryContainer` / `tertiaryContainer` fills.
  */
 @Immutable
 data class HslNavColors(
-    /** Screen background for non-map surfaces (`#F4F6F8`). */
+    // Structural neutrals & inks
     val canvas: Color,
-    /** Elevated sheet/card fill and map pin halo/casing (`#FFFFFF`). */
     val surface: Color,
-    /** Inactive chip, progress track, and secondary neutral fill (`#ECEFF2`). */
     val surfaceSubtle: Color,
-    /** `1.dp` structural borders and list dividers (`#DCE2E8`). */
     val hairline: Color,
-    /** Primary headings, labels, and key metrics (`#141A21`). */
+    val borderStrong: Color,
     val inkPrimary: Color,
-    /** Body copy, subtitles, and secondary icons (`#495664`). */
     val inkSecondary: Color,
-    /** Captions, metadata, placeholders, and inactive tabs (`#647281`). */
     val inkMuted: Color,
-    /** Single primary CTA, discovered pins, journey trail, territory fills, progress fill (`#255773`). */
-    val accent: Color,
-    /** Pressed state of the primary accent (`#1C445B`). */
-    val accentPressed: Color,
-    /** Text and icons rendered on [accent] or [accentPressed] (`#FFFFFF`). */
-    val onAccent: Color,
-    /** Selected filter chip and quiet reward/XP chip fill (`#E7F0F5`). */
-    val accentSoft: Color,
-    /** Text and icons rendered on [accentSoft] (`#1A4259`). */
-    val accentOnSoft: Color,
-    /** `8.dp` pulsing live recording dot and destructive confirmation text only (`#B54434`). */
+
+    // Primary action (Vibrant Helsinki Tram Green)
+    val action: Color,
+    val actionPressed: Color,
+    val onAction: Color,
+    val actionSoft: Color,
+    val actionOnSoft: Color,
+
+    // Authentic HSL transit modes
+    val modeMetro: Color,
+    val onModeMetro: Color,
+    val modeMetroSoft: Color,
+    val modeMetroOnSoft: Color,
+    val modeTram: Color,
+    val onModeTram: Color,
+    val modeTramSoft: Color,
+    val modeTramOnSoft: Color,
+    val modeBus: Color,
+    val onModeBus: Color,
+    val modeBusSoft: Color,
+    val modeBusOnSoft: Color,
+    val modeRail: Color,
+    val onModeRail: Color,
+    val modeRailSoft: Color,
+    val modeRailOnSoft: Color,
+    val modeFerry: Color,
+    val onModeFerry: Color,
+    val modeFerrySoft: Color,
+    val modeFerryOnSoft: Color,
+
+    // Rewards (Electric Gold), Live Recording (Coral), and Map Neutral
+    val reward: Color,
+    val onReward: Color,
+    val rewardLip: Color,
+    val rewardSoft: Color,
+    val rewardOnSoft: Color,
     val live: Color,
-    /** Optional subtle confirmation surface for destructive dialogs only (`#F9ECEA`). */
+    val onLive: Color,
+    val liveLip: Color,
     val liveSoft: Color,
-    /** Hollow undiscovered stop stroke (`1.5.dp` on [surface] center) and unchecked control border (`#7F8D9B`). */
+    val liveOnSoft: Color,
     val undiscoveredPin: Color,
-)
+) {
+    /** Resolves the authentic HSL color triplet for [tone]. */
+    fun modeColors(tone: HslNavModeTone): HslModeColorSpec = when (tone) {
+        HslNavModeTone.Metro -> HslModeColorSpec(
+            fill = modeMetro,
+            onFill = onModeMetro,
+            soft = modeMetroSoft,
+            onSoft = modeMetroOnSoft,
+        )
+        HslNavModeTone.Tram -> HslModeColorSpec(
+            fill = modeTram,
+            onFill = onModeTram,
+            soft = modeTramSoft,
+            onSoft = modeTramOnSoft,
+        )
+        HslNavModeTone.Bus -> HslModeColorSpec(
+            fill = modeBus,
+            onFill = onModeBus,
+            soft = modeBusSoft,
+            onSoft = modeBusOnSoft,
+        )
+        HslNavModeTone.Rail -> HslModeColorSpec(
+            fill = modeRail,
+            onFill = onModeRail,
+            soft = modeRailSoft,
+            onSoft = modeRailOnSoft,
+        )
+        HslNavModeTone.Ferry -> HslModeColorSpec(
+            fill = modeFerry,
+            onFill = onModeFerry,
+            soft = modeFerrySoft,
+            onSoft = modeFerryOnSoft,
+        )
+        HslNavModeTone.Default -> HslModeColorSpec(
+            fill = action,
+            onFill = onAction,
+            soft = actionSoft,
+            onSoft = actionOnSoft,
+        )
+    }
+}
 
 /**
- * Locked Direction A — Nordic Slate & Baltic Mist palette from `DESIGN.md`.
+ * Locked **Helsinki Street Tactile** daylight palette from `DESIGN.md`.
  */
-val NordicSlateColors = HslNavColors(
-    canvas = Color(0xFFF4F6F8),
+val HelsinkiStreetTactileColors = HslNavColors(
+    canvas = Color(0xFFF6F4EE),
     surface = Color(0xFFFFFFFF),
-    surfaceSubtle = Color(0xFFECEFF2),
-    hairline = Color(0xFFDCE2E8),
-    inkPrimary = Color(0xFF141A21),
-    inkSecondary = Color(0xFF495664),
-    inkMuted = Color(0xFF647281),
-    accent = Color(0xFF255773),
-    accentPressed = Color(0xFF1C445B),
-    onAccent = Color(0xFFFFFFFF),
-    accentSoft = Color(0xFFE7F0F5),
-    accentOnSoft = Color(0xFF1A4259),
-    live = Color(0xFFB54434),
-    liveSoft = Color(0xFFF9ECEA),
-    undiscoveredPin = Color(0xFF7F8D9B),
+    surfaceSubtle = Color(0xFFEAE6DC),
+    hairline = Color(0xFFD4CFC4),
+    borderStrong = Color(0xFF14191F),
+    inkPrimary = Color(0xFF14191F),
+    inkSecondary = Color(0xFF444D57),
+    inkMuted = Color(0xFF5C6670),
+
+    action = Color(0xFF008552),
+    actionPressed = Color(0xFF006B42),
+    onAction = Color(0xFFFFFFFF),
+    actionSoft = Color(0xFFDFF3EA),
+    actionOnSoft = Color(0xFF005936),
+
+    modeMetro = Color(0xFFFF6319),
+    onModeMetro = Color(0xFF14191F),
+    modeMetroSoft = Color(0xFFFFE8DC),
+    modeMetroOnSoft = Color(0xFF9E3500),
+    modeTram = Color(0xFF008552),
+    onModeTram = Color(0xFFFFFFFF),
+    modeTramSoft = Color(0xFFDFF3EA),
+    modeTramOnSoft = Color(0xFF005936),
+    modeBus = Color(0xFF006CB5),
+    onModeBus = Color(0xFFFFFFFF),
+    modeBusSoft = Color(0xFFDFF0FC),
+    modeBusOnSoft = Color(0xFF004B80),
+    modeRail = Color(0xFF7D3B8A),
+    onModeRail = Color(0xFFFFFFFF),
+    modeRailSoft = Color(0xFFF1E3F5),
+    modeRailOnSoft = Color(0xFF5A2466),
+    modeFerry = Color(0xFF00B9E4),
+    onModeFerry = Color(0xFF14191F),
+    modeFerrySoft = Color(0xFFDCF6FC),
+    modeFerryOnSoft = Color(0xFF005E75),
+
+    reward = Color(0xFFFFB800),
+    onReward = Color(0xFF14191F),
+    rewardLip = Color(0xFFCC9300),
+    rewardSoft = Color(0xFFFFF3CC),
+    rewardOnSoft = Color(0xFF7A5200),
+    live = Color(0xFFD93829),
+    onLive = Color(0xFFFFFFFF),
+    liveLip = Color(0xFFA8261B),
+    liveSoft = Color(0xFFFCE5E3),
+    liveOnSoft = Color(0xFFA32217),
+    undiscoveredPin = Color(0xFF6E7782),
 )
 
-val LocalHslNavColors = staticCompositionLocalOf { NordicSlateColors }
+val LocalHslNavColors = staticCompositionLocalOf { HelsinkiStreetTactileColors }
 
 /**
- * Maps Material 3 color slots conservatively onto Direction A so standard M3 widgets inherit calm
- * Nordic slate tones with zero multi-hue `secondaryContainer` / `tertiaryContainer` fills or tonal
- * surface tinting.
+ * Minimal Compose MaterialTheme bridge mapped cleanly onto [HelsinkiStreetTactileColors] so
+ * structural scaffolds and text inherit our custom daylight tokens without tonal tinting or
+ * unintended Material 3 container hues.
  */
-fun hslNavLightColorScheme(colors: HslNavColors = NordicSlateColors): ColorScheme = lightColorScheme(
-    primary = colors.accent,
-    onPrimary = colors.onAccent,
-    primaryContainer = colors.accentSoft,
-    onPrimaryContainer = colors.accentOnSoft,
-    inversePrimary = colors.accentSoft,
-    secondary = colors.inkSecondary,
-    onSecondary = colors.surface,
-    secondaryContainer = colors.surfaceSubtle,
-    onSecondaryContainer = colors.inkPrimary,
-    tertiary = colors.inkMuted,
-    onTertiary = colors.surface,
-    tertiaryContainer = colors.surfaceSubtle,
-    onTertiaryContainer = colors.inkPrimary,
-    background = colors.canvas,
-    onBackground = colors.inkPrimary,
-    surface = colors.surface,
-    onSurface = colors.inkPrimary,
-    surfaceVariant = colors.surfaceSubtle,
-    onSurfaceVariant = colors.inkSecondary,
-    surfaceTint = Color.Transparent,
-    inverseSurface = colors.inkPrimary,
-    inverseOnSurface = colors.surface,
-    error = colors.live,
-    onError = colors.surface,
-    errorContainer = colors.liveSoft,
-    onErrorContainer = colors.live,
-    outline = colors.hairline,
-    outlineVariant = colors.hairline,
-    scrim = colors.inkPrimary,
-    surfaceBright = colors.surface,
-    surfaceDim = colors.canvas,
-    surfaceContainerLowest = colors.surface,
-    surfaceContainerLow = colors.canvas,
-    surfaceContainer = colors.canvas,
-    surfaceContainerHigh = colors.surfaceSubtle,
-    surfaceContainerHighest = colors.surfaceSubtle,
-)
+fun hslNavLightColorScheme(colors: HslNavColors = HelsinkiStreetTactileColors): ColorScheme =
+    lightColorScheme(
+        primary = colors.action,
+        onPrimary = colors.onAction,
+        primaryContainer = colors.actionSoft,
+        onPrimaryContainer = colors.actionOnSoft,
+        inversePrimary = colors.actionSoft,
+        secondary = colors.inkSecondary,
+        onSecondary = colors.surface,
+        secondaryContainer = colors.surfaceSubtle,
+        onSecondaryContainer = colors.inkPrimary,
+        tertiary = colors.inkMuted,
+        onTertiary = colors.surface,
+        tertiaryContainer = colors.surfaceSubtle,
+        onTertiaryContainer = colors.inkPrimary,
+        background = colors.canvas,
+        onBackground = colors.inkPrimary,
+        surface = colors.surface,
+        onSurface = colors.inkPrimary,
+        surfaceVariant = colors.surfaceSubtle,
+        onSurfaceVariant = colors.inkSecondary,
+        surfaceTint = Color.Transparent,
+        inverseSurface = colors.inkPrimary,
+        inverseOnSurface = colors.surface,
+        error = colors.live,
+        onError = colors.onLive,
+        errorContainer = colors.liveSoft,
+        onErrorContainer = colors.liveOnSoft,
+        outline = colors.borderStrong,
+        outlineVariant = colors.hairline,
+        scrim = colors.inkPrimary,
+        surfaceBright = colors.surface,
+        surfaceDim = colors.canvas,
+        surfaceContainerLowest = colors.surface,
+        surfaceContainerLow = colors.canvas,
+        surfaceContainer = colors.canvas,
+        surfaceContainerHigh = colors.surfaceSubtle,
+        surfaceContainerHighest = colors.surfaceSubtle,
+    )
 
 object HslNavTheme {
     val colors: HslNavColors
@@ -130,7 +255,7 @@ object HslNavTheme {
 
 @Composable
 fun HslNavTheme(
-    colors: HslNavColors = NordicSlateColors,
+    colors: HslNavColors = HelsinkiStreetTactileColors,
     content: @Composable () -> Unit,
 ) {
     CompositionLocalProvider(LocalHslNavColors provides colors) {

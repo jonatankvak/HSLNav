@@ -9,13 +9,37 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalInspectionMode
 
 /**
- * Calm transit-safe motion constants from `hslnav-mobile-craft`:
- * zero bounce, fast routine state transitions, and reduced-motion compliance.
+ * Pure-Compose motion constants and spring specs for **Helsinki Street Tactile** (`DESIGN.md` §6):
+ * tactile press physics, living map pulse timings, snappy sheet/filter springs, and full Android
+ * Reduced Motion compliance.
  */
 object HslNavMotion {
     const val RoutineDurationMs = 180
+    const val ChipFillDurationMs = 220
     const val LivePulseDurationMs = 1200
+    const val UserPuckPulseDurationMs = 1800
+    const val NearbyGlintDurationMs = 2400
     const val PressScale = 0.98f
+
+    fun <T> tactilePressSpring() = spring<T>(
+        dampingRatio = 0.7f,
+        stiffness = 900f,
+    )
+
+    fun <T> tactileReleaseSpring() = spring<T>(
+        dampingRatio = 0.55f,
+        stiffness = 700f,
+    )
+
+    fun <T> snappyTransitionSpring() = spring<T>(
+        dampingRatio = 0.78f,
+        stiffness = 420f,
+    )
+
+    fun <T> chipPopSpring() = spring<T>(
+        dampingRatio = 0.55f,
+        stiffness = 650f,
+    )
 
     fun <T> noBounceSpring() = spring<T>(
         dampingRatio = Spring.DampingRatioNoBouncy,

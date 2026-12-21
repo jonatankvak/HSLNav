@@ -8,16 +8,20 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.minimumInteractiveComponentSize
@@ -26,7 +30,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -36,30 +40,23 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 
 /**
- * Compact pill for controls that float on top of the map, such as the territory badge, the mode
- * filter button, or the "Exploring remotely" notice.
- *
- * It is the only primitive (besides map-floating cards and buttons) allowed to cast a shadow, so it
- * stays readable over streets and water. Do not use it on plain screen backgrounds.
- *
- * @param selected highlights the pill with the soft accent fill, e.g. when a mode filter is active.
- * @param onClick makes the pill tappable; the touch target grows to 48 dp while the pill keeps its
- * compact visual size. Leave `null` for purely informational pills.
+ * Floating map HUD pill (`DESIGN.md` §3): crisp white `surface`, `1.5.dp` asphalt ink border,
+ * and `3.dp` solid bottom offset shadow so controls stay legible over sunlit Helsinki streets
+ * and archipelago water.
  */
 @Composable
 fun HslNavMapOverlayPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 9.dp),
+    containerColor: Color = if (selected) HslNavTheme.colors.actionSoft else HslNavTheme.colors.surface,
+    contentColor: Color = if (selected) HslNavTheme.colors.actionOnSoft else HslNavTheme.colors.inkPrimary,
+    borderColor: Color = HslNavTheme.colors.borderStrong,
+    contentPadding: PaddingValues = PaddingValues(horizontal = 12.dp, vertical = 9.dp),
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
     val colors = HslNavTheme.colors
     val shape = RoundedCornerShape(HslNavDimens.RadiusPill)
-    val containerColor = if (selected) colors.accentSoft else colors.surface
-    val contentColor = if (selected) colors.accentOnSoft else colors.inkPrimary
-    val borderColor = if (selected) colors.accentSoft else colors.hairline
-    val shadowTint = colors.inkPrimary.copy(alpha = HslNavDimens.MapFloatShadowAlpha)
 
     val clickModifier = if (onClick != null) {
         Modifier
@@ -72,17 +69,17 @@ fun HslNavMapOverlayPill(
     Surface(
         modifier = modifier
             .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
-            .shadow(
-                elevation = HslNavDimens.MapFloatElevation,
-                shape = shape,
-                ambientColor = shadowTint,
-                spotColor = shadowTint,
+            .padding(bottom = HslNavDimens.TactileLip)
+            .tactileOffsetShadow(
+                offsetY = HslNavDimens.TactileLip,
+                cornerRadius = HslNavDimens.RadiusPill,
+                color = colors.borderStrong,
             )
             .then(clickModifier),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
-        border = BorderStroke(HslNavDimens.Hairline, borderColor),
+        border = BorderStroke(HslNavDimens.BorderStrong, borderColor),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -96,14 +93,110 @@ fun HslNavMapOverlayPill(
 }
 
 /**
- * "Live · 06:42" indicator shown while a journey is being recorded. The red dot pulses gently
- * unless the user has turned off system animations.
+ * Top-left Explore **Level & XP HUD Pill** (`DESIGN.md` §7.1): Gold level circle with ink border,
+ * tabular `LV X · Y XP` readout, and mini tactile Gold progress bar.
+ */
+@Composable
+fun HslNavLevelHudPill(
+    level: Int,
+    totalXp: Int,
+    levelProgressFraction: Float,
+    modifier: Modifier = Modifier,
+    onClick: (() -> Unit)? = null,
+) {
+    val colors = HslNavTheme.colors
+    HslNavMapOverlayPill(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Level $level, $totalXp XP"
+        },
+        contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        onClick = onClick,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(colors.reward)
+                .border(HslNavDimens.BorderStrong, colors.borderStrong, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            HslNavTabularText(
+                text = "$level",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onReward,
+                maxLines = 1,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            HslNavTabularText(
+                text = "LV $level · $totalXp XP",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                ),
+                color = colors.inkPrimary,
+                maxLines = 1,
+            )
+            HslNavProgressBar(
+                progress = levelProgressFraction,
+                height = HslNavDimens.MiniProgressTrackHeight,
+                fillColor = colors.reward,
+                modifier = Modifier.width(88.dp),
+            )
+        }
+    }
+}
+
+/**
+ * Compact `48.dp × 48.dp` tactile square-rounded map recenter button (`DESIGN.md` §7.1).
+ */
+@Composable
+fun HslNavRecenterFab(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    contentDescription: String = "Recenter map",
+) {
+    val colors = HslNavTheme.colors
+    val shape = RoundedCornerShape(HslNavDimens.RadiusButton)
+
+    Surface(
+        onClick = onClick,
+        modifier = modifier
+            .padding(bottom = HslNavDimens.TactileLip)
+            .size(HslNavDimens.MinTouchTarget)
+            .tactileOffsetShadow(
+                offsetY = HslNavDimens.TactileLip,
+                cornerRadius = HslNavDimens.RadiusButton,
+                color = colors.borderStrong,
+            ),
+        shape = shape,
+        color = colors.surface,
+        contentColor = colors.inkPrimary,
+        border = BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong),
+        tonalElevation = 0.dp,
+        shadowElevation = 0.dp,
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Icon(
+                imageVector = HslNavIcons.Recenter,
+                contentDescription = contentDescription,
+                modifier = Modifier.size(22.dp),
+                tint = colors.inkPrimary,
+            )
+        }
+    }
+}
+
+/**
+ * Pulsing Live Coral recording indicator (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion.
  */
 @Composable
 fun HslNavLiveRecordingPill(
     elapsedText: String,
     modifier: Modifier = Modifier,
-    label: String = "Live",
+    label: String = "RECORDING",
     pulsing: Boolean = true,
 ) {
     val colors = HslNavTheme.colors
@@ -112,7 +205,7 @@ fun HslNavLiveRecordingPill(
         val transition = rememberInfiniteTransition(label = "HslNavLiveDotPulse")
         val animatedAlpha by transition.animateFloat(
             initialValue = 1f,
-            targetValue = 0.42f,
+            targetValue = 0.35f,
             animationSpec = infiniteRepeatable(
                 animation = tween(
                     durationMillis = HslNavMotion.LivePulseDurationMs,
@@ -131,22 +224,34 @@ fun HslNavLiveRecordingPill(
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = "$label, $elapsedText"
         },
-        contentPadding = PaddingValues(start = 14.dp, end = 16.dp, top = 9.dp, bottom = 9.dp),
+        containerColor = colors.liveSoft,
+        contentColor = colors.liveOnSoft,
+        borderColor = colors.live,
+        contentPadding = PaddingValues(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
     ) {
         Box(
-            modifier = Modifier
-                .size(HslNavDimens.LiveDotSize)
-                .graphicsLayer { alpha = dotAlpha }
-                .clip(CircleShape)
-                .background(colors.live),
-        )
+            modifier = Modifier.size(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { alpha = dotAlpha * 0.3f }
+                    .clip(CircleShape)
+                    .background(colors.live),
+            )
+            Box(
+                modifier = Modifier
+                    .size(HslNavDimens.LiveDotSize)
+                    .graphicsLayer { alpha = dotAlpha }
+                    .clip(CircleShape)
+                    .background(colors.live),
+            )
+        }
         HslNavTabularText(
-            text = "$label  ·  $elapsedText",
-            style = MaterialTheme.typography.labelMedium.copy(
-                fontSize = 13.sp,
-                fontWeight = FontWeight.SemiBold,
-            ),
-            color = colors.inkPrimary,
+            text = "$label · $elapsedText",
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.liveOnSoft,
             maxLines = 1,
         )
     }

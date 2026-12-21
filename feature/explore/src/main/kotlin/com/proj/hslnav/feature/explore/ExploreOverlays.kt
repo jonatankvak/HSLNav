@@ -30,6 +30,7 @@ import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavFilterChip
 import com.proj.hslnav.core.designsystem.HslNavIcons
+import com.proj.hslnav.core.designsystem.HslNavLevelHudPill
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
@@ -55,16 +56,18 @@ internal fun ExploreTopChrome(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
+            HslNavLevelHudPill(
+                level = uiState.progress.playerLevel,
+                totalXp = uiState.progress.totalXp,
+                levelProgressFraction = uiState.progress.levelProgressFraction,
+                modifier = Modifier.testTag(ExploreTestTags.LevelPill),
+            )
+            Spacer(modifier = Modifier.size(HslNavDimens.Space8))
             TerritorySummaryPill(
                 territoryName = uiState.currentTerritoryName,
                 discoveredCount = uiState.progress.territoryDiscoveredCount,
                 targetCount = uiState.progress.territoryTargetCount,
                 modifier = Modifier.weight(1f, fill = false),
-            )
-            Spacer(modifier = Modifier.size(HslNavDimens.Space8))
-            LevelIndicatorPill(
-                level = uiState.progress.playerLevel,
-                totalXp = uiState.progress.totalXp,
             )
         }
 
@@ -103,12 +106,13 @@ private fun TerritorySummaryPill(
     val colors = HslNavTheme.colors
     HslNavMapOverlayPill(
         modifier = modifier.testTag(ExploreTestTags.TerritoryPill),
+        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 10.dp),
     ) {
         Box(
             modifier = Modifier
                 .size(HslNavDimens.LiveDotSize)
                 .clip(CircleShape)
-                .background(colors.accent),
+                .background(colors.action),
         )
         Text(
             text = territoryName,
@@ -120,32 +124,6 @@ private fun TerritorySummaryPill(
         )
         HslNavTabularText(
             text = "$discoveredCount / $targetCount",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.inkMuted,
-            maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun LevelIndicatorPill(
-    level: Int,
-    totalXp: Int,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    HslNavMapOverlayPill(
-        modifier = modifier.testTag(ExploreTestTags.LevelPill),
-        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 9.dp),
-    ) {
-        HslNavTabularText(
-            text = "Lv $level",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.accent,
-            maxLines = 1,
-        )
-        HslNavTabularText(
-            text = "$totalXp XP",
             style = MaterialTheme.typography.labelMedium,
             color = colors.inkSecondary,
             maxLines = 1,
@@ -166,12 +144,12 @@ private fun RemoteExplorePill(
             imageVector = HslNavIcons.Explore,
             contentDescription = null,
             modifier = Modifier.size(14.dp),
-            tint = colors.accent,
+            tint = colors.actionOnSoft,
         )
         Text(
             text = "Exploring Helsinki remotely",
             style = MaterialTheme.typography.labelMedium,
-            color = colors.inkSecondary,
+            color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
         )
@@ -198,6 +176,7 @@ private fun ModeFilterRow(
                 label = "All",
                 selected = selectedMode == null,
                 onClick = { onSelectMode(null) },
+                modeTone = null,
                 modifier = Modifier.testTag(ExploreTestTags.modeChip(null)),
             )
         }
@@ -206,6 +185,7 @@ private fun ModeFilterRow(
                 label = mode.displayLabel(),
                 selected = selectedMode == mode,
                 onClick = { onSelectMode(mode) },
+                modeTone = mode.toModeTone(),
                 modifier = Modifier.testTag(ExploreTestTags.modeChip(mode)),
             )
         }
@@ -234,12 +214,12 @@ private fun MapStatusOverlay(
                     CircularProgressIndicator(
                         modifier = Modifier.size(14.dp),
                         strokeWidth = 2.dp,
-                        color = colors.accent,
+                        color = colors.action,
                     )
                     Text(
                         text = "Loading nearby stops…",
                         style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkSecondary,
+                        color = colors.inkPrimary,
                         maxLines = 1,
                     )
                 }
@@ -330,15 +310,6 @@ private fun StatusFeedbackCard(
             }
         }
     }
-}
-
-internal fun TransitMode.displayLabel(): String = when (this) {
-    TransitMode.METRO -> "Metro"
-    TransitMode.TRAM -> "Tram"
-    TransitMode.BUS -> "Bus"
-    TransitMode.TRAIN -> "Train"
-    TransitMode.FERRY -> "Ferry"
-    TransitMode.OTHER -> "Other"
 }
 
 private fun NearbyTransitUiError.title(): String = when (this) {
