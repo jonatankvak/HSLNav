@@ -25,7 +25,6 @@ class ApolloModeCatalogRemoteSourceTest {
             .build()
         val operation = ModeCatalogQuery(Optional.present(listOf(Mode.SUBWAY)))
         val kamppiParent = ModeCatalogQuery.ParentStation(
-            __typename = "Stop",
             gtfsId = "HSL:1000002",
             name = "Kamppi",
             lat = 60.1689,
@@ -35,11 +34,9 @@ class ApolloModeCatalogRemoteSourceTest {
         val data = ModeCatalogQuery.Data(
             routes = listOf(
                 ModeCatalogQuery.Route(
-                    __typename = "Route",
                     mode = TransitMode.SUBWAY,
                     stops = listOf(
                         ModeCatalogQuery.Stop(
-                            __typename = "Stop",
                             gtfsId = "HSL:1020601",
                             name = "Kamppi platform 1",
                             lat = 60.1689,
@@ -48,7 +45,6 @@ class ApolloModeCatalogRemoteSourceTest {
                             parentStation = kamppiParent,
                         ),
                         ModeCatalogQuery.Stop(
-                            __typename = "Stop",
                             gtfsId = "HSL:1020602",
                             name = "Kamppi platform 2",
                             lat = 60.1689,
@@ -59,11 +55,9 @@ class ApolloModeCatalogRemoteSourceTest {
                     ),
                 ),
                 ModeCatalogQuery.Route(
-                    __typename = "Route",
                     mode = TransitMode.SUBWAY,
                     stops = listOf(
                         ModeCatalogQuery.Stop(
-                            __typename = "Stop",
                             gtfsId = "HSL:1020603",
                             name = "Kamppi platform 1",
                             lat = 60.1689,
@@ -72,7 +66,6 @@ class ApolloModeCatalogRemoteSourceTest {
                             parentStation = kamppiParent,
                         ),
                         ModeCatalogQuery.Stop(
-                            __typename = "Stop",
                             gtfsId = "HSL:1000001",
                             name = "Rautatientori",
                             lat = 60.1712,

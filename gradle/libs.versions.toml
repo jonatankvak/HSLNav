@@ -10,7 +10,6 @@ kotlin = "2.4.10"
 composeBom = "2026.08.00"
 phosphorIcons = "1.0.0"
 apollo = "5.1.0"
-apolloNormalizedCache = "1.0.7"
 coroutines = "1.10.2"
 kotlinxSerialization = "1.13.0"
 hilt = "2.60.1"
@@ -47,8 +46,6 @@ androidx-compose-ui-test-junit4 = { group = "androidx.compose.ui", name = "ui-te
 androidx-compose-material3 = { group = "androidx.compose.material3", name = "material3" }
 apollo-runtime = { group = "com.apollographql.apollo", name = "apollo-runtime", version.ref = "apollo" }
 apollo-testing-support = { group = "com.apollographql.apollo", name = "apollo-testing-support", version.ref = "apollo" }
-apollo-normalized-cache = { group = "com.apollographql.cache", name = "normalized-cache", version.ref = "apolloNormalizedCache" }
-apollo-normalized-cache-compiler = { group = "com.apollographql.cache", name = "normalized-cache-apollo-compiler-plugin", version.ref = "apolloNormalizedCache" }
 hilt-android = { group = "com.google.dagger", name = "hilt-android", version.ref = "hilt" }
 hilt-core = { group = "com.google.dagger", name = "hilt-core", version.ref = "hilt" }
 hilt-compiler = { group = "com.google.dagger", name = "hilt-compiler", version.ref = "hilt" }

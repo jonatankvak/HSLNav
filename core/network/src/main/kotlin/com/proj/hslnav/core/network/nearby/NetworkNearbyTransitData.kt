@@ -4,6 +4,7 @@ import com.proj.hslnav.core.network.NetworkTransitLocation
 
 data class NetworkNearbyTransitData(
     val items: List<NetworkNearbyTransitItem>,
+    val cacheable: Boolean = true,
 )
 
 data class NetworkNearbyTransitItem(

@@ -5,6 +5,5 @@ interface NearbyTransitRemoteSource {
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
-        forceRefresh: Boolean = false,
     ): NetworkNearbyTransitData
 }

@@ -1,5 +1,10 @@
 package com.proj.hslnav.core.data.nearby
 
+import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
+import com.proj.hslnav.core.database.cache.CachedNearbyTransitItem
+import com.proj.hslnav.core.database.cache.CachedNearbyTransitStation
+import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
+import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -12,12 +17,31 @@ import com.proj.hslnav.core.network.NetworkTransitLocationKind
 import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 
-class DefaultNearbyTransitRepository @Inject constructor(
+internal const val NEARBY_FRESH_TTL_MILLIS: Long = 15L * 60L * 1_000L
+internal const val NEARBY_STALE_TTL_MILLIS: Long = 24L * 60L * 60L * 1_000L
+internal const val NEARBY_MAX_CACHED_BUCKETS: Int = 25
+
+@Singleton
+class DefaultNearbyTransitRepository internal constructor(
     private val remoteSource: NearbyTransitRemoteSource,
+    private val apiCache: NearbyTransitApiCache,
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
+    private val clockMillis: () -> Long,
 ) : NearbyTransitRepository {
+    @Inject
+    constructor(
+        remoteSource: NearbyTransitRemoteSource,
+        apiCache: NearbyTransitApiCache,
+        bundledAssetSource: BundledNearbyTransitAssetSource,
+    ) : this(
+        remoteSource = remoteSource,
+        apiCache = apiCache,
+        bundledAssetSource = bundledAssetSource,
+        clockMillis = System::currentTimeMillis,
+    )
 
     override suspend fun getNearbyTransit(
         latitude: Double,
@@ -25,32 +49,178 @@ class DefaultNearbyTransitRepository @Inject constructor(
         radiusMeters: Int,
         forceRefresh: Boolean,
     ): Result<NearbyTransitData> {
-        validateQuery(latitude, longitude, radiusMeters)?.let { return Result.failure(it) }
+        val invalidQuery = validateQuery(latitude, longitude, radiusMeters)
+        if (invalidQuery != null) return Result.failure(invalidQuery)
 
-        return try {
-            val response = remoteSource.getNearbyTransit(latitude, longitude, radiusMeters, forceRefresh)
-            Result.success(
-                NearbyTransitData(
-                    items = response.items.map { item ->
-                        NearbyTransitItem(
-                            location = item.location.toDomain(),
-                            walkingDistanceMeters = item.walkingDistanceMeters,
-                            parentStation = item.parentStation?.toDomain(),
-                        )
-                    },
-                ),
+        val bucket = snapToNearbyTransitBucket(latitude = latitude, longitude = longitude)
+        val cacheKey = bucket.cacheKey(radiusMeters)
+        val now = clockMillis()
+        val cachedBucket = apiCache.getBucket(
+            key = cacheKey,
+            minFetchedAtEpochMillis = now - NEARBY_STALE_TTL_MILLIS,
+            accessedAtEpochMillis = now,
+        )
+
+        return if (!forceRefresh && cachedBucket != null && cachedBucket.isFreshAt(now)) {
+            Result.success(cachedBucket.toDomain())
+        } else {
+            fetchFromRemoteOrFallback(
+                bucket = bucket,
+                cacheKey = cacheKey,
+                radiusMeters = radiusMeters,
+                cachedBucket = cachedBucket,
             )
-        } catch (error: CancellationException) {
-            throw error
-        } catch (_: NetworkFailure.Configuration) {
-            Result.success(bundledAssetSource.getNearbyTransit(latitude, longitude, radiusMeters))
-        } catch (error: NetworkFailure) {
-            Result.failure(error.toDataFailure())
-        } catch (error: IllegalArgumentException) {
-            Result.failure(NearbyTransitFailure.InvalidResponse(error))
+        }
+    }
+
+    private suspend fun fetchFromRemoteOrFallback(
+        bucket: NearbyTransitSpatialBucket,
+        cacheKey: NearbyTransitCacheKey,
+        radiusMeters: Int,
+        cachedBucket: CachedNearbyTransitBucket?,
+    ): Result<NearbyTransitData> = try {
+        val response = remoteSource.getNearbyTransit(
+            latitude = bucket.snappedLatitude,
+            longitude = bucket.snappedLongitude,
+            radiusMeters = radiusMeters,
+        )
+        val domainData = NearbyTransitData(
+            items = response.items.map { item ->
+                NearbyTransitItem(
+                    location = item.location.toDomain(),
+                    walkingDistanceMeters = item.walkingDistanceMeters,
+                    parentStation = item.parentStation?.toDomain(),
+                )
+            },
+        )
+        if (response.cacheable) {
+            val writeTime = clockMillis()
+            apiCache.putBucket(
+                bucket = domainData.toCachedBucket(key = cacheKey, timestampEpochMillis = writeTime),
+                minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
+                maxBuckets = NEARBY_MAX_CACHED_BUCKETS,
+            )
+        }
+        Result.success(domainData)
+    } catch (error: CancellationException) {
+        throw error
+    } catch (_: NetworkFailure.Configuration) {
+        Result.success(
+            bundledAssetSource.getNearbyTransit(
+                latitude = bucket.snappedLatitude,
+                longitude = bucket.snappedLongitude,
+                radiusMeters = radiusMeters,
+            ),
+        )
+    } catch (error: NetworkFailure) {
+        resolveNetworkFailure(
+            error = error,
+            bucket = bucket,
+            radiusMeters = radiusMeters,
+            cachedBucket = cachedBucket,
+        )
+    } catch (error: IllegalArgumentException) {
+        Result.failure(NearbyTransitFailure.InvalidResponse(error))
+    }
+
+    private fun resolveNetworkFailure(
+        error: NetworkFailure,
+        bucket: NearbyTransitSpatialBucket,
+        radiusMeters: Int,
+        cachedBucket: CachedNearbyTransitBucket?,
+    ): Result<NearbyTransitData> {
+        val isTransientFailure = error is NetworkFailure.Transport ||
+            (error is NetworkFailure.Http && error.statusCode >= 500)
+        val allowsStaleCache = error is NetworkFailure.Http &&
+            (error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 429)
+
+        return when {
+            isTransientFailure && cachedBucket != null -> Result.success(cachedBucket.toDomain())
+            isTransientFailure -> {
+                val bundled = bundledAssetSource.getNearbyTransit(
+                    latitude = bucket.snappedLatitude,
+                    longitude = bucket.snappedLongitude,
+                    radiusMeters = radiusMeters,
+                )
+                if (bundled.items.isNotEmpty()) {
+                    Result.success(bundled)
+                } else {
+                    Result.failure(NearbyTransitFailure.Connection(error))
+                }
+            }
+            allowsStaleCache && cachedBucket != null -> Result.success(cachedBucket.toDomain())
+            else -> Result.failure(error.toDataFailure())
         }
     }
 }
+
+private fun CachedNearbyTransitBucket.isFreshAt(nowEpochMillis: Long): Boolean {
+    val ageMillis = nowEpochMillis - fetchedAtEpochMillis
+    return ageMillis in 0 until NEARBY_FRESH_TTL_MILLIS
+}
+
+private fun NearbyTransitData.toCachedBucket(
+    key: NearbyTransitCacheKey,
+    timestampEpochMillis: Long,
+): CachedNearbyTransitBucket = CachedNearbyTransitBucket(
+    key = key,
+    fetchedAtEpochMillis = timestampEpochMillis,
+    lastAccessedAtEpochMillis = timestampEpochMillis,
+    items = items.map(NearbyTransitItem::toCachedItem),
+)
+
+private fun NearbyTransitItem.toCachedItem(): CachedNearbyTransitItem = CachedNearbyTransitItem(
+    locationId = location.id,
+    name = location.name,
+    latitude = location.position.latitude,
+    longitude = location.position.longitude,
+    kind = location.kind.name,
+    modes = location.modes.mapTo(linkedSetOf(), TransitMode::name),
+    walkingDistanceMeters = walkingDistanceMeters,
+    parentStation = parentStation?.let { parent ->
+        CachedNearbyTransitStation(
+            locationId = parent.id,
+            name = parent.name,
+            latitude = parent.position.latitude,
+            longitude = parent.position.longitude,
+            modes = parent.modes.mapTo(linkedSetOf(), TransitMode::name),
+        )
+    },
+)
+
+private fun CachedNearbyTransitBucket.toDomain(): NearbyTransitData = NearbyTransitData(
+    items = items.map(CachedNearbyTransitItem::toDomain),
+    isOfflineFallback = false,
+)
+
+private fun CachedNearbyTransitItem.toDomain(): NearbyTransitItem = NearbyTransitItem(
+    location = TransitLocation(
+        id = locationId,
+        name = name,
+        position = GeoPoint(latitude = latitude, longitude = longitude),
+        kind = kind.toTransitLocationKind(),
+        modes = modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull)
+            .ifEmpty { linkedSetOf(TransitMode.OTHER) },
+    ),
+    walkingDistanceMeters = walkingDistanceMeters,
+    parentStation = parentStation?.let { parent ->
+        TransitLocation(
+            id = parent.locationId,
+            name = parent.name,
+            position = GeoPoint(latitude = parent.latitude, longitude = parent.longitude),
+            kind = TransitLocationKind.STATION,
+            modes = parent.modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull),
+        )
+    },
+)
+
+private fun String.toTransitLocationKind(): TransitLocationKind = when (this) {
+    TransitLocationKind.STATION.name -> TransitLocationKind.STATION
+    else -> TransitLocationKind.STOP
+}
+
+private fun String.toTransitModeOrNull(): TransitMode? =
+    TransitMode.entries.firstOrNull { it.name == this }
 
 private fun validateQuery(latitude: Double, longitude: Double, radiusMeters: Int): NearbyTransitFailure.InvalidQuery? =
     when {

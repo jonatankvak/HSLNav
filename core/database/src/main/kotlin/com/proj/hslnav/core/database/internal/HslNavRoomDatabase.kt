@@ -4,6 +4,9 @@ import androidx.room.Database
 import androidx.room.RoomDatabase
 import com.proj.hslnav.core.database.cache.internal.ModeCatalogCacheDao
 import com.proj.hslnav.core.database.cache.internal.ModeCatalogCacheEntity
+import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketEntity
+import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
+import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheItemEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
 import com.proj.hslnav.core.database.journey.internal.JourneyEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyPathPointEntity
@@ -15,12 +18,16 @@ import com.proj.hslnav.core.database.journey.internal.JourneyVisitedStopEntity
         JourneyVisitedStopEntity::class,
         JourneyPathPointEntity::class,
         ModeCatalogCacheEntity::class,
+        NearbyTransitCacheBucketEntity::class,
+        NearbyTransitCacheItemEntity::class,
     ],
-    version = 1,
+    version = 2,
     exportSchema = false,
 )
 internal abstract class HslNavRoomDatabase : RoomDatabase() {
     abstract fun journeyDao(): JourneyDao
 
     abstract fun modeCatalogCacheDao(): ModeCatalogCacheDao
+
+    abstract fun nearbyTransitCacheDao(): NearbyTransitCacheDao
 }

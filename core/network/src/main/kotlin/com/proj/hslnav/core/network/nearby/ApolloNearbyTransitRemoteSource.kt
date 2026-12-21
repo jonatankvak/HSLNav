@@ -2,11 +2,6 @@ package com.proj.hslnav.core.network.nearby
 
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.exception.ApolloException
-import com.apollographql.cache.normalized.FetchPolicy
-import com.apollographql.cache.normalized.apolloStore
-import com.apollographql.cache.normalized.doNotStore
-import com.apollographql.cache.normalized.fetchPolicy
-import com.apollographql.cache.normalized.isFromCache
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
@@ -26,7 +21,6 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
         latitude: Double,
         longitude: Double,
         radiusMeters: Int,
-        forceRefresh: Boolean,
     ): NetworkNearbyTransitData {
         if (apiKey.isBlank()) throw NetworkFailure.Configuration()
         require(latitude in -90.0..90.0) { "Latitude must be between -90 and 90." }
@@ -34,9 +28,8 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
         require(radiusMeters in 1..5_000) { "Radius must be between 1 and 5000 metres." }
 
         val operation = NearbyTransitQuery(latitude, longitude, radiusMeters)
-        val call = apolloClient.query(operation).doNotStore(true)
         val response = try {
-            if (forceRefresh) call.fetchPolicy(FetchPolicy.NetworkOnly).execute() else call.execute()
+            apolloClient.query(operation).execute()
         } catch (error: ApolloException) {
             throw error.toNetworkFailure()
         }
@@ -46,52 +39,18 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
             throw NetworkFailure.GraphQl(response.errors.orEmpty().map { it.message })
         }
 
-        val mappedResponse = response.data?.mapNetworkNearbyTransitData()
+        return response.data?.toNetworkNearbyTransitData()
             ?: throw NetworkFailure.InvalidPayload("data")
-
-        if (!response.isFromCache && mappedResponse.cacheable) {
-            try {
-                apolloClient.apolloStore.writeOperation(operation, response.data!!, response.errors)
-            } catch (_: ApolloException) {
-                // A best-effort cache write must not discard a valid network response.
-            }
-        }
-
-        return mappedResponse.data
     }
 }
 
-internal data class MappedNearbyTransitResponse(
-    val data: NetworkNearbyTransitData,
-    val cacheable: Boolean,
-)
-
-internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData(): NetworkNearbyTransitData =
-    mapNetworkNearbyTransitData().data
-
-internal fun NearbyTransitQuery.Data.mapNetworkNearbyTransitData(): MappedNearbyTransitResponse {
+internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData(): NetworkNearbyTransitData {
     val connection = stopsByRadius ?: throw NetworkFailure.InvalidPayload("data.stopsByRadius")
     val edges = connection.edges ?: throw NetworkFailure.InvalidPayload("data.stopsByRadius.edges")
     var rejectedItem = false
     val items = edges.mapIndexedNotNull { index, edge ->
         try {
-            val node = edge?.node
-                ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node")
-            val stop = node.stop
-                ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.stop")
-            val distance = node.distance
-                ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
-            if (distance < 0) {
-                throw NetworkFailure.InvalidPayload(
-                    "stopsByRadius.edges[$index].node.distance",
-                )
-            }
-
-            NetworkNearbyTransitItem(
-                location = stop.toNetworkLocation(index),
-                walkingDistanceMeters = distance,
-                parentStation = stop.parentStation?.toNetworkLocation(index),
-            )
+            edge.toNetworkNearbyTransitItem(index)
         } catch (_: NetworkFailure.InvalidPayload) {
             rejectedItem = true
             null
@@ -101,9 +60,27 @@ internal fun NearbyTransitQuery.Data.mapNetworkNearbyTransitData(): MappedNearby
         throw NetworkFailure.InvalidPayload("data.stopsByRadius.edges")
     }
 
-    return MappedNearbyTransitResponse(
-        data = NetworkNearbyTransitData(items = items.mergeDuplicateLocations()),
+    return NetworkNearbyTransitData(
+        items = items.mergeDuplicateLocations(),
         cacheable = !rejectedItem,
+    )
+}
+
+private fun NearbyTransitQuery.Edge?.toNetworkNearbyTransitItem(index: Int): NetworkNearbyTransitItem {
+    val node = this?.node
+        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node")
+    val stop = node.stop
+        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.stop")
+    val distance = node.distance
+        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
+    if (distance < 0) {
+        throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
+    }
+
+    return NetworkNearbyTransitItem(
+        location = stop.toNetworkLocation(index),
+        walkingDistanceMeters = distance,
+        parentStation = stop.parentStation?.toNetworkLocation(index),
     )
 }
 
