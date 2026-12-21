@@ -17,8 +17,8 @@ enum class NetworkTransitLocationKind {
 enum class NetworkTransitMode {
     BUS,
     TRAM,
-    SUBWAY,
-    RAIL,
+    METRO,
+    COMMUTER_RAIL,
     FERRY,
     OTHER,
 }

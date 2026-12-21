@@ -73,7 +73,7 @@ data class PlayerProgression(
     val journeysCount: Int,
     val discoveries: Map<String, DiscoveredLocation>,
     val territoryProgress: List<TerritoryProgress>,
-    val modeProgress: List<ModeCatalogProgress>,
+    val modeProgress: List<ModeStopCatalogProgress>,
     val achievements: List<Achievement>,
     val completedChallenges: List<SuggestedChallenge>,
     val activeSuggestedChallenge: SuggestedChallenge?,

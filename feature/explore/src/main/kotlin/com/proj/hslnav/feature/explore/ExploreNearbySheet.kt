@@ -45,6 +45,7 @@ import com.proj.hslnav.core.designsystem.SpaceGroteskFontFamily
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.dominantTransitMode
 
 internal val NearbySheetPeekHeight: Dp = 176.dp
 
@@ -237,7 +238,7 @@ private fun NearbyStopListRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
-    val primaryMode = item.location.modes.dominantMode()
+    val primaryMode = item.location.modes.dominantTransitMode()
     val modeColors = colors.modeColors(primaryMode.toModeTone())
     val kindLabel = when (item.location.kind) {
         TransitLocationKind.STATION -> "Station"

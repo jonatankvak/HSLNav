@@ -165,19 +165,19 @@ class ExploreViewModelTest {
         val viewModel = createViewModel(repository, FakeTerritoryRepository(listOf(centralTerritory())))
         advanceUntilIdle()
 
-        // Default startup without device GPS fix anchors to Central Helsinki remotely.
-        assertTrue(viewModel.uiState.value.isExploringRemotely)
+        // Default startup without device GPS fix anchors to Central Helsinki in City Preview.
+        assertTrue(viewModel.uiState.value.isCityPreview)
 
-        // Device inside HSL Region clears remote mode and reloads around device position.
+        // Device inside HSL Service Area clears City Preview and reloads around device position.
         viewModel.onDeviceLocationUpdated(kallioPoint)
         advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.isExploringRemotely)
+        assertFalse(viewModel.uiState.value.isCityPreview)
         assertEquals(kallioPoint, viewModel.uiState.value.userPosition)
 
-        // Device outside HSL Region re-anchors to Central Helsinki with remote indicator.
+        // Device outside HSL Service Area re-anchors to Central Helsinki in City Preview.
         viewModel.onDeviceLocationUpdated(outsideHsl)
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isExploringRemotely)
+        assertTrue(viewModel.uiState.value.isCityPreview)
         assertEquals(3, repository.forceRefreshCalls.size)
     }
 

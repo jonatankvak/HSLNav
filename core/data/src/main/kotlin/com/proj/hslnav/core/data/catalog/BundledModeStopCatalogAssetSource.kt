@@ -1,34 +1,34 @@
 package com.proj.hslnav.core.data.catalog
 
-import com.proj.hslnav.core.model.CatalogMode
+import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitLocationKind
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Singleton
-class BundledModeCatalogAssetSource @Inject constructor() {
-    private val cachedCatalogs: Map<CatalogMode, List<TransitLocation>> by lazy {
+class BundledModeStopCatalogAssetSource @Inject constructor() {
+    private val cachedCatalogs: Map<TrackedMode, List<TransitLocation>> by lazy {
         val stream = requireNotNull(
-            BundledModeCatalogAssetSource::class.java.classLoader
+            BundledModeStopCatalogAssetSource::class.java.classLoader
                 ?.getResourceAsStream(RESOURCE_PATH),
-        ) { "Bundled Mode Catalogs resource not found at '$RESOURCE_PATH'." }
+        ) { "Bundled Mode Stop Catalogs resource not found at '$RESOURCE_PATH'." }
         val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
         parseCatalogs(text)
     }
 
-    fun getCatalogLocations(mode: CatalogMode): List<TransitLocation> =
+    fun getCatalogLocations(mode: TrackedMode): List<TransitLocation> =
         cachedCatalogs[mode].orEmpty()
 
-    private fun parseCatalogs(text: String): Map<CatalogMode, List<TransitLocation>> {
+    private fun parseCatalogs(text: String): Map<TrackedMode, List<TransitLocation>> {
         val decoded = json.decodeFromString<Map<String, List<BundledCatalogLocationDto>>>(text)
-        return CatalogMode.entries.associateWith { catalogMode ->
-            decoded[catalogMode.name]
+        return TrackedMode.entries.associateWith { trackedMode ->
+            decoded[trackedMode.name]
                 .orEmpty()
-                .map { dto -> dto.toDomain(catalogMode) }
+                .map { dto -> dto.toDomain(trackedMode) }
                 .sortedWith(compareBy(TransitLocation::name, TransitLocation::id))
         }
     }
@@ -47,14 +47,11 @@ private data class BundledCatalogLocationDto(
     val lon: Double,
     val kind: String,
 ) {
-    fun toDomain(catalogMode: CatalogMode): TransitLocation = TransitLocation(
+    fun toDomain(trackedMode: TrackedMode): TransitLocation = TransitLocation(
         id = id,
         name = name,
         position = GeoPoint(latitude = lat, longitude = lon),
-        kind = when (kind) {
-            "STATION" -> TransitLocationKind.STATION
-            else -> TransitLocationKind.STOP
-        },
-        modes = setOf(catalogMode.transitMode),
+        kind = kind.toTransitLocationKind(),
+        modes = setOf(trackedMode.transitMode),
     )
 }

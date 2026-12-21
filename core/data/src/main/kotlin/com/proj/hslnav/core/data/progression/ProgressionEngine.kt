@@ -4,21 +4,21 @@ import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.model.Achievement
 import com.proj.hslnav.core.model.AchievementCategory
 import com.proj.hslnav.core.model.AchievementTier
-import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.DiscoveredLocation
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneyVisitedStop
-import com.proj.hslnav.core.model.ModeCatalog
-import com.proj.hslnav.core.model.ModeCatalogProgress
+import com.proj.hslnav.core.model.ModeStopCatalog
+import com.proj.hslnav.core.model.ModeStopCatalogProgress
 import com.proj.hslnav.core.model.PlayerLevel
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
 import com.proj.hslnav.core.model.TerritoryProgressDelta
+import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.groupByStation
 
 object ProgressionEngine {
     const val DISCOVERY_XP: Int = 10
@@ -30,7 +30,7 @@ object ProgressionEngine {
     fun derive(
         journeys: List<Journey>,
         territories: List<Territory>,
-        modeCatalogs: List<ModeCatalog>,
+        modeStopCatalogs: List<ModeStopCatalog>,
     ): PlayerProgression {
         val orderedJourneys = journeys.sortedWith(
             compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id),
@@ -43,30 +43,30 @@ object ProgressionEngine {
         var journeysProcessed = 0
 
         orderedJourneys.forEach { journey ->
-            val rolledStops = journey.visitedStops.rollUpToCanonicalLocations()
+            val groupedStops = journey.visitedStops.groupVisitedStopsByStation()
             var newDiscoveriesInJourney = 0
 
-            rolledStops.forEach { rolled ->
-                val existing = discoveriesById[rolled.location.id]
+            groupedStops.forEach { grouped ->
+                val existing = discoveriesById[grouped.location.id]
                 if (existing == null) {
                     newDiscoveriesInJourney++
                     val territoryId = TerritoryMatcher.findTerritoryId(
-                        position = rolled.location.position,
+                        position = grouped.location.position,
                         territories = territories,
                     )
-                    discoveriesById[rolled.location.id] = MutableDiscovery(
-                        location = rolled.location,
-                        firstDiscoveredAtEpochMillis = rolled.earliestVisitedAtEpochMillis,
+                    discoveriesById[grouped.location.id] = MutableDiscovery(
+                        location = grouped.location,
+                        firstDiscoveredAtEpochMillis = grouped.earliestVisitedAtEpochMillis,
                         firstJourneyId = journey.id,
                         visitCount = 1,
-                        exactStopIds = rolled.exactStopIds.toMutableSet(),
+                        exactStopIds = grouped.exactStopIds.toMutableSet(),
                         territoryId = territoryId,
                     )
                 } else {
                     existing.visitCount += 1
-                    existing.exactStopIds += rolled.exactStopIds
+                    existing.exactStopIds += grouped.exactStopIds
                     existing.location = existing.location.copy(
-                        modes = existing.location.modes + rolled.location.modes,
+                        modes = existing.location.modes + grouped.location.modes,
                     )
                 }
             }
@@ -89,7 +89,7 @@ object ProgressionEngine {
 
         val finalDiscoveries = discoveriesById.mapValues { (_, mutable) -> mutable.toImmutable() }
         val territoryProgress = buildTerritoryProgress(territories, finalDiscoveries)
-        val modeProgress = buildModeProgress(modeCatalogs, finalDiscoveries)
+        val modeProgress = buildModeProgress(modeStopCatalogs, finalDiscoveries)
         val achievements = buildAchievements(
             journeysCount = journeysProcessed,
             discoveries = finalDiscoveries,
@@ -128,19 +128,19 @@ object ProgressionEngine {
         priorJourneys: List<Journey>,
         acceptedJourney: Journey,
         territories: List<Territory>,
-        modeCatalogs: List<ModeCatalog>,
+        modeStopCatalogs: List<ModeStopCatalog>,
     ): JourneyRewardSummary {
-        val before = derive(priorJourneys, territories, modeCatalogs)
-        val after = derive(priorJourneys + acceptedJourney, territories, modeCatalogs)
+        val before = derive(priorJourneys, territories, modeStopCatalogs)
+        val after = derive(priorJourneys + acceptedJourney, territories, modeStopCatalogs)
 
-        val rolledStops = acceptedJourney.visitedStops.rollUpToCanonicalLocations()
+        val groupedStops = acceptedJourney.visitedStops.groupVisitedStopsByStation()
         val newlyDiscovered = mutableListOf<TransitLocation>()
         val repeatVisits = mutableListOf<TransitLocation>()
-        rolledStops.forEach { rolled ->
-            if (rolled.location.id !in before.discoveries) {
-                newlyDiscovered += rolled.location
+        groupedStops.forEach { grouped ->
+            if (grouped.location.id !in before.discoveries) {
+                newlyDiscovered += grouped.location
             } else {
-                repeatVisits += rolled.location
+                repeatVisits += grouped.location
             }
         }
 
@@ -283,18 +283,18 @@ object ProgressionEngine {
     }
 
     private fun buildModeProgress(
-        modeCatalogs: List<ModeCatalog>,
+        modeStopCatalogs: List<ModeStopCatalog>,
         discoveries: Map<String, DiscoveredLocation>,
-    ): List<ModeCatalogProgress> {
-        val catalogsByMode = modeCatalogs.associateBy(ModeCatalog::mode)
-        return CatalogMode.entries.mapNotNull { mode ->
+    ): List<ModeStopCatalogProgress> {
+        val catalogsByMode = modeStopCatalogs.associateBy(ModeStopCatalog::mode)
+        return TrackedMode.entries.mapNotNull { mode ->
             val catalog = catalogsByMode[mode] ?: return@mapNotNull null
-            val canonicalCatalogIds = catalog.locations.mapTo(hashSetOf(), TransitLocation::id)
-            val discoveredCount = canonicalCatalogIds.count { id -> id in discoveries }
-            ModeCatalogProgress(
+            val locationIds = catalog.locations.mapTo(hashSetOf(), TransitLocation::id)
+            val discoveredCount = locationIds.count { id -> id in discoveries }
+            ModeStopCatalogProgress(
                 mode = mode,
                 discoveredCount = discoveredCount,
-                totalCount = canonicalCatalogIds.size,
+                totalCount = locationIds.size,
             )
         }
     }
@@ -464,43 +464,19 @@ object ProgressionEngine {
         )
     }
 
-    private fun List<JourneyVisitedStop>.rollUpToCanonicalLocations(): List<RolledJourneyLocation> {
-        val grouped = linkedMapOf<String, MutableRolledStop>()
-        forEach { stop ->
-            val canonical = stop.toCanonicalLocation()
-            val existing = grouped[canonical.id]
-            if (existing == null) {
-                grouped[canonical.id] = MutableRolledStop(
-                    location = canonical,
-                    modes = canonical.modes.toMutableSet(),
-                    exactStopIds = linkedSetOf(stop.stopId),
-                    earliestVisitedAtEpochMillis = stop.visitedAtEpochMillis,
-                )
-            } else {
-                existing.modes += canonical.modes
-                existing.exactStopIds += stop.stopId
-                if (stop.visitedAtEpochMillis < existing.earliestVisitedAtEpochMillis) {
-                    existing.earliestVisitedAtEpochMillis = stop.visitedAtEpochMillis
-                }
-            }
-        }
-        return grouped.values.map { rolled ->
-            RolledJourneyLocation(
-                location = rolled.location.copy(modes = rolled.modes.toSet()),
-                exactStopIds = rolled.exactStopIds.toSet(),
-                earliestVisitedAtEpochMillis = rolled.earliestVisitedAtEpochMillis,
+    private fun List<JourneyVisitedStop>.groupVisitedStopsByStation(): List<GroupedJourneyLocation> =
+        groupByStation(
+            locationOf = JourneyVisitedStop::toStopLocation,
+            parentStationOf = JourneyVisitedStop::parentStationLocationOrNull,
+        ).map { grouped ->
+            GroupedJourneyLocation(
+                location = grouped.location,
+                exactStopIds = grouped.sourceItems.mapTo(linkedSetOf(), JourneyVisitedStop::stopId),
+                earliestVisitedAtEpochMillis = grouped.sourceItems.minOf(JourneyVisitedStop::visitedAtEpochMillis),
             )
         }
-    }
 
-    private data class MutableRolledStop(
-        val location: TransitLocation,
-        val modes: MutableSet<TransitMode>,
-        val exactStopIds: MutableSet<String>,
-        var earliestVisitedAtEpochMillis: Long,
-    )
-
-    private data class RolledJourneyLocation(
+    private data class GroupedJourneyLocation(
         val location: TransitLocation,
         val exactStopIds: Set<String>,
         val earliestVisitedAtEpochMillis: Long,

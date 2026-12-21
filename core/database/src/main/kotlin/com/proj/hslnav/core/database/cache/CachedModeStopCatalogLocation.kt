@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.database.cache
 
-data class CachedModeCatalogLocation(
-    val catalogMode: String,
+data class CachedModeStopCatalogLocation(
+    val trackedMode: String,
     val locationId: String,
     val name: String,
     val latitude: Double,

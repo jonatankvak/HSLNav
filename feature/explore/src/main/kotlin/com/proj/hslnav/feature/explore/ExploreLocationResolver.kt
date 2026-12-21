@@ -7,22 +7,22 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TerritoryPolygon
 import javax.inject.Inject
 
-enum class ExploreLocationMode {
-    LOCAL,
-    REMOTE_OUTSIDE_HSL,
-    REMOTE_UNAVAILABLE,
+enum class ExploreAnchorMode {
+    DEVICE_LOCATION,
+    CITY_PREVIEW_OUTSIDE_HSL,
+    CITY_PREVIEW_NO_FIX,
 }
 
 data class ResolvedExploreLocation(
     val anchorPosition: GeoPoint,
-    val mode: ExploreLocationMode,
+    val mode: ExploreAnchorMode,
 ) {
-    val isExploringRemotely: Boolean
-        get() = mode != ExploreLocationMode.LOCAL
+    val isCityPreview: Boolean
+        get() = mode != ExploreAnchorMode.DEVICE_LOCATION
 }
 
 /**
- * Polygon approximating the 9-municipality HSL transit service area
+ * Polygon approximating the 9-municipality HSL Service Area
  * (Helsinki, Espoo, Kauniainen, Vantaa, Kerava, Sipoo, Tuusula, Kirkkonummi, Siuntio),
  * excluding open Gulf of Finland waters and neighboring non-HSL municipalities.
  */
@@ -41,32 +41,32 @@ private val HslServiceAreaPolygon = TerritoryPolygon(
 )
 
 /**
- * Resolves the active Explore anchor against bundled HSL territories and the HSL service-area
- * polygon. Devices outside the HSL region (or without a GPS fix) stay anchored to central Helsinki
- * in remote exploration mode.
+ * Resolves the active Explore anchor against bundled HSL territories and the HSL Service Area
+ * polygon. Devices outside the HSL Service Area (or without a GPS fix) stay anchored to central
+ * Helsinki in City Preview.
  */
 class ExploreLocationResolver @Inject constructor(
     private val territoryRepository: TerritoryRepository,
 ) {
 
-    fun isInsideHslRegion(position: GeoPoint): Boolean =
+    fun isInsideHslServiceArea(position: GeoPoint): Boolean =
         territoryRepository.findTerritory(position) != null ||
             TerritoryMatcher.containsPoint(position, HslServiceAreaPolygon)
 
     fun resolve(devicePosition: GeoPoint?): ResolvedExploreLocation = when {
         devicePosition == null -> ResolvedExploreLocation(
             anchorPosition = HelsinkiCenter,
-            mode = ExploreLocationMode.REMOTE_UNAVAILABLE,
+            mode = ExploreAnchorMode.CITY_PREVIEW_NO_FIX,
         )
 
-        isInsideHslRegion(devicePosition) -> ResolvedExploreLocation(
+        isInsideHslServiceArea(devicePosition) -> ResolvedExploreLocation(
             anchorPosition = devicePosition,
-            mode = ExploreLocationMode.LOCAL,
+            mode = ExploreAnchorMode.DEVICE_LOCATION,
         )
 
         else -> ResolvedExploreLocation(
             anchorPosition = HelsinkiCenter,
-            mode = ExploreLocationMode.REMOTE_OUTSIDE_HSL,
+            mode = ExploreAnchorMode.CITY_PREVIEW_OUTSIDE_HSL,
         )
     }
 }

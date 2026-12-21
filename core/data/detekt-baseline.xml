@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ComplexCondition:DefaultJourneyRepository.kt:parentId != null &amp;&amp; parentName != null &amp;&amp; parentLat != null &amp;&amp; parentLon != null</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$fun derive: PlayerProgression</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$fun summarizeJourneyRewards: JourneyRewardSummary</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$private fun buildAchievements: List&lt;Achievement&gt;</ID>

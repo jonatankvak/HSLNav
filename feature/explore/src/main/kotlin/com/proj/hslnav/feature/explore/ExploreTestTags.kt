@@ -8,7 +8,7 @@ object ExploreTestTags {
     const val TerritoryPill = "explore_territory_pill"
     const val LevelPill = "explore_level_pill"
     const val ModeFilterRow = "explore_mode_filter_row"
-    const val RemoteExploreBanner = "explore_remote_banner"
+    const val CityPreviewBanner = "explore_city_preview_banner"
     const val LoadingBanner = "explore_loading_banner"
     const val EmptyCard = "explore_empty_card"
     const val FilteredEmptyCard = "explore_filtered_empty_card"

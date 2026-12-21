@@ -10,7 +10,7 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HslNavTypography`, `TextStyle.tabularNums()`, and `HslNavTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
 - **Icons (`HslNavIcons.kt`)**: thin aliases over [Phosphor Icons](https://phosphoricons.com/) (Light weight, `com.adamglin:phosphor-icon`); features use `HslNavIcons.*` instead of importing Phosphor directly.
-- **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapChrome.kt`, `HslNavBottomBar.kt`)**:
+- **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavBottomBar.kt`)**:
   - `Modifier.tactileOffsetShadow(...)`, `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`
   - `HslNavBottomBar` (`Explore`, `Journeys`, `Profile` with `1.5.dp` top ink rule and tactile active pill)
   - `HslNavMapOverlayPill`, `HslNavLevelHudPill`, `HslNavRecenterFab`, `HslNavLiveRecordingPill`

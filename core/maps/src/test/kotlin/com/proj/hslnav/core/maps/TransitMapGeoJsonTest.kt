@@ -3,6 +3,7 @@ package com.proj.hslnav.core.maps
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.dominantTransitMode
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
@@ -31,8 +32,8 @@ class TransitMapGeoJsonTest {
             setOf(TransitMode.BUS, TransitMode.TRAM, TransitMode.METRO).dominantTransitMode(),
         )
         assertEquals(
-            TransitMode.TRAIN,
-            setOf(TransitMode.BUS, TransitMode.TRAM, TransitMode.TRAIN).dominantTransitMode(),
+            TransitMode.COMMUTER_RAIL,
+            setOf(TransitMode.BUS, TransitMode.TRAM, TransitMode.COMMUTER_RAIL).dominantTransitMode(),
         )
         assertEquals(TransitMode.FERRY, setOf(TransitMode.BUS, TransitMode.FERRY).dominantTransitMode())
         assertEquals(TransitMode.TRAM, setOf(TransitMode.BUS, TransitMode.TRAM).dominantTransitMode())

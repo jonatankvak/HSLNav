@@ -7,6 +7,7 @@ import com.proj.hslnav.core.maps.TransitMapItem
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.groupNearbyByStation
 
 /**
  * Simulated progression and challenge data for the first playable Explore screen.
@@ -56,7 +57,7 @@ data class ExploreUiState(
     val selectedModeFilter: TransitMode? = null,
     val availableModeFilters: List<TransitMode> = DefaultModeFilters,
     val userPosition: GeoPoint = HelsinkiCenter,
-    val isExploringRemotely: Boolean = false,
+    val isCityPreview: Boolean = false,
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
     val currentTerritoryName: String = DefaultTerritoryName,
@@ -66,7 +67,7 @@ data class ExploreUiState(
     private val nearbyLocations: List<NearbyTransitItem>
         get() {
             val content = nearbyTransitState as? NearbyTransitUiState.Content ?: return emptyList()
-            return rollUpNearbyTransitItems(content.items)
+            return content.items.groupNearbyByStation()
         }
 
     val filteredItems: List<NearbyTransitItem>
@@ -82,10 +83,7 @@ data class ExploreUiState(
         get() = (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
 
     val mapItems: List<TransitMapItem>
-        get() = mapNearbyItemsToMapItems(
-            items = filteredItems,
-            isDiscovered = ::isSimulatedDiscovered,
-        )
+        get() = filteredItems.toExploreMapItems(isDiscovered = ::isSimulatedDiscovered)
 
     val selectedItem: NearbyTransitItem?
         get() = selectedStopId?.let { id -> filteredItems.firstOrNull { it.location.id == id } }
@@ -104,7 +102,7 @@ data class ExploreUiState(
             TransitMode.METRO,
             TransitMode.TRAM,
             TransitMode.BUS,
-            TransitMode.TRAIN,
+            TransitMode.COMMUTER_RAIL,
             TransitMode.FERRY,
         )
 

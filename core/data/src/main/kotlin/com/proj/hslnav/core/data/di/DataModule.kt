@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.data.di
 
-import com.proj.hslnav.core.data.catalog.DefaultModeCatalogRepository
-import com.proj.hslnav.core.data.catalog.ModeCatalogRepository
+import com.proj.hslnav.core.data.catalog.DefaultModeStopCatalogRepository
+import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.journey.DefaultJourneyRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.DefaultNearbyTransitRepository
@@ -39,9 +39,9 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    abstract fun bindModeCatalogRepository(
-        implementation: DefaultModeCatalogRepository,
-    ): ModeCatalogRepository
+    abstract fun bindModeStopCatalogRepository(
+        implementation: DefaultModeStopCatalogRepository,
+    ): ModeStopCatalogRepository
 
     @Binds
     @Singleton

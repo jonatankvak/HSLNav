@@ -1,4 +1,4 @@
-query ModeCatalog($transportModes: [Mode!]) {
+query ModeStopCatalog($transportModes: [Mode!]) {
   routes(transportModes: $transportModes) {
     mode
     stops {

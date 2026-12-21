@@ -2,7 +2,7 @@ package com.proj.hslnav.core.database
 
 import android.content.Context
 import androidx.room.Room
-import com.proj.hslnav.core.database.cache.internal.ModeCatalogCacheDao
+import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
 import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
@@ -24,7 +24,7 @@ class HslNavDatabaseProvider @Inject constructor(
 
     internal fun journeyDao(): JourneyDao = room.journeyDao()
 
-    internal fun modeCatalogCacheDao(): ModeCatalogCacheDao = room.modeCatalogCacheDao()
+    internal fun modeStopCatalogCacheDao(): ModeStopCatalogCacheDao = room.modeStopCatalogCacheDao()
 
     internal fun nearbyTransitCacheDao(): NearbyTransitCacheDao = room.nearbyTransitCacheDao()
 

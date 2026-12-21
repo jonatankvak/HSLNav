@@ -5,7 +5,7 @@ import org.junit.Test
 
 class JourneyModelTest {
     @Test
-    fun childStopRollsUpToParentStation() {
+    fun childStopGroupsUnderParentStation() {
         val childStop = JourneyVisitedStop(
             stopId = "HSL:1020601",
             stopName = "Kamppi (M) platform 1",
@@ -18,12 +18,12 @@ class JourneyModelTest {
             parentStationPosition = GeoPoint(60.1690, 24.9318),
         )
 
-        assertEquals("HSL:1000002", childStop.canonicalLocationId)
-        val canonical = childStop.toCanonicalLocation()
-        assertEquals("HSL:1000002", canonical.id)
-        assertEquals("Kamppi", canonical.name)
-        assertEquals(TransitLocationKind.STATION, canonical.kind)
-        assertEquals(GeoPoint(60.1690, 24.9318), canonical.position)
+        assertEquals("HSL:1000002", childStop.transitLocationId)
+        val transitLocation = childStop.toTransitLocation()
+        assertEquals("HSL:1000002", transitLocation.id)
+        assertEquals("Kamppi", transitLocation.name)
+        assertEquals(TransitLocationKind.STATION, transitLocation.kind)
+        assertEquals(GeoPoint(60.1690, 24.9318), transitLocation.position)
     }
 
     @Test
@@ -37,7 +37,7 @@ class JourneyModelTest {
             visitedAtEpochMillis = 1_000L,
         )
 
-        assertEquals("HSL:1000201", stop.canonicalLocationId)
-        assertEquals(TransitLocationKind.STOP, stop.toCanonicalLocation().kind)
+        assertEquals("HSL:1000201", stop.transitLocationId)
+        assertEquals(TransitLocationKind.STOP, stop.toTransitLocation().kind)
     }
 }

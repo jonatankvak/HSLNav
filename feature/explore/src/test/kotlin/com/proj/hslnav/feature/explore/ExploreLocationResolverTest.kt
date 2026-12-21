@@ -26,42 +26,42 @@ class ExploreLocationResolverTest {
         val kerava = GeoPoint(latitude = 60.4046, longitude = 25.1066)
         val kirkkonummi = GeoPoint(latitude = 60.1238, longitude = 24.4386)
 
-        assertTrue(resolver.isInsideHslRegion(HelsinkiCenter))
-        assertTrue(resolver.isInsideHslRegion(espooTapiola))
-        assertTrue(resolver.isInsideHslRegion(vantaaAirport))
-        assertTrue(resolver.isInsideHslRegion(kerava))
-        assertTrue(resolver.isInsideHslRegion(kirkkonummi))
+        assertTrue(resolver.isInsideHslServiceArea(HelsinkiCenter))
+        assertTrue(resolver.isInsideHslServiceArea(espooTapiola))
+        assertTrue(resolver.isInsideHslServiceArea(vantaaAirport))
+        assertTrue(resolver.isInsideHslServiceArea(kerava))
+        assertTrue(resolver.isInsideHslServiceArea(kirkkonummi))
 
         val resolved = resolver.resolve(espooTapiola)
         assertEquals(espooTapiola, resolved.anchorPosition)
-        assertEquals(ExploreLocationMode.LOCAL, resolved.mode)
-        assertFalse(resolved.isExploringRemotely)
+        assertEquals(ExploreAnchorMode.DEVICE_LOCATION, resolved.mode)
+        assertFalse(resolved.isCityPreview)
     }
 
     @Test
-    fun pointsOutsideHslPolygonIncludingOpenSeaAndNeighbors_anchorRemotely() {
+    fun pointsOutsideHslServiceAreaIncludingOpenSeaAndNeighbors_enterCityPreview() {
         val mountainView = GeoPoint(latitude = 37.4220, longitude = -122.0841)
         val tampere = GeoPoint(latitude = 61.4978, longitude = 23.7610)
         val openGulfOfFinland = GeoPoint(latitude = 59.96, longitude = 25.20)
         val porvoo = GeoPoint(latitude = 60.3932, longitude = 25.6651)
 
-        assertFalse(resolver.isInsideHslRegion(mountainView))
-        assertFalse(resolver.isInsideHslRegion(tampere))
-        assertFalse(resolver.isInsideHslRegion(openGulfOfFinland))
-        assertFalse(resolver.isInsideHslRegion(porvoo))
+        assertFalse(resolver.isInsideHslServiceArea(mountainView))
+        assertFalse(resolver.isInsideHslServiceArea(tampere))
+        assertFalse(resolver.isInsideHslServiceArea(openGulfOfFinland))
+        assertFalse(resolver.isInsideHslServiceArea(porvoo))
 
         val resolved = resolver.resolve(mountainView)
         assertEquals(HelsinkiCenter, resolved.anchorPosition)
-        assertEquals(ExploreLocationMode.REMOTE_OUTSIDE_HSL, resolved.mode)
-        assertTrue(resolved.isExploringRemotely)
+        assertEquals(ExploreAnchorMode.CITY_PREVIEW_OUTSIDE_HSL, resolved.mode)
+        assertTrue(resolved.isCityPreview)
     }
 
     @Test
-    fun nullDevicePosition_anchorsRemotelyAsUnavailable() {
+    fun nullDevicePosition_entersCityPreviewWithNoFix() {
         val resolved = resolver.resolve(null)
 
         assertEquals(HelsinkiCenter, resolved.anchorPosition)
-        assertEquals(ExploreLocationMode.REMOTE_UNAVAILABLE, resolved.mode)
-        assertTrue(resolved.isExploringRemotely)
+        assertEquals(ExploreAnchorMode.CITY_PREVIEW_NO_FIX, resolved.mode)
+        assertTrue(resolved.isCityPreview)
     }
 }

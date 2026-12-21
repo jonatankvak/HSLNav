@@ -74,7 +74,7 @@ private fun HslNavControlsPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
-private fun HslNavMapChromePreview() {
+private fun HslNavMapHudPreview() {
     HslNavTheme {
         Column(
             modifier = Modifier.padding(HslNavDimens.Space16),

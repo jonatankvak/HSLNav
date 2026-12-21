@@ -27,27 +27,35 @@ data class JourneyVisitedStop(
         }
     }
 
-    val canonicalLocationId: String
+    val transitLocationId: String
         get() = parentStationId ?: stopId
 
-    fun toCanonicalLocation(): TransitLocation =
-        if (parentStationId != null && parentStationName != null && parentStationPosition != null) {
+    fun toStopLocation(): TransitLocation = TransitLocation(
+        id = stopId,
+        name = stopName,
+        position = stopPosition,
+        kind = stopKind,
+        modes = modes,
+    )
+
+    fun parentStationLocationOrNull(): TransitLocation? {
+        val id = parentStationId
+        val name = parentStationName
+        val position = parentStationPosition
+        return if (id != null && name != null && position != null) {
             TransitLocation(
-                id = parentStationId,
-                name = parentStationName,
-                position = parentStationPosition,
+                id = id,
+                name = name,
+                position = position,
                 kind = TransitLocationKind.STATION,
                 modes = modes,
             )
         } else {
-            TransitLocation(
-                id = stopId,
-                name = stopName,
-                position = stopPosition,
-                kind = stopKind,
-                modes = modes,
-            )
+            null
         }
+    }
+
+    fun toTransitLocation(): TransitLocation = parentStationLocationOrNull() ?: toStopLocation()
 }
 
 data class JourneyPathPoint(

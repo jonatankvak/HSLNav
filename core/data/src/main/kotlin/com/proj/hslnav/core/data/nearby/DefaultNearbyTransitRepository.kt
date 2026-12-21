@@ -1,5 +1,8 @@
 package com.proj.hslnav.core.data.nearby
 
+import com.proj.hslnav.core.data.toDomain
+import com.proj.hslnav.core.data.toTransitLocationKind
+import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitItem
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitStation
@@ -12,9 +15,6 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocation
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -214,14 +214,6 @@ private fun CachedNearbyTransitItem.toDomain(): NearbyTransitItem = NearbyTransi
     },
 )
 
-private fun String.toTransitLocationKind(): TransitLocationKind = when (this) {
-    TransitLocationKind.STATION.name -> TransitLocationKind.STATION
-    else -> TransitLocationKind.STOP
-}
-
-private fun String.toTransitModeOrNull(): TransitMode? =
-    TransitMode.entries.firstOrNull { it.name == this }
-
 private fun validateQuery(latitude: Double, longitude: Double, radiusMeters: Int): NearbyTransitFailure.InvalidQuery? =
     when {
         !latitude.isFinite() || latitude !in -90.0..90.0 -> NearbyTransitFailure.InvalidQuery(
@@ -249,23 +241,3 @@ private fun NetworkFailure.toDataFailure(): NearbyTransitFailure = when (this) {
     is NetworkFailure.InvalidPayload,
     -> NearbyTransitFailure.InvalidResponse(this)
 }
-
-private fun NetworkTransitLocation.toDomain() = TransitLocation(
-    id = id,
-    name = name,
-    position = GeoPoint(latitude, longitude),
-    kind = when (kind) {
-        NetworkTransitLocationKind.STOP -> TransitLocationKind.STOP
-        NetworkTransitLocationKind.STATION -> TransitLocationKind.STATION
-    },
-    modes = modes.mapTo(linkedSetOf()) { mode ->
-        when (mode) {
-            NetworkTransitMode.BUS -> TransitMode.BUS
-            NetworkTransitMode.TRAM -> TransitMode.TRAM
-            NetworkTransitMode.SUBWAY -> TransitMode.METRO
-            NetworkTransitMode.RAIL -> TransitMode.TRAIN
-            NetworkTransitMode.FERRY -> TransitMode.FERRY
-            NetworkTransitMode.OTHER -> TransitMode.OTHER
-        }
-    },
-)

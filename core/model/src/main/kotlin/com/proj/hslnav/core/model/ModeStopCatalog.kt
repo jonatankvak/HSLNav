@@ -1,27 +1,27 @@
 package com.proj.hslnav.core.model
 
-enum class CatalogMode(val transitMode: TransitMode) {
+enum class TrackedMode(val transitMode: TransitMode) {
     METRO(TransitMode.METRO),
     FERRY(TransitMode.FERRY),
-    COMMUTER_RAIL(TransitMode.TRAIN),
+    COMMUTER_RAIL(TransitMode.COMMUTER_RAIL),
     TRAM(TransitMode.TRAM),
 }
 
-enum class ModeCatalogSource {
+enum class ModeStopCatalogSource {
     REMOTE,
     CACHE,
     OFFLINE_FALLBACK,
 }
 
-data class ModeCatalog(
-    val mode: CatalogMode,
+data class ModeStopCatalog(
+    val mode: TrackedMode,
     val locations: List<TransitLocation>,
     val updatedAtEpochMillis: Long,
-    val source: ModeCatalogSource,
+    val source: ModeStopCatalogSource,
 )
 
-data class ModeCatalogProgress(
-    val mode: CatalogMode,
+data class ModeStopCatalogProgress(
+    val mode: TrackedMode,
     val discoveredCount: Int,
     val totalCount: Int,
 ) {

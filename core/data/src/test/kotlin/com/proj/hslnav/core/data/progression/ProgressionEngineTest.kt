@@ -1,16 +1,16 @@
 package com.proj.hslnav.core.data.progression
 
-import com.proj.hslnav.core.data.catalog.BundledModeCatalogAssetSource
+import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
-import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
-import com.proj.hslnav.core.model.ModeCatalog
-import com.proj.hslnav.core.model.ModeCatalogSource
+import com.proj.hslnav.core.model.ModeStopCatalog
+import com.proj.hslnav.core.model.ModeStopCatalogSource
+import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import org.junit.Assert.assertEquals
@@ -22,13 +22,13 @@ import org.junit.Test
 
 class ProgressionEngineTest {
     private val territories = DefaultTerritoryRepository(BundledTerritoryAssetSource()).getTerritories()
-    private val bundledCatalogAssetSource = BundledModeCatalogAssetSource()
-    private val modeCatalogs = CatalogMode.entries.map { mode ->
-        ModeCatalog(
+    private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource()
+    private val modeStopCatalogs = TrackedMode.entries.map { mode ->
+        ModeStopCatalog(
             mode = mode,
             locations = bundledCatalogAssetSource.getCatalogLocations(mode),
             updatedAtEpochMillis = 0L,
-            source = ModeCatalogSource.OFFLINE_FALLBACK,
+            source = ModeStopCatalogSource.OFFLINE_FALLBACK,
         )
     }
 
@@ -37,7 +37,7 @@ class ProgressionEngineTest {
         val progression = ProgressionEngine.derive(
             journeys = emptyList(),
             territories = territories,
-            modeCatalogs = modeCatalogs,
+            modeStopCatalogs = modeStopCatalogs,
         )
 
         assertEquals(0, progression.journeysCount)
@@ -48,12 +48,12 @@ class ProgressionEngineTest {
         assertEquals(50, progression.level.nextLevelMinXp)
         assertEquals(0, progression.unlockedAchievementsCount)
         assertEquals(ProgressionEngine.CHALLENGE_FIRST_JOURNEY, progression.activeSuggestedChallenge?.id)
-        assertEquals(30, progression.modeProgress.first { it.mode == CatalogMode.METRO }.totalCount)
-        assertEquals(0, progression.modeProgress.first { it.mode == CatalogMode.METRO }.discoveredCount)
+        assertEquals(30, progression.modeProgress.first { it.mode == TrackedMode.METRO }.totalCount)
+        assertEquals(0, progression.modeProgress.first { it.mode == TrackedMode.METRO }.discoveredCount)
     }
 
     @Test
-    fun childStopsRollUpToParentStationOnceWhilePreservingExactStopIds() {
+    fun childStopsGroupUnderParentStationOnceWhilePreservingExactStopIds() {
         val kamppiPlatform1 = JourneyVisitedStop(
             stopId = "HSL:1020601",
             stopName = "Kamppi platform 1",
@@ -83,7 +83,7 @@ class ProgressionEngineTest {
             stops = listOf(kamppiPlatform1, kamppiPlatform2),
         )
 
-        val progression = ProgressionEngine.derive(listOf(journey), territories, modeCatalogs)
+        val progression = ProgressionEngine.derive(listOf(journey), territories, modeStopCatalogs)
 
         assertEquals(1, progression.discoveredLocationCount)
         val kamppi = progression.discoveries.getValue("HSL:1000002")
@@ -97,7 +97,7 @@ class ProgressionEngineTest {
         // 1 discovery (10 XP) + First Ride achievement (25 XP) + First Journey challenge (20 XP) = 55 XP -> Level 2!
         assertEquals(55, progression.totalXp)
         assertEquals(2, progression.level.level)
-        assertEquals(1, progression.modeProgress.first { it.mode == CatalogMode.METRO }.discoveredCount)
+        assertEquals(1, progression.modeProgress.first { it.mode == TrackedMode.METRO }.discoveredCount)
     }
 
     @Test
@@ -115,7 +115,7 @@ class ProgressionEngineTest {
             priorJourneys = listOf(firstJourney),
             acceptedJourney = repeatJourney,
             territories = territories,
-            modeCatalogs = modeCatalogs,
+            modeStopCatalogs = modeStopCatalogs,
         )
 
         assertTrue(reward.newlyDiscoveredLocations.isEmpty())
@@ -142,7 +142,7 @@ class ProgressionEngineTest {
                 metroStationStop("HSL:1020605", "HSL:1000011", "Ruoholahti", 60.1632, 24.9154, 1_800L),
             ),
         )
-        val afterFirst = ProgressionEngine.derive(listOf(centralJourney), territories, modeCatalogs)
+        val afterFirst = ProgressionEngine.derive(listOf(centralJourney), territories, modeStopCatalogs)
 
         val centralProgress = afterFirst.territoryProgress.first { it.territory.id == "central-helsinki" }
         assertEquals(3, centralProgress.discoveredCount)
@@ -180,7 +180,7 @@ class ProgressionEngineTest {
             priorJourneys = listOf(centralJourney),
             acceptedJourney = islandJourney,
             territories = territories,
-            modeCatalogs = modeCatalogs,
+            modeStopCatalogs = modeStopCatalogs,
         )
 
         assertEquals(3, reward2.newlyDiscoveredLocations.size)
@@ -212,7 +212,7 @@ class ProgressionEngineTest {
         val afterThird = ProgressionEngine.derive(
             listOf(centralJourney, islandJourney, crossCityJourney),
             territories,
-            modeCatalogs,
+            modeStopCatalogs,
         )
         // All 7 ladder challenges are now completed (including Claim territory from Suomenlinna)!
         assertEquals(7, afterThird.completedChallenges.size)

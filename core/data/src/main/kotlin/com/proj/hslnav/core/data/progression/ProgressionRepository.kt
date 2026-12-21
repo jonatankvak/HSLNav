@@ -1,8 +1,10 @@
 package com.proj.hslnav.core.data.progression
 
-import com.proj.hslnav.core.data.catalog.ModeCatalogRepository
+import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.PlayerProgression
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -14,26 +16,45 @@ interface ProgressionRepository {
     fun observeProgression(): Flow<PlayerProgression>
 
     suspend fun getCurrentProgression(): PlayerProgression
+
+    /**
+     * Derives the reward delta for [journey] against all other accepted journeys. Idempotent
+     * whether called before [JourneyRepository.saveAcceptedJourney] (review preview) or after
+     * saving (reward reveal).
+     */
+    suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary
 }
 
 @Singleton
 class DefaultProgressionRepository @Inject constructor(
     private val journeyRepository: JourneyRepository,
     private val territoryRepository: TerritoryRepository,
-    private val modeCatalogRepository: ModeCatalogRepository,
+    private val modeStopCatalogRepository: ModeStopCatalogRepository,
 ) : ProgressionRepository {
     override fun observeProgression(): Flow<PlayerProgression> =
         combine(
             journeyRepository.observeJourneys(),
-            modeCatalogRepository.observeModeCatalogs(),
-        ) { journeys, modeCatalogs ->
+            modeStopCatalogRepository.observeModeStopCatalogs(),
+        ) { journeys, modeStopCatalogs ->
             ProgressionEngine.derive(
                 journeys = journeys,
                 territories = territoryRepository.getTerritories(),
-                modeCatalogs = modeCatalogs,
+                modeStopCatalogs = modeStopCatalogs,
             )
         }
 
     override suspend fun getCurrentProgression(): PlayerProgression =
         observeProgression().first()
+
+    override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary {
+        val priorJourneys = journeyRepository.getJourneys().filterNot { it.id == journey.id }
+        val territories = territoryRepository.getTerritories()
+        val modeStopCatalogs = modeStopCatalogRepository.observeModeStopCatalogs().first()
+        return ProgressionEngine.summarizeJourneyRewards(
+            priorJourneys = priorJourneys,
+            acceptedJourney = journey,
+            territories = territories,
+            modeStopCatalogs = modeStopCatalogs,
+        )
+    }
 }
