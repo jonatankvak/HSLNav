@@ -2,7 +2,7 @@ package com.proj.hslnav
 
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.apollographql.apollo.ApolloClient
-import com.proj.hslnav.core.data.NearbyTransitRepository
+import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject

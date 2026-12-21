@@ -3,10 +3,10 @@ package com.proj.hslnav.core.data.journey
 import com.proj.hslnav.core.data.catalog.ModeCatalogRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.territory.TerritoryRepository
-import com.proj.hslnav.core.database.DatabaseJourney
-import com.proj.hslnav.core.database.DatabaseJourneyPathPoint
-import com.proj.hslnav.core.database.DatabaseJourneyStop
-import com.proj.hslnav.core.database.JourneyLocalDataSource
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
+import com.proj.hslnav.core.database.journey.StoredJourney
+import com.proj.hslnav.core.database.journey.StoredJourneyPathPoint
+import com.proj.hslnav.core.database.journey.StoredJourneyStop
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
@@ -24,22 +24,22 @@ import kotlinx.coroutines.flow.map
 
 @Singleton
 class DefaultJourneyRepository @Inject constructor(
-    private val localDataSource: JourneyLocalDataSource,
+    private val durableStore: JourneyDurableStore,
     private val territoryRepository: TerritoryRepository,
     private val modeCatalogRepository: ModeCatalogRepository,
 ) : JourneyRepository {
     override fun observeJourneys(): Flow<List<Journey>> =
-        localDataSource.observeJourneys().map { rows -> rows.map(DatabaseJourney::toDomain) }
+        durableStore.observeJourneys().map { rows -> rows.map(StoredJourney::toDomain) }
 
     override suspend fun getJourneys(): List<Journey> =
-        localDataSource.getJourneys().map(DatabaseJourney::toDomain)
+        durableStore.getJourneys().map(StoredJourney::toDomain)
 
     override suspend fun getJourneyById(id: String): Journey? =
-        localDataSource.getJourneyById(id)?.toDomain()
+        durableStore.getJourneyById(id)?.toDomain()
 
     override suspend fun acceptJourney(journey: Journey): Result<JourneyRewardSummary> = try {
         val priorJourneys = getJourneys()
-        localDataSource.saveAcceptedJourney(journey.toDatabase())
+        durableStore.saveAcceptedJourney(journey.toStored())
         val territories = territoryRepository.getTerritories()
         val modeCatalogs = modeCatalogRepository.observeModeCatalogs().first()
         Result.success(
@@ -57,7 +57,7 @@ class DefaultJourneyRepository @Inject constructor(
     }
 
     override suspend fun resetAllProgress(): Result<Unit> = try {
-        localDataSource.resetAllJourneys()
+        durableStore.resetAllJourneys()
         Result.success(Unit)
     } catch (error: CancellationException) {
         throw error
@@ -66,14 +66,14 @@ class DefaultJourneyRepository @Inject constructor(
     }
 }
 
-private fun Journey.toDatabase(): DatabaseJourney = DatabaseJourney(
+private fun Journey.toStored(): StoredJourney = StoredJourney(
     id = id,
     title = title,
     source = source.name,
     startedAtEpochMillis = startedAtEpochMillis,
     finishedAtEpochMillis = finishedAtEpochMillis,
     visitedStops = visitedStops.map { stop ->
-        DatabaseJourneyStop(
+        StoredJourneyStop(
             stopId = stop.stopId,
             stopName = stop.stopName,
             stopLatitude = stop.stopPosition.latitude,
@@ -88,7 +88,7 @@ private fun Journey.toDatabase(): DatabaseJourney = DatabaseJourney(
         )
     },
     pathPoints = path.map { point ->
-        DatabaseJourneyPathPoint(
+        StoredJourneyPathPoint(
             latitude = point.position.latitude,
             longitude = point.position.longitude,
             recordedAtEpochMillis = point.recordedAtEpochMillis,
@@ -96,13 +96,13 @@ private fun Journey.toDatabase(): DatabaseJourney = DatabaseJourney(
     },
 )
 
-private fun DatabaseJourney.toDomain(): Journey = Journey(
+private fun StoredJourney.toDomain(): Journey = Journey(
     id = id,
     title = title,
     source = JourneySource.entries.firstOrNull { it.name == source } ?: JourneySource.LIVE_GPS,
     startedAtEpochMillis = startedAtEpochMillis,
     finishedAtEpochMillis = finishedAtEpochMillis,
-    visitedStops = visitedStops.map(DatabaseJourneyStop::toDomain),
+    visitedStops = visitedStops.map(StoredJourneyStop::toDomain),
     path = pathPoints.map { point ->
         JourneyPathPoint(
             position = GeoPoint(point.latitude, point.longitude),
@@ -111,7 +111,7 @@ private fun DatabaseJourney.toDomain(): Journey = Journey(
     },
 )
 
-private fun DatabaseJourneyStop.toDomain(): JourneyVisitedStop {
+private fun StoredJourneyStop.toDomain(): JourneyVisitedStop {
     val parentId = parentStationId
     val parentName = parentStationName
     val parentLat = parentStationLatitude

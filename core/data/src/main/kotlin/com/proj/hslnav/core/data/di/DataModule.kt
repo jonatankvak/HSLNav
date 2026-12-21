@@ -1,14 +1,14 @@
 package com.proj.hslnav.core.data.di
 
-import com.proj.hslnav.core.data.DefaultNearbyTransitRepository
-import com.proj.hslnav.core.data.NearbyTransitRepository
 import com.proj.hslnav.core.data.catalog.DefaultModeCatalogRepository
 import com.proj.hslnav.core.data.catalog.ModeCatalogRepository
 import com.proj.hslnav.core.data.journey.DefaultJourneyRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
+import com.proj.hslnav.core.data.nearby.DefaultNearbyTransitRepository
+import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.territory.BundledTerritoryRepository
+import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import dagger.Binds
 import dagger.Module
@@ -34,7 +34,7 @@ abstract class DataModule {
     @Binds
     @Singleton
     abstract fun bindTerritoryRepository(
-        implementation: BundledTerritoryRepository,
+        implementation: DefaultTerritoryRepository,
     ): TerritoryRepository
 
     @Binds

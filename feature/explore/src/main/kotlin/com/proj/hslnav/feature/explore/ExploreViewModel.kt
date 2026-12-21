@@ -2,7 +2,7 @@ package com.proj.hslnav.feature.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import com.proj.hslnav.core.data.NearbyTransitRepository
+import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus

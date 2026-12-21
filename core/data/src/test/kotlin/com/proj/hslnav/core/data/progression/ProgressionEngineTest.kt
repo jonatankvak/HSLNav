@@ -1,7 +1,8 @@
 package com.proj.hslnav.core.data.progression
 
-import com.proj.hslnav.core.data.catalog.OfflineModeCatalogLoader
-import com.proj.hslnav.core.data.territory.BundledTerritoryRepository
+import com.proj.hslnav.core.data.catalog.BundledModeCatalogAssetSource
+import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
+import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -20,12 +21,12 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressionEngineTest {
-    private val territories = BundledTerritoryRepository().getTerritories()
-    private val offlineLoader = OfflineModeCatalogLoader()
+    private val territories = DefaultTerritoryRepository(BundledTerritoryAssetSource()).getTerritories()
+    private val bundledCatalogAssetSource = BundledModeCatalogAssetSource()
     private val modeCatalogs = CatalogMode.entries.map { mode ->
         ModeCatalog(
             mode = mode,
-            locations = offlineLoader.getCatalogLocations(mode),
+            locations = bundledCatalogAssetSource.getCatalogLocations(mode),
             updatedAtEpochMillis = 0L,
             source = ModeCatalogSource.OFFLINE_FALLBACK,
         )

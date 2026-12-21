@@ -1,7 +1,7 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.NearbyTransitFailure
-import com.proj.hslnav.core.data.NearbyTransitRepository
+import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
+import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus

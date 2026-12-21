@@ -1,16 +1,16 @@
 package com.proj.hslnav.core.data.catalog
 
-import com.proj.hslnav.core.database.DatabaseModeCatalogLocation
-import com.proj.hslnav.core.database.ModeCatalogLocalDataSource
+import com.proj.hslnav.core.database.cache.CachedModeCatalogLocation
+import com.proj.hslnav.core.database.cache.ModeCatalogApiCache
 import com.proj.hslnav.core.model.CatalogMode
 import com.proj.hslnav.core.model.ModeCatalogSource
-import com.proj.hslnav.core.network.ModeCatalogDataSource
-import com.proj.hslnav.core.network.NetworkCatalogMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkModeCatalog
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
 import com.proj.hslnav.core.network.NetworkTransitMode
+import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.NetworkCatalogMode
+import com.proj.hslnav.core.network.catalog.NetworkModeCatalog
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -20,13 +20,13 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultModeCatalogRepositoryTest {
-    private val offlineLoader = OfflineModeCatalogLoader()
+    private val bundledAssetSource = BundledModeCatalogAssetSource()
 
     @Test
     fun emitsBundledOfflineFallbackForAllFourCatalogModesWhenCacheIsEmpty() = runTest {
-        val local = InMemoryModeCatalogLocalDataSource()
-        val remote = FailingModeCatalogDataSource(NetworkFailure.Configuration())
-        val repository = DefaultModeCatalogRepository(remote, local, offlineLoader)
+        val cache = InMemoryModeCatalogApiCache()
+        val remote = FailingModeCatalogRemoteSource(NetworkFailure.Configuration())
+        val repository = DefaultModeCatalogRepository(remote, cache, bundledAssetSource)
 
         val catalogs = repository.observeModeCatalogs().first()
 
@@ -40,9 +40,9 @@ class DefaultModeCatalogRepositoryTest {
 
     @Test
     fun remoteRefreshCachesInRoomAndSubsequentReadsUseCache() = runTest {
-        val local = InMemoryModeCatalogLocalDataSource()
+        val cache = InMemoryModeCatalogApiCache()
         var remoteCalls = 0
-        val remote = object : ModeCatalogDataSource {
+        val remote = object : ModeCatalogRemoteSource {
             override suspend fun getModeCatalog(mode: NetworkCatalogMode): NetworkModeCatalog {
                 remoteCalls++
                 return NetworkModeCatalog(
@@ -61,9 +61,9 @@ class DefaultModeCatalogRepositoryTest {
             }
         }
         val repository = DefaultModeCatalogRepository(
-            remoteDataSource = remote,
-            localDataSource = local,
-            offlineLoader = offlineLoader,
+            remoteSource = remote,
+            apiCache = cache,
+            bundledAssetSource = bundledAssetSource,
             clockMillis = { 9_000L },
         )
 
@@ -84,11 +84,11 @@ class DefaultModeCatalogRepositoryTest {
 
     @Test
     fun failedForceRefreshFallsBackToExistingCacheWithoutClearingIt() = runTest {
-        val local = InMemoryModeCatalogLocalDataSource()
-        local.replaceModeCatalog(
+        val cache = InMemoryModeCatalogApiCache()
+        cache.replaceModeCatalog(
             catalogMode = CatalogMode.FERRY.name,
             locations = listOf(
-                DatabaseModeCatalogLocation(
+                CachedModeCatalogLocation(
                     catalogMode = CatalogMode.FERRY.name,
                     locationId = "HSL:1000201",
                     name = "Suomenlinna (päälaituri)",
@@ -101,9 +101,9 @@ class DefaultModeCatalogRepositoryTest {
             ),
         )
         val repository = DefaultModeCatalogRepository(
-            remoteDataSource = FailingModeCatalogDataSource(NetworkFailure.Transport(IllegalStateException())),
-            localDataSource = local,
-            offlineLoader = offlineLoader,
+            remoteSource = FailingModeCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
+            apiCache = cache,
+            bundledAssetSource = bundledAssetSource,
         )
 
         val result = repository.getModeCatalog(CatalogMode.FERRY, forceRefresh = true).getOrThrow()
@@ -112,23 +112,23 @@ class DefaultModeCatalogRepositoryTest {
     }
 }
 
-private class FailingModeCatalogDataSource(
+private class FailingModeCatalogRemoteSource(
     private val failure: Throwable,
-) : ModeCatalogDataSource {
+) : ModeCatalogRemoteSource {
     override suspend fun getModeCatalog(mode: NetworkCatalogMode): NetworkModeCatalog = throw failure
 }
 
-internal class InMemoryModeCatalogLocalDataSource : ModeCatalogLocalDataSource {
-    private val state = MutableStateFlow<Map<String, List<DatabaseModeCatalogLocation>>>(emptyMap())
+internal class InMemoryModeCatalogApiCache : ModeCatalogApiCache {
+    private val state = MutableStateFlow<Map<String, List<CachedModeCatalogLocation>>>(emptyMap())
 
-    override fun observeModeCatalogLocations(): Flow<Map<String, List<DatabaseModeCatalogLocation>>> = state
+    override fun observeModeCatalogLocations(): Flow<Map<String, List<CachedModeCatalogLocation>>> = state
 
-    override suspend fun getModeCatalogLocations(catalogMode: String): List<DatabaseModeCatalogLocation> =
+    override suspend fun getModeCatalogLocations(catalogMode: String): List<CachedModeCatalogLocation> =
         state.value[catalogMode].orEmpty()
 
     override suspend fun replaceModeCatalog(
         catalogMode: String,
-        locations: List<DatabaseModeCatalogLocation>,
+        locations: List<CachedModeCatalogLocation>,
     ) {
         state.value = state.value + (catalogMode to locations)
     }
