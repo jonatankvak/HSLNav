@@ -2,8 +2,8 @@ package com.proj.hslnav.core.network.di
 
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.network.http.DefaultHttpEngine
-import com.proj.hslnav.core.network.catalog.ApolloModeCatalogRemoteSource
-import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.ApolloModeStopCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.nearby.ApolloNearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import dagger.Binds
@@ -22,9 +22,9 @@ abstract class NetworkBindings {
     ): NearbyTransitRemoteSource
 
     @Binds
-    abstract fun bindModeCatalogRemoteSource(
-        implementation: ApolloModeCatalogRemoteSource,
-    ): ModeCatalogRemoteSource
+    abstract fun bindModeStopCatalogRemoteSource(
+        implementation: ApolloModeStopCatalogRemoteSource,
+    ): ModeStopCatalogRemoteSource
 }
 
 @Module

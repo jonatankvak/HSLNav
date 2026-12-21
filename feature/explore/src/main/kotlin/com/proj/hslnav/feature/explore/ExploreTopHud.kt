@@ -39,7 +39,7 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.TransitMode
 
 @Composable
-internal fun ExploreTopChrome(
+internal fun ExploreTopHud(
     uiState: ExploreUiState,
     onSelectModeFilter: (TransitMode?) -> Unit,
     onRetry: () -> Unit,
@@ -77,8 +77,8 @@ internal fun ExploreTopChrome(
             onSelectMode = onSelectModeFilter,
         )
 
-        if (uiState.isExploringRemotely) {
-            RemoteExplorePill(
+        if (uiState.isCityPreview) {
+            CityPreviewPill(
                 modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
             )
         }
@@ -132,12 +132,12 @@ private fun TerritorySummaryPill(
 }
 
 @Composable
-private fun RemoteExplorePill(
+private fun CityPreviewPill(
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
     HslNavMapOverlayPill(
-        modifier = modifier.testTag(ExploreTestTags.RemoteExploreBanner),
+        modifier = modifier.testTag(ExploreTestTags.CityPreviewBanner),
         contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
     ) {
         Icon(
@@ -147,7 +147,7 @@ private fun RemoteExplorePill(
             tint = colors.actionOnSoft,
         )
         Text(
-            text = "Exploring Helsinki remotely",
+            text = "City preview · Central Helsinki",
             style = MaterialTheme.typography.labelMedium,
             color = colors.inkPrimary,
             maxLines = 1,

@@ -1,8 +1,7 @@
 package com.proj.hslnav.core.data.journey
 
-import com.proj.hslnav.core.data.catalog.ModeCatalogRepository
-import com.proj.hslnav.core.data.progression.ProgressionEngine
-import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.data.toTransitLocationKind
+import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.journey.StoredJourney
 import com.proj.hslnav.core.database.journey.StoredJourneyPathPoint
@@ -10,23 +9,18 @@ import com.proj.hslnav.core.database.journey.StoredJourneyStop
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
-import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 
 @Singleton
 class DefaultJourneyRepository @Inject constructor(
     private val durableStore: JourneyDurableStore,
-    private val territoryRepository: TerritoryRepository,
-    private val modeCatalogRepository: ModeCatalogRepository,
 ) : JourneyRepository {
     override fun observeJourneys(): Flow<List<Journey>> =
         durableStore.observeJourneys().map { rows -> rows.map(StoredJourney::toDomain) }
@@ -37,26 +31,16 @@ class DefaultJourneyRepository @Inject constructor(
     override suspend fun getJourneyById(id: String): Journey? =
         durableStore.getJourneyById(id)?.toDomain()
 
-    override suspend fun acceptJourney(journey: Journey): Result<JourneyRewardSummary> = try {
-        val priorJourneys = getJourneys()
+    override suspend fun saveAcceptedJourney(journey: Journey): Result<Unit> = try {
         durableStore.saveAcceptedJourney(journey.toStored())
-        val territories = territoryRepository.getTerritories()
-        val modeCatalogs = modeCatalogRepository.observeModeCatalogs().first()
-        Result.success(
-            ProgressionEngine.summarizeJourneyRewards(
-                priorJourneys = priorJourneys,
-                acceptedJourney = journey,
-                territories = territories,
-                modeCatalogs = modeCatalogs,
-            ),
-        )
+        Result.success(Unit)
     } catch (error: CancellationException) {
         throw error
     } catch (error: Exception) {
         Result.failure(error)
     }
 
-    override suspend fun resetAllProgress(): Result<Unit> = try {
+    override suspend fun resetAllJourneys(): Result<Unit> = try {
         durableStore.resetAllJourneys()
         Result.success(Unit)
     } catch (error: CancellationException) {
@@ -116,12 +100,9 @@ private fun StoredJourneyStop.toDomain(): JourneyVisitedStop {
     val parentName = parentStationName
     val parentLat = parentStationLatitude
     val parentLon = parentStationLongitude
-    val parentPosition = if (
-        parentId != null &&
-        parentName != null &&
-        parentLat != null &&
-        parentLon != null
-    ) {
+    val hasParentIdentity = parentId != null && parentName != null
+    val hasParentCoords = parentLat != null && parentLon != null
+    val parentPosition = if (hasParentIdentity && hasParentCoords) {
         GeoPoint(parentLat, parentLon)
     } else {
         null
@@ -130,14 +111,8 @@ private fun StoredJourneyStop.toDomain(): JourneyVisitedStop {
         stopId = stopId,
         stopName = stopName,
         stopPosition = GeoPoint(stopLatitude, stopLongitude),
-        stopKind = if (stopKind == TransitLocationKind.STATION.name) {
-            TransitLocationKind.STATION
-        } else {
-            TransitLocationKind.STOP
-        },
-        modes = modes.mapNotNullTo(linkedSetOf()) { modeName ->
-            TransitMode.entries.firstOrNull { it.name == modeName }
-        },
+        stopKind = stopKind.toTransitLocationKind(),
+        modes = modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull),
         visitedAtEpochMillis = visitedAtEpochMillis,
         parentStationId = if (parentPosition != null) parentId else null,
         parentStationName = if (parentPosition != null) parentName else null,

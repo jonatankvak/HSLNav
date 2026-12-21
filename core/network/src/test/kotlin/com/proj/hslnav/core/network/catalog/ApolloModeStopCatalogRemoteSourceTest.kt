@@ -9,34 +9,35 @@ import com.apollographql.apollo.testing.enqueueTestResponse
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
 import com.proj.hslnav.core.network.NetworkTransitMode
-import com.proj.hslnav.core.network.digitransit.generated.ModeCatalogQuery
+import com.proj.hslnav.core.network.digitransit.generated.ModeStopCatalogQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
 import com.proj.hslnav.core.network.digitransit.generated.type.Mode
 import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
-class ApolloModeCatalogRemoteSourceTest {
+class ApolloModeStopCatalogRemoteSourceTest {
     @Test
-    fun rollsUpChildStopsToParentStationAndDeduplicatesAcrossRoutes() = runTest {
+    fun mapsRouteStopsWithParentStationProvenanceAndUnifiedModes() = runTest {
         val client = ApolloClient.Builder()
             .networkTransport(QueueTestNetworkTransport())
             .build()
-        val operation = ModeCatalogQuery(Optional.present(listOf(Mode.SUBWAY)))
-        val kamppiParent = ModeCatalogQuery.ParentStation(
+        val operation = ModeStopCatalogQuery(Optional.present(listOf(Mode.SUBWAY)))
+        val kamppiParent = ModeStopCatalogQuery.ParentStation(
             gtfsId = "HSL:1000002",
             name = "Kamppi",
             lat = 60.1689,
             lon = 24.9317,
             locationType = LocationType.STATION,
         )
-        val data = ModeCatalogQuery.Data(
+        val data = ModeStopCatalogQuery.Data(
             routes = listOf(
-                ModeCatalogQuery.Route(
+                ModeStopCatalogQuery.Route(
                     mode = TransitMode.SUBWAY,
                     stops = listOf(
-                        ModeCatalogQuery.Stop(
+                        ModeStopCatalogQuery.Stop(
                             gtfsId = "HSL:1020601",
                             name = "Kamppi platform 1",
                             lat = 60.1689,
@@ -44,28 +45,7 @@ class ApolloModeCatalogRemoteSourceTest {
                             locationType = LocationType.STOP,
                             parentStation = kamppiParent,
                         ),
-                        ModeCatalogQuery.Stop(
-                            gtfsId = "HSL:1020602",
-                            name = "Kamppi platform 2",
-                            lat = 60.1689,
-                            lon = 24.9317,
-                            locationType = LocationType.STOP,
-                            parentStation = kamppiParent,
-                        ),
-                    ),
-                ),
-                ModeCatalogQuery.Route(
-                    mode = TransitMode.SUBWAY,
-                    stops = listOf(
-                        ModeCatalogQuery.Stop(
-                            gtfsId = "HSL:1020603",
-                            name = "Kamppi platform 1",
-                            lat = 60.1689,
-                            lon = 24.9317,
-                            locationType = LocationType.STOP,
-                            parentStation = kamppiParent,
-                        ),
-                        ModeCatalogQuery.Stop(
+                        ModeStopCatalogQuery.Stop(
                             gtfsId = "HSL:1000001",
                             name = "Rautatientori",
                             lat = 60.1712,
@@ -79,17 +59,18 @@ class ApolloModeCatalogRemoteSourceTest {
         )
         client.enqueueTestResponse(operation, data)
 
-        val catalog = ApolloModeCatalogRemoteSource(client, "test-key")
-            .getModeCatalog(NetworkCatalogMode.METRO)
+        val catalog = ApolloModeStopCatalogRemoteSource(client, "test-key")
+            .getModeStopCatalog(NetworkTrackedMode.METRO)
 
-        assertEquals(NetworkCatalogMode.METRO, catalog.mode)
-        assertEquals(listOf("HSL:1000002", "HSL:1000001"), catalog.locations.map { it.id })
-        assertEquals(listOf("Kamppi", "Rautatientori"), catalog.locations.map { it.name })
-        assertEquals(
-            setOf(NetworkTransitLocationKind.STATION),
-            catalog.locations.map { it.kind }.toSet(),
-        )
-        assertEquals(setOf(NetworkTransitMode.SUBWAY), catalog.locations.first().modes)
+        assertEquals(NetworkTrackedMode.METRO, catalog.mode)
+        assertEquals(2, catalog.entries.size)
+        assertEquals("HSL:1020601", catalog.entries[0].location.id)
+        assertEquals(NetworkTransitLocationKind.STOP, catalog.entries[0].location.kind)
+        assertEquals("HSL:1000002", catalog.entries[0].parentStation?.id)
+        assertEquals(setOf(NetworkTransitMode.METRO), catalog.entries[0].location.modes)
+        assertEquals("HSL:1000001", catalog.entries[1].location.id)
+        assertEquals(NetworkTransitLocationKind.STATION, catalog.entries[1].location.kind)
+        assertNull(catalog.entries[1].parentStation)
     }
 
     @Test(expected = NetworkFailure.Configuration::class)
@@ -98,6 +79,6 @@ class ApolloModeCatalogRemoteSourceTest {
             .networkTransport(QueueTestNetworkTransport())
             .build()
 
-        ApolloModeCatalogRemoteSource(client, "").getModeCatalog(NetworkCatalogMode.FERRY)
+        ApolloModeStopCatalogRemoteSource(client, "").getModeStopCatalog(NetworkTrackedMode.FERRY)
     }
 }

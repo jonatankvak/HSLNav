@@ -3,6 +3,8 @@ package com.proj.hslnav.core.maps
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.TransitModePrecedenceOrder
+import com.proj.hslnav.core.model.dominantTransitMode
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -24,22 +26,6 @@ internal const val PropertyStatus = "status"
 internal const val PropertyIsActive = "isActive"
 
 private const val MaxNearbyGlintPins = 4
-
-/**
- * Transit-hierarchy precedence from `DESIGN.md` §5 for multi-mode hubs and stops:
- * Metro -> Commuter Rail -> Ferry -> Tram -> Bus -> Other.
- */
-private val ModePrecedenceOrder = listOf(
-    TransitMode.METRO,
-    TransitMode.TRAIN,
-    TransitMode.FERRY,
-    TransitMode.TRAM,
-    TransitMode.BUS,
-    TransitMode.OTHER,
-)
-
-internal fun Set<TransitMode>.dominantTransitMode(): TransitMode =
-    ModePrecedenceOrder.firstOrNull { it in this } ?: TransitMode.OTHER
 
 internal data class TransitMapItemBuckets(
     val undiscovered: FeatureCollection<Point, JsonObject>,
@@ -65,8 +51,8 @@ internal fun List<TransitMapItem>.partitionToFeatureCollections(): TransitMapIte
     val undiscoveredGlint = mutableListOf<Feature<Point, JsonObject>>()
     val discoveredStops = mutableListOf<Feature<Point, JsonObject>>()
     val discoveredStations = mutableListOf<Feature<Point, JsonObject>>()
-    val stopsByMode = ModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
-    val stationsByMode = ModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
+    val stopsByMode = TransitModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
+    val stationsByMode = TransitModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
     val newlyDiscoveredStops = mutableListOf<Feature<Point, JsonObject>>()
     val newlyDiscoveredStations = mutableListOf<Feature<Point, JsonObject>>()
 

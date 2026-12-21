@@ -179,7 +179,7 @@ private fun ExploreMapStage(
                 .padding(bottom = with(LocalDensity.current) { visibleSheetPx.coerceAtLeast(0f).toDp() }),
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
-            ExploreTopChrome(
+            ExploreTopHud(
                 uiState = uiState,
                 onSelectModeFilter = onSelectModeFilter,
                 onRetry = onRetry,
@@ -190,7 +190,7 @@ private fun ExploreMapStage(
             )
 
             if (expansionFraction < 0.85f) {
-                ExploreMapActionOverlay(
+                ExploreBottomActionBar(
                     progress = uiState.progress,
                     selectedItem = uiState.selectedItem,
                     isSelectedItemDiscovered = uiState.isSelectedItemDiscovered,

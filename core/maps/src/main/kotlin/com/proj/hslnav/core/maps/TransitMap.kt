@@ -353,7 +353,7 @@ private fun HslNavColors.pinColorFor(mode: TransitMode): Color = when (mode) {
     TransitMode.METRO -> modeMetro
     TransitMode.TRAM -> modeTram
     TransitMode.BUS -> modeBus
-    TransitMode.TRAIN -> modeRail
+    TransitMode.COMMUTER_RAIL -> modeRail
     TransitMode.FERRY -> modeFerry
     TransitMode.OTHER -> action
 }

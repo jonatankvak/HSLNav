@@ -38,9 +38,10 @@ import com.proj.hslnav.core.designsystem.HslNavXpPill
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.dominantTransitMode
 
 @Composable
-internal fun ExploreMapActionOverlay(
+internal fun ExploreBottomActionBar(
     progress: SimulatedExplorationProgress,
     selectedItem: NearbyTransitItem?,
     isSelectedItemDiscovered: Boolean,
@@ -157,7 +158,7 @@ private fun SelectedStopCard(
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
-    val primaryMode = item.location.modes.dominantMode()
+    val primaryMode = item.location.modes.dominantTransitMode()
     val modeColors = colors.modeColors(primaryMode.toModeTone())
     val kindLabel = when (item.location.kind) {
         TransitLocationKind.STATION -> "Station"

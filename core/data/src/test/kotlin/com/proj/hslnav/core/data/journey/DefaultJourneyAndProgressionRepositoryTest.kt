@@ -1,8 +1,8 @@
 package com.proj.hslnav.core.data.journey
 
-import com.proj.hslnav.core.data.catalog.BundledModeCatalogAssetSource
-import com.proj.hslnav.core.data.catalog.DefaultModeCatalogRepository
-import com.proj.hslnav.core.data.catalog.InMemoryModeCatalogApiCache
+import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
+import com.proj.hslnav.core.data.catalog.DefaultModeStopCatalogRepository
+import com.proj.hslnav.core.data.catalog.InMemoryModeStopCatalogApiCache
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
@@ -17,9 +17,9 @@ import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.catalog.ModeCatalogRemoteSource
-import com.proj.hslnav.core.network.catalog.NetworkCatalogMode
-import com.proj.hslnav.core.network.catalog.NetworkModeCatalog
+import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
+import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
+import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.test.runTest
@@ -29,27 +29,23 @@ import org.junit.Test
 
 class DefaultJourneyAndProgressionRepositoryTest {
     @Test
-    fun acceptJourneyPersistsUpdatesProgressionAndGlobalResetClearsEverything() = runTest {
+    fun saveAcceptedJourneyUpdatesProgressionAndRewardSummaryIsIdempotentPreAndPostSave() = runTest {
         val journeyStore = InMemoryJourneyDurableStore()
-        val catalogCache = InMemoryModeCatalogApiCache()
+        val catalogCache = InMemoryModeStopCatalogApiCache()
         val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource())
-        val modeCatalogRepository = DefaultModeCatalogRepository(
-            remoteSource = object : ModeCatalogRemoteSource {
-                override suspend fun getModeCatalog(mode: NetworkCatalogMode): NetworkModeCatalog =
+        val modeStopCatalogRepository = DefaultModeStopCatalogRepository(
+            remoteSource = object : ModeStopCatalogRemoteSource {
+                override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
                     throw NetworkFailure.Configuration()
             },
             apiCache = catalogCache,
-            bundledAssetSource = BundledModeCatalogAssetSource(),
+            bundledAssetSource = BundledModeStopCatalogAssetSource(),
         )
-        val journeyRepository = DefaultJourneyRepository(
-            durableStore = journeyStore,
-            territoryRepository = territoryRepository,
-            modeCatalogRepository = modeCatalogRepository,
-        )
+        val journeyRepository = DefaultJourneyRepository(durableStore = journeyStore)
         val progressionRepository = DefaultProgressionRepository(
             journeyRepository = journeyRepository,
             territoryRepository = territoryRepository,
-            modeCatalogRepository = modeCatalogRepository,
+            modeStopCatalogRepository = modeStopCatalogRepository,
         )
 
         val acceptedJourney = Journey(
@@ -77,10 +73,15 @@ class DefaultJourneyAndProgressionRepositoryTest {
             ),
         )
 
-        val rewardSummary = journeyRepository.acceptJourney(acceptedJourney).getOrThrow()
-        assertEquals(listOf("HSL:1000002"), rewardSummary.newlyDiscoveredLocations.map { it.id })
-        assertEquals(55, rewardSummary.totalXpEarned)
-        assertTrue(rewardSummary.leveledUp)
+        val previewRewards = progressionRepository.summarizeJourneyRewards(acceptedJourney)
+        assertEquals(listOf("HSL:1000002"), previewRewards.newlyDiscoveredLocations.map { it.id })
+        assertEquals(55, previewRewards.totalXpEarned)
+        assertTrue(previewRewards.leveledUp)
+
+        journeyRepository.saveAcceptedJourney(acceptedJourney).getOrThrow()
+
+        val revealRewards = progressionRepository.summarizeJourneyRewards(acceptedJourney)
+        assertEquals(previewRewards, revealRewards)
 
         val savedJourney = journeyRepository.getJourneyById("sim-metro-1")
         assertEquals("HSL:1020601", savedJourney?.visitedStops?.single()?.stopId)
@@ -93,7 +94,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
         assertEquals(2, populatedProgression.level.level)
 
         // Global reset clears all accepted journeys and derived progress cleanly
-        journeyRepository.resetAllProgress().getOrThrow()
+        journeyRepository.resetAllJourneys().getOrThrow()
 
         assertTrue(journeyRepository.getJourneys().isEmpty())
         val resetProgression = progressionRepository.getCurrentProgression()

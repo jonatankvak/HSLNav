@@ -2,8 +2,7 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>ReturnCount:ApolloModeCatalogRemoteSource.kt:private fun ModeCatalogQuery.Stop.toCanonicalNetworkLocation: NetworkTransitLocation?</ID>
-    <ID>ThrowsCount:ApolloModeCatalogRemoteSource.kt:ApolloModeCatalogRemoteSource$override suspend fun getModeCatalog: NetworkModeCatalog</ID>
+    <ID>ThrowsCount:ApolloModeStopCatalogRemoteSource.kt:ApolloModeStopCatalogRemoteSource$override suspend fun getModeStopCatalog: NetworkModeStopCatalog</ID>
     <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:ApolloNearbyTransitRemoteSource$override suspend fun getNearbyTransit: NetworkNearbyTransitData</ID>
     <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:private fun NearbyTransitQuery.Edge?.toNetworkNearbyTransitItem: NetworkNearbyTransitItem</ID>
     <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData: NetworkNearbyTransitData</ID>

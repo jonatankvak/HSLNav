@@ -162,7 +162,7 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        isExploringRemotely = true,
+                        isCityPreview = true,
                         nearbyTransitState = NearbyTransitUiState.Error(
                             reason = NearbyTransitUiError.RATE_LIMITED,
                             retryable = true,
@@ -275,7 +275,7 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun remoteExploreState_displaysSubtleRemoteIndicatorAndNearbyRowSelection() {
+    fun cityPreviewState_displaysSubtleCityPreviewIndicatorAndNearbyRowSelection() {
         var selectedStopId: String? = null
         val stop = sampleStop()
 
@@ -287,7 +287,7 @@ class ExploreScreenTest {
                             items = listOf(stop),
                             isOfflineFallback = true,
                         ),
-                        isExploringRemotely = true,
+                        isCityPreview = true,
                     ),
                     onSelectModeFilter = {},
                     onSelectStop = { selectedStopId = it },
@@ -300,8 +300,8 @@ class ExploreScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.RemoteExploreBanner).assertIsDisplayed()
-        composeRule.onNodeWithText("Exploring Helsinki remotely").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
+        composeRule.onNodeWithText("City preview · Central Helsinki").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
             .assertIsDisplayed()
             .performClick()

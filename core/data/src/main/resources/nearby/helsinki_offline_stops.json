@@ -5,7 +5,7 @@
     "lat": 60.1712,
     "lon": 24.9414,
     "kind": "STATION",
-    "modes": ["METRO", "TRAIN", "TRAM", "BUS"]
+    "modes": ["METRO", "COMMUTER_RAIL", "TRAM", "BUS"]
   },
   {
     "id": "HSL:1020451",
@@ -173,6 +173,6 @@
     "lat": 60.1988,
     "lon": 24.9336,
     "kind": "STATION",
-    "modes": ["TRAIN", "TRAM", "BUS"]
+    "modes": ["COMMUTER_RAIL", "TRAM", "BUS"]
   }
 ]

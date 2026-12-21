@@ -99,7 +99,7 @@ class ExploreViewModel @Inject constructor(
         }
         return copy(
             userPosition = resolved.anchorPosition,
-            isExploringRemotely = resolved.isExploringRemotely,
+            isCityPreview = resolved.isCityPreview,
             territories = overlays,
             currentTerritoryName = currentTerritory?.name ?: ExploreUiState.DefaultTerritoryName,
         )

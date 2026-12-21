@@ -1,10 +1,11 @@
 package com.proj.hslnav.core.data.nearby
 
+import com.proj.hslnav.core.data.toTransitLocationKind
+import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -107,12 +108,8 @@ private data class BundledNearbyStopDto(
         id = id,
         name = name,
         position = GeoPoint(latitude = lat, longitude = lon),
-        kind = when (kind) {
-            "STATION" -> TransitLocationKind.STATION
-            else -> TransitLocationKind.STOP
-        },
-        modes = modes.mapNotNullTo(linkedSetOf()) { modeName ->
-            TransitMode.entries.firstOrNull { it.name == modeName }
-        }.ifEmpty { linkedSetOf(TransitMode.OTHER) },
+        kind = kind.toTransitLocationKind(),
+        modes = modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull)
+            .ifEmpty { linkedSetOf(TransitMode.OTHER) },
     )
 }

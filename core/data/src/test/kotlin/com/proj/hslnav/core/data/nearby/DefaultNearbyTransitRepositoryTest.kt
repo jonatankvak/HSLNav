@@ -34,7 +34,7 @@ class DefaultNearbyTransitRepositoryTest {
                             latitude = 60.17,
                             longitude = 24.94,
                             kind = NetworkTransitLocationKind.STATION,
-                            modes = setOf(NetworkTransitMode.RAIL, NetworkTransitMode.SUBWAY),
+                            modes = setOf(NetworkTransitMode.COMMUTER_RAIL, NetworkTransitMode.METRO),
                         ),
                         walkingDistanceMeters = 140,
                     ),
@@ -52,7 +52,7 @@ class DefaultNearbyTransitRepositoryTest {
 
         assertEquals("HSL:1000001", item.location.id)
         assertEquals(TransitLocationKind.STATION, item.location.kind)
-        assertEquals(setOf(TransitMode.TRAIN, TransitMode.METRO), item.location.modes)
+        assertEquals(setOf(TransitMode.COMMUTER_RAIL, TransitMode.METRO), item.location.modes)
         assertEquals(140, item.walkingDistanceMeters)
         assertEquals(60.1700, remoteSource.queries.single().latitude, 0.000001)
         assertEquals(24.9380, remoteSource.queries.single().longitude, 0.000001)
