@@ -12,5 +12,5 @@ interface ModeCatalogRepository {
         forceRefresh: Boolean = false,
     ): Result<ModeCatalog>
 
-    suspend fun refreshAllModeCatalogs(): Result<List<ModeCatalog>>
+    suspend fun refreshAllModeCatalogs(forceRefresh: Boolean = false): Result<List<ModeCatalog>>
 }

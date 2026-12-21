@@ -14,7 +14,6 @@ class NearbyTransitResponseMapperTest {
     fun keepsDirectPlatformAndParentStationProvenance() {
         val response = NearbyTransitQuery.Data(
             stopsByRadius = NearbyTransitQuery.StopsByRadius(
-                __typename = "stopAtDistanceConnection",
                 edges = listOf(
                     edge("HSL:platform-1", 180, TransitMode.RAIL),
                     edge("HSL:platform-2", 120, TransitMode.SUBWAY),
@@ -35,12 +34,9 @@ class NearbyTransitResponseMapperTest {
     fun rejectsAnItemWithoutWalkingDistance() {
         NearbyTransitQuery.Data(
             NearbyTransitQuery.StopsByRadius(
-                "stopAtDistanceConnection",
                 listOf(
                     NearbyTransitQuery.Edge(
-                        "stopAtDistanceEdge",
                         NearbyTransitQuery.Node(
-                            "stopAtDistance",
                             distance = null,
                             stop = stop("HSL:platform", TransitMode.BUS),
                         ),
@@ -54,15 +50,14 @@ class NearbyTransitResponseMapperTest {
     fun retainsValidItemsButRejectsMixedResponseFromCache() {
         val mapped = NearbyTransitQuery.Data(
             NearbyTransitQuery.StopsByRadius(
-                "stopAtDistanceConnection",
                 listOf(
                     edge("HSL:valid", 90, TransitMode.BUS),
-                    NearbyTransitQuery.Edge("stopAtDistanceEdge", node = null),
+                    NearbyTransitQuery.Edge(node = null),
                 ),
             ),
-        ).mapNetworkNearbyTransitData()
+        ).toNetworkNearbyTransitData()
 
-        assertEquals(listOf("HSL:valid"), mapped.data.items.map { it.location.id })
+        assertEquals(listOf("HSL:valid"), mapped.items.map { it.location.id })
         assertFalse(mapped.cacheable)
     }
 }
@@ -72,29 +67,25 @@ private fun edge(
     distance: Int,
     mode: TransitMode,
 ) = NearbyTransitQuery.Edge(
-    __typename = "stopAtDistanceEdge",
     node = NearbyTransitQuery.Node(
-        __typename = "stopAtDistance",
         distance = distance,
         stop = stop(platformId, mode),
     ),
 )
 
 private fun stop(platformId: String, mode: TransitMode) = NearbyTransitQuery.Stop(
-    __typename = "Stop",
     gtfsId = platformId,
     name = "Platform",
     lat = 60.17,
     lon = 24.94,
     locationType = LocationType.STOP,
-    routes = listOf(NearbyTransitQuery.Route("Route", mode)),
+    routes = listOf(NearbyTransitQuery.Route(mode)),
     parentStation = NearbyTransitQuery.ParentStation(
-        __typename = "Stop",
         gtfsId = "HSL:station",
         name = "Central",
         lat = 60.171,
         lon = 24.941,
         locationType = LocationType.STATION,
-        routes = listOf(NearbyTransitQuery.Route1("Route", mode)),
+        routes = listOf(NearbyTransitQuery.Route1(mode)),
     ),
 )

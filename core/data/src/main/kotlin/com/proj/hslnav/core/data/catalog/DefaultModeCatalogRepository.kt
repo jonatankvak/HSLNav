@@ -21,6 +21,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
+internal const val MODE_CATALOG_FRESH_TTL_MILLIS: Long = 30L * 24L * 60L * 60L * 1_000L
+
 @Singleton
 class DefaultModeCatalogRepository internal constructor(
     private val remoteSource: ModeCatalogRemoteSource,
@@ -57,24 +59,25 @@ class DefaultModeCatalogRepository internal constructor(
         forceRefresh: Boolean,
     ): Result<ModeCatalog> {
         val cached = apiCache.getModeCatalogLocations(mode.name)
-        if (!forceRefresh && cached.isNotEmpty()) {
+        val now = clockMillis()
+        if (!forceRefresh && cached.isFreshAt(now)) {
             return Result.success(cached.toCachedModeCatalog(mode))
         }
 
         return try {
             val remote = remoteSource.getModeCatalog(mode.toNetworkCatalogMode())
-            val now = clockMillis()
+            val writeTime = clockMillis()
             val domainLocations = remote.locations.map(NetworkTransitLocation::toDomain)
             if (domainLocations.isNotEmpty()) {
                 apiCache.replaceModeCatalog(
                     catalogMode = mode.name,
-                    locations = domainLocations.map { it.toCachedEntry(mode, now) },
+                    locations = domainLocations.map { it.toCachedEntry(mode, writeTime) },
                 )
                 Result.success(
                     ModeCatalog(
                         mode = mode,
                         locations = domainLocations,
-                        updatedAtEpochMillis = now,
+                        updatedAtEpochMillis = writeTime,
                         source = ModeCatalogSource.REMOTE,
                     ),
                 )
@@ -83,6 +86,8 @@ class DefaultModeCatalogRepository internal constructor(
             }
         } catch (error: CancellationException) {
             throw error
+        } catch (_: NetworkFailure.Configuration) {
+            Result.success(bundledModeCatalog(mode))
         } catch (_: NetworkFailure) {
             Result.success(fallbackCatalog(mode, cached))
         } catch (_: IllegalArgumentException) {
@@ -90,10 +95,10 @@ class DefaultModeCatalogRepository internal constructor(
         }
     }
 
-    override suspend fun refreshAllModeCatalogs(): Result<List<ModeCatalog>> {
+    override suspend fun refreshAllModeCatalogs(forceRefresh: Boolean): Result<List<ModeCatalog>> {
         val refreshed = mutableListOf<ModeCatalog>()
         for (mode in CatalogMode.entries) {
-            val catalog = getModeCatalog(mode = mode, forceRefresh = true)
+            val catalog = getModeCatalog(mode = mode, forceRefresh = forceRefresh)
                 .getOrElse { return Result.failure(it) }
             refreshed += catalog
         }
@@ -116,6 +121,12 @@ class DefaultModeCatalogRepository internal constructor(
         updatedAtEpochMillis = 0L,
         source = ModeCatalogSource.OFFLINE_FALLBACK,
     )
+}
+
+private fun List<CachedModeCatalogLocation>.isFreshAt(nowEpochMillis: Long): Boolean {
+    val updatedAt = maxOfOrNull(CachedModeCatalogLocation::updatedAtEpochMillis) ?: 0L
+    val ageMillis = nowEpochMillis - updatedAt
+    return isNotEmpty() && updatedAt > 0L && ageMillis in 0 until MODE_CATALOG_FRESH_TTL_MILLIS
 }
 
 private fun List<CachedModeCatalogLocation>.toCachedModeCatalog(mode: CatalogMode): ModeCatalog =

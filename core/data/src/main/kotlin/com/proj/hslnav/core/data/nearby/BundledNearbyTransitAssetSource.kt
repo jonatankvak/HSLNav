@@ -22,7 +22,7 @@ private const val EARTH_RADIUS_METERS = 6_371_000.0
 
 /**
  * Reads the bundled snapshot of real Helsinki stops and stations used as a Bundled Fallback
- * when `DIGITRANSIT_API_KEY` is blank.
+ * on keyless/demo builds or when offline with no cached bucket for the requested area.
  */
 @Singleton
 class BundledNearbyTransitAssetSource @Inject constructor() {

@@ -3,9 +3,6 @@ package com.proj.hslnav.core.network.catalog
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
 import com.apollographql.apollo.exception.ApolloException
-import com.apollographql.cache.normalized.FetchPolicy
-import com.apollographql.cache.normalized.doNotStore
-import com.apollographql.cache.normalized.fetchPolicy
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
@@ -27,11 +24,7 @@ class ApolloModeCatalogRemoteSource @Inject constructor(
 
         val operation = ModeCatalogQuery(Optional.present(listOf(mode.toGraphQlMode())))
         val response = try {
-            apolloClient
-                .query(operation)
-                .fetchPolicy(FetchPolicy.NetworkOnly)
-                .doNotStore(true)
-                .execute()
+            apolloClient.query(operation).execute()
         } catch (error: ApolloException) {
             throw error.toNetworkFailure()
         }

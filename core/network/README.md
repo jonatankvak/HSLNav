@@ -1,6 +1,6 @@
 # Core network
 
-Owns Apollo, Digitransit GraphQL operations, normalized-cache configuration, generated types, network DTOs, transport failures, and **Remote Source** implementations (`*RemoteSource`). Apollo-generated types stay `internal` to this module.
+Owns Apollo, Digitransit GraphQL operations, generated types, network DTOs, transport failures, and stateless **Remote Source** implementations (`*RemoteSource`). Apollo-generated types stay `internal` to this module, and all API caching lives in `:core:database` and `:core:data` (see `docs/adr/0003-caching-and-storage-architecture.md`).
 
 ## Package layout
 

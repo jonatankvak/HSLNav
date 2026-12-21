@@ -3,6 +3,7 @@ package com.proj.hslnav.core.database
 import android.content.Context
 import androidx.room.Room
 import com.proj.hslnav.core.database.cache.internal.ModeCatalogCacheDao
+import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
 import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -17,11 +18,15 @@ class HslNavDatabaseProvider @Inject constructor(
         context.applicationContext,
         HslNavRoomDatabase::class.java,
         DATABASE_NAME,
-    ).build()
+    )
+        .fallbackToDestructiveMigration(dropAllTables = true)
+        .build()
 
     internal fun journeyDao(): JourneyDao = room.journeyDao()
 
     internal fun modeCatalogCacheDao(): ModeCatalogCacheDao = room.modeCatalogCacheDao()
+
+    internal fun nearbyTransitCacheDao(): NearbyTransitCacheDao = room.nearbyTransitCacheDao()
 
     private companion object {
         const val DATABASE_NAME = "hslnav.db"

@@ -1,9 +1,0 @@
-extend schema
-  @link(
-    url: "https://specs.apollo.dev/cache/v0.4"
-    import: ["@typePolicy", "@cacheControlField"]
-  )
-
-extend type Stop @typePolicy(keyFields: "gtfsId")
-extend type QueryType
-  @cacheControlField(name: "stopsByRadius", maxAge: 120)
