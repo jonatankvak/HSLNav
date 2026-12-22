@@ -7,6 +7,8 @@ import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.location.LocationRepository
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -23,6 +25,7 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
+import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
@@ -168,16 +171,18 @@ class ExploreViewModelTest {
                 ),
             )
             val delayedProgressionRepo = DelayedProgressionRepository()
+            val locationRepository = FakeLocationRepository()
 
             val viewModel = createViewModel(
                 repository = repository,
                 territories = territoryRepo,
                 progressionRepository = delayedProgressionRepo,
+                locationRepository = locationRepository,
             )
             subscribeUiState(viewModel)
 
             // Location update arrives before ProgressionRepository has emitted anything.
-            viewModel.onDeviceLocationUpdated(kallioPoint)
+            locationRepository.setState(fixAt(kallioPoint))
             advanceUntilIdle()
 
             val preProgressionState = viewModel.uiState.value
@@ -241,14 +246,16 @@ class ExploreViewModelTest {
                 ),
             )
 
+            val locationRepository = FakeLocationRepository()
             val viewModel = createViewModel(
                 repository = repository,
                 territories = territoryRepo,
+                locationRepository = locationRepository,
             )
             subscribeUiState(viewModel)
             advanceUntilIdle()
 
-            viewModel.onDeviceLocationUpdated(insideHslOutsideTerritories)
+            locationRepository.setState(fixAt(insideHslOutsideTerritories))
             advanceUntilIdle()
 
             val state = viewModel.uiState.value
@@ -552,10 +559,12 @@ class ExploreViewModelTest {
             territories = territories,
             modeStopCatalogs = sampleCatalogs(),
         )
+        val locationRepository = FakeLocationRepository()
         val viewModel = createViewModel(
             repository = repository,
             territories = territoryRepo,
             progressionRepository = FakeProgressionRepository(initialProgression = claimedCentralProgression),
+            locationRepository = locationRepository,
         )
         subscribeUiState(viewModel)
         advanceUntilIdle()
@@ -571,7 +580,7 @@ class ExploreViewModelTest {
 
         // Device inside HSL Service Area clears City Preview, updates current territory counts,
         // and preserves live CLAIMED status for Central Helsinki.
-        viewModel.onDeviceLocationUpdated(kallioPoint)
+        locationRepository.setState(fixAt(kallioPoint))
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isCityPreview)
         assertEquals(kallioPoint, viewModel.uiState.value.userPosition)
@@ -584,13 +593,16 @@ class ExploreViewModelTest {
         )
 
         // Device outside HSL Service Area re-anchors to Central Helsinki in City Preview.
-        viewModel.onDeviceLocationUpdated(outsideHsl)
+        locationRepository.setState(fixAt(outsideHsl))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isCityPreview)
         assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
         assertEquals(1, viewModel.uiState.value.progress.territoryDiscoveredCount)
         assertEquals(3, repository.forceRefreshCalls.size)
     }
+
+    private fun fixAt(position: GeoPoint) =
+        LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
 
     private fun TestScope.subscribeUiState(viewModel: ExploreViewModel) {
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
@@ -610,12 +622,14 @@ class ExploreViewModelTest {
         ),
         journeyRepository: JourneyRepository = FakeJourneyRepository(),
         modeStopCatalogRepository: ModeStopCatalogRepository = FakeModeStopCatalogRepository(),
+        locationRepository: LocationRepository = FakeLocationRepository(),
     ): ExploreViewModel = ExploreViewModel(
         nearbyTransitRepository = repository,
         territoryRepository = territories,
         progressionRepository = progressionRepository,
         journeyRepository = journeyRepository,
         modeStopCatalogRepository = modeStopCatalogRepository,
+        locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(territories),
         dispatchers = ExploreDispatchers(
             computation = testDispatcher,

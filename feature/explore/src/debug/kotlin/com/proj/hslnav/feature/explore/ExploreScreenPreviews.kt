@@ -23,7 +23,6 @@ private fun ExploreScreenNewPlayerPreview() {
         ExploreScreen(
             uiState = ExploreUiState(
                 nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
-                isCityPreview = true,
                 progress = ExploreProgressUiModel(
                     playerLevel = 1,
                     totalXp = 0,
@@ -69,7 +68,6 @@ private fun ExploreScreenPopulatedPreview() {
                 nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
                 discoveredLocationIds = setOf(sampleStop.location.id),
                 selectedStopId = sampleStop.location.id,
-                isCityPreview = true,
                 progress = ExploreProgressUiModel(
                     playerLevel = 3,
                     totalXp = 175,

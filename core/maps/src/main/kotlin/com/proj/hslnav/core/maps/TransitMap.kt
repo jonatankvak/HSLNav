@@ -5,6 +5,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -74,20 +75,23 @@ fun TransitMap(
         UserLocationPuckLayers(userCollection, colors)
     }
 
-    var hasCenteredOnUser by remember { mutableStateOf(false) }
-    LaunchedEffect(userPosition) {
-        if (userPosition != null && !hasCenteredOnUser) {
-            mapState.animateCamera(
-                CameraUpdate(
-                    center = userPosition.toPosition(),
-                    zoom = DefaultMapZoom,
-                ),
-            )
-            hasCenteredOnUser = true
-        }
+    // Move to the player when they are first located, and back to central Helsinki when that is lost.
+    val isLocated = userPosition != null
+    var wasLocated by rememberSaveable { mutableStateOf(false) }
+    LaunchedEffect(isLocated) {
+        // Rotating or returning to the map keeps the restored camera.
+        if (isLocated == wasLocated) return@LaunchedEffect
+        wasLocated = isLocated
+        mapState.animateCamera(
+            CameraUpdate(
+                center = (userPosition ?: HelsinkiCenter).toPosition(),
+                zoom = DefaultMapZoom,
+            ),
+        )
     }
+    val initialRecenterRequest = remember { recenterRequest }
     LaunchedEffect(recenterRequest) {
-        if (recenterRequest > 0) {
+        if (recenterRequest != initialRecenterRequest) {
             val target = userPosition ?: HelsinkiCenter
             mapState.animateCamera(
                 CameraUpdate(

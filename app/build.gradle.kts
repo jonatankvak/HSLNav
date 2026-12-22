@@ -69,6 +69,7 @@ dependencies {
     testImplementation(libs.kotlinx.serialization.json)
     androidTestImplementation(project(":core:model"))
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.lifecycle.viewmodel.compose)
     androidTestImplementation(libs.androidx.hilt.navigation.compose)

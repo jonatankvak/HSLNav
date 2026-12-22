@@ -1,5 +1,6 @@
 package com.proj.hslnav.navigation
 
+import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
@@ -11,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -32,7 +34,14 @@ class JourneyLoopTest {
     @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
 
+    // Otherwise the location dialog covers the app when it opens.
     @get:Rule(order = 1)
+    val locationPermissionRule: GrantPermissionRule = GrantPermissionRule.grant(
+        Manifest.permission.ACCESS_COARSE_LOCATION,
+        Manifest.permission.ACCESS_FINE_LOCATION,
+    )
+
+    @get:Rule(order = 2)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject lateinit var journeyRepository: JourneyRepository
