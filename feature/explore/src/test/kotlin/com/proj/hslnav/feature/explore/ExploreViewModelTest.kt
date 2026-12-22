@@ -301,18 +301,18 @@ class ExploreViewModelTest {
             finishedAtEpochMillis = 2_000L,
             visitedStops = listOf(
                 JourneyVisitedStop(
-                    stopId = "HSL:1020601-platform",
+                    stopId = "HSL:1020601",
                     stopName = "Rautatientori platform 1",
                     stopPosition = GeoPoint(60.1712, 24.9414),
                     stopKind = TransitLocationKind.STOP,
                     modes = setOf(TransitMode.METRO),
                     visitedAtEpochMillis = 1_100L,
-                    parentStationId = "HSL:1020601",
+                    parentStationId = "HSL:1000103",
                     parentStationName = "Rautatientori",
                     parentStationPosition = GeoPoint(60.1712, 24.9414),
                 ),
                 JourneyVisitedStop(
-                    stopId = "HSL:1020450",
+                    stopId = "HSL:1020444",
                     stopName = "Lasipalatsi",
                     stopPosition = GeoPoint(60.1704, 24.9369),
                     stopKind = TransitLocationKind.STOP,
@@ -445,15 +445,15 @@ class ExploreViewModelTest {
         subscribeUiState(viewModel)
         advanceUntilIdle()
 
-        viewModel.onSelectStop("HSL:1020601")
+        viewModel.onSelectStop("HSL:1000103")
         advanceUntilIdle()
-        assertEquals("HSL:1020601", viewModel.uiState.value.selectedStopId)
+        assertEquals("HSL:1000103", viewModel.uiState.value.selectedStopId)
 
         viewModel.onSelectModeFilter(TransitMode.TRAM)
         advanceUntilIdle()
         assertEquals(TransitMode.TRAM, viewModel.uiState.value.selectedModeFilter)
         assertEquals(1, viewModel.uiState.value.filteredItems.size)
-        assertEquals("HSL:1020450", viewModel.uiState.value.filteredItems.single().location.id)
+        assertEquals("HSL:1020444", viewModel.uiState.value.filteredItems.single().location.id)
         assertNull(viewModel.uiState.value.selectedStopId)
 
         // Selecting a mode with no matching stops sets isFilteredEmpty
@@ -545,7 +545,7 @@ class ExploreViewModelTest {
                     finishedAtEpochMillis = 2_000L,
                     visitedStops = listOf(
                         JourneyVisitedStop(
-                            stopId = "HSL:1020450",
+                            stopId = "HSL:1020444",
                             stopName = "Lasipalatsi",
                             stopPosition = GeoPoint(60.1704, 24.9369),
                             stopKind = TransitLocationKind.STOP,

@@ -91,7 +91,7 @@ class ExploreViewModelLocationTest {
         val states = mutableListOf<ExploreUiState>()
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect(states::add) }
         advanceUntilIdle()
-        viewModel.onSelectStop("HSL:1020601")
+        viewModel.onSelectStop("HSL:1000103")
         advanceUntilIdle()
         val loadsBeforeMoving = repository.forceRefreshCalls.size
         states.clear()
@@ -108,7 +108,7 @@ class ExploreViewModelLocationTest {
         advanceUntilIdle()
         assertEquals(loadsBeforeMoving + 1, repository.forceRefreshCalls.size)
         assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
-        assertTrue(states.all { it.selectedStopId == "HSL:1020601" })
+        assertTrue(states.all { it.selectedStopId == "HSL:1000103" })
     }
 
     @Test
