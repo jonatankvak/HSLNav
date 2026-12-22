@@ -1,5 +1,5 @@
 # Journey feature
 
-Owns the Start journey picker, simulated playback, Journey Review, and Reward Reveal. It saves accepted Journeys through `JourneyRepository` and reads rewards from `ProgressionRepository`; it never calculates progression itself.
+Owns the Start journey picker, simulated playback, Journey Review, Reward Reveal, and the journey history in the Journeys tab. It saves accepted Journeys through `JourneyRepository` and reads rewards from `ProgressionRepository`; it never calculates progression itself.
 
 `JourneyViewModel` covers playback and review. Its journey ID, playback point, and deselected stops live in `SavedStateHandle`, so after process death playback continues from the last saved point and review keeps the player's choices. The fixed ID also means a restored screen can never save the same Journey twice.

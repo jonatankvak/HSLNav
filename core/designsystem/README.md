@@ -10,11 +10,12 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HslNavTypography`, `TextStyle.tabularNums()`, and `HslNavTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
 - **Icons (`HslNavIcons.kt`)**: thin aliases over [Phosphor Icons](https://phosphoricons.com/) (Light weight, `com.adamglin:phosphor-icon`); features use `HslNavIcons.*` instead of importing Phosphor directly.
-- **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavBottomBar.kt`)**:
+- **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavBottomBar.kt`, `HslNavDialogs.kt`)**:
   - `Modifier.tactileOffsetShadow(...)`, `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`
   - `HslNavBottomBar` (`Explore`, `Journeys`, `Profile` with `1.5.dp` top ink rule and tactile active pill)
   - `HslNavMapOverlayPill`, `HslNavLevelHudPill`, `HslNavRecenterFab`, `HslNavLiveRecordingPill`
   - `HslNavPrimaryButton` (`Action`, `Live`, `Surface` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HslNavSecondaryButton`, `HslNavFilterChip` (HSL mode-colored), `HslNavXpPill`, `HslNavProgressBar`, `HslNavCheckbox`
+  - `HslNavConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HslNavComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.
 - **Automated verification (`src/test/`)**:
   - `HslNavColorContractTest`: exact hex tokens, custom color scheme bridge, bundled fonts, and WCAG 2.1 AA contrast ratios across all solid, soft, and ink pairs

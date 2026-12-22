@@ -4,12 +4,13 @@ import android.Manifest
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
-import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
 import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
@@ -81,7 +82,7 @@ class JourneyLoopTest {
     fun journeyStartedFromTheJourneysTab_endsOnExplore() {
         waitForText("Journeys")
         composeRule.onNodeWithText("Journeys").performClick()
-        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertIsDisplayed()
+        waitForText("No journeys yet. Your accepted journeys will appear here.")
 
         startSimulatedJourney("Kauppatori to Suomenlinna")
         waitForText("Review journey")
@@ -90,7 +91,33 @@ class JourneyLoopTest {
         composeRule.onNodeWithText("Back to map").performClick()
 
         waitForText("Discover 3 transit locations")
-        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertDoesNotExist()
+        composeRule.onNodeWithText("Journey history").assertDoesNotExist()
+    }
+
+    @Test
+    fun acceptedJourney_showsInHistoryAndProfileUntilProgressIsReset() {
+        startSimulatedJourney("Kauppatori to Suomenlinna")
+        waitForText("Review journey")
+        composeRule.onNodeWithText("Accept journey").performClick()
+        waitForText("Journey complete!")
+        composeRule.onNodeWithText("Back to map").performClick()
+        waitForText("Discover 3 transit locations")
+
+        openTab("Journeys")
+        waitForText("1 accepted journey")
+        composeRule.onNodeWithText("Kauppatori to Suomenlinna").assertIsDisplayed()
+
+        openTab("Profile")
+        waitForText("Reset all progress")
+        composeRule.onNodeWithText("Reset all progress").performScrollTo().performClick()
+        composeRule.onNodeWithText("Delete everything").performClick()
+        waitForText("0 XP in total")
+        composeRule.onNodeWithText("Reset all progress").assertDoesNotExist()
+
+        openTab("Journeys")
+        waitForText("No journeys yet. Your accepted journeys will appear here.")
+        openTab("Explore")
+        waitForText("Take your first journey")
     }
 
     @Test
@@ -123,6 +150,10 @@ class JourneyLoopTest {
         waitForText("Kamppi to Kalasatama")
         composeRule.onNodeWithText("Review journey").assertDoesNotExist()
         assertTrue(runBlocking { journeyRepository.getJourneys() }.isEmpty())
+    }
+
+    private fun openTab(label: String) {
+        composeRule.onNode(hasText(label) and isSelectable()).performClick()
     }
 
     private fun startSimulatedJourney(title: String) {

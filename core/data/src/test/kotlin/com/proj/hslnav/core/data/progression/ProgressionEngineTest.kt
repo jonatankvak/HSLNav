@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
@@ -98,6 +99,29 @@ class ProgressionEngineTest {
         assertEquals(55, progression.totalXp)
         assertEquals(2, progression.level.level)
         assertEquals(1, progression.modeProgress.first { it.mode == TrackedMode.METRO }.discoveredCount)
+    }
+
+    @Test
+    fun journeyHistoryIsNewestFirstAndItsXpAddsUpToTheTotal() {
+        val kamppi = metroStationStop("HSL:1020601", "HSL:1000002", "Kamppi", 60.1689, 24.9317, 1_000L)
+        val firstJourney = journey("j-1", 1_000L, 2_000L, listOf(kamppi))
+        val repeatJourney = journey("j-2", 3_000L, 4_000L, listOf(kamppi.copy(visitedAtEpochMillis = 3_100L)))
+        val journeys = listOf(repeatJourney, firstJourney)
+
+        val history = deriveJourneyHistory(journeys, territories)
+
+        assertEquals(
+            listOf(JourneyHistoryEntry(repeatJourney, xpEarned = 5), JourneyHistoryEntry(firstJourney, xpEarned = 55)),
+            history,
+        )
+        assertEquals(
+            ProgressionEngine.derive(journeys, territories, modeStopCatalogs).totalXp,
+            history.sumOf(JourneyHistoryEntry::xpEarned),
+        )
+        assertEquals(
+            emptyList<JourneyHistoryEntry>(),
+            deriveJourneyHistory(emptyList(), territories),
+        )
     }
 
     @Test

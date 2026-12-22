@@ -1,0 +1,147 @@
+package com.proj.hslnav.feature.profile
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.semantics
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
+import com.proj.hslnav.core.designsystem.HslNavDimens
+import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
+import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.model.PlayerProgression
+
+@Composable
+internal fun ProfileRoute(
+    modifier: Modifier = Modifier,
+    viewModel: ProfileViewModel = hiltViewModel(),
+) {
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
+    ProfileScreen(
+        uiState = uiState,
+        resetFailed = resetFailed,
+        onResetProgress = viewModel::onResetProgress,
+        modifier = modifier,
+    )
+}
+
+@Composable
+internal fun ProfileScreen(
+    uiState: ProfileUiState,
+    resetFailed: Boolean,
+    onResetProgress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .background(HslNavTheme.colors.canvas)
+            // The bottom bar below this screen already covers the bottom inset.
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
+            .verticalScroll(rememberScrollState())
+            .padding(HslNavDimens.Space20),
+        verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space24),
+    ) {
+        Text(
+            text = "Profile",
+            style = MaterialTheme.typography.headlineSmall,
+            color = HslNavTheme.colors.inkPrimary,
+            modifier = Modifier.semantics { heading() },
+        )
+        when (uiState) {
+            ProfileUiState.Loading -> Message("Loading your progress…")
+            ProfileUiState.Error -> Message("Your progress could not be loaded. Open this tab again to retry.")
+            is ProfileUiState.Content -> {
+                ProgressSections(uiState.progression)
+                if (uiState.progression.journeysCount > 0) {
+                    ResetProgress(resetFailed = resetFailed, onResetProgress = onResetProgress)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ProgressSections(progression: PlayerProgression, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space24)) {
+        LevelCard(progression.level)
+        if (progression.journeysCount == 0) {
+            Message("Accept your first journey to start discovering stops, Territories, and Achievements.")
+        }
+        DiscoverySummary(progression)
+        // Empty until the first Mode Stop Catalogs have been loaded.
+        if (progression.modeProgress.isNotEmpty()) ModeBreakdown(progression.modeProgress)
+        Territories(progression.territoryProgress)
+        Achievements(progression.achievements)
+    }
+}
+
+@Composable
+private fun ResetProgress(
+    resetFailed: Boolean,
+    onResetProgress: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    var isConfirming by rememberSaveable { mutableStateOf(false) }
+    if (isConfirming) {
+        HslNavConfirmationDialog(
+            title = "Reset all progress?",
+            text = "This deletes every journey, discovery, and Achievement, and all your XP. It cannot be undone.",
+            confirmLabel = "Delete everything",
+            dismissLabel = "Keep my progress",
+            onConfirm = {
+                isConfirming = false
+                onResetProgress()
+            },
+            onDismiss = { isConfirming = false },
+        )
+    }
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+        if (resetFailed) {
+            Text(
+                text = "Your progress could not be reset. Please try again.",
+                style = MaterialTheme.typography.bodySmall,
+                color = HslNavTheme.colors.liveOnSoft,
+                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+            )
+        }
+        HslNavSecondaryButton(
+            text = "Reset all progress",
+            onClick = { isConfirming = true },
+            modifier = Modifier.fillMaxWidth(),
+        )
+    }
+}
+
+@Composable
+private fun Message(text: String, modifier: Modifier = Modifier) {
+    Text(
+        text = text,
+        style = MaterialTheme.typography.bodyMedium,
+        color = HslNavTheme.colors.inkSecondary,
+        modifier = modifier,
+    )
+}

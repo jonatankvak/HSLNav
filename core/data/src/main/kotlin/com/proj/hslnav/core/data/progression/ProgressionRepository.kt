@@ -4,6 +4,7 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.PlayerProgression
 import javax.inject.Inject
@@ -11,9 +12,13 @@ import javax.inject.Singleton
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.map
 
 interface ProgressionRepository {
     fun observeProgression(): Flow<PlayerProgression>
+
+    /** Every accepted Journey, newest first, with the XP it earned. */
+    fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>>
 
     suspend fun getCurrentProgression(): PlayerProgression
 
@@ -41,6 +46,11 @@ class DefaultProgressionRepository @Inject constructor(
                 territories = territoryRepository.getTerritories(),
                 modeStopCatalogs = modeStopCatalogs,
             )
+        }
+
+    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
+        journeyRepository.observeJourneys().map { journeys ->
+            deriveJourneyHistory(journeys, territoryRepository.getTerritories())
         }
 
     override suspend fun getCurrentProgression(): PlayerProgression =

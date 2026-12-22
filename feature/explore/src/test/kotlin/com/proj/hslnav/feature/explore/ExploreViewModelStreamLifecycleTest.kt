@@ -7,6 +7,7 @@ import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneySource
@@ -175,6 +176,9 @@ private class OneShotProgressionRepository(
         if (subscriptions++ == 0) emit(liveProgression)
         afterwards()
     }
+
+    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
+        error("Not used by ExploreViewModel")
 
     override suspend fun getCurrentProgression(): PlayerProgression = liveProgression
 

@@ -10,7 +10,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -18,8 +17,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.selection.toggleable
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -39,6 +36,7 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
 import com.proj.hslnav.core.designsystem.HslNavCheckbox
+import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavListRow
 import com.proj.hslnav.core.designsystem.HslNavLiveRecordingPill
@@ -185,12 +183,16 @@ internal fun JourneyReviewScreen(
     // Leaving while the save is running would hide whether the journey was kept.
     BackHandler { isConfirmingDiscard = !uiState.isSaving }
     if (isConfirmingDiscard) {
-        DiscardJourneyDialog(
-            onDiscard = {
+        HslNavConfirmationDialog(
+            title = "Discard this journey?",
+            text = "Its stops will not be added to your map.",
+            confirmLabel = "Discard journey",
+            dismissLabel = "Keep reviewing",
+            onConfirm = {
                 isConfirmingDiscard = false
                 onDiscard()
             },
-            onKeepReviewing = { isConfirmingDiscard = false },
+            onDismiss = { isConfirmingDiscard = false },
         )
     }
 
@@ -258,38 +260,6 @@ internal fun JourneyReviewScreen(
             }
         }
     }
-}
-
-@Composable
-private fun DiscardJourneyDialog(
-    onDiscard: () -> Unit,
-    onKeepReviewing: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    AlertDialog(
-        onDismissRequest = onKeepReviewing,
-        title = { Text("Discard this journey?") },
-        text = { Text("Its stops will not be added to your map.") },
-        confirmButton = {
-            Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
-                HslNavPrimaryButton(
-                    text = "Keep reviewing",
-                    onClick = onKeepReviewing,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                HslNavSecondaryButton(
-                    text = "Discard journey",
-                    onClick = onDiscard,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-            }
-        },
-        containerColor = colors.surface,
-        titleContentColor = colors.inkPrimary,
-        textContentColor = colors.inkSecondary,
-        modifier = modifier.border(HslNavDimens.BorderStrong, colors.borderStrong, AlertDialogDefaults.shape),
-    )
 }
 
 private fun formatElapsed(elapsedMillis: Long): String {

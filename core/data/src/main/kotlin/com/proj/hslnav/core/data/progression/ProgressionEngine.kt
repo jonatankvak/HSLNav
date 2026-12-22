@@ -27,14 +27,15 @@ object ProgressionEngine {
     private const val LEVEL_BASE_STEP_XP: Int = 50
     private const val LEVEL_STEP_INCREMENT_XP: Int = 25
 
+    internal val JourneyOrder: Comparator<Journey> =
+        compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id)
+
     fun derive(
         journeys: List<Journey>,
         territories: List<Territory>,
         modeStopCatalogs: List<ModeStopCatalog>,
     ): PlayerProgression {
-        val orderedJourneys = journeys.sortedWith(
-            compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id),
-        )
+        val orderedJourneys = journeys.sortedWith(JourneyOrder)
 
         val discoveriesById = linkedMapOf<String, MutableDiscovery>()
         val unlockedAtByAchievementId = linkedMapOf<String, Long>()

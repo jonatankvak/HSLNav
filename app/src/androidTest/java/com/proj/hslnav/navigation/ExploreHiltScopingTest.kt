@@ -24,6 +24,8 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.feature.explore.ExploreViewModel
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
 import com.proj.hslnav.feature.explore.navigation.exploreDestination
+import com.proj.hslnav.feature.journey.navigation.JourneyHistoryDestination
+import com.proj.hslnav.feature.profile.navigation.ProfileDestination
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import org.junit.Assert.assertEquals
@@ -72,8 +74,8 @@ class ExploreHiltScopingTest {
                                 },
                             )
                         }
-                        journeysPlaceholderDestination(onStartJourney = {})
-                        profilePlaceholderDestination()
+                        composable<JourneyHistoryDestination> {}
+                        composable<ProfileDestination> {}
                     },
                 )
             }

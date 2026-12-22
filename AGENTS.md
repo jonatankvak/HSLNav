@@ -94,7 +94,8 @@ HSLNav uses feature and core modules so the first playable can grow without coup
 ```text
 :app                Application, composition root, and platform configuration
 :feature:explore    Explore UI, navigation destination, and feature-owned UI state
-:feature:journey    Start journey picker, simulated playback, Journey Review, and Reward Reveal
+:feature:journey    Start journey picker, simulated playback, Journey Review, Reward Reveal, and journey history
+:feature:profile    Level, XP, mode, Territory, and Achievement progress, and the full progress reset
 :core:designsystem  Shared Compose theme and reusable visual primitives
 :core:location      Device location stream over Play Services fused location
 :core:maps          MapLibre Compose wrapper, basemap styling, and map overlays

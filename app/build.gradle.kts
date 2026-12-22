@@ -50,6 +50,7 @@ android {
 dependencies {
     implementation(project(":feature:explore"))
     implementation(project(":feature:journey"))
+    implementation(project(":feature:profile"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))

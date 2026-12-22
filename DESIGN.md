@@ -231,7 +231,11 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Network Discovery Summary**: Clean 2x2 metric strip (Unique Stops, Territories Explored, Territories Claimed, Journeys — all `tnum` Space Grotesk).
 - **HSL Mode Mastery**: Four horizontal bars colored in authentic Metro Orange, Tram Green, Rail Violet, and Ferry Cyan showing Mode Stop Catalog progress. Bus has no catalog, so it has no bar.
 - **Achievement Stamps**: 2-column collectible stamp grid for the starter achievements listed in `FIRST_PLAYABLE.md` (locked stamps appear embossed in `surfaceSubtle` + `inkMuted`; unlocked stamps pop in full color + Gold/ink border).
-- **Journey History**: Clean `HslNavListRow` list (no nested cards) with mode tags, date, and XP earned.
+- **Reset all progress**: Secondary action at the end of the screen, always behind a confirmation dialog.
+
+### 7.5 Journeys (*Journey History*)
+- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because a Journey does not record which mode was ridden.
+- **Start journey** CTA that always stays on screen.
 
 ---
 

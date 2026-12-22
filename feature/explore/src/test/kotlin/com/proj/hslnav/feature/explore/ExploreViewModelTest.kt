@@ -12,6 +12,7 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneySource
@@ -662,6 +663,9 @@ class ExploreViewModelTest {
         }
 
         override fun observeProgression(): Flow<PlayerProgression> = flow
+
+        override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
+            error("Not used by ExploreViewModel")
 
         override suspend fun getCurrentProgression(): PlayerProgression =
             error("Not used by ExploreViewModel")
