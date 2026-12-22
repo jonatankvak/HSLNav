@@ -12,9 +12,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.relocation.BringIntoViewRequester
+import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -112,44 +115,50 @@ internal fun JourneyRevealScreen(
         footer = { BackToMapButton(onBackToMap) },
     ) {
         JourneyScreenHeader(title = "Journey complete!", subtitle = journey.title)
-        RevealMap(
-            journey = journey,
-            newLocationIds = rewards.newlyDiscoveredLocations.map(TransitLocation::id).toSet(),
-            areStopsRevealed = isRevealed(RevealBeat.Stops),
-            isFinished = isFinished,
-        )
-        RevealSection(isRevealed(RevealBeat.Stops), isFinished) {
-            Discoveries(rewards.newlyDiscoveredLocations)
-        }
-        if (rewards.updatedTerritories.isNotEmpty()) {
-            RevealSection(isRevealed(RevealBeat.Territories), isFinished) {
-                Territories(rewards.updatedTerritories)
-            }
-        }
-        RevealSection(isRevealed(RevealBeat.Xp), isFinished) {
-            XpEarned(rewards, isRevealed(RevealBeat.Xp), isFinished)
-        }
-        if (rewards.newlyUnlockedAchievements.isNotEmpty() || rewards.completedChallenges.isNotEmpty()) {
-            RevealSection(
-                isRevealed = isRevealed(RevealBeat.Achievements),
+        // A new key drops unfinished animations, so everything is in its final state after a skip.
+        key(isFinished) {
+            RevealMap(
+                journey = journey,
+                newLocationIds = rewards.newlyDiscoveredLocations.map(TransitLocation::id).toSet(),
+                areStopsRevealed = isRevealed(RevealBeat.Stops),
                 isFinished = isFinished,
-                initialScale = 1.6f,
-                animationSpec = spring(dampingRatio = 0.45f),
-            ) {
-                Unlocks(rewards.newlyUnlockedAchievements, rewards.completedChallenges)
-                if (rewards.newlyUnlockedAchievements.isNotEmpty() && beat >= RevealBeat.Achievements && !isFinished) {
-                    ConfettiBurst(Modifier.matchParentSize())
+            )
+            RevealSection(isRevealed(RevealBeat.Stops), isFinished) {
+                Discoveries(rewards.newlyDiscoveredLocations)
+            }
+            if (rewards.updatedTerritories.isNotEmpty()) {
+                RevealSection(isRevealed(RevealBeat.Territories), isFinished) {
+                    Territories(rewards.updatedTerritories)
                 }
             }
-        }
-        rewards.nextSuggestedChallenge?.let { challenge ->
-            RevealSection(isRevealed(RevealBeat.Challenge), isFinished) {
-                HslNavChallengeCard(
-                    eyebrow = "Next challenge",
-                    title = challenge.title,
-                    subtitle = "${challenge.currentCount} / ${challenge.targetCount} · ${challenge.description}",
-                    xpRewardLabel = "+${challenge.xpReward} XP",
-                )
+            RevealSection(isRevealed(RevealBeat.Xp), isFinished) {
+                XpEarned(rewards, isRevealed(RevealBeat.Xp))
+            }
+            if (rewards.newlyUnlockedAchievements.isNotEmpty() || rewards.completedChallenges.isNotEmpty()) {
+                RevealSection(
+                    isRevealed = isRevealed(RevealBeat.Achievements),
+                    isFinished = isFinished,
+                    initialScale = 1.6f,
+                    animationSpec = spring(dampingRatio = 0.45f),
+                ) {
+                    Unlocks(rewards.newlyUnlockedAchievements, rewards.completedChallenges)
+                    if (rewards.newlyUnlockedAchievements.isNotEmpty() &&
+                        beat >= RevealBeat.Achievements &&
+                        !isFinished
+                    ) {
+                        ConfettiBurst(Modifier.matchParentSize())
+                    }
+                }
+            }
+            rewards.nextSuggestedChallenge?.let { challenge ->
+                RevealSection(isRevealed(RevealBeat.Challenge), isFinished) {
+                    HslNavChallengeCard(
+                        eyebrow = "Next challenge",
+                        title = challenge.title,
+                        subtitle = "${challenge.currentCount} / ${challenge.targetCount} · ${challenge.description}",
+                        xpRewardLabel = "+${challenge.xpReward} XP",
+                    )
+                }
             }
         }
     }
@@ -179,7 +188,10 @@ private fun BackToMapButton(onClick: () -> Unit, modifier: Modifier = Modifier) 
     HslNavPrimaryButton(text = "Back to map", onClick = onClick, modifier = modifier.fillMaxWidth())
 }
 
-/** Fades and scales [content] in. The space is reserved from the start so nothing jumps. */
+/**
+ * Fades and scales [content] in, and scrolls to it while the reveal is playing. The space is
+ * reserved from the start so nothing jumps.
+ */
 @Composable
 private fun RevealSection(
     isRevealed: Boolean,
@@ -190,13 +202,17 @@ private fun RevealSection(
     content: @Composable BoxScope.() -> Unit,
 ) {
     val animated by animateFloatAsState(if (isRevealed) 1f else 0f, animationSpec, label = "RevealSection")
+    val bringIntoViewRequester = remember { BringIntoViewRequester() }
+    LaunchedEffect(isRevealed) {
+        if (isRevealed && !isFinished) bringIntoViewRequester.bringIntoView()
+    }
     Box(
         modifier = modifier
+            .bringIntoViewRequester(bringIntoViewRequester)
             .fillMaxWidth()
             .graphicsLayer {
-                val progress = if (isFinished) 1f else animated
-                val scale = initialScale + (1f - initialScale) * progress
-                alpha = progress.coerceIn(0f, 1f)
+                val scale = initialScale + (1f - initialScale) * animated
+                alpha = animated.coerceIn(0f, 1f)
                 scaleX = scale
                 scaleY = scale
             },
@@ -212,13 +228,12 @@ private fun RevealMap(
     isFinished: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val pathFraction = remember { Animatable(0f) }
-    val stopScales = remember { journey.visitedStops.map { Animatable(0f) } }
-    LaunchedEffect(isFinished) {
-        if (!isFinished) pathFraction.animateTo(1f, tween(durationMillis = 550))
-    }
-    LaunchedEffect(areStopsRevealed, isFinished) {
-        if (areStopsRevealed && !isFinished) {
+    val initialProgress = if (isFinished) 1f else 0f
+    val pathFraction = remember { Animatable(initialProgress) }
+    val stopScales = remember { journey.visitedStops.map { Animatable(initialProgress) } }
+    LaunchedEffect(Unit) { pathFraction.animateTo(1f, tween(durationMillis = 550)) }
+    LaunchedEffect(areStopsRevealed) {
+        if (areStopsRevealed) {
             stopScales.forEachIndexed { index, scale ->
                 launch {
                     delay(index * 80L)
@@ -236,8 +251,8 @@ private fun RevealMap(
                 isNewDiscovery = stop.transitLocationId in newLocationIds,
             )
         },
-        pathFraction = { if (isFinished) 1f else pathFraction.value },
-        stopScale = { index -> if (isFinished) 1f else stopScales[index].value },
+        pathFraction = { pathFraction.value },
+        stopScale = { index -> stopScales[index].value },
         modifier = modifier.fillMaxWidth(),
     )
 }

@@ -17,7 +17,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
@@ -77,6 +76,7 @@ internal fun Territories(territories: List<TerritoryProgressDelta>, modifier: Mo
         SectionTitle("Territories")
         territories.forEach { progress ->
             val claimCount = progress.territory.claimDiscoveryCount
+            val discoveredCount = progress.newDiscoveredCount.coerceAtMost(claimCount)
             Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space4)) {
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
@@ -95,12 +95,12 @@ internal fun Territories(territories: List<TerritoryProgressDelta>, modifier: Mo
                     }
                     if (reached != null) HslNavXpPill(text = reached)
                     HslNavTabularText(
-                        text = "${progress.newDiscoveredCount} / $claimCount",
+                        text = "$discoveredCount / $claimCount",
                         style = MaterialTheme.typography.labelMedium,
                         color = HslNavTheme.colors.inkSecondary,
                     )
                 }
-                HslNavProgressBar(progress = progress.newDiscoveredCount.toFloat() / claimCount)
+                HslNavProgressBar(progress = discoveredCount.toFloat() / claimCount)
             }
         }
     }
@@ -110,7 +110,6 @@ internal fun Territories(territories: List<TerritoryProgressDelta>, modifier: Mo
 internal fun XpEarned(
     rewards: JourneyRewardSummary,
     isRevealed: Boolean,
-    isFinished: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val rollingXp by animateIntAsState(
@@ -122,17 +121,14 @@ internal fun XpEarned(
     val previousFraction = if (rewards.leveledUp) 0f else rewards.previousLevel.progressFraction
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
         HslNavTabularText(
-            text = "+${if (isFinished) rewards.totalXpEarned else rollingXp} XP",
+            text = "+$rollingXp XP",
             style = MaterialTheme.typography.displaySmall,
             color = HslNavTheme.colors.inkPrimary,
         )
-        // A new key drops an unfinished bar animation when the player skips.
-        key(isFinished) {
-            HslNavProgressBar(
-                progress = if (isRevealed) level.progressFraction else previousFraction,
-                fillColor = HslNavTheme.colors.reward,
-            )
-        }
+        HslNavProgressBar(
+            progress = if (isRevealed) level.progressFraction else previousFraction,
+            fillColor = HslNavTheme.colors.reward,
+        )
         HslNavTabularText(
             text = (if (rewards.leveledUp) "Level up! You reached level ${level.level}" else "Level ${level.level}") +
                 " · ${level.xpIntoCurrentLevel} / ${level.xpNeededForNextLevel} XP",

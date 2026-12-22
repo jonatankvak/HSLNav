@@ -180,6 +180,27 @@ class JourneyViewModelTest {
         assertEquals(1, journeyRepository.savedJourneys.size)
     }
 
+    @Test
+    fun acceptBeforeTheSavedJourneyIsFound_opensTheRevealWithoutAnError() = runTest {
+        val viewModel = createViewModel()
+        advanceTimeBy(12_000)
+        viewModel.onAccept()
+        runCurrent()
+
+        // Not run yet, so the lookup at startup has not found the saved journey.
+        val restored = JourneyViewModel(
+            savedStateHandle.restoredAfterProcessDeath(),
+            simulatedJourneySource,
+            journeyRepository,
+        )
+        restored.onAccept()
+        runCurrent()
+
+        assertFalse(restored.uiState.value.saveFailed)
+        assertNotNull(restored.uiState.value.acceptedJourneyId)
+        assertEquals(1, journeyRepository.savedJourneys.size)
+    }
+
     private fun TestScope.createViewModel(handle: SavedStateHandle = savedStateHandle): JourneyViewModel {
         val viewModel = JourneyViewModel(handle, simulatedJourneySource, journeyRepository)
         runCurrent()

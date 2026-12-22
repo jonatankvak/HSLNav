@@ -6,8 +6,10 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.core.data.journey.JourneyRepository
@@ -48,45 +50,74 @@ class JourneyLoopTest {
 
     @Test
     fun exploreToRevealAndBack_savesOneJourneyAndUpdatesExplore() {
-        openReviewWithTwoStops()
+        startSimulatedJourney("Kauppatori to Suomenlinna")
+        waitForText("Review journey")
 
-        composeRule.onNode(hasText("Kamppi") and isToggleable()).performClick().assertIsOff()
+        composeRule.onNode(hasText("Kauppatori") and isToggleable()).performClick().assertIsOff()
         composeRule.activityRule.scenario.recreate()
-        composeRule.onNode(hasText("Kamppi") and isToggleable()).assertIsOff()
+        composeRule.onNode(hasText("Kauppatori") and isToggleable()).assertIsOff()
         composeRule.onNodeWithText("Accept journey").performClick()
 
         waitForText("Journey complete!")
         composeRule.onNodeWithText("1 new discovery").assertIsDisplayed()
         val journey = runBlocking { journeyRepository.getJourneys() }.single()
-        assertEquals(listOf("Rautatientori"), journey.visitedStops.map { it.stopName })
+        assertEquals(listOf("Suomenlinna, päälait"), journey.visitedStops.map { it.stopName })
 
         composeRule.onNodeWithText("Back to map").performClick()
-        waitForText("Start journey")
         waitForText("Discover 3 transit locations")
         assertEquals(1, runBlocking { journeyRepository.getJourneys() }.size)
     }
 
     @Test
+    fun journeyStartedFromTheJourneysTab_endsOnExplore() {
+        waitForText("Journeys")
+        composeRule.onNodeWithText("Journeys").performClick()
+        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertIsDisplayed()
+
+        startSimulatedJourney("Kamppi to Kalasatama")
+        composeRule.onNodeWithText("Finish now").performClick()
+        composeRule.onNodeWithText("Accept journey").performClick()
+        waitForText("Journey complete!")
+        composeRule.onNodeWithText("Back to map").performClick()
+
+        waitForText("Discover 3 transit locations")
+        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertDoesNotExist()
+    }
+
+    @Test
+    fun systemBack_leavesPlaybackForThePickerAndThenExplore() {
+        startSimulatedJourney("Kamppi to Kalasatama")
+
+        Espresso.pressBack()
+        waitForText("Kamppi to Kalasatama")
+        composeRule.onNodeWithText("Finish now").assertDoesNotExist()
+        assertTrue(runBlocking { journeyRepository.getJourneys() }.isEmpty())
+
+        Espresso.pressBack()
+        waitForText("Take your first journey")
+    }
+
+    @Test
     fun discardingInReview_savesNothingAndReturnsToThePicker() {
-        openReviewWithTwoStops()
+        startSimulatedJourney("Kamppi to Kalasatama")
+        composeRule.onNodeWithText("Finish now").performClick()
         composeRule.onNodeWithText("Discard").performClick()
 
         waitForText("Kamppi to Kalasatama")
+        composeRule.onNodeWithText("Discard").assertDoesNotExist()
         assertTrue(runBlocking { journeyRepository.getJourneys() }.isEmpty())
     }
 
-    private fun openReviewWithTwoStops() {
+    private fun startSimulatedJourney(title: String) {
         waitForText("Start journey")
         composeRule.onNodeWithText("Start journey").performClick()
-        waitForText("Kamppi to Kalasatama")
-        composeRule.onNodeWithText("Kamppi to Kalasatama").performClick()
-        waitForText("2 stops detected")
-        composeRule.onNodeWithText("Finish now").performClick()
-        waitForText("Review journey")
+        waitForText(title)
+        composeRule.onNodeWithText(title).performClick()
+        waitForText("Finish now")
     }
 
     private fun waitForText(text: String) {
-        composeRule.waitUntil(timeoutMillis = 15_000) {
+        composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         }
     }

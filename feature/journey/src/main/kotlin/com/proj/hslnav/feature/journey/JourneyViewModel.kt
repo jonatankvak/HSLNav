@@ -82,11 +82,13 @@ class JourneyViewModel @Inject constructor(
         _uiState.update { it.copy(isSaving = true, saveFailed = false) }
         viewModelScope.launch {
             val result = journeyRepository.saveAcceptedJourney(state.toJourney(journeyId, startedAtEpochMillis))
+            // After process death the journey may already be saved, and saving it again fails.
+            val isSaved = result.isSuccess || journeyRepository.getJourneyById(journeyId) != null
             _uiState.update {
                 it.copy(
                     isSaving = false,
-                    saveFailed = result.isFailure,
-                    acceptedJourneyId = journeyId.takeIf { result.isSuccess },
+                    saveFailed = !isSaved,
+                    acceptedJourneyId = journeyId.takeIf { isSaved },
                 )
             }
         }

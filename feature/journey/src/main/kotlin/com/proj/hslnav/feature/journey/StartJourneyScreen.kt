@@ -116,7 +116,7 @@ private fun LiveGpsCard(modifier: Modifier = Modifier) {
             color = HslNavTheme.colors.inkPrimary,
         )
         Text(
-            text = "Recording a real trip will come in a later version.",
+            text = "Recording a real journey will come in a later version.",
             style = MaterialTheme.typography.bodySmall,
             color = HslNavTheme.colors.inkSecondary,
         )

@@ -48,10 +48,11 @@ internal fun JourneyPathMap(
             .padding(HslNavDimens.Space24)
             .semantics { contentDescription = "Journey path with ${stops.size} stops" },
     ) {
-        val points = path.map { it.toOffset(path, size) }
+        val toOffset = fitInside(path, size)
+        val points = path.map(toOffset)
         val tip = drawTrail(points, pathFraction(), colors)
         stops.forEachIndexed { index, stop ->
-            drawStop(stop, stop.position.toOffset(path, size), stopScale(index), colors)
+            drawStop(stop, toOffset(stop.position), stopScale(index), colors)
         }
         if (showPosition) {
             drawCircle(colors.surface, radius = 9.dp.toPx(), center = tip)
@@ -60,8 +61,8 @@ internal fun JourneyPathMap(
     }
 }
 
-/** Fits [path] inside [size], keeping its proportions. */
-private fun GeoPoint.toOffset(path: List<GeoPoint>, size: Size): Offset {
+/** Returns the projection that centers [path] inside [size], keeping its proportions. */
+private fun fitInside(path: List<GeoPoint>, size: Size): (GeoPoint) -> Offset {
     val minLatitude = path.minOf(GeoPoint::latitude)
     val maxLatitude = path.maxOf(GeoPoint::latitude)
     val minLongitude = path.minOf(GeoPoint::longitude)
@@ -71,10 +72,14 @@ private fun GeoPoint.toOffset(path: List<GeoPoint>, size: Size): Offset {
     val width = ((maxLongitude - minLongitude) * longitudeScale).coerceAtLeast(MinSpanDegrees)
     val height = (maxLatitude - minLatitude).coerceAtLeast(MinSpanDegrees)
     val scale = minOf(size.width / width, size.height / height)
-    return Offset(
-        x = ((size.width - width * scale) / 2 + (longitude - minLongitude) * longitudeScale * scale).toFloat(),
-        y = ((size.height + height * scale) / 2 - (latitude - minLatitude) * scale).toFloat(),
-    )
+    val centerLatitude = (minLatitude + maxLatitude) / 2
+    val centerLongitude = (minLongitude + maxLongitude) / 2
+    return { point ->
+        Offset(
+            x = (size.width / 2 + (point.longitude - centerLongitude) * longitudeScale * scale).toFloat(),
+            y = (size.height / 2 - (point.latitude - centerLatitude) * scale).toFloat(),
+        )
+    }
 }
 
 /** Draws the first [fraction] of the trail and returns where it ends. */
@@ -110,4 +115,5 @@ private fun DrawScope.drawStop(stop: JourneyMapStop, center: Offset, scale: Floa
     }
 }
 
-private const val MinSpanDegrees = 0.0001
+/** About 500 m, so a stop beside a very short path still lands inside the map. */
+private const val MinSpanDegrees = 0.005
