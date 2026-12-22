@@ -21,8 +21,8 @@ import com.proj.hslnav.core.database.journey.internal.JourneyVisitedStopEntity
         NearbyTransitCacheBucketEntity::class,
         NearbyTransitCacheItemEntity::class,
     ],
-    version = 3,
-    exportSchema = false,
+    version = HslNavRoomDatabase.VERSION,
+    exportSchema = true,
 )
 internal abstract class HslNavRoomDatabase : RoomDatabase() {
     abstract fun journeyDao(): JourneyDao
@@ -30,4 +30,8 @@ internal abstract class HslNavRoomDatabase : RoomDatabase() {
     abstract fun modeStopCatalogCacheDao(): ModeStopCatalogCacheDao
 
     abstract fun nearbyTransitCacheDao(): NearbyTransitCacheDao
+
+    companion object {
+        const val VERSION = 3
+    }
 }

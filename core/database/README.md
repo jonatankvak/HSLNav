@@ -6,5 +6,33 @@ Owns Room/SQLite entities, DAOs, database setup, and persistence boundaries sepa
 
 - `journey/`: **Durable Store** for permanent user-owned accepted journeys (`JourneyDurableStore`, `RoomJourneyDurableStore`, `StoredJourneyModels`, internal `JourneyEntities` and `JourneyDao`). Never expires.
 - `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `CachedModeStopCatalogLocation`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransit*`, internal cache entities and DAOs).
-- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`) and shared encoding helpers (`ModesCsvCodec`).
-- `di/`: Hilt bindings (`DatabaseModule`), alongside the public `HslNavDatabaseProvider` lifecycle holder.
+- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared encoding helpers (`ModesCsvCodec`).
+- `di/`: Hilt bindings (`DatabaseModule`), `@DatabaseAllowDestructiveMigration` qualifier, and the public `HslNavDatabaseProvider` lifecycle holder.
+
+## Schema export
+
+`HslNavRoomDatabase` enables `exportSchema = true`, and KSP writes versioned Room schema snapshots to:
+
+```text
+core/database/schemas/com.proj.hslnav.core.database.internal.HslNavRoomDatabase/<version>.json
+```
+
+Commit every exported `<version>.json` file alongside the schema change that produced it. The `schemas/` directory is also wired into `androidTest` assets so instrumented Room migration tests can load historical schema snapshots directly.
+
+## Migration policy (ADR-0003)
+
+`HslNavDatabaseProvider` applies `HslNavDatabaseMigrations.ALL` across all build types and gates destructive fallback via `@DatabaseAllowDestructiveMigration` (bound to `BuildConfig.DEBUG` in `:app`'s `AppModule`):
+
+- **Debug builds** (`allowDestructiveMigration = true`): register all explicit migrations and keep `fallbackToDestructiveMigration(dropAllTables = true)` for fast local iteration.
+- **Release builds** (`allowDestructiveMigration = false`): register all explicit migrations and **never** enable destructive fallback, preventing silent loss of accepted **Journeys** when a schema bump ships.
+
+### Changing the schema
+
+Whenever any Room entity changes after the baseline exported schema (`version = 3`):
+
+1. Increment `HslNavRoomDatabase.VERSION`.
+2. Add an explicit `Migration(oldVersion, newVersion)` to `HslNavDatabaseMigrations.ALL`:
+   - **Durable Store tables** (`journeys`, `journey_visited_stops`, `journey_path_points`): preserve existing rows with lossless `ALTER TABLE` / table-copy SQL so accepted **Journeys** and **Discoveries** are never lost.
+   - **Disposable API Cache tables** (`mode_stop_catalog_locations`, `nearby_transit_cache_buckets`, `nearby_transit_cache_items`): may be dropped and recreated cleanly inside the migration when their columns or indexes change; repositories repopulate them from the **Remote Source** or **Bundled Fallback** on next read.
+3. Compile `:core:database` so KSP exports the new `<newVersion>.json` snapshot under `core/database/schemas/` and commit it.
+4. Update `HslNavRoomDatabaseSchemaTest` (and add migration verification tests for the new version step).
