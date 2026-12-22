@@ -21,7 +21,7 @@ class BundledNearbyTransitAssetSourceTest {
         assertTrue("Expected populated central Helsinki stops", data.items.size >= 8)
         assertTrue(
             data.items.any {
-                it.location.name == "Rautatientori" && it.location.kind == TransitLocationKind.STATION
+                it.location.name == "Rautatientorin metroasema" && it.location.kind == TransitLocationKind.STATION
             },
         )
         assertTrue(data.items.any { TransitMode.METRO in it.location.modes })

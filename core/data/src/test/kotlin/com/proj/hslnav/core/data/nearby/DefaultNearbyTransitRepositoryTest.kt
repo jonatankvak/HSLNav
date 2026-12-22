@@ -183,7 +183,7 @@ class DefaultNearbyTransitRepositoryTest {
 
         assertTrue(data.isOfflineFallback)
         assertTrue(data.items.isNotEmpty())
-        assertTrue(data.items.any { it.location.name == "Rautatientori" })
+        assertTrue(data.items.any { it.location.name == "Rautatientorin metroasema" })
     }
 
     @Test

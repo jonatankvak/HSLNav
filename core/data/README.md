@@ -11,3 +11,19 @@ Owns repository contracts and implementations, domain mapping, bundled static cl
 - `territory/`: Territory repository, bundled GeoJSON asset source (`BundledTerritoryAssetSource`), GeoJSON parser, and polygon matcher.
 - `progression/`: Pure derived `ProgressionEngine` and read-only `ProgressionRepository` (including idempotent journey reward summarization).
 - `di/`: Hilt bindings (`DataModule`).
+
+## Bundled stop data
+
+The stop data in `src/main/resources` comes from HSL's public GTFS feed, <https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip>, `feed_version` `2026-12-22 05:11:28`:
+
+- `catalogs/offline_mode_catalogs.json`: the offline **Mode Stop Catalogs**. Metro and Ferry are complete. Commuter Rail (40 of 61) and Tram (31 of 363) are samples, so offline totals are lower than online ones. A tram stop usually has one ID per direction, and the sample keeps one of them.
+- `nearby/helsinki_offline_stops.json`: a small central-Helsinki subset for Explore.
+- `simulated/simulated_journeys.json`: every **Transit Location** in it must also be in the offline catalog of its mode.
+
+To refresh the first two files, download the feed and update each entry from `stops.txt`:
+
+1. Find the row whose `stop_id` is the entry's `id` without `HSL:`. If a stop has a `parent_station`, use that station's row and ID instead, because live data is grouped by station.
+2. Copy `stop_name`, `stop_lat`, and `stop_lon`. `kind` is `STATION` when `location_type` is `1`, otherwise `STOP`.
+3. Set `modes` in the nearby file from the routes that serve the stop, or any stop of the station (`stop_times.txt` → `trips.txt` → `routes.txt`). Route types: `0` and `900` Tram, `1` Metro, `4` Ferry, `109` Commuter Rail, `7xx` Bus.
+4. Replace an entry that no route serves any more with the nearest stop of the same mode. Never make up an ID.
+5. Update the feed version above and run `./gradlew :core:data:testDebugUnitTest`.
