@@ -1,5 +1,7 @@
 package com.proj.hslnav.feature.explore
 
+import android.content.Intent
+import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -22,10 +24,12 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
@@ -40,6 +44,16 @@ internal fun ExploreRoute(
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+    val requestLocationPermission = rememberLocationPermissionRequest(
+        locationState = uiState.locationState,
+        onResult = viewModel::onRefreshLocation,
+    )
+    // Permission and location settings can change while the app is in the background.
+    LifecycleResumeEffect(viewModel) {
+        viewModel.onRefreshLocation()
+        onPauseOrDispose {}
+    }
 
     ExploreScreen(
         uiState = uiState,
@@ -47,6 +61,8 @@ internal fun ExploreRoute(
         onSelectStop = viewModel::onSelectStop,
         onRecenterMap = viewModel::onRecenterMap,
         onRetry = viewModel::onRetry,
+        onAllowLocation = requestLocationPermission,
+        onTurnOnLocation = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
         onStartJourney = onStartJourney,
         modifier = modifier,
     )
@@ -62,6 +78,8 @@ fun ExploreScreen(
     onRetry: () -> Unit,
     onStartJourney: () -> Unit,
     modifier: Modifier = Modifier,
+    onAllowLocation: () -> Unit = {},
+    onTurnOnLocation: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
             items = state.mapItems,
@@ -138,6 +156,8 @@ fun ExploreScreen(
                 onSelectStop = onSelectStop,
                 onRecenterMap = onRecenterMap,
                 onRetry = onRetry,
+                onAllowLocation = onAllowLocation,
+                onTurnOnLocation = onTurnOnLocation,
                 onStartJourney = onStartJourney,
                 onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
                 mapContent = mapContent,
@@ -158,6 +178,8 @@ private fun ExploreMapStage(
     onSelectStop: (String?) -> Unit,
     onRecenterMap: () -> Unit,
     onRetry: () -> Unit,
+    onAllowLocation: () -> Unit,
+    onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
     onRestoreSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -185,6 +207,8 @@ private fun ExploreMapStage(
                 uiState = uiState,
                 onSelectModeFilter = onSelectModeFilter,
                 onRetry = onRetry,
+                onAllowLocation = onAllowLocation,
+                onTurnOnLocation = onTurnOnLocation,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()

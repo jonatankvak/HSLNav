@@ -1,7 +1,7 @@
 package com.proj.hslnav.feature.explore
 
 import androidx.compose.runtime.Immutable
-import com.proj.hslnav.core.maps.HelsinkiCenter
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TransitMapItem
@@ -54,8 +54,9 @@ data class ExploreUiState(
     val nearbyTransitState: NearbyTransitUiState = NearbyTransitUiState.Loading,
     val selectedModeFilter: TransitMode? = null,
     val availableModeFilters: List<TransitMode> = DefaultModeFilters,
-    val userPosition: GeoPoint = HelsinkiCenter,
-    val isCityPreview: Boolean = false,
+    /** The player's position inside the HSL Service Area, or null in City Preview. */
+    val userPosition: GeoPoint? = null,
+    val locationState: LocationState = LocationState.Locating,
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
     val journeyTrails: List<JourneyTrail> = emptyList(),
@@ -64,6 +65,8 @@ data class ExploreUiState(
     val discoveredLocationIds: Set<String> = emptySet(),
     val selectedStopId: String? = null,
 ) {
+    val isCityPreview: Boolean = userPosition == null
+
     private val nearbyLocations: List<NearbyTransitItem> =
         (nearbyTransitState as? NearbyTransitUiState.Content)
             ?.items

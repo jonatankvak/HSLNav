@@ -8,14 +8,17 @@ import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.location.LocationRepository
+import com.proj.hslnav.core.location.LocationState
+import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.distanceMetersTo
 import com.proj.hslnav.core.model.groupNearbyByStation
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
@@ -29,8 +32,10 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -42,11 +47,15 @@ internal data class ExploreDispatchers(
 )
 
 private data class ExploreLocalState(
-    val resolvedLocation: ResolvedExploreLocation,
     val nearbyTransitState: NearbyTransitUiState = NearbyTransitUiState.Loading,
     val selectedModeFilter: TransitMode? = null,
     val selectedStopId: String? = null,
     val recenterRequest: Int = 0,
+)
+
+private fun ExploreLocalState.withNearbyLoading() = copy(
+    nearbyTransitState = NearbyTransitUiState.Loading,
+    selectedStopId = null,
 )
 
 private data class ExploreProgressionState(
@@ -55,6 +64,12 @@ private data class ExploreProgressionState(
     val discoveredLocationIds: Set<String>,
 )
 
+private val logger = Logger.getLogger("ExploreViewModel")
+
+private fun logStreamFailure(stream: String, error: Throwable) {
+    logger.log(Level.WARNING, "Explore $stream stream failed; keeping the last known value", error)
+}
+
 @HiltViewModel
 class ExploreViewModel internal constructor(
     private val nearbyTransitRepository: NearbyTransitRepository,
@@ -62,6 +77,7 @@ class ExploreViewModel internal constructor(
     private val progressionRepository: ProgressionRepository,
     private val journeyRepository: JourneyRepository,
     private val modeStopCatalogRepository: ModeStopCatalogRepository,
+    private val locationRepository: LocationRepository,
     private val locationResolver: ExploreLocationResolver,
     private val dispatchers: ExploreDispatchers,
 ) : ViewModel() {
@@ -73,6 +89,7 @@ class ExploreViewModel internal constructor(
         progressionRepository: ProgressionRepository,
         journeyRepository: JourneyRepository,
         modeStopCatalogRepository: ModeStopCatalogRepository,
+        locationRepository: LocationRepository,
         locationResolver: ExploreLocationResolver,
     ) : this(
         nearbyTransitRepository = nearbyTransitRepository,
@@ -80,15 +97,15 @@ class ExploreViewModel internal constructor(
         progressionRepository = progressionRepository,
         journeyRepository = journeyRepository,
         modeStopCatalogRepository = modeStopCatalogRepository,
+        locationRepository = locationRepository,
         locationResolver = locationResolver,
         dispatchers = ExploreDispatchers(),
     )
 
-    private val initialLocalState = ExploreLocalState(
-        resolvedLocation = locationResolver.resolve(devicePosition = null),
-    )
-    private val localState = MutableStateFlow(initialLocalState)
+    private val localState = MutableStateFlow(ExploreLocalState())
     private var loadJob: Job? = null
+    private var nearbyTransitPosition = HelsinkiCenter
+    private var loadedStopsPosition = HelsinkiCenter
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
     // screen never replaces a player's progress with the new-player placeholder.
@@ -106,27 +123,38 @@ class ExploreViewModel internal constructor(
             .flowOn(dispatchers.computation)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
 
+    // Collecting again starts with Locating, so keep the last fix until a new one arrives.
+    private val locationState: StateFlow<LocationState> =
+        locationRepository.observeLocation()
+            .filterNot { it == LocationState.Locating && hasFix() }
+            .onEach(::updateNearbyTransitPosition)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocationState.Locating)
+
     val uiState: StateFlow<ExploreUiState> =
-        combine(localState, progressionState, journeyTrails, ::buildUiState)
+        combine(localState, locationState, progressionState, journeyTrails, ::buildUiState)
             .flowOn(dispatchers.computation)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
-                initialValue = buildUiState(initialLocalState, progressionState.value, journeyTrails.value),
+                initialValue = buildUiState(
+                    local = localState.value,
+                    locationState = locationState.value,
+                    progressionState = progressionState.value,
+                    journeyTrails = journeyTrails.value,
+                ),
             )
 
     init {
-        refreshModeStopCatalogs()
+        viewModelScope.launch {
+            withContext(dispatchers.io) {
+                modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
+            }
+        }
         loadNearbyTransit(forceRefresh = false)
     }
 
-    fun onDeviceLocationUpdated(devicePosition: GeoPoint?) {
-        val resolved = locationResolver.resolve(devicePosition)
-        val previousPosition = localState.value.resolvedLocation.anchorPosition
-        localState.update { it.copy(resolvedLocation = resolved) }
-        if (resolved.anchorPosition != previousPosition) {
-            loadNearbyTransit(forceRefresh = false)
-        }
+    fun onRefreshLocation() {
+        locationRepository.refresh()
     }
 
     fun onSelectModeFilter(mode: TransitMode?) {
@@ -157,26 +185,33 @@ class ExploreViewModel internal constructor(
     }
 
     fun onRetry() {
+        localState.update { it.withNearbyLoading() }
         loadNearbyTransit(forceRefresh = true)
     }
 
-    private fun refreshModeStopCatalogs() {
-        viewModelScope.launch {
-            withContext(dispatchers.io) {
-                modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
-            }
+    private fun hasFix(): Boolean = locationState.value is LocationState.Fix
+
+    private fun updateNearbyTransitPosition(locationState: LocationState) {
+        val position = locationResolver.resolve(locationState) ?: HelsinkiCenter
+        val movedMeters = position.distanceMetersTo(nearbyTransitPosition)
+        if (movedMeters < NearbyReloadDistanceMeters) return
+
+        // Let a running load finish, or a fast ride on a slow network would cancel every one of them.
+        // The next fix, a few seconds later, loads the new position.
+        val isShortMove = locationState is LocationState.Fix && movedMeters < DefaultSearchRadiusMeters
+        if (isShortMove && loadJob?.isActive == true) return
+
+        nearbyTransitPosition = position
+        // Stops loaded close by are still nearby, so they stay visible while reloading.
+        if (position.distanceMetersTo(loadedStopsPosition) >= DefaultSearchRadiusMeters) {
+            localState.update { it.withNearbyLoading() }
         }
+        loadNearbyTransit(forceRefresh = false)
     }
 
     private fun loadNearbyTransit(forceRefresh: Boolean) {
         loadJob?.cancel()
-        val position = localState.value.resolvedLocation.anchorPosition
-        localState.update {
-            it.copy(
-                nearbyTransitState = NearbyTransitUiState.Loading,
-                selectedStopId = null,
-            )
-        }
+        val position = nearbyTransitPosition
         loadJob = viewModelScope.launch {
             val result = withContext(dispatchers.io) {
                 nearbyTransitRepository.getNearbyTransit(
@@ -186,8 +221,14 @@ class ExploreViewModel internal constructor(
                     forceRefresh = forceRefresh,
                 )
             }
+            if (result.isSuccess) loadedStopsPosition = position
             localState.update { current ->
-                current.copy(nearbyTransitState = result.toNearbyTransitUiState())
+                val hasStops = current.nearbyTransitState is NearbyTransitUiState.Content
+                if (result.isFailure && hasStops) {
+                    current
+                } else {
+                    current.copy(nearbyTransitState = result.toNearbyTransitUiState())
+                }
             }
         }
     }
@@ -208,18 +249,16 @@ class ExploreViewModel internal constructor(
         discoveredLocationIds = progression.toDiscoveredLocationIds(),
     )
 
-    private fun logStreamFailure(stream: String, error: Throwable) {
-        logger.log(Level.WARNING, "Explore $stream stream failed; keeping the last known value", error)
-    }
-
     private fun buildUiState(
         local: ExploreLocalState,
+        locationState: LocationState,
         progressionState: ExploreProgressionState,
         journeyTrails: List<JourneyTrail>,
     ): ExploreUiState {
-        val currentTerritory = territoryRepository.findTerritory(local.resolvedLocation.anchorPosition)
+        val userPosition = locationResolver.resolve(locationState)
+        val currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter)
         val territoryLabel = currentTerritory?.name
-            ?: if (local.resolvedLocation.isCityPreview) {
+            ?: if (userPosition == null) {
                 ExploreUiState.DefaultTerritoryName
             } else {
                 ExploreUiState.HslServiceAreaFallbackName
@@ -227,8 +266,8 @@ class ExploreViewModel internal constructor(
         return ExploreUiState(
             nearbyTransitState = local.nearbyTransitState,
             selectedModeFilter = local.selectedModeFilter,
-            userPosition = local.resolvedLocation.anchorPosition,
-            isCityPreview = local.resolvedLocation.isCityPreview,
+            userPosition = userPosition,
+            locationState = locationState,
             recenterRequest = local.recenterRequest,
             territories = progressionState.territoryOverlays,
             journeyTrails = journeyTrails,
@@ -244,7 +283,7 @@ class ExploreViewModel internal constructor(
 
     companion object {
         const val DefaultSearchRadiusMeters = 800
-        private val logger = Logger.getLogger("ExploreViewModel")
+        private const val NearbyReloadDistanceMeters = 100
         private const val StopTimeoutMillis = 5_000L
     }
 }

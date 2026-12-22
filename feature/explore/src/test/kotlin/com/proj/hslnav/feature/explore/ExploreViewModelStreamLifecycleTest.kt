@@ -3,6 +3,8 @@ package com.proj.hslnav.feature.explore
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.location.LocationRepository
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
@@ -13,9 +15,11 @@ import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
+import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
@@ -76,6 +80,32 @@ class ExploreViewModelStreamLifecycleTest {
     }
 
     @Test
+    fun returningAfterStopTimeout_keepsLastFixWhileLocatingAgain() = runTest(testDispatcher) {
+        val locationRepository = FakeLocationRepository(
+            LocationState.Fix(HelsinkiTestCoordinates.Kallio, accuracyMeters = 5f, timestampMillis = 1_000L),
+        )
+        val viewModel = createViewModel(
+            OneShotProgressionRepository { awaitCancellation() },
+            OneShotJourneyRepository { awaitCancellation() },
+            locationRepository,
+        )
+        val firstVisit = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        firstVisit.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+
+        locationRepository.setState(LocationState.Locating)
+        val statesOnReturn = mutableListOf<ExploreUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect(statesOnReturn::add)
+        }
+        advanceUntilIdle()
+
+        assertTrue(statesOnReturn.all { it.userPosition == HelsinkiTestCoordinates.Kallio })
+    }
+
+    @Test
     fun repositoryStreamFailure_keepsLastProgressAndNearbyStops() = runTest(testDispatcher) {
         val viewModel = createViewModel(
             OneShotProgressionRepository { error("database unavailable") },
@@ -93,12 +123,14 @@ class ExploreViewModelStreamLifecycleTest {
     private fun createViewModel(
         progressionRepository: ProgressionRepository,
         journeyRepository: JourneyRepository,
+        locationRepository: LocationRepository = FakeLocationRepository(),
     ) = ExploreViewModel(
         nearbyTransitRepository = FakeNearbyTransitRepository(),
         territoryRepository = FakeTerritoryRepository(),
         progressionRepository = progressionRepository,
         journeyRepository = journeyRepository,
         modeStopCatalogRepository = FakeModeStopCatalogRepository(),
+        locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(FakeTerritoryRepository()),
         dispatchers = ExploreDispatchers(computation = testDispatcher, io = testDispatcher),
     )
