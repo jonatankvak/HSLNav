@@ -3,10 +3,15 @@ package com.proj.hslnav.feature.journey.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.proj.hslnav.feature.journey.JourneyHistoryRoute
 import com.proj.hslnav.feature.journey.JourneyRevealRoute
 import com.proj.hslnav.feature.journey.JourneyRoute
 import com.proj.hslnav.feature.journey.StartJourneyRoute
 import kotlinx.serialization.Serializable
+
+/** The Journeys tab. */
+@Serializable
+data object JourneyHistoryDestination
 
 @Serializable
 data object StartJourneyDestination
@@ -20,6 +25,12 @@ internal data class JourneyRevealDestination(val journeyId: String)
 
 fun NavController.navigateToStartJourney() {
     navigate(StartJourneyDestination) { launchSingleTop = true }
+}
+
+fun NavGraphBuilder.journeyHistoryDestination(onStartJourney: () -> Unit) {
+    composable<JourneyHistoryDestination> {
+        JourneyHistoryRoute(onStartJourney = onStartJourney)
+    }
 }
 
 /**

@@ -73,7 +73,11 @@ It shows:
 - Unique stops and stations discovered.
 - Territory and Mode Stop Catalog progress.
 - Achievement collection.
-- Journey history.
+- A confirmed action to reset all progress.
+
+### Journeys
+
+The history of accepted journeys, newest first, and a way to start another one.
 
 ## Initial progression rules
 

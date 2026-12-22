@@ -6,20 +6,9 @@ import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraph.Companion.findStartDestination
 import com.proj.hslnav.core.designsystem.HslNavBottomTab
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
+import com.proj.hslnav.feature.journey.navigation.JourneyHistoryDestination
+import com.proj.hslnav.feature.profile.navigation.ProfileDestination
 import kotlin.reflect.KClass
-import kotlinx.serialization.Serializable
-
-/**
- * Type-safe top-level route for the Journeys tab until journey history is built.
- */
-@Serializable
-data object JourneysDestination
-
-/**
- * Type-safe top-level route for the Profile tab until `:feature:profile` (JON-11) owns it.
- */
-@Serializable
-data object ProfileDestination
 
 /**
  * Top-level bottom-bar destinations in `:app`, mapping each [HslNavBottomTab] to its type-safe
@@ -38,8 +27,8 @@ enum class TopLevelDestination(
     ),
     Journeys(
         tab = HslNavBottomTab.Journeys,
-        route = JourneysDestination,
-        routeClass = JourneysDestination::class,
+        route = JourneyHistoryDestination,
+        routeClass = JourneyHistoryDestination::class,
     ),
     Profile(
         tab = HslNavBottomTab.Profile,
@@ -101,7 +90,4 @@ fun NavController.navigateToTopLevelDestination(destination: TopLevelDestination
 
 object HslNavAppTestTags {
     const val BottomBar = "hslnav_bottom_bar"
-    const val JourneysPlaceholder = "hslnav_journeys_placeholder"
-    const val ProfilePlaceholder = "hslnav_profile_placeholder"
-    const val JourneysStartButton = "hslnav_journeys_start_button"
 }

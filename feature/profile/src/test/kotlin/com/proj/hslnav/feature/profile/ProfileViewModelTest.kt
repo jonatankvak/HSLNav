@@ -1,0 +1,127 @@
+package com.proj.hslnav.feature.profile
+
+import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
+import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.model.PlayerProgression
+import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
+import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
+import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
+import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
+import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.awaitCancellation
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class ProfileViewModelTest {
+
+    private val journeyRepository = FakeJourneyRepository()
+
+    private val dispatcher = UnconfinedTestDispatcher()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun followsAcceptedJourneysAndReset() = runTest {
+        val viewModel = ProfileViewModel(
+            DefaultProgressionRepository(journeyRepository, FakeTerritoryRepository(), FakeModeStopCatalogRepository()),
+            journeyRepository,
+            dispatcher,
+        )
+        assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
+
+        journeyRepository.saveAcceptedJourney(sampleSimulatedMetroJourney()).getOrThrow()
+        assertEquals(2, viewModel.awaitProgression { it.journeysCount == 1 }.discoveredLocationCount)
+
+        viewModel.onResetProgress()
+        assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
+        assertFalse(viewModel.resetFailed.value)
+    }
+
+    @Test
+    fun failedReset_isReportedUntilAResetSucceeds() = runTest {
+        val viewModel = ProfileViewModel(FakeProgressionRepository(), journeyRepository, dispatcher)
+
+        journeyRepository.resetFailure = IllegalStateException("database unavailable")
+        viewModel.onResetProgress()
+        assertTrue(viewModel.resetFailed.value)
+
+        journeyRepository.resetFailure = null
+        viewModel.onResetProgress()
+        assertFalse(viewModel.resetFailed.value)
+    }
+
+    @Test
+    fun showsAnErrorWhenNothingCouldBeLoaded() = runTest {
+        val viewModel = createViewModel(flow { error("database unavailable") })
+
+        assertEquals(ProfileUiState.Error, viewModel.uiState.first { it != ProfileUiState.Loading })
+    }
+
+    @Test
+    fun failureAfterLoading_keepsTheLastProgress() = runTest {
+        val progression = samplePopulatedPlayerProgression()
+        val failure = CompletableDeferred<Nothing>()
+        val viewModel = createViewModel(
+            flow {
+                emit(progression)
+                failure.await()
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+
+        failure.completeExceptionally(IllegalStateException("database unavailable"))
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+    }
+
+    @Test
+    fun returningToTheTab_showsTheLastProgressWhileLoadingAgain() = runTest {
+        val progression = samplePopulatedPlayerProgression()
+        var subscriptions = 0
+        val viewModel = createViewModel(
+            flow {
+                if (subscriptions++ == 0) emit(progression)
+                awaitCancellation()
+            },
+        )
+        viewModel.awaitProgression { true }
+
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.first())
+    }
+
+    private suspend fun ProfileViewModel.awaitProgression(
+        predicate: (PlayerProgression) -> Boolean,
+    ): PlayerProgression {
+        val state = uiState.first { it is ProfileUiState.Content && predicate(it.progression) }
+        return (state as ProfileUiState.Content).progression
+    }
+
+    private fun createViewModel(progression: Flow<PlayerProgression>) = ProfileViewModel(
+        object : ProgressionRepository by FakeProgressionRepository() {
+            override fun observeProgression() = progression
+        },
+        journeyRepository,
+        dispatcher,
+    )
+}

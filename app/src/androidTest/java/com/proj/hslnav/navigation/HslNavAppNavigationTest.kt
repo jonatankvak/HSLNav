@@ -11,7 +11,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
@@ -21,7 +20,6 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -31,6 +29,8 @@ import androidx.navigation.compose.rememberNavController
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
+import com.proj.hslnav.feature.journey.navigation.JourneyHistoryDestination
+import com.proj.hslnav.feature.profile.navigation.ProfileDestination
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -103,13 +103,15 @@ class HslNavAppNavigationTest {
                                 onInstanceObserved = { observedExploreIds += it },
                             )
                         }
-                        composable<JourneysDestination> {
+                        composable<JourneyHistoryDestination> {
                             StatefulTabStub(
                                 label = "JourneysStub",
                                 onInstanceObserved = { observedJourneysIds += it },
                             )
                         }
-                        profilePlaceholderDestination()
+                        composable<ProfileDestination> {
+                            Text("ProfileStub")
+                        }
                     },
                 )
             }
@@ -129,9 +131,9 @@ class HslNavAppNavigationTest {
         composeRule.onNodeWithTag("increment_JourneysStub").performClick()
         composeRule.onNodeWithText("JourneysStub: ui=1 vm=1").assertIsDisplayed()
 
-        // Switch to Profile placeholder
+        // Switch to Profile
         bottomTab("Profile").performClick()
-        composeRule.onNodeWithTag(HslNavAppTestTags.ProfilePlaceholder).assertIsDisplayed()
+        composeRule.onNodeWithText("ProfileStub").assertIsDisplayed()
         bottomTab("Profile").assertIsSelected()
 
         // Switch back to Explore -> ViewModel instance and UI state preserved
@@ -168,20 +170,24 @@ class HslNavAppNavigationTest {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
                         }
-                        journeysPlaceholderDestination(onStartJourney = {})
-                        profilePlaceholderDestination()
+                        composable<JourneyHistoryDestination> {
+                            Text("JourneysStub")
+                        }
+                        composable<ProfileDestination> {
+                            Text("ProfileStub")
+                        }
                     },
                 )
             }
         }
 
         bottomTab("Journeys").performClick()
-        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertIsDisplayed()
+        composeRule.onNodeWithText("JourneysStub").assertIsDisplayed()
 
         // Re-tap active Journeys tab: should remain on Journeys without duplicating backstack
         bottomTab("Journeys").performClick()
         composeRule.runOnIdle {
-            assertTrue(navController.currentDestination?.hasRoute<JourneysDestination>() == true)
+            assertTrue(navController.currentDestination?.hasRoute<JourneyHistoryDestination>() == true)
             assertTrue(navController.popBackStack())
         }
 
@@ -207,8 +213,12 @@ class HslNavAppNavigationTest {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
                         }
-                        journeysPlaceholderDestination(onStartJourney = {})
-                        profilePlaceholderDestination()
+                        composable<JourneyHistoryDestination> {
+                            Text("JourneysStub")
+                        }
+                        composable<ProfileDestination> {
+                            Text("ProfileStub")
+                        }
                         composable<FullScreenRecordingStub> {
                             FullScreenStubContent(
                                 onInstanceObserved = { recordingVmIds += it },
@@ -246,35 +256,6 @@ class HslNavAppNavigationTest {
         composeRule.runOnIdle {
             assertNotEquals(firstRecordingVmId, recordingVmIds.last())
         }
-    }
-
-    @Test
-    fun journeysPlaceholder_startJourneyButtonTriggersHook() {
-        var started = false
-
-        composeRule.setContent {
-            HslNavTheme {
-                val navController = rememberNavController()
-                HslNavAppShell(
-                    navController = navController,
-                    graphBuilder = {
-                        composable<ExploreDestination> {
-                            Text("ExploreStub")
-                        }
-                        journeysPlaceholderDestination(onStartJourney = { started = true })
-                        profilePlaceholderDestination()
-                    },
-                )
-            }
-        }
-
-        bottomTab("Journeys").performClick()
-        composeRule.onNodeWithTag(HslNavAppTestTags.JourneysStartButton)
-            .assertIsDisplayed()
-            .assertHeightIsAtLeast(48.dp)
-            .performClick()
-
-        assertTrue(started)
     }
 
     private fun bottomTab(label: String) =

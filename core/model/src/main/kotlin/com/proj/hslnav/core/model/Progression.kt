@@ -87,7 +87,19 @@ data class PlayerProgression(
 
     val unlockedAchievementsCount: Int
         get() = achievements.count(Achievement::isUnlocked)
+
+    val exploredTerritoriesCount: Int
+        get() = territoryProgress.count(TerritoryProgress::isMilestoneReached)
+
+    val claimedTerritoriesCount: Int
+        get() = territoryProgress.count(TerritoryProgress::isClaimed)
 }
+
+/** An accepted [journey] and the XP it added to the player's total. */
+data class JourneyHistoryEntry(
+    val journey: Journey,
+    val xpEarned: Int,
+)
 
 data class TerritoryProgressDelta(
     val territory: Territory,

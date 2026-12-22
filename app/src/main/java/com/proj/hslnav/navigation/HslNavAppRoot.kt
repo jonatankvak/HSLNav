@@ -23,7 +23,9 @@ import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
 import com.proj.hslnav.feature.explore.navigation.exploreDestination
 import com.proj.hslnav.feature.journey.navigation.journeyDestinations
+import com.proj.hslnav.feature.journey.navigation.journeyHistoryDestination
 import com.proj.hslnav.feature.journey.navigation.navigateToStartJourney
+import com.proj.hslnav.feature.profile.navigation.profileDestination
 
 @Composable
 fun HslNavAppRoot(
@@ -34,8 +36,8 @@ fun HslNavAppRoot(
         navController = navController,
         graphBuilder = {
             exploreDestination(onStartJourney = navController::navigateToStartJourney)
-            journeysPlaceholderDestination(onStartJourney = navController::navigateToStartJourney)
-            profilePlaceholderDestination()
+            journeyHistoryDestination(onStartJourney = navController::navigateToStartJourney)
+            profileDestination()
             journeyDestinations(
                 navController = navController,
                 onBackToMap = { navController.popBackStack<ExploreDestination>(inclusive = false) },

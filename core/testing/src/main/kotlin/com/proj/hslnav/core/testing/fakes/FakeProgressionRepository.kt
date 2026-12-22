@@ -2,7 +2,9 @@ package com.proj.hslnav.core.testing.fakes
 
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.data.progression.deriveJourneyHistory
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.PlayerProgression
@@ -11,6 +13,7 @@ import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.map
 
 class FakeProgressionRepository(
     initialJourneys: List<Journey> = emptyList(),
@@ -80,6 +83,10 @@ class FakeProgressionRepository(
     }
 
     override fun observeProgression(): Flow<PlayerProgression> = progressionFlow.asStateFlow()
+
+    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = progressionFlow.map {
+        synchronized(lock) { deriveJourneyHistory(journeys, territories) }
+    }
 
     override suspend fun getCurrentProgression(): PlayerProgression = progressionFlow.value
 
