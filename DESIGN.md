@@ -50,7 +50,7 @@ Primary go-actions (**Start Journey**, accept, continue) use Helsinki Tram Green
 
 ### 2.3 Authentic HSL Transit Mode Palette
 
-Mode colors drive map trails, discovered stop pins, mode filter chips, route badges, and Profile mastery bars.
+Mode colors drive discovered stop pins, mode filter chips, mode badges, and Profile mastery bars.
 
 **Contrast & Ink-on-Color Rule (Mandatory):**
 - **Bright fills** (`modeMetro`, `modeFerry`, `reward`) ALWAYS pair with **dark ink (`#14191F`)** on solid badges/pills.
@@ -144,8 +144,9 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     4. **Tram / Light Rail** (`#008552`)
     5. **Bus** (`#006CB5`)
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
-- **Route Trails (Discovered Segments)**:
-  - Drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` saturated HSL mode-colored core line (`LineCap.Round`, `LineJoin.Round`).
+- **Journey Trails (Recorded Paths)**:
+  - Show the recorded path of accepted journeys. They are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
+  - Drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line, because a Journey does not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
 - **User Location Puck**:
   - Solid `borderStrong` + bright `action` / `modeBus` beacon core with a crisp white halo and a soft expanding radar pulse ring.
 
@@ -168,9 +169,9 @@ All animations are built in **pure Jetpack Compose** (`Animatable`, `spring`, `C
    - Stop selection / recenter: smooth `450ms` ease-out camera fly-to; selected pin scales up `1.25x` with bouncy spring (`dampingRatio = 0.5f, stiffness = 500f`).
 3. **Choreographed Journey Reveal (Tap-to-Skip Always Supported)**
    Strict sequence matching `FIRST_PLAYABLE.md`:
-   - *Beat 1 (`0–550ms`)*: Animated route polyline draws along the completed journey path on the mini-map.
+   - *Beat 1 (`0–550ms`)*: Animated path polyline draws along the completed journey path on the mini-map.
    - *Beat 2 (`450–950ms`)*: Newly discovered stops pop in along the path (`stagger = 80ms`, bouncy spring `dampingRatio = 0.48f, stiffness = 420f`) with expanding color halo ripples.
-   - *Beat 3 (`900–1300ms`)*: New route / transport mode pill slides & pops in with mode color burst.
+   - *Beat 3 (`900–1300ms`)*: Territory progress pill slides & pops in, with a stronger burst when a Milestone or Claim is reached.
    - *Beat 4 (`1200–1750ms`)*: Gold XP counter rolls up (`tnum`) while the Level XP bar fills smoothly with a traveling highlight sweep.
    - *Beat 5 (`1700–2200ms`, if unlocked)*: Achievement badge stamps down (`scale 1.6f -> 1.0f`, `dampingRatio = 0.45f`) with a pure-Compose `Canvas` radial confetti/spark burst in HSL mode & gold colors.
    - *Beat 6*: Next Suggested Challenge card slides up cleanly.
@@ -187,7 +188,7 @@ Sound effects are **off / deferred** for First Playable so HSLNav remains polite
 |---|---|
 | Tactile CTA press / filter chip toggle | Light click (`HapticFeedbackType.TextHandleMove` / `CLOCK_TICK`) |
 | Stop tapped on map / sheet snap | Subtle tick |
-| New stop / route revealed during Journey Results | Crisp confirm pulse (`CONFIRM`) |
+| New stop revealed during Journey Results | Crisp confirm pulse (`CONFIRM`) |
 | Achievement unlock / Level-up stamp | Celebratory double-pulse (`LONG_PRESS` / custom gentle vibration burst where supported) |
 
 ---
@@ -197,7 +198,7 @@ Sound effects are **off / deferred** for First Playable so HSLNav remains polite
 Each screen in the First Playable loop carries a deliberate emotional energy level:
 
 ### 7.1 Explore (Default Screen — *Inviting & Alive*)
-- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map with territory contrast, HSL-colored discovered lines/pins, hollow undiscovered rings, and gentle glint on nearby undiscovered targets.
+- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map with territory contrast, HSL-colored discovered pins, recorded journey trails, hollow undiscovered rings, and gentle glint on nearby undiscovered targets.
 - **Top HUD** (respecting status bar insets):
   - Compact **Level & XP Pill** (`reward` Gold badge + `LV X` + mini progress bar + ink border; taps through to Profile).
   - Horizontally scrollable **HSL Mode Filter Chips** (`All`, `Metro`, `Tram`, `Bus`, `Rail`, `Ferry`) — inactive chips are crisp `surface` with ink border; active chip fills with that mode's HSL color + tactile lip.
@@ -215,21 +216,21 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - Warm `canvas` background with one hero ticket card (`surface`, `1.5dp` ink border):
   - Top row: Pulsing `live` coral dot (`#D93829`) + **RECORDING** pill + mode icon when recognized.
   - Center: Large Space Grotesk tabular elapsed timer (`displaySmall`, `tnum`).
-  - Lower row: Recently recognized stop or route chip (or calm *"Listening for transit stops..."* state).
+  - Lower row: Recently recognized stop chip (or calm *"Listening for transit stops..."* state).
 - Bottom anchor: Prominent tactile **Finish Journey** CTA (and discreet simulated-journey control during development/testing).
 
 ### 7.3 Journey Results / Reveal (*Celebration Peak*)
 - Warm `canvas` stage with subtle gold highlight header.
-- Top: Compact non-scrollable **Journey Replay Map** animating the route line and stop pop-ins.
-- Middle: Staggered discovery summary rows (new stops, segments, routes, first-time modes) using their HSL mode pills + rolling **Gold XP earned** bar and level-up progress.
+- Top: Compact non-scrollable **Journey Replay Map** animating the recorded path and stop pop-ins.
+- Middle: Staggered discovery summary rows (new stops and stations with their HSL mode pills, then Territory progress) + rolling **Gold XP earned** bar and level-up progress.
 - Unlocks: Stamp-style **Achievement Cards** (bold ink border, gold ribbon/icon, Canvas burst on reveal).
 - Footer: **Next Suggested Challenge** invite card + tactile **Done / Back to Map** CTA. Always skippable with a tap.
 
 ### 7.4 Profile (*Helsinki Explorer Passport*)
 - **Explorer Header Card**: Bold Level emblem (`reward` Gold shield/circle with ink outline), player level, total XP, and tactile progress bar to next level.
-- **Network Discovery Summary**: Clean 2x2 metric strip (Unique Stops, Routes, Segments, Modes — all `tnum` Space Grotesk).
-- **HSL Mode Mastery**: Five horizontal bars colored in authentic Metro Orange, Tram Green, Bus Blue, Rail Violet, and Ferry Cyan showing personal breadth across modes.
-- **Achievement Stamps**: 2-column collectible stamp grid for the 6 starter achievements (locked stamps appear embossed in `surfaceSubtle` + `inkMuted`; unlocked stamps pop in full color + Gold/ink border).
+- **Network Discovery Summary**: Clean 2x2 metric strip (Unique Stops, Territories Explored, Territories Claimed, Journeys — all `tnum` Space Grotesk).
+- **HSL Mode Mastery**: Four horizontal bars colored in authentic Metro Orange, Tram Green, Rail Violet, and Ferry Cyan showing Mode Stop Catalog progress. Bus has no catalog, so it has no bar.
+- **Achievement Stamps**: 2-column collectible stamp grid for the starter achievements listed in `FIRST_PLAYABLE.md` (locked stamps appear embossed in `surfaceSubtle` + `inkMuted`; unlocked stamps pop in full color + Gold/ink border).
 - **Journey History**: Clean `HslNavListRow` list (no nested cards) with mode tags, date, and XP earned.
 
 ---
