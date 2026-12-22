@@ -94,8 +94,8 @@ internal fun JourneyRevealScreen(
     rewards: JourneyRewardSummary,
     onBackToMap: () -> Unit,
     modifier: Modifier = Modifier,
+    reducedMotion: Boolean = rememberReducedMotionEnabled(),
 ) {
-    val reducedMotion = rememberReducedMotionEnabled()
     val haptic = LocalHapticFeedback.current
     var beat by remember { mutableStateOf(RevealBeat.Path) }
     // Set by a tap, by the last beat, or right away with reduced motion. Saved so that rotating the
