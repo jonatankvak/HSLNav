@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.explore
 
 import androidx.compose.runtime.Immutable
 import com.proj.hslnav.core.maps.HelsinkiCenter
+import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TransitMapItem
 import com.proj.hslnav.core.model.GeoPoint
@@ -9,45 +10,42 @@ import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.groupNearbyByStation
 
-/**
- * Simulated progression and challenge data for the first playable Explore screen.
- * Replaced by live [com.proj.hslnav.core.data.progression.ProgressionRepository] state once
- * journey recording is wired end-to-end.
- */
 @Immutable
-data class SimulatedExplorationProgress(
-    val playerLevel: Int = 3,
-    val totalXp: Int = 420,
-    val xpIntoCurrentLevel: Int = 120,
-    val xpForNextLevel: Int = 200,
-    val discoveredStopsCount: Int = 14,
-    val totalAreaStopsCount: Int = 36,
-    val territoryDiscoveredCount: Int = 9,
-    val territoryTargetCount: Int = 16,
-    val challengeTitle: String = "Discover 3 tram stops in Kallio",
-    val challengeCurrentCount: Int = 1,
-    val challengeTargetCount: Int = 3,
-    val challengeXpReward: Int = 50,
+data class ExploreSuggestedChallengeUiModel(
+    val id: String,
+    val title: String,
+    val description: String,
+    val currentCount: Int,
+    val targetCount: Int,
+    val xpReward: Int,
+)
+
+@Immutable
+data class ExploreProgressUiModel(
+    val playerLevel: Int = 1,
+    val totalXp: Int = 0,
+    val xpIntoCurrentLevel: Int = 0,
+    val xpNeededForNextLevel: Int = 1,
+    val discoveredLocationsCount: Int = 0,
+    val trackedNetworkDiscoveredCount: Int = 0,
+    val trackedNetworkTotalCount: Int = 0,
+    val territoryDiscoveredCount: Int = 0,
+    val territoryClaimCount: Int = 0,
+    val activeChallenge: ExploreSuggestedChallengeUiModel? = null,
+    val hasCompletedAllChallenges: Boolean = false,
 ) {
     val levelProgressFraction: Float
-        get() = if (xpForNextLevel <= 0) {
+        get() = if (xpNeededForNextLevel <= 0) {
             1f
         } else {
-            (xpIntoCurrentLevel.toFloat() / xpForNextLevel).coerceIn(0f, 1f)
+            (xpIntoCurrentLevel.toFloat() / xpNeededForNextLevel).coerceIn(0f, 1f)
         }
 
     val explorationProgressFraction: Float
-        get() = if (totalAreaStopsCount <= 0) {
+        get() = if (trackedNetworkTotalCount <= 0) {
             0f
         } else {
-            (discoveredStopsCount.toFloat() / totalAreaStopsCount).coerceIn(0f, 1f)
-        }
-
-    val challengeProgressFraction: Float
-        get() = if (challengeTargetCount <= 0) {
-            1f
-        } else {
-            (challengeCurrentCount.toFloat() / challengeTargetCount).coerceIn(0f, 1f)
+            (trackedNetworkDiscoveredCount.toFloat() / trackedNetworkTotalCount).coerceIn(0f, 1f)
         }
 }
 
@@ -60,43 +58,46 @@ data class ExploreUiState(
     val isCityPreview: Boolean = false,
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
+    val journeyTrails: List<JourneyTrail> = emptyList(),
     val currentTerritoryName: String = DefaultTerritoryName,
-    val progress: SimulatedExplorationProgress = SimulatedExplorationProgress(),
+    val progress: ExploreProgressUiModel = ExploreProgressUiModel(),
+    val discoveredLocationIds: Set<String> = emptySet(),
     val selectedStopId: String? = null,
 ) {
-    private val nearbyLocations: List<NearbyTransitItem>
-        get() {
-            val content = nearbyTransitState as? NearbyTransitUiState.Content ?: return emptyList()
-            return content.items.groupNearbyByStation()
-        }
+    private val nearbyLocations: List<NearbyTransitItem> =
+        (nearbyTransitState as? NearbyTransitUiState.Content)
+            ?.items
+            ?.groupNearbyByStation()
+            .orEmpty()
 
-    val filteredItems: List<NearbyTransitItem>
-        get() {
-            val filter = selectedModeFilter ?: return nearbyLocations
-            return nearbyLocations.filter { filter in it.location.modes }
-        }
+    val filteredItems: List<NearbyTransitItem> =
+        selectedModeFilter?.let { filter ->
+            nearbyLocations.filter { filter in it.location.modes }
+        } ?: nearbyLocations
 
-    val isFilteredEmpty: Boolean
-        get() = nearbyTransitState is NearbyTransitUiState.Content && filteredItems.isEmpty()
+    val isFilteredEmpty: Boolean =
+        nearbyTransitState is NearbyTransitUiState.Content && filteredItems.isEmpty()
 
-    val isOfflineFallback: Boolean
-        get() = (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
+    val isOfflineFallback: Boolean =
+        (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
 
-    val mapItems: List<TransitMapItem>
-        get() = filteredItems.toExploreMapItems(isDiscovered = ::isSimulatedDiscovered)
+    val mapItems: List<TransitMapItem> =
+        filteredItems.toGroupedExploreMapItems(discoveredLocationIds = discoveredLocationIds)
 
-    val selectedItem: NearbyTransitItem?
-        get() = selectedStopId?.let { id -> filteredItems.firstOrNull { it.location.id == id } }
+    val selectedItem: NearbyTransitItem? =
+        selectedStopId?.let { id -> filteredItems.firstOrNull { it.location.id == id } }
 
-    val isSelectedItemDiscovered: Boolean
-        get() {
-            val id = selectedStopId ?: return false
-            val index = filteredItems.indexOfFirst { it.location.id == id }
-            return index >= 0 && isSimulatedDiscovered(id, index)
-        }
+    val isSelectedItemDiscovered: Boolean =
+        selectedItem?.let(::isDiscovered) == true
+
+    fun isDiscovered(item: NearbyTransitItem): Boolean {
+        val canonicalId = item.parentStation?.id ?: item.location.id
+        return canonicalId in discoveredLocationIds || item.location.id in discoveredLocationIds
+    }
 
     companion object {
         const val DefaultTerritoryName = "Central Helsinki"
+        const val HslServiceAreaFallbackName = "HSL Service Area"
 
         val DefaultModeFilters: List<TransitMode> = listOf(
             TransitMode.METRO,
@@ -105,8 +106,5 @@ data class ExploreUiState(
             TransitMode.COMMUTER_RAIL,
             TransitMode.FERRY,
         )
-
-        internal fun isSimulatedDiscovered(locationId: String, index: Int): Boolean =
-            (locationId.hashCode() and Int.MAX_VALUE) % 3 == 0 || index == 0
     }
 }

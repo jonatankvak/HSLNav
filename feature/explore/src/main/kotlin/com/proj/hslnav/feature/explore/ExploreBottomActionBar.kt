@@ -42,7 +42,7 @@ import com.proj.hslnav.core.model.dominantTransitMode
 
 @Composable
 internal fun ExploreBottomActionBar(
-    progress: SimulatedExplorationProgress,
+    progress: ExploreProgressUiModel,
     selectedItem: NearbyTransitItem?,
     isSelectedItemDiscovered: Boolean,
     showRestoreSheetPill: Boolean,
@@ -88,29 +88,46 @@ internal fun ExploreBottomActionBar(
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
-            val challengeSubtitle =
-                "${progress.challengeCurrentCount} / ${progress.challengeTargetCount} stops"
-            HslNavChallengeCard(
-                eyebrow = "Suggested challenge",
-                title = progress.challengeTitle,
-                subtitle = challengeSubtitle,
-                xpRewardLabel = "+${progress.challengeXpReward} XP",
-                modeTone = HslNavModeTone.Tram,
-                floatingOverMap = true,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .weight(1f, fill = false)
-                    .layout { measurable, constraints ->
-                        // Reserve space for the controls first. Only place a complete challenge card.
-                        val card = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
-                        if (card.height <= constraints.maxHeight) {
-                            layout(card.width, card.height) { card.placeRelative(0, 0) }
-                        } else {
-                            layout(card.width, 0) {}
-                        }
+            val challengeCardModifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .layout { measurable, constraints ->
+                    // Reserve space for the controls first. Only place a complete challenge card.
+                    val card = measurable.measure(constraints.copy(maxHeight = Constraints.Infinity))
+                    if (card.height <= constraints.maxHeight) {
+                        layout(card.width, card.height) { card.placeRelative(0, 0) }
+                    } else {
+                        layout(card.width, 0) {}
                     }
-                    .testTag(ExploreTestTags.ProgressChallengeCard),
-            )
+                }
+                .testTag(ExploreTestTags.ProgressChallengeCard)
+            val challenge = progress.activeChallenge
+            if (challenge != null) {
+                val challengeSubtitle = if (challenge.description.isNotBlank()) {
+                    "${challenge.currentCount} / ${challenge.targetCount} · ${challenge.description}"
+                } else {
+                    "${challenge.currentCount} / ${challenge.targetCount}"
+                }
+                HslNavChallengeCard(
+                    eyebrow = "Suggested challenge",
+                    title = challenge.title,
+                    subtitle = challengeSubtitle,
+                    xpRewardLabel = "+${challenge.xpReward} XP",
+                    modeTone = HslNavModeTone.Tram,
+                    floatingOverMap = true,
+                    modifier = challengeCardModifier,
+                )
+            } else if (progress.hasCompletedAllChallenges) {
+                HslNavChallengeCard(
+                    eyebrow = "All challenges complete",
+                    title = "Helsinki network explorer",
+                    subtitle = "Keep riding to discover more stops and claim territories.",
+                    xpRewardLabel = "Complete",
+                    modeTone = HslNavModeTone.Tram,
+                    floatingOverMap = true,
+                    modifier = challengeCardModifier,
+                )
+            }
         }
 
         HslNavPrimaryButton(

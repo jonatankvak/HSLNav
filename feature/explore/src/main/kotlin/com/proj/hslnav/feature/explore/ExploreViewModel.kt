@@ -2,117 +2,249 @@ package com.proj.hslnav.feature.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
+import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
+import com.proj.hslnav.core.data.progression.ProgressionEngine
+import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
-import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
+import com.proj.hslnav.core.model.TerritoryProgress
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.groupNearbyByStation
 import dagger.hilt.android.lifecycle.HiltViewModel
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal data class ExploreDispatchers(
+    val computation: CoroutineDispatcher = Dispatchers.Default,
+    val io: CoroutineDispatcher = Dispatchers.IO,
+)
+
+private data class ExploreLocalState(
+    val resolvedLocation: ResolvedExploreLocation,
+    val nearbyTransitState: NearbyTransitUiState = NearbyTransitUiState.Loading,
+    val selectedModeFilter: TransitMode? = null,
+    val selectedStopId: String? = null,
+    val recenterRequest: Int = 0,
+)
+
+private data class ExploreProgressionState(
+    val progression: PlayerProgression,
+    val territoryOverlays: List<TerritoryOverlay>,
+    val discoveredLocationIds: Set<String>,
+)
 
 @HiltViewModel
-class ExploreViewModel @Inject constructor(
+class ExploreViewModel internal constructor(
     private val nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
+    private val progressionRepository: ProgressionRepository,
+    private val journeyRepository: JourneyRepository,
+    private val modeStopCatalogRepository: ModeStopCatalogRepository,
     private val locationResolver: ExploreLocationResolver,
+    private val dispatchers: ExploreDispatchers,
 ) : ViewModel() {
 
-    private val _uiState = MutableStateFlow(createInitialState(devicePosition = null))
-    val uiState: StateFlow<ExploreUiState> = _uiState.asStateFlow()
+    @Inject
+    constructor(
+        nearbyTransitRepository: NearbyTransitRepository,
+        territoryRepository: TerritoryRepository,
+        progressionRepository: ProgressionRepository,
+        journeyRepository: JourneyRepository,
+        modeStopCatalogRepository: ModeStopCatalogRepository,
+        locationResolver: ExploreLocationResolver,
+    ) : this(
+        nearbyTransitRepository = nearbyTransitRepository,
+        territoryRepository = territoryRepository,
+        progressionRepository = progressionRepository,
+        journeyRepository = journeyRepository,
+        modeStopCatalogRepository = modeStopCatalogRepository,
+        locationResolver = locationResolver,
+        dispatchers = ExploreDispatchers(),
+    )
 
+    private val initialLocalState = ExploreLocalState(
+        resolvedLocation = locationResolver.resolve(devicePosition = null),
+    )
+    private val localState = MutableStateFlow(initialLocalState)
     private var loadJob: Job? = null
 
+    // Each input keeps its last good value while Explore is unsubscribed, so returning to the
+    // screen never replaces a player's progress with the new-player placeholder.
+    private val progressionState: StateFlow<ExploreProgressionState> =
+        progressionRepository.observeProgression()
+            .map(::toProgressionState)
+            .catch { error -> logStreamFailure("progression", error) }
+            .flowOn(dispatchers.computation)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), initialProgressionState())
+
+    private val journeyTrails: StateFlow<List<JourneyTrail>> =
+        journeyRepository.observeJourneys()
+            .map(List<Journey>::toExploreJourneyTrails)
+            .catch { error -> logStreamFailure("journeys", error) }
+            .flowOn(dispatchers.computation)
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
+
+    val uiState: StateFlow<ExploreUiState> =
+        combine(localState, progressionState, journeyTrails, ::buildUiState)
+            .flowOn(dispatchers.computation)
+            .stateIn(
+                scope = viewModelScope,
+                started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
+                initialValue = buildUiState(initialLocalState, progressionState.value, journeyTrails.value),
+            )
+
     init {
+        refreshModeStopCatalogs()
         loadNearbyTransit(forceRefresh = false)
     }
 
     fun onDeviceLocationUpdated(devicePosition: GeoPoint?) {
         val resolved = locationResolver.resolve(devicePosition)
-        val previousPosition = _uiState.value.userPosition
-        _uiState.update { it.withResolvedLocation(resolved) }
+        val previousPosition = localState.value.resolvedLocation.anchorPosition
+        localState.update { it.copy(resolvedLocation = resolved) }
         if (resolved.anchorPosition != previousPosition) {
             loadNearbyTransit(forceRefresh = false)
         }
     }
 
     fun onSelectModeFilter(mode: TransitMode?) {
-        _uiState.update { current ->
+        localState.update { current ->
             val nextFilter = if (mode != null && current.selectedModeFilter == mode) null else mode
-            val nextState = current.copy(selectedModeFilter = nextFilter)
-            val keepSelection = nextState.selectedStopId != null &&
-                nextState.filteredItems.any { it.location.id == nextState.selectedStopId }
-            if (keepSelection) nextState else nextState.copy(selectedStopId = null)
+            val groupedItems = (current.nearbyTransitState as? NearbyTransitUiState.Content)
+                ?.items
+                ?.groupNearbyByStation()
+                .orEmpty()
+            val nextFiltered = nextFilter?.let { filter ->
+                groupedItems.filter { filter in it.location.modes }
+            } ?: groupedItems
+            val keepSelection = current.selectedStopId != null &&
+                nextFiltered.any { it.location.id == current.selectedStopId }
+            current.copy(
+                selectedModeFilter = nextFilter,
+                selectedStopId = if (keepSelection) current.selectedStopId else null,
+            )
         }
     }
 
     fun onSelectStop(stopId: String?) {
-        _uiState.update { it.copy(selectedStopId = stopId) }
+        localState.update { it.copy(selectedStopId = stopId) }
     }
 
     fun onRecenterMap() {
-        _uiState.update { it.copy(recenterRequest = it.recenterRequest + 1) }
+        localState.update { it.copy(recenterRequest = it.recenterRequest + 1) }
     }
 
     fun onRetry() {
         loadNearbyTransit(forceRefresh = true)
     }
 
+    private fun refreshModeStopCatalogs() {
+        viewModelScope.launch {
+            withContext(dispatchers.io) {
+                modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
+            }
+        }
+    }
+
     private fun loadNearbyTransit(forceRefresh: Boolean) {
         loadJob?.cancel()
-        val position = _uiState.value.userPosition
-        _uiState.update {
+        val position = localState.value.resolvedLocation.anchorPosition
+        localState.update {
             it.copy(
                 nearbyTransitState = NearbyTransitUiState.Loading,
                 selectedStopId = null,
             )
         }
         loadJob = viewModelScope.launch {
-            val result = nearbyTransitRepository.getNearbyTransit(
-                latitude = position.latitude,
-                longitude = position.longitude,
-                radiusMeters = DefaultSearchRadiusMeters,
-                forceRefresh = forceRefresh,
-            )
-            _uiState.update { current ->
+            val result = withContext(dispatchers.io) {
+                nearbyTransitRepository.getNearbyTransit(
+                    latitude = position.latitude,
+                    longitude = position.longitude,
+                    radiusMeters = DefaultSearchRadiusMeters,
+                    forceRefresh = forceRefresh,
+                )
+            }
+            localState.update { current ->
                 current.copy(nearbyTransitState = result.toNearbyTransitUiState())
             }
         }
     }
 
-    private fun createInitialState(devicePosition: GeoPoint?): ExploreUiState =
-        ExploreUiState().withResolvedLocation(locationResolver.resolve(devicePosition))
+    private fun initialProgressionState(): ExploreProgressionState = toProgressionState(
+        ProgressionEngine.derive(
+            journeys = emptyList(),
+            territories = territoryRepository.getTerritories(),
+            modeStopCatalogs = emptyList(),
+        ),
+    )
 
-    private fun ExploreUiState.withResolvedLocation(
-        resolved: ResolvedExploreLocation,
+    private fun toProgressionState(progression: PlayerProgression) = ExploreProgressionState(
+        progression = progression,
+        territoryOverlays = progression.territoryProgress
+            .map(TerritoryProgress::toExploreTerritoryOverlay)
+            .ifEmpty { territoryRepository.getTerritories().map(Territory::toUnclaimedTerritoryOverlay) },
+        discoveredLocationIds = progression.toDiscoveredLocationIds(),
+    )
+
+    private fun logStreamFailure(stream: String, error: Throwable) {
+        logger.log(Level.WARNING, "Explore $stream stream failed; keeping the last known value", error)
+    }
+
+    private fun buildUiState(
+        local: ExploreLocalState,
+        progressionState: ExploreProgressionState,
+        journeyTrails: List<JourneyTrail>,
     ): ExploreUiState {
-        val currentTerritory = territoryRepository.findTerritory(resolved.anchorPosition)
-        val overlays = territoryRepository.getTerritories().map { territory ->
-            territory.toOverlay(isCurrent = territory.id == currentTerritory?.id)
-        }
-        return copy(
-            userPosition = resolved.anchorPosition,
-            isCityPreview = resolved.isCityPreview,
-            territories = overlays,
-            currentTerritoryName = currentTerritory?.name ?: ExploreUiState.DefaultTerritoryName,
+        val currentTerritory = territoryRepository.findTerritory(local.resolvedLocation.anchorPosition)
+        val territoryLabel = currentTerritory?.name
+            ?: if (local.resolvedLocation.isCityPreview) {
+                ExploreUiState.DefaultTerritoryName
+            } else {
+                ExploreUiState.HslServiceAreaFallbackName
+            }
+        return ExploreUiState(
+            nearbyTransitState = local.nearbyTransitState,
+            selectedModeFilter = local.selectedModeFilter,
+            userPosition = local.resolvedLocation.anchorPosition,
+            isCityPreview = local.resolvedLocation.isCityPreview,
+            recenterRequest = local.recenterRequest,
+            territories = progressionState.territoryOverlays,
+            journeyTrails = journeyTrails,
+            currentTerritoryName = territoryLabel,
+            progress = progressionState.progression.toExploreProgressUiModel(
+                currentTerritoryId = currentTerritory?.id,
+                currentTerritoryFallbackClaimCount = currentTerritory?.claimDiscoveryCount ?: 0,
+            ),
+            discoveredLocationIds = progressionState.discoveredLocationIds,
+            selectedStopId = local.selectedStopId,
         )
     }
 
-    private fun Territory.toOverlay(isCurrent: Boolean): TerritoryOverlay = TerritoryOverlay(
-        id = id,
-        name = name,
-        rings = polygons.map { it.exteriorRing },
-        status = if (isCurrent) TerritoryOverlayStatus.IN_PROGRESS else TerritoryOverlayStatus.UNCLAIMED,
-    )
-
     companion object {
         const val DefaultSearchRadiusMeters = 800
+        private val logger = Logger.getLogger("ExploreViewModel")
+        private const val StopTimeoutMillis = 5_000L
     }
 }

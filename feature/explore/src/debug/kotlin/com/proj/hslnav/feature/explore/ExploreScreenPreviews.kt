@@ -17,23 +17,78 @@ import com.proj.hslnav.core.model.TransitMode
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
-private fun ExploreScreenPopulatedPreview() {
-    val sampleStop = NearbyTransitItem(
-        location = TransitLocation(
-            id = "HSL:1020601",
-            name = "Rautatientori",
-            position = GeoPoint(latitude = 60.1712, longitude = 24.9414),
-            kind = TransitLocationKind.STATION,
-            modes = setOf(TransitMode.METRO, TransitMode.TRAM),
-        ),
-        walkingDistanceMeters = 120,
-    )
+private fun ExploreScreenNewPlayerPreview() {
+    val sampleStop = samplePreviewStop()
     HslNavTheme {
         ExploreScreen(
             uiState = ExploreUiState(
                 nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
+                isCityPreview = true,
+                progress = ExploreProgressUiModel(
+                    playerLevel = 1,
+                    totalXp = 0,
+                    xpIntoCurrentLevel = 0,
+                    xpNeededForNextLevel = 50,
+                    discoveredLocationsCount = 0,
+                    trackedNetworkDiscoveredCount = 0,
+                    trackedNetworkTotalCount = 106,
+                    territoryDiscoveredCount = 0,
+                    territoryClaimCount = 8,
+                    activeChallenge = ExploreSuggestedChallengeUiModel(
+                        id = "challenge-first-journey",
+                        title = "Take your first journey",
+                        description = "Record or simulate a Helsinki transit journey to begin your map.",
+                        currentCount = 0,
+                        targetCount = 1,
+                        xpReward = 20,
+                    ),
+                ),
+            ),
+            onSelectModeFilter = {},
+            onSelectStop = {},
+            onRecenterMap = {},
+            onRetry = {},
+            onStartJourney = {},
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(HslNavTheme.colors.canvas),
+            )
+        }
+    }
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ExploreScreenPopulatedPreview() {
+    val sampleStop = samplePreviewStop()
+    HslNavTheme {
+        ExploreScreen(
+            uiState = ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
+                discoveredLocationIds = setOf(sampleStop.location.id),
                 selectedStopId = sampleStop.location.id,
                 isCityPreview = true,
+                progress = ExploreProgressUiModel(
+                    playerLevel = 3,
+                    totalXp = 175,
+                    xpIntoCurrentLevel = 50,
+                    xpNeededForNextLevel = 100,
+                    discoveredLocationsCount = 6,
+                    trackedNetworkDiscoveredCount = 6,
+                    trackedNetworkTotalCount = 106,
+                    territoryDiscoveredCount = 4,
+                    territoryClaimCount = 8,
+                    activeChallenge = ExploreSuggestedChallengeUiModel(
+                        id = "challenge-discover-8",
+                        title = "Discover 8 transit locations",
+                        description = "Expand your personal map to 8 unique stops or stations.",
+                        currentCount = 6,
+                        targetCount = 8,
+                        xpReward = 40,
+                    ),
+                ),
             ),
             onSelectModeFilter = {},
             onSelectStop = {},
@@ -96,3 +151,14 @@ private fun ExploreScreenErrorPreview() {
         }
     }
 }
+
+private fun samplePreviewStop(): NearbyTransitItem = NearbyTransitItem(
+    location = TransitLocation(
+        id = "HSL:1020601",
+        name = "Rautatientori",
+        position = GeoPoint(latitude = 60.1712, longitude = 24.9414),
+        kind = TransitLocationKind.STATION,
+        modes = setOf(TransitMode.METRO, TransitMode.TRAM),
+    ),
+    walkingDistanceMeters = 120,
+)

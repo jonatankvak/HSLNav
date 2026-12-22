@@ -68,6 +68,7 @@ fun ExploreScreen(
             userPosition = state.userPosition,
             recenterRequest = state.recenterRequest,
             territories = state.territories,
+            journeyTrails = state.journeyTrails,
             onItemClick = onSelectStop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -110,6 +111,7 @@ fun ExploreScreen(
             sheetContent = {
                 ExploreNearbySheetContent(
                     items = uiState.filteredItems,
+                    discoveredLocationIds = uiState.discoveredLocationIds,
                     selectedStopId = uiState.selectedStopId,
                     progress = uiState.progress,
                     expanded = sheetState.targetValue == SheetValue.Expanded,

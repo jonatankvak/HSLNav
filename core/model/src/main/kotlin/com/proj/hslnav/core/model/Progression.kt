@@ -79,6 +79,8 @@ data class PlayerProgression(
     val activeSuggestedChallenge: SuggestedChallenge?,
     val level: PlayerLevel,
     val totalXp: Int,
+    val trackedNetworkDiscoveredCount: Int = 0,
+    val trackedNetworkTotalCount: Int = 0,
 ) {
     val discoveredLocationCount: Int
         get() = discoveries.size

@@ -66,7 +66,7 @@ internal fun ExploreTopHud(
             TerritorySummaryPill(
                 territoryName = uiState.currentTerritoryName,
                 discoveredCount = uiState.progress.territoryDiscoveredCount,
-                targetCount = uiState.progress.territoryTargetCount,
+                claimCount = uiState.progress.territoryClaimCount,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
@@ -100,7 +100,7 @@ internal fun ExploreTopHud(
 private fun TerritorySummaryPill(
     territoryName: String,
     discoveredCount: Int,
-    targetCount: Int,
+    claimCount: Int,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -122,12 +122,14 @@ private fun TerritorySummaryPill(
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        HslNavTabularText(
-            text = "$discoveredCount / $targetCount",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.inkSecondary,
-            maxLines = 1,
-        )
+        if (claimCount > 0) {
+            HslNavTabularText(
+                text = "$discoveredCount / $claimCount",
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.inkSecondary,
+                maxLines = 1,
+            )
+        }
     }
 }
 
