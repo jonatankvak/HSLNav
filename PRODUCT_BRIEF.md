@@ -12,6 +12,8 @@ Travel around Helsinki. Discover the network. Build a personal map of everywhere
 
 ## Core experience
 
+This section describes the long-term product. The first version discovers stops and stations only; routes, route segments, and first-time-mode rewards come later. See [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md).
+
 1. The player travels using public transport.
 2. HSLNav recognizes the journey with minimal interaction.
 3. Stops, stations, routes, transport modes, and areas are discovered.
@@ -43,12 +45,12 @@ Challenges must never reward unsafe travel, fare evasion, unnecessary late-night
 
 ## Signature feature: the discovered network
 
-The map begins largely unexplored. As the player travels, visited stops and completed route segments become visible and colorful.
+The map begins largely unexplored. As the player travels, visited stops and stations become visible and colorful. Completed route segments will join them in a later version.
 
 The map should answer:
 
 - Where have I traveled?
-- Which routes and stations have I discovered?
+- Which stops and stations have I discovered? (Later: which routes?)
 - What is still nearby and unexplored?
 - What could I complete next?
 
@@ -56,19 +58,21 @@ This is more than a trip-history map. It is the primary expression of long-term 
 
 ## Achievement families
 
+These are long-term directions. `FIRST_PLAYABLE.md` lists the achievements in the first version.
+
 ### Network explorer
 
 - Discover a number of unique stops or stations.
 - Visit every station on a metro or rail branch.
 - Discover stops across multiple municipalities or districts.
 
-### Route collector
+### Route collector (later)
 
 - Travel on a new route.
 - Complete all segments of a route over one or more journeys.
 - Complete a themed collection of routes.
 
-### Multimodal traveler
+### Multimodal traveler (later)
 
 - Use bus, tram, metro, commuter rail, light rail, and ferry.
 - Combine several modes in one verified journey.
@@ -90,8 +94,8 @@ The first version should prove that discovering the transit network is enjoyable
 It should include:
 
 - A clear player profile and progression summary.
-- Journey recording with review and correction.
-- Discovery of stops, stations, routes, and route segments.
+- Journey recording with review and correction before a journey is accepted.
+- Discovery of stops and stations, with Territory and Mode Stop Catalog progress.
 - A personal exploration map.
 - XP or another simple progression measure.
 - A small, carefully designed achievement collection.
@@ -100,6 +104,8 @@ It should include:
 
 It does not initially need:
 
+- Route, route segment, or per-leg route discovery.
+- Deletion of individual accepted journeys.
 - Full route planning.
 - Turn-by-turn navigation.
 - Live vehicle tracking as a user-facing feature.

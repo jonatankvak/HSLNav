@@ -10,7 +10,7 @@ The core promise is:
 
 > Travel around Helsinki. Discover the network. Build a personal map of everywhere you have been.
 
-Completed journeys reveal stops, stations, routes, route segments, and transport modes. They also contribute to progression, achievements, and future exploration challenges.
+Completed journeys reveal stops and stations, and advance Territory and Mode Stop Catalog progress. They also contribute to XP, achievements, and suggested challenges. Accepted journeys are immutable, and progression is derived from them (`docs/adr/0002-stops-only-v1-domain-model.md`).
 
 Product principles:
 
@@ -32,6 +32,7 @@ The first playable includes explicit journey recording, simulated journeys, pers
 
 Deferred until the core loop is proven:
 
+- Route, route segment, and per-leg route discovery, and XP for first-time transport modes
 - Route planning and turn-by-turn navigation
 - Automatic background journey detection
 - User-facing live vehicle tracking
