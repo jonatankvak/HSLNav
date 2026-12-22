@@ -34,7 +34,8 @@ internal fun rememberLocationPermissionRequest(
 
     val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
         onResult()
-        val denied = grants.values.none { it }
+        // The result is empty when the request was cancelled.
+        val denied = grants.isNotEmpty() && grants.values.none { it }
         if (denied && openSettingsIfDenied && !wasDeniedOnce()) activity.openAppSettings()
     }
 

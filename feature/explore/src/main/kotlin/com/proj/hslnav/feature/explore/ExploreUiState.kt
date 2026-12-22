@@ -56,7 +56,6 @@ data class ExploreUiState(
     val availableModeFilters: List<TransitMode> = DefaultModeFilters,
     /** The player's position inside the HSL Service Area, or null in City Preview. */
     val userPosition: GeoPoint? = null,
-    val isCityPreview: Boolean = false,
     val locationState: LocationState = LocationState.Locating,
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
@@ -66,6 +65,8 @@ data class ExploreUiState(
     val discoveredLocationIds: Set<String> = emptySet(),
     val selectedStopId: String? = null,
 ) {
+    val isCityPreview: Boolean = userPosition == null
+
     private val nearbyLocations: List<NearbyTransitItem> =
         (nearbyTransitState as? NearbyTransitUiState.Content)
             ?.items

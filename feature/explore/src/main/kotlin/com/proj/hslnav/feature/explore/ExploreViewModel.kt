@@ -185,13 +185,17 @@ class ExploreViewModel internal constructor(
     private fun hasFix(): Boolean = locationState.value is LocationState.Fix
 
     private fun updateNearbyTransitPosition(locationState: LocationState) {
-        val position = locationResolver.resolve(locationState).anchorPosition
+        val position = locationResolver.resolve(locationState) ?: HelsinkiCenter
         val movedMeters = position.distanceMetersTo(nearbyTransitPosition)
         if (movedMeters < NearbyReloadDistanceMeters) return
 
-        nearbyTransitPosition = position
         // On a short move the current stops are still nearby, so they stay visible while reloading.
-        loadNearbyTransit(forceRefresh = false, keepCurrentStops = movedMeters < DefaultSearchRadiusMeters)
+        val keepCurrentStops = movedMeters < DefaultSearchRadiusMeters
+        // Let a running load finish, or a fast ride on a slow network would cancel every one of them.
+        if (keepCurrentStops && loadJob?.isActive == true) return
+
+        nearbyTransitPosition = position
+        loadNearbyTransit(forceRefresh = false, keepCurrentStops = keepCurrentStops)
     }
 
     private fun loadNearbyTransit(forceRefresh: Boolean, keepCurrentStops: Boolean = false) {
@@ -215,7 +219,14 @@ class ExploreViewModel internal constructor(
                 )
             }
             localState.update { current ->
-                current.copy(nearbyTransitState = result.toNearbyTransitUiState())
+                if (keepCurrentStops &&
+                    result.isFailure &&
+                    current.nearbyTransitState is NearbyTransitUiState.Content
+                ) {
+                    current
+                } else {
+                    current.copy(nearbyTransitState = result.toNearbyTransitUiState())
+                }
             }
         }
     }
@@ -242,10 +253,10 @@ class ExploreViewModel internal constructor(
         progressionState: ExploreProgressionState,
         journeyTrails: List<JourneyTrail>,
     ): ExploreUiState {
-        val resolvedLocation = locationResolver.resolve(locationState)
-        val currentTerritory = territoryRepository.findTerritory(resolvedLocation.anchorPosition)
+        val userPosition = locationResolver.resolve(locationState)
+        val currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter)
         val territoryLabel = currentTerritory?.name
-            ?: if (resolvedLocation.isCityPreview) {
+            ?: if (userPosition == null) {
                 ExploreUiState.DefaultTerritoryName
             } else {
                 ExploreUiState.HslServiceAreaFallbackName
@@ -253,8 +264,7 @@ class ExploreViewModel internal constructor(
         return ExploreUiState(
             nearbyTransitState = local.nearbyTransitState,
             selectedModeFilter = local.selectedModeFilter,
-            userPosition = resolvedLocation.anchorPosition.takeUnless { resolvedLocation.isCityPreview },
-            isCityPreview = resolvedLocation.isCityPreview,
+            userPosition = userPosition,
             locationState = locationState,
             recenterRequest = local.recenterRequest,
             territories = progressionState.territoryOverlays,

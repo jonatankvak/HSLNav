@@ -190,21 +190,19 @@ private fun CityPreviewPill(
             modifier = Modifier.size(14.dp),
             tint = colors.actionOnSoft,
         )
-        Text(
-            text = message,
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (actionLabel != null) {
+        Column {
             Text(
-                text = actionLabel,
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.actionOnSoft,
-                maxLines = 1,
+                text = message,
+                style = MaterialTheme.typography.labelMedium,
+                color = colors.inkPrimary,
             )
+            if (actionLabel != null) {
+                Text(
+                    text = actionLabel,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.actionOnSoft,
+                )
+            }
         }
     }
 }

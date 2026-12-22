@@ -6,6 +6,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -28,10 +29,7 @@ class ExploreLocationResolverTest {
         assertTrue(resolver.isInsideHslServiceArea(kerava))
         assertTrue(resolver.isInsideHslServiceArea(kirkkonummi))
 
-        val resolved = resolver.resolve(fixAt(espooTapiola))
-        assertEquals(espooTapiola, resolved.anchorPosition)
-        assertEquals(ExploreAnchorMode.DEVICE_LOCATION, resolved.mode)
-        assertFalse(resolved.isCityPreview)
+        assertEquals(espooTapiola, resolver.resolve(fixAt(espooTapiola)))
     }
 
     @Test
@@ -46,20 +44,13 @@ class ExploreLocationResolverTest {
         assertFalse(resolver.isInsideHslServiceArea(openGulfOfFinland))
         assertFalse(resolver.isInsideHslServiceArea(porvoo))
 
-        val resolved = resolver.resolve(fixAt(mountainView))
-        assertEquals(HelsinkiCenter, resolved.anchorPosition)
-        assertEquals(ExploreAnchorMode.CITY_PREVIEW_OUTSIDE_HSL, resolved.mode)
-        assertTrue(resolved.isCityPreview)
+        assertNull(resolver.resolve(fixAt(mountainView)))
     }
 
     @Test
-    fun missingFix_entersCityPreviewWithNoFix() {
+    fun missingFix_entersCityPreview() {
         listOf(LocationState.PermissionRequired, LocationState.ProviderDisabled, LocationState.Locating).forEach {
-            val resolved = resolver.resolve(it)
-
-            assertEquals(HelsinkiCenter, resolved.anchorPosition)
-            assertEquals(ExploreAnchorMode.CITY_PREVIEW_NO_FIX, resolved.mode)
-            assertTrue(resolved.isCityPreview)
+            assertNull(resolver.resolve(it))
         }
     }
 

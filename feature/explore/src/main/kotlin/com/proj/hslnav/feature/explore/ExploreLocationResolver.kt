@@ -3,24 +3,9 @@ package com.proj.hslnav.feature.explore
 import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationState
-import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TerritoryPolygon
 import javax.inject.Inject
-
-enum class ExploreAnchorMode {
-    DEVICE_LOCATION,
-    CITY_PREVIEW_OUTSIDE_HSL,
-    CITY_PREVIEW_NO_FIX,
-}
-
-data class ResolvedExploreLocation(
-    val anchorPosition: GeoPoint,
-    val mode: ExploreAnchorMode,
-) {
-    val isCityPreview: Boolean
-        get() = mode != ExploreAnchorMode.DEVICE_LOCATION
-}
 
 /**
  * Polygon approximating the 9-municipality HSL Service Area
@@ -41,11 +26,7 @@ private val HslServiceAreaPolygon = TerritoryPolygon(
     ),
 )
 
-/**
- * Resolves the active Explore anchor against bundled HSL territories and the HSL Service Area
- * polygon. Devices outside the HSL Service Area (or without a GPS fix) stay anchored to central
- * Helsinki in City Preview.
- */
+/** Decides whether the player is inside the HSL Service Area, using the bundled territories and the polygon above. */
 class ExploreLocationResolver @Inject constructor(
     private val territoryRepository: TerritoryRepository,
 ) {
@@ -54,20 +35,7 @@ class ExploreLocationResolver @Inject constructor(
         territoryRepository.findTerritory(position) != null ||
             TerritoryMatcher.containsPoint(position, HslServiceAreaPolygon)
 
-    fun resolve(locationState: LocationState): ResolvedExploreLocation = when {
-        locationState !is LocationState.Fix -> ResolvedExploreLocation(
-            anchorPosition = HelsinkiCenter,
-            mode = ExploreAnchorMode.CITY_PREVIEW_NO_FIX,
-        )
-
-        isInsideHslServiceArea(locationState.position) -> ResolvedExploreLocation(
-            anchorPosition = locationState.position,
-            mode = ExploreAnchorMode.DEVICE_LOCATION,
-        )
-
-        else -> ResolvedExploreLocation(
-            anchorPosition = HelsinkiCenter,
-            mode = ExploreAnchorMode.CITY_PREVIEW_OUTSIDE_HSL,
-        )
-    }
+    /** The player's position, or null for City Preview: without a fix or outside the HSL Service Area. */
+    fun resolve(locationState: LocationState): GeoPoint? =
+        (locationState as? LocationState.Fix)?.position?.takeIf(::isInsideHslServiceArea)
 }

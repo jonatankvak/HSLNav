@@ -274,7 +274,6 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        isCityPreview = true,
                         locationState = LocationState.PermissionRequired,
                         nearbyTransitState = NearbyTransitUiState.Error(
                             reason = NearbyTransitUiError.RATE_LIMITED,
@@ -400,7 +399,6 @@ class ExploreScreenTest {
                             items = listOf(stop),
                             isOfflineFallback = true,
                         ),
-                        isCityPreview = true,
                     ),
                     onSelectModeFilter = {},
                     onSelectStop = { selectedStopId = it },
@@ -474,7 +472,7 @@ class ExploreScreenTest {
         onAllowLocation: () -> Unit = {},
         onTurnOnLocation: () -> Unit = {},
     ) = setExploreScreen(
-        ExploreUiState(isCityPreview = true, locationState = locationState),
+        ExploreUiState(locationState = locationState),
         onAllowLocation,
         onTurnOnLocation,
     )
