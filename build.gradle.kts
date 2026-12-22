@@ -65,27 +65,47 @@ tasks.register("verifyModuleBoundaries") {
                 .flatMap { configuration ->
                     configuration.dependencies
                         .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
-                        .map { dependency -> dependency.name }
+                        .map { dependency -> dependency.path }
                 }
                 .toSet()
-            val allowedTargetNames = allowedTargets.mapTo(mutableSetOf()) { it.substringAfterLast(':') }
-            val violations = actualTargets - allowedTargetNames
+            val violations = actualTargets - allowedTargets
             check(violations.isEmpty()) {
                 "$sourcePath has forbidden project dependencies: ${violations.sorted().joinToString()}"
             }
         }
 
-        mapOf(
-            ":feature:explore" to "debugCompileClasspath",
-            ":core:data" to "debugCompileClasspath",
-        ).forEach { (projectPath, configurationName) ->
+        subprojects
+            .filter { it.path.startsWith(":feature:") }
+            .forEach { featureProject ->
+                val featureTargets = featureProject.configurations
+                    .filter { it.name in declaredDependencyConfigurations }
+                    .flatMap { configuration ->
+                        configuration.dependencies
+                            .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
+                            .map { dependency -> dependency.path }
+                    }
+                    .filter { targetPath -> targetPath.startsWith(":feature:") }
+                    .toSet()
+                check(featureTargets.isEmpty()) {
+                    "${featureProject.path} must not depend on another feature module: " +
+                        featureTargets.sorted().joinToString()
+                }
+            }
+
+        val classpathChecks = subprojects
+            .filter { it.path.startsWith(":feature:") }
+            .associate { it.path to "debugCompileClasspath" } +
+            mapOf(":core:data" to "debugCompileClasspath")
+
+        classpathChecks.forEach { (projectPath, configurationName) ->
+            val isFeature = projectPath.startsWith(":feature:")
             val componentNames = project(projectPath).configurations
                 .getByName(configurationName)
                 .incoming.resolutionResult.allComponents
                 .map { it.id.displayName }
             val forbidden = componentNames.filter { componentName ->
-                (componentName.contains("project :core:network") && projectPath == ":feature:explore") ||
-                    (componentName.contains("project :core:database") && projectPath == ":feature:explore") ||
+                (componentName.contains("project :core:network") && isFeature) ||
+                    (componentName.contains("project :core:database") && isFeature) ||
                     componentName.contains("com.apollographql.apollo") ||
                     componentName.contains("com.apollographql.cache") ||
                     componentName.contains("androidx.room")
