@@ -1,0 +1,54 @@
+package com.proj.hslnav.feature.journey.navigation
+
+import androidx.navigation.NavController
+import androidx.navigation.NavGraphBuilder
+import androidx.navigation.compose.composable
+import com.proj.hslnav.feature.journey.JourneyRevealRoute
+import com.proj.hslnav.feature.journey.JourneyRoute
+import com.proj.hslnav.feature.journey.StartJourneyRoute
+import kotlinx.serialization.Serializable
+
+@Serializable
+data object StartJourneyDestination
+
+/** Playback followed by Journey Review. */
+@Serializable
+internal data class JourneyDestination(val simulatedJourneyId: String)
+
+@Serializable
+internal data class JourneyRevealDestination(val journeyId: String)
+
+fun NavController.navigateToStartJourney() {
+    navigate(StartJourneyDestination) { launchSingleTop = true }
+}
+
+/**
+ * Registers the Start -> Playback and Review -> Reveal flow. Pops name their destination so that a
+ * double tap cannot leave more than one screen.
+ */
+fun NavGraphBuilder.journeyDestinations(
+    navController: NavController,
+    onBackToMap: () -> Unit,
+) {
+    composable<StartJourneyDestination> {
+        StartJourneyRoute(
+            onClose = { navController.popBackStack<StartJourneyDestination>(inclusive = true) },
+            onStartSimulatedJourney = { simulatedJourneyId ->
+                navController.navigate(JourneyDestination(simulatedJourneyId)) { launchSingleTop = true }
+            },
+        )
+    }
+    composable<JourneyDestination> {
+        JourneyRoute(
+            onDiscard = { navController.popBackStack<StartJourneyDestination>(inclusive = false) },
+            onShowReveal = { journeyId ->
+                navController.navigate(JourneyRevealDestination(journeyId)) {
+                    popUpTo<StartJourneyDestination> { inclusive = true }
+                }
+            },
+        )
+    }
+    composable<JourneyRevealDestination> {
+        JourneyRevealRoute(onBackToMap = onBackToMap)
+    }
+}

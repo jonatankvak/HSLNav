@@ -39,6 +39,7 @@ tasks.register("detektBaseline") {
 val allowedProjectDependencies = mapOf(
     ":app" to setOf(
         ":feature:explore",
+        ":feature:journey",
         ":core:designsystem",
         ":core:data",
         ":core:network",
@@ -47,6 +48,7 @@ val allowedProjectDependencies = mapOf(
         ":core:maps",
     ),
     ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:location", ":core:maps"),
+    ":feature:journey" to setOf(":core:model", ":core:data", ":core:designsystem"),
     ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
     ":core:database" to emptySet(),
     ":core:network" to emptySet(),
@@ -58,6 +60,7 @@ val allowedProjectDependencies = mapOf(
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
+    ":app" to setOf(":core:model"),
     ":core:data" to setOf(":core:testing"),
 )
 

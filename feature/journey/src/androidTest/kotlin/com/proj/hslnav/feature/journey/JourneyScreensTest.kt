@@ -1,0 +1,101 @@
+package com.proj.hslnav.feature.journey
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsEnabled
+import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
+import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.dp
+import com.proj.hslnav.core.data.progression.ProgressionEngine
+import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
+import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
+import org.junit.Assert.assertEquals
+import org.junit.Rule
+import org.junit.Test
+
+class JourneyScreensTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val simulatedJourneys = BundledSimulatedJourneyAssetSource().simulatedJourneys
+    private val ferryJourney = simulatedJourneys.first { it.stops.size == 2 }
+
+    @Test
+    fun picker_startsASimulatedJourneyButNotLiveGps() {
+        var startedId: String? = null
+        composeRule.setContent {
+            HslNavTheme {
+                StartJourneyScreen(simulatedJourneys, onClose = {}, onStartSimulatedJourney = { startedId = it })
+            }
+        }
+
+        composeRule.onNodeWithText("Live GPS: not available yet").performScrollTo().assertHasNoClickAction()
+        composeRule.onNodeWithText(ferryJourney.title).performScrollTo().performClick()
+        assertEquals(ferryJourney.id, startedId)
+    }
+
+    @Test
+    fun review_needsAtLeastOneKeptStop() {
+        composeRule.setContent {
+            var deselected by remember { mutableStateOf(emptySet<String>()) }
+            HslNavTheme {
+                JourneyReviewScreen(
+                    uiState = JourneyUiState(
+                        simulatedJourney = ferryJourney,
+                        isFinished = true,
+                        deselectedStopIds = deselected,
+                    ),
+                    onStopKeptChange = { stopId, isKept ->
+                        deselected = if (isKept) deselected - stopId else deselected + stopId
+                    },
+                    onAccept = {},
+                    onDiscard = {},
+                )
+            }
+        }
+
+        val stop = composeRule.onNode(hasText("Kauppatori") and isToggleable())
+        stop.assertHeightIsAtLeast(48.dp).assertIsOn()
+        composeRule.onNodeWithText("Accept journey").assertIsEnabled()
+
+        stop.performClick().assertIsOff()
+        composeRule.onNodeWithText("Accept journey").assertIsNotEnabled()
+        composeRule.onNodeWithText("Keep at least one stop to accept this journey.").assertExists()
+    }
+
+    @Test
+    fun reveal_tapShowsTheFullRewardsImmediately() {
+        val journey = JourneyUiState(ferryJourney, pathIndex = ferryJourney.path.lastIndex).toJourney("journey", 0)
+        val rewards = ProgressionEngine.summarizeJourneyRewards(
+            priorJourneys = emptyList(),
+            acceptedJourney = journey,
+            territories = sampleHelsinkiTerritories(),
+            modeStopCatalogs = emptyList(),
+        )
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            HslNavTheme { JourneyRevealScreen(journey, rewards, onBackToMap = {}) }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Journey complete!").performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+    }
+}

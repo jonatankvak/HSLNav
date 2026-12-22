@@ -10,7 +10,7 @@ import kotlin.reflect.KClass
 import kotlinx.serialization.Serializable
 
 /**
- * Type-safe top-level route for the Journeys tab until `:feature:journey` (JON-10) owns it.
+ * Type-safe top-level route for the Journeys tab until journey history is built.
  */
 @Serializable
 data object JourneysDestination
@@ -70,7 +70,7 @@ enum class TopLevelDestination(
  * visible for a given [NavDestination].
  *
  * Only registered top-level tab destinations display the bottom bar; full-screen non-tab flows
- * (such as upcoming Journey Recording -> Review -> Reveal screens) automatically hide it.
+ * (such as Start journey -> Review -> Reveal) automatically hide it.
  */
 object HslNavBottomBarPolicy {
     fun shouldShowBottomBar(destination: NavDestination?): Boolean =

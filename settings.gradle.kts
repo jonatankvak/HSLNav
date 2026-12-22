@@ -32,4 +32,5 @@ include(":core:location")
 include(":core:maps")
 include(":core:testing")
 include(":feature:explore")
+include(":feature:journey")
  

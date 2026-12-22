@@ -2,13 +2,11 @@ package com.proj.hslnav.navigation
 
 import androidx.compose.foundation.layout.Column
 import androidx.compose.material3.Button
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
@@ -96,10 +94,8 @@ class HslNavAppNavigationTest {
         composeRule.setContent {
             HslNavTheme {
                 val navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
                 HslNavAppShell(
                     navController = navController,
-                    snackbarHostState = snackbarHostState,
                     graphBuilder = {
                         composable<ExploreDestination> {
                             StatefulTabStub(
@@ -166,10 +162,8 @@ class HslNavAppNavigationTest {
         composeRule.setContent {
             HslNavTheme {
                 navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
                 HslNavAppShell(
                     navController = navController,
-                    snackbarHostState = snackbarHostState,
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -207,10 +201,8 @@ class HslNavAppNavigationTest {
         composeRule.setContent {
             HslNavTheme {
                 navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
                 HslNavAppShell(
                     navController = navController,
-                    snackbarHostState = snackbarHostState,
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -263,10 +255,8 @@ class HslNavAppNavigationTest {
         composeRule.setContent {
             HslNavTheme {
                 val navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
                 HslNavAppShell(
                     navController = navController,
-                    snackbarHostState = snackbarHostState,
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")

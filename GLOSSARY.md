@@ -48,6 +48,10 @@ _Avoid_: Remote mode, remote exploration, exploring remotely
 A completed and accepted public-transport trip—recorded via live GPS or simulated—containing visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
 _Avoid_: Trip, ride, session
 
+**Simulated Journey**:
+A curated ride along real **Stops** that the player can play back without travelling. Once accepted it counts as a **Journey** like any other.
+_Avoid_: Demo journey, fake trip, test ride
+
 **Discovery**:
 The record, derived from accepted **Journeys**, that the player has visited a **Transit Location** at least once.
 _Avoid_: Visit, unlock, check-in
