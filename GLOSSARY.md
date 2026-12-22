@@ -45,11 +45,11 @@ _Avoid_: Remote mode, remote exploration, exploring remotely
 ### Exploration & Progression
 
 **Journey**:
-A completed and accepted public-transport trip—recorded via live GPS or simulated—containing visited **Stops** and a recorded path.
+A completed and accepted public-transport trip—recorded via live GPS or simulated—containing visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
 _Avoid_: Trip, ride, session
 
 **Discovery**:
-The permanent record that the player has visited a **Transit Location** during at least one accepted **Journey**.
+The record, derived from accepted **Journeys**, that the player has visited a **Transit Location** at least once.
 _Avoid_: Visit, unlock, check-in
 
 **Tracked Mode**:
