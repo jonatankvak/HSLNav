@@ -26,4 +26,5 @@ To refresh the first two files, download the feed and update each entry from `st
 2. Copy `stop_name`, `stop_lat`, and `stop_lon`. `kind` is `STATION` when `location_type` is `1`, otherwise `STOP`.
 3. Set `modes` in the nearby file from the routes that serve the stop, or any stop of the station (`stop_times.txt` → `trips.txt` → `routes.txt`). Route types: `0` and `900` Tram, `1` Metro, `4` Ferry, `109` Commuter Rail, `7xx` Bus.
 4. Replace an entry that no route serves any more with the nearest stop of the same mode. Never make up an ID.
-5. Update the feed version above and run `./gradlew :core:data:testDebugUnitTest`.
+5. Copy any changed name or coordinates to the same stop in `simulated_journeys.json`, and add new Metro and Ferry stops to the catalogs.
+6. Update the feed version above and run `./gradlew :core:data:testDebugUnitTest`.
