@@ -89,8 +89,9 @@ fun TransitMap(
             ),
         )
     }
+    val initialRecenterRequest = remember { recenterRequest }
     LaunchedEffect(recenterRequest) {
-        if (recenterRequest > 0) {
+        if (recenterRequest != initialRecenterRequest) {
             val target = userPosition ?: HelsinkiCenter
             mapState.animateCamera(
                 CameraUpdate(

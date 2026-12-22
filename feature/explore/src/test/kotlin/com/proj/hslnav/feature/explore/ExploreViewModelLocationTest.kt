@@ -129,10 +129,11 @@ class ExploreViewModelLocationTest {
         advanceUntilIdle()
 
         assertEquals(loadsBeforeMoving + 2, repository.finishedLoads)
+        assertEquals(start.latitude + 0.002 * 3, repository.lastLoadedLatitude, 0.00001)
     }
 
     @Test
-    fun failedReloadAfterShortMove_keepsCurrentStops() = runTest(testDispatcher) {
+    fun failedReloads_keepStopsOnlyWhileTheyAreStillNearby() = runTest(testDispatcher) {
         val start = HelsinkiCenter
         val locationRepository = FakeLocationRepository(fixAt(start))
         val repository = FakeNearbyTransitRepository(
@@ -150,6 +151,13 @@ class ExploreViewModelLocationTest {
 
         assertEquals(2, repository.forceRefreshCalls.size)
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
+
+        // Four moves of about 220 m leave the 800 m area around the loaded stops.
+        for (step in 2..4) {
+            locationRepository.setState(fixAt(start.copy(latitude = start.latitude + 0.002 * step)))
+            advanceUntilIdle()
+        }
+        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Error)
     }
 
     @Test
@@ -191,6 +199,8 @@ class ExploreViewModelLocationTest {
 private class SlowNearbyTransitRepository(private val delayMillis: Long) : NearbyTransitRepository {
     var finishedLoads = 0
         private set
+    var lastLoadedLatitude = 0.0
+        private set
 
     override suspend fun getNearbyTransit(
         latitude: Double,
@@ -200,6 +210,7 @@ private class SlowNearbyTransitRepository(private val delayMillis: Long) : Nearb
     ): Result<NearbyTransitData> {
         delay(delayMillis)
         finishedLoads++
+        lastLoadedLatitude = latitude
         return Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems()))
     }
 }

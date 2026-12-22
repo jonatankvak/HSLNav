@@ -100,6 +100,7 @@ class ExploreViewModel internal constructor(
     private val localState = MutableStateFlow(ExploreLocalState())
     private var loadJob: Job? = null
     private var nearbyTransitPosition = HelsinkiCenter
+    private var loadedStopsPosition = HelsinkiCenter
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
     // screen never replaces a player's progress with the new-player placeholder.
@@ -189,12 +190,14 @@ class ExploreViewModel internal constructor(
         val movedMeters = position.distanceMetersTo(nearbyTransitPosition)
         if (movedMeters < NearbyReloadDistanceMeters) return
 
-        // On a short move the current stops are still nearby, so they stay visible while reloading.
-        val keepCurrentStops = movedMeters < DefaultSearchRadiusMeters
         // Let a running load finish, or a fast ride on a slow network would cancel every one of them.
-        if (keepCurrentStops && loadJob?.isActive == true) return
+        // The next fix, a few seconds later, loads the new position.
+        val isShortMove = locationState is LocationState.Fix && movedMeters < DefaultSearchRadiusMeters
+        if (isShortMove && loadJob?.isActive == true) return
 
         nearbyTransitPosition = position
+        // Stops loaded close by are still nearby, so they stay visible while reloading.
+        val keepCurrentStops = position.distanceMetersTo(loadedStopsPosition) < DefaultSearchRadiusMeters
         loadNearbyTransit(forceRefresh = false, keepCurrentStops = keepCurrentStops)
     }
 
@@ -218,6 +221,7 @@ class ExploreViewModel internal constructor(
                     forceRefresh = forceRefresh,
                 )
             }
+            if (result.isSuccess) loadedStopsPosition = position
             localState.update { current ->
                 if (keepCurrentStops &&
                     result.isFailure &&
