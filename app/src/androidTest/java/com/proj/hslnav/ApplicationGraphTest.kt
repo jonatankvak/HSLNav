@@ -3,6 +3,7 @@ package com.proj.hslnav
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.apollographql.apollo.ApolloClient
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
+import com.proj.hslnav.core.location.LocationRepository
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
@@ -26,12 +27,17 @@ class ApplicationGraphTest {
 
     @Inject lateinit var apolloClientB: ApolloClient
 
+    @Inject lateinit var locationRepositoryA: LocationRepository
+
+    @Inject lateinit var locationRepositoryB: LocationRepository
+
     @Before
     fun inject() = hiltRule.inject()
 
     @Test
-    fun repositoryAndApolloClientAreProcessSingletons() {
+    fun repositoriesAndApolloClientAreProcessSingletons() {
         assertSame(repositoryA, repositoryB)
+        assertSame(locationRepositoryA, locationRepositoryB)
         assertSame(apolloClientA, apolloClientB)
     }
 }

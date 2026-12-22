@@ -37,15 +37,24 @@ tasks.register("detektBaseline") {
 }
 
 val allowedProjectDependencies = mapOf(
-    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database", ":core:maps"),
-    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:maps"),
+    ":app" to setOf(
+        ":feature:explore",
+        ":core:designsystem",
+        ":core:data",
+        ":core:network",
+        ":core:database",
+        ":core:location",
+        ":core:maps",
+    ),
+    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:location", ":core:maps"),
     ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
     ":core:database" to emptySet(),
     ":core:network" to emptySet(),
     ":core:designsystem" to emptySet(),
+    ":core:location" to setOf(":core:model"),
     ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),
-    ":core:testing" to setOf(":core:model", ":core:data"),
+    ":core:testing" to setOf(":core:model", ":core:data", ":core:location"),
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
@@ -185,6 +194,19 @@ tasks.register("verifyModuleBoundaries") {
                     }
                 }
         }
+
+        subprojects
+            .filter { it.path != ":core:location" }
+            .forEach { subproject ->
+                subproject.configurations
+                    .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
+                    .forEach { compileClasspath ->
+                        check("com.google.android.gms" !in compileClasspath.resolvedModuleGroups()) {
+                            "${subproject.path} exposes Play Services on ${compileClasspath.name}; " +
+                                "only :core:location may use it."
+                        }
+                    }
+            }
 
         val productionClasspathNames = setOf(
             "debugCompileClasspath",

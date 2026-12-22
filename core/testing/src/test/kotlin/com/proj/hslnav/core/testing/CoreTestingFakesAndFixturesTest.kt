@@ -1,10 +1,12 @@
 package com.proj.hslnav.core.testing
 
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.PlayerLevel
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
+import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
@@ -206,5 +208,17 @@ class CoreTestingFakesAndFixturesTest {
             journey.visitedStops.map { it.visitedAtEpochMillis },
             journey.path.map { it.recordedAtEpochMillis },
         )
+    }
+
+    @Test
+    fun fakeLocationRepository_emitsConfiguredStatesAndCountsRefreshes() = runTest {
+        val repository = FakeLocationRepository()
+        assertEquals(LocationState.Locating, repository.observeLocation().first())
+
+        repository.setState(LocationState.PermissionRequired)
+        repository.refresh()
+
+        assertEquals(LocationState.PermissionRequired, repository.observeLocation().first())
+        assertEquals(1, repository.refreshCallCount)
     }
 }
