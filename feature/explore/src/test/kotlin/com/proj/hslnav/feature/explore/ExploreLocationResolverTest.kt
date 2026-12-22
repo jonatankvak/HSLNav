@@ -1,9 +1,8 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
-import com.proj.hslnav.core.model.Territory
+import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
@@ -12,11 +11,7 @@ import org.junit.Test
 class ExploreLocationResolverTest {
 
     private val resolver = ExploreLocationResolver(
-        territoryRepository = object : TerritoryRepository {
-            override fun getTerritories(): List<Territory> = emptyList()
-
-            override fun findTerritory(position: GeoPoint): Territory? = null
-        },
+        territoryRepository = FakeTerritoryRepository(),
     )
 
     @Test

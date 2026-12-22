@@ -47,6 +47,10 @@ gradlePlugin {
             id = "hslnav.android.compose"
             implementationClass = "HslAndroidComposeConventionPlugin"
         }
+        register("androidFeature") {
+            id = "hslnav.android.feature"
+            implementationClass = "HslAndroidFeatureConventionPlugin"
+        }
         register("kotlinLibrary") {
             id = "hslnav.kotlin.library"
             implementationClass = "HslKotlinLibraryConventionPlugin"

@@ -1,0 +1,22 @@
+package com.proj.hslnav.core.testing.fakes
+
+import com.proj.hslnav.core.data.territory.TerritoryMatcher
+import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.Territory
+
+class FakeTerritoryRepository(
+    territories: List<Territory> = emptyList(),
+) : TerritoryRepository {
+    @Volatile
+    private var territories: List<Territory> = territories.toList()
+
+    fun setTerritories(territories: List<Territory>) {
+        this.territories = territories.toList()
+    }
+
+    override fun getTerritories(): List<Territory> = territories
+
+    override fun findTerritory(position: GeoPoint): Territory? =
+        TerritoryMatcher.findTerritory(position, territories)
+}
