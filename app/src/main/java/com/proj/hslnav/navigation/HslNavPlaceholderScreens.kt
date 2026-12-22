@@ -87,14 +87,14 @@ internal fun JourneysPlaceholderScreen(
             )
             Spacer(modifier = Modifier.height(HslNavDimens.Space12))
             Text(
-                text = "Journey recording is up next",
+                text = "Journey history is up next",
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.inkPrimary,
             )
             Spacer(modifier = Modifier.height(HslNavDimens.Space8))
             Text(
-                text = "Record live or simulated HSL Journeys to reveal Stops, Stations, " +
-                    "and Territories across the HSL Service Area.",
+                text = "You can already play a simulated journey to reveal Stops, Stations, " +
+                    "and Territories on your map.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = colors.inkSecondary,
             )

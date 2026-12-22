@@ -49,6 +49,7 @@ android {
 
 dependencies {
     implementation(project(":feature:explore"))
+    implementation(project(":feature:journey"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))
     implementation(project(":core:network"))
@@ -66,7 +67,9 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.serialization.json)
+    androidTestImplementation(project(":core:model"))
     androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)
     androidTestImplementation(libs.androidx.lifecycle.viewmodel.compose)
     androidTestImplementation(libs.androidx.hilt.navigation.compose)

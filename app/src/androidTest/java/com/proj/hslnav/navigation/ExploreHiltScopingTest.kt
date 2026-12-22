@@ -1,6 +1,5 @@
 package com.proj.hslnav.navigation
 
-import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -60,10 +59,8 @@ class ExploreHiltScopingTest {
         composeRule.setContent {
             HslNavTheme {
                 val navController = rememberNavController()
-                val snackbarHostState = remember { SnackbarHostState() }
                 HslNavAppShell(
                     navController = navController,
-                    snackbarHostState = snackbarHostState,
                     graphBuilder = {
                         composable<ExploreDestination> {
                             ExploreHiltHarness(
