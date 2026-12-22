@@ -25,8 +25,8 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.viewmodel.compose.viewModel
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
@@ -34,10 +34,10 @@ import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.launch
 
 @Composable
-fun ExploreRoute(
+internal fun ExploreRoute(
     onStartJourney: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ExploreViewModel = viewModel(),
+    viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
 
