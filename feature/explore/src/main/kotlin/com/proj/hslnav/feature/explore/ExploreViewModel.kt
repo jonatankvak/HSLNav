@@ -53,6 +53,11 @@ private data class ExploreLocalState(
     val recenterRequest: Int = 0,
 )
 
+private fun ExploreLocalState.withNearbyLoading() = copy(
+    nearbyTransitState = NearbyTransitUiState.Loading,
+    selectedStopId = null,
+)
+
 private data class ExploreProgressionState(
     val progression: PlayerProgression,
     val territoryOverlays: List<TerritoryOverlay>,
@@ -180,6 +185,7 @@ class ExploreViewModel internal constructor(
     }
 
     fun onRetry() {
+        localState.update { it.withNearbyLoading() }
         loadNearbyTransit(forceRefresh = true)
     }
 
@@ -197,21 +203,15 @@ class ExploreViewModel internal constructor(
 
         nearbyTransitPosition = position
         // Stops loaded close by are still nearby, so they stay visible while reloading.
-        val keepCurrentStops = position.distanceMetersTo(loadedStopsPosition) < DefaultSearchRadiusMeters
-        loadNearbyTransit(forceRefresh = false, keepCurrentStops = keepCurrentStops)
+        if (position.distanceMetersTo(loadedStopsPosition) >= DefaultSearchRadiusMeters) {
+            localState.update { it.withNearbyLoading() }
+        }
+        loadNearbyTransit(forceRefresh = false)
     }
 
-    private fun loadNearbyTransit(forceRefresh: Boolean, keepCurrentStops: Boolean = false) {
+    private fun loadNearbyTransit(forceRefresh: Boolean) {
         loadJob?.cancel()
         val position = nearbyTransitPosition
-        if (!keepCurrentStops) {
-            localState.update {
-                it.copy(
-                    nearbyTransitState = NearbyTransitUiState.Loading,
-                    selectedStopId = null,
-                )
-            }
-        }
         loadJob = viewModelScope.launch {
             val result = withContext(dispatchers.io) {
                 nearbyTransitRepository.getNearbyTransit(
@@ -223,10 +223,8 @@ class ExploreViewModel internal constructor(
             }
             if (result.isSuccess) loadedStopsPosition = position
             localState.update { current ->
-                if (keepCurrentStops &&
-                    result.isFailure &&
-                    current.nearbyTransitState is NearbyTransitUiState.Content
-                ) {
+                val hasStops = current.nearbyTransitState is NearbyTransitUiState.Content
+                if (result.isFailure && hasStops) {
                     current
                 } else {
                     current.copy(nearbyTransitState = result.toNearbyTransitUiState())
