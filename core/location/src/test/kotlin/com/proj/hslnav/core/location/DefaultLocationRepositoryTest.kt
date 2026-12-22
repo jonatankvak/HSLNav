@@ -1,11 +1,9 @@
 package com.proj.hslnav.core.location
 
 import com.proj.hslnav.core.location.internal.DefaultLocationRepository
-import com.proj.hslnav.core.location.internal.LocationAccess
 import com.proj.hslnav.core.location.internal.LocationAccessChecker
 import com.proj.hslnav.core.location.internal.LocationClient
 import com.proj.hslnav.core.location.internal.LocationClientException
-import com.proj.hslnav.core.location.internal.LocationPermission
 import com.proj.hslnav.core.location.internal.LocationUpdate
 import com.proj.hslnav.core.model.GeoPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -33,8 +31,8 @@ class DefaultLocationRepositoryTest {
 
     @Test
     fun missingPermissionIsReportedWithoutRequestingUpdates() = runTest {
-        accessChecker.permission = LocationPermission.NONE
-        accessChecker.isProviderEnabled = false
+        accessChecker.permissionGranted = false
+        accessChecker.locationEnabled = false
 
         collectStates()
 
@@ -44,10 +42,10 @@ class DefaultLocationRepositoryTest {
 
     @Test
     fun permissionGrantedWhileCollectingIsPickedUpOnRefresh() = runTest {
-        accessChecker.permission = LocationPermission.NONE
+        accessChecker.permissionGranted = false
         collectStates()
 
-        accessChecker.permission = LocationPermission.PRECISE
+        accessChecker.permissionGranted = true
         repository.refresh()
         runCurrent()
 
@@ -56,44 +54,27 @@ class DefaultLocationRepositoryTest {
     }
 
     @Test
-    fun approximatePermissionYieldsFixesAndUpgradingToPreciseRestartsTheRequest() = runTest {
-        accessChecker.permission = LocationPermission.APPROXIMATE
-        collectStates()
-        client.send(reading(accuracyMeters = 2_000f))
-        runCurrent()
-
-        assertEquals(listOf(LocationState.Locating, fix(accuracyMeters = 2_000f)), states)
-
-        accessChecker.permission = LocationPermission.PRECISE
-        repository.refresh()
-        runCurrent()
-
-        assertEquals(2, client.requestCount)
-        assertEquals(1, client.activeRequests)
-    }
-
-    @Test
     fun providerToggledWhileCollectingIsPickedUpOnRefresh() = runTest {
-        accessChecker.isProviderEnabled = false
+        accessChecker.locationEnabled = false
         collectStates()
         assertEquals(listOf(LocationState.ProviderDisabled), states)
         assertEquals(0, client.requestCount)
 
-        accessChecker.isProviderEnabled = true
+        accessChecker.locationEnabled = true
         repository.refresh()
         runCurrent()
         assertEquals(LocationState.Locating, states.last())
         assertEquals(1, client.activeRequests)
 
         client.send(reading())
-        accessChecker.isProviderEnabled = false
+        accessChecker.locationEnabled = false
         runCurrent()
         repository.refresh()
         runCurrent()
         assertEquals(listOf(fix(), LocationState.ProviderDisabled), states.takeLast(2))
         assertEquals(0, client.activeRequests)
 
-        accessChecker.isProviderEnabled = true
+        accessChecker.locationEnabled = true
         repository.refresh()
         runCurrent()
         assertEquals(LocationState.Locating, states.last())
@@ -257,10 +238,12 @@ class DefaultLocationRepositoryTest {
 }
 
 private class FakeLocationAccessChecker : LocationAccessChecker {
-    var permission = LocationPermission.PRECISE
-    var isProviderEnabled = true
+    var permissionGranted = true
+    var locationEnabled = true
 
-    override fun currentAccess() = LocationAccess(permission, isProviderEnabled)
+    override fun hasPermission() = permissionGranted
+
+    override fun isLocationEnabled() = locationEnabled
 }
 
 private class FakeLocationClient : LocationClient {

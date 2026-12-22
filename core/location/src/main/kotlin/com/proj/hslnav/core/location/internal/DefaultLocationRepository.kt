@@ -34,10 +34,9 @@ internal class DefaultLocationRepository @Inject constructor(
     override fun observeLocation(): Flow<LocationState> =
         refreshRequests
             .flatMapLatest {
-                val access = accessChecker.currentAccess()
                 when {
-                    access.permission == LocationPermission.NONE -> flowOf(LocationState.PermissionRequired)
-                    !access.isProviderEnabled -> flowOf(LocationState.ProviderDisabled)
+                    !accessChecker.hasPermission() -> flowOf(LocationState.PermissionRequired)
+                    !accessChecker.isLocationEnabled() -> flowOf(LocationState.ProviderDisabled)
                     else -> locationUpdates()
                 }
             }

@@ -6,7 +6,8 @@ import android.content.ContextWrapper
 import android.content.pm.PackageManager
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
-import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 
@@ -16,14 +17,14 @@ class AndroidLocationAccessCheckerTest {
     private val checker = AndroidLocationAccessChecker(context)
 
     @Test
-    fun permissionsMapToApproximateAndPreciseAccess() {
-        assertEquals(LocationPermission.NONE, checker.currentAccess().permission)
+    fun approximateOrPreciseAccessCountsAsPermission() {
+        assertFalse(checker.hasPermission())
 
         context.grantedPermissions = setOf(Manifest.permission.ACCESS_COARSE_LOCATION)
-        assertEquals(LocationPermission.APPROXIMATE, checker.currentAccess().permission)
+        assertTrue(checker.hasPermission())
 
-        context.grantedPermissions += Manifest.permission.ACCESS_FINE_LOCATION
-        assertEquals(LocationPermission.PRECISE, checker.currentAccess().permission)
+        context.grantedPermissions = setOf(Manifest.permission.ACCESS_FINE_LOCATION)
+        assertTrue(checker.hasPermission())
     }
 }
 
