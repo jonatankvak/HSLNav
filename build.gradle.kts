@@ -57,32 +57,44 @@ tasks.register("verifyModuleBoundaries") {
     description = "Fails when a module adds a project dependency outside the approved graph."
 
     doLast {
-        val productionDependencyConfigurations = setOf(
-            "api",
-            "implementation",
-            "compileOnly",
-            "runtimeOnly",
-            "debugImplementation",
-            "releaseImplementation",
-        )
-        val testDependencyConfigurations = setOf(
-            "testImplementation",
-            "testCompileOnly",
-            "testRuntimeOnly",
-            "androidTestImplementation",
-            "androidTestCompileOnly",
-            "androidTestRuntimeOnly",
-        )
-        val allDeclaredDependencyConfigurations =
-            productionDependencyConfigurations + testDependencyConfigurations
+        val dependencySuffixes = listOf("api", "implementation", "compileOnly", "runtimeOnly")
 
-        fun org.gradle.api.Project.projectDependencyPaths(configurationNames: Set<String>): Set<String> =
+        fun String.isDependencyDeclarationConfiguration(): Boolean =
+            dependencySuffixes.any { suffix ->
+                equals(suffix, ignoreCase = false) ||
+                    endsWith(suffix.replaceFirstChar(Char::uppercaseChar))
+            }
+
+        fun String.isTestDependencyConfiguration(): Boolean =
+            isDependencyDeclarationConfiguration() &&
+                (startsWith("test") || startsWith("androidTest"))
+
+        fun String.isProductionDependencyConfiguration(): Boolean =
+            isDependencyDeclarationConfiguration() &&
+                !startsWith("test") &&
+                !startsWith("androidTest")
+
+        fun org.gradle.api.Project.projectDependencyPaths(predicate: (String) -> Boolean): Set<String> =
             configurations
-                .filter { it.name in configurationNames }
+                .filter { predicate(it.name) }
                 .flatMap { configuration ->
                     configuration.dependencies
                         .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
                         .map { dependency -> dependency.path }
+                }
+                .toSet()
+
+        fun org.gradle.api.artifacts.Configuration.resolvedProjectPaths(): Set<String> =
+            incoming.resolutionResult.allComponents
+                .mapNotNull {
+                    (it.id as? org.gradle.api.artifacts.component.ProjectComponentIdentifier)?.projectPath
+                }
+                .toSet()
+
+        fun org.gradle.api.artifacts.Configuration.resolvedModuleGroups(): Set<String> =
+            incoming.resolutionResult.allComponents
+                .mapNotNull {
+                    (it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.group
                 }
                 .toSet()
 
@@ -96,7 +108,7 @@ tasks.register("verifyModuleBoundaries") {
         allowedProjectDependencies.forEach { (sourcePath, allowedProductionTargets) ->
             val sourceProject = project(sourcePath)
             val actualProductionTargets =
-                sourceProject.projectDependencyPaths(productionDependencyConfigurations)
+                sourceProject.projectDependencyPaths(String::isProductionDependencyConfiguration)
             val productionViolations = actualProductionTargets - allowedProductionTargets
             check(productionViolations.isEmpty()) {
                 "$sourcePath has forbidden production project dependencies: " +
@@ -106,7 +118,8 @@ tasks.register("verifyModuleBoundaries") {
             val allowedTestTargets = allowedProductionTargets +
                 allowedTestOnlyProjectDependencies[sourcePath].orEmpty() +
                 if (sourcePath.startsWith(":feature:")) setOf(":core:testing") else emptySet()
-            val actualTestTargets = sourceProject.projectDependencyPaths(testDependencyConfigurations)
+            val actualTestTargets =
+                sourceProject.projectDependencyPaths(String::isTestDependencyConfiguration)
             val testViolations = actualTestTargets - allowedTestTargets
             check(testViolations.isEmpty()) {
                 "$sourcePath has forbidden test project dependencies: " +
@@ -118,7 +131,7 @@ tasks.register("verifyModuleBoundaries") {
             .filter { it.path != ":core:testing" }
             .forEach { subproject ->
                 val leakedTestingDeps = subproject
-                    .projectDependencyPaths(productionDependencyConfigurations)
+                    .projectDependencyPaths(String::isProductionDependencyConfiguration)
                     .filter { it == ":core:testing" }
                 check(leakedTestingDeps.isEmpty()) {
                     "${subproject.path} must only depend on :core:testing in test configurations."
@@ -129,7 +142,7 @@ tasks.register("verifyModuleBoundaries") {
             .filter { it.path.startsWith(":feature:") }
             .forEach { featureProject ->
                 val featureTargets = featureProject
-                    .projectDependencyPaths(allDeclaredDependencyConfigurations)
+                    .projectDependencyPaths(String::isDependencyDeclarationConfiguration)
                     .filter { targetPath -> targetPath.startsWith(":feature:") }
                     .toSet()
                 check(featureTargets.isEmpty()) {
@@ -138,44 +151,59 @@ tasks.register("verifyModuleBoundaries") {
                 }
             }
 
-        val classpathChecks = subprojects
-            .filter { it.path.startsWith(":feature:") }
-            .associate { it.path to "debugCompileClasspath" } +
-            mapOf(":core:data" to "debugCompileClasspath")
+        val forbiddenGroups = setOf(
+            "com.apollographql.apollo",
+            "com.apollographql.cache",
+            "androidx.room",
+        )
+        fun String.isForbiddenImplementationGroup(): Boolean =
+            forbiddenGroups.any { forbidden -> this == forbidden || startsWith("$forbidden.") }
 
-        classpathChecks.forEach { (projectPath, configurationName) ->
-            val isFeature = projectPath.startsWith(":feature:")
-            val componentNames = project(projectPath).configurations
-                .getByName(configurationName)
-                .incoming.resolutionResult.allComponents
-                .map { it.id.displayName }
-            val forbidden = componentNames.filter { componentName ->
-                (componentName.contains("project :core:network") && isFeature) ||
-                    (componentName.contains("project :core:database") && isFeature) ||
-                    componentName.contains("project :core:testing") ||
-                    componentName.contains("com.apollographql.apollo") ||
-                    componentName.contains("com.apollographql.cache") ||
-                    componentName.contains("androidx.room")
-            }
-            check(forbidden.isEmpty()) {
-                "$projectPath leaks forbidden implementation or test-only details onto its compile classpath: " +
-                    forbidden.sorted().joinToString()
-            }
+        val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
+        val encapsulationProjects = subprojects
+            .filter { it.path.startsWith(":feature:") } +
+            project(":core:data")
+
+        encapsulationProjects.forEach { targetProject ->
+            val isFeature = targetProject.path.startsWith(":feature:")
+            targetProject.configurations
+                .filter { it.name in compileClasspathNames && it.isCanBeResolved }
+                .forEach { compileClasspath ->
+                    val resolvedProjects = compileClasspath.resolvedProjectPaths()
+                    val forbiddenProjects = buildList {
+                        if (isFeature && ":core:network" in resolvedProjects) add(":core:network")
+                        if (isFeature && ":core:database" in resolvedProjects) add(":core:database")
+                        if (":core:testing" in resolvedProjects) add(":core:testing")
+                    }
+                    val leakedGroups = compileClasspath.resolvedModuleGroups()
+                        .filter(String::isForbiddenImplementationGroup)
+                        .sorted()
+                    val violations = forbiddenProjects + leakedGroups
+                    check(violations.isEmpty()) {
+                        "${targetProject.path} leaks forbidden implementation details onto ${compileClasspath.name}: " +
+                            violations.joinToString()
+                    }
+                }
         }
 
+        val productionClasspathNames = setOf(
+            "debugCompileClasspath",
+            "debugRuntimeClasspath",
+            "releaseCompileClasspath",
+            "releaseRuntimeClasspath",
+            "compileClasspath",
+            "runtimeClasspath",
+        )
         subprojects
             .filter { it.path != ":core:testing" }
             .forEach { subproject ->
-                val compileClasspath = subproject.configurations.findByName("debugCompileClasspath")
-                    ?: subproject.configurations.findByName("compileClasspath")
-                    ?: return@forEach
-                val leakedTesting = compileClasspath.incoming.resolutionResult.allComponents
-                    .map { it.id.displayName }
-                    .filter { it.contains("project :core:testing") }
-                check(leakedTesting.isEmpty()) {
-                    "${subproject.path} leaks :core:testing onto ${compileClasspath.name}: " +
-                        leakedTesting.sorted().joinToString()
-                }
+                subproject.configurations
+                    .filter { it.name in productionClasspathNames && it.isCanBeResolved }
+                    .forEach { classpath ->
+                        check(":core:testing" !in classpath.resolvedProjectPaths()) {
+                            "${subproject.path} leaks :core:testing onto ${classpath.name}."
+                        }
+                    }
             }
     }
 }

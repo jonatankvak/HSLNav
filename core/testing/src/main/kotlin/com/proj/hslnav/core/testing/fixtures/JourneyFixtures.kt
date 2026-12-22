@@ -11,16 +11,17 @@ fun sampleJourney(
     id: String = "sim-metro-1",
     title: String = "Metro Central Loop",
     source: JourneySource = JourneySource.SIMULATED,
-    visitedStops: List<JourneyVisitedStop> = defaultMetroVisitedStops(),
+    visitedStops: List<JourneyVisitedStop>? = null,
     startedAtEpochMillis: Long = DEFAULT_JOURNEY_START_EPOCH_MILLIS,
 ): Journey {
-    val finishedAtEpochMillis = visitedStops
+    val resolvedStops = visitedStops ?: defaultMetroVisitedStops(startedAtEpochMillis)
+    val finishedAtEpochMillis = resolvedStops
         .maxOfOrNull(JourneyVisitedStop::visitedAtEpochMillis)
         ?.coerceAtLeast(startedAtEpochMillis)
         ?: (startedAtEpochMillis + DEFAULT_JOURNEY_DURATION_MILLIS)
 
-    val path = if (visitedStops.isNotEmpty()) {
-        visitedStops.map { stop ->
+    val path = if (resolvedStops.isNotEmpty()) {
+        resolvedStops.map { stop ->
             JourneyPathPoint(
                 position = stop.stopPosition,
                 recordedAtEpochMillis = stop.visitedAtEpochMillis,
@@ -39,7 +40,7 @@ fun sampleJourney(
         source = source,
         startedAtEpochMillis = startedAtEpochMillis,
         finishedAtEpochMillis = finishedAtEpochMillis,
-        visitedStops = visitedStops,
+        visitedStops = resolvedStops,
         path = path,
     )
 }

@@ -15,21 +15,27 @@ data class ModeStopCatalogRequest(
 class FakeModeStopCatalogRepository(
     initialCatalogs: List<ModeStopCatalog> = emptyList(),
 ) : ModeStopCatalogRepository {
-    private val catalogsFlow = MutableStateFlow(initialCatalogs)
+    private val lock = Any()
+    private val catalogsFlow = MutableStateFlow(initialCatalogs.toList())
 
+    @Volatile
     var catalogFailure: Throwable? = null
+
+    @Volatile
     var refreshFailure: Throwable? = null
 
     private val _catalogRequests = mutableListOf<ModeStopCatalogRequest>()
     val catalogRequests: List<ModeStopCatalogRequest>
-        get() = _catalogRequests.toList()
+        get() = synchronized(lock) { _catalogRequests.toList() }
 
     private val _refreshAllCalls = mutableListOf<Boolean>()
     val refreshAllCalls: List<Boolean>
-        get() = _refreshAllCalls.toList()
+        get() = synchronized(lock) { _refreshAllCalls.toList() }
 
     fun setCatalogs(catalogs: List<ModeStopCatalog>) {
-        catalogsFlow.value = catalogs
+        synchronized(lock) {
+            catalogsFlow.value = catalogs.toList()
+        }
     }
 
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> = catalogsFlow.asStateFlow()
@@ -37,24 +43,25 @@ class FakeModeStopCatalogRepository(
     override suspend fun getModeStopCatalog(
         mode: TrackedMode,
         forceRefresh: Boolean,
-    ): Result<ModeStopCatalog> {
+    ): Result<ModeStopCatalog> = synchronized(lock) {
         _catalogRequests += ModeStopCatalogRequest(mode = mode, forceRefresh = forceRefresh)
         val failure = catalogFailure
         val catalog = catalogsFlow.value.firstOrNull { it.mode == mode }
-        return when {
+        when {
             failure != null -> Result.failure(failure)
             catalog != null -> Result.success(catalog)
             else -> Result.failure(NoSuchElementException("No Mode Stop Catalog configured for $mode."))
         }
     }
 
-    override suspend fun refreshAllModeStopCatalogs(forceRefresh: Boolean): Result<List<ModeStopCatalog>> {
-        _refreshAllCalls += forceRefresh
-        val failure = refreshFailure
-        return if (failure != null) {
-            Result.failure(failure)
-        } else {
-            Result.success(catalogsFlow.value)
+    override suspend fun refreshAllModeStopCatalogs(forceRefresh: Boolean): Result<List<ModeStopCatalog>> =
+        synchronized(lock) {
+            _refreshAllCalls += forceRefresh
+            val failure = refreshFailure
+            if (failure != null) {
+                Result.failure(failure)
+            } else {
+                Result.success(catalogsFlow.value)
+            }
         }
-    }
 }

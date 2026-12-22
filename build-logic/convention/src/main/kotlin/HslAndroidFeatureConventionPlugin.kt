@@ -33,6 +33,7 @@ class HslAndroidFeatureConventionPlugin : Plugin<Project> {
             add("testImplementation", libs.findLibrary("junit").get())
             add("testImplementation", libs.findLibrary("kotlinx-coroutines-test").get())
             add("testImplementation", libs.findLibrary("kotlinx-serialization-json").get())
+            add("androidTestImplementation", project(":core:testing"))
             add("androidTestImplementation", libs.findLibrary("androidx-junit").get())
             add("androidTestImplementation", libs.findLibrary("androidx-espresso-core").get())
             add("androidTestImplementation", composeBom)

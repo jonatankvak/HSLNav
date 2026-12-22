@@ -6,10 +6,13 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Territory
 
 class FakeTerritoryRepository(
-    private var territories: List<Territory> = emptyList(),
+    territories: List<Territory> = emptyList(),
 ) : TerritoryRepository {
+    @Volatile
+    private var territories: List<Territory> = territories.toList()
+
     fun setTerritories(territories: List<Territory>) {
-        this.territories = territories
+        this.territories = territories.toList()
     }
 
     override fun getTerritories(): List<Territory> = territories

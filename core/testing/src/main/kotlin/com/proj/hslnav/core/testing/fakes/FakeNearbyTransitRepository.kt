@@ -11,28 +11,36 @@ data class NearbyTransitRequest(
 )
 
 class FakeNearbyTransitRepository(
-    private var defaultResponse: Result<NearbyTransitData> = Result.success(NearbyTransitData(emptyList())),
+    defaultResponse: Result<NearbyTransitData> = Result.success(NearbyTransitData(emptyList())),
     queuedResponses: List<Result<NearbyTransitData>> = emptyList(),
 ) : NearbyTransitRepository {
+    private val lock = Any()
+    private var defaultResponse: Result<NearbyTransitData> = defaultResponse
     private val responseQueue = ArrayDeque(queuedResponses)
 
     private val _requests = mutableListOf<NearbyTransitRequest>()
     val requests: List<NearbyTransitRequest>
-        get() = _requests.toList()
+        get() = synchronized(lock) { _requests.toList() }
 
     val forceRefreshCalls: List<Boolean>
-        get() = _requests.map(NearbyTransitRequest::forceRefresh)
+        get() = synchronized(lock) { _requests.map(NearbyTransitRequest::forceRefresh) }
 
     fun setDefaultResponse(response: Result<NearbyTransitData>) {
-        defaultResponse = response
+        synchronized(lock) {
+            defaultResponse = response
+        }
     }
 
     fun enqueueResponse(response: Result<NearbyTransitData>) {
-        responseQueue.addLast(response)
+        synchronized(lock) {
+            responseQueue.addLast(response)
+        }
     }
 
     fun enqueueResponses(responses: List<Result<NearbyTransitData>>) {
-        responseQueue.addAll(responses)
+        synchronized(lock) {
+            responseQueue.addAll(responses)
+        }
     }
 
     override suspend fun getNearbyTransit(
@@ -40,13 +48,13 @@ class FakeNearbyTransitRepository(
         longitude: Double,
         radiusMeters: Int,
         forceRefresh: Boolean,
-    ): Result<NearbyTransitData> {
+    ): Result<NearbyTransitData> = synchronized(lock) {
         _requests += NearbyTransitRequest(
             latitude = latitude,
             longitude = longitude,
             radiusMeters = radiusMeters,
             forceRefresh = forceRefresh,
         )
-        return responseQueue.removeFirstOrNull() ?: defaultResponse
+        responseQueue.removeFirstOrNull() ?: defaultResponse
     }
 }
