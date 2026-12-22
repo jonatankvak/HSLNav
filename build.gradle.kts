@@ -37,15 +37,24 @@ tasks.register("detektBaseline") {
 }
 
 val allowedProjectDependencies = mapOf(
-    ":app" to setOf(":feature:explore", ":core:designsystem", ":core:data", ":core:network", ":core:database", ":core:maps"),
-    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:maps"),
+    ":app" to setOf(
+        ":feature:explore",
+        ":core:designsystem",
+        ":core:data",
+        ":core:network",
+        ":core:database",
+        ":core:location",
+        ":core:maps",
+    ),
+    ":feature:explore" to setOf(":core:model", ":core:data", ":core:designsystem", ":core:location", ":core:maps"),
     ":core:data" to setOf(":core:model", ":core:network", ":core:database"),
     ":core:database" to emptySet(),
     ":core:network" to emptySet(),
     ":core:designsystem" to emptySet(),
+    ":core:location" to setOf(":core:model"),
     ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),
-    ":core:testing" to setOf(":core:model", ":core:data"),
+    ":core:testing" to setOf(":core:model", ":core:data", ":core:location"),
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
@@ -155,6 +164,7 @@ tasks.register("verifyModuleBoundaries") {
             "com.apollographql.apollo",
             "com.apollographql.cache",
             "androidx.room",
+            "com.google.android.gms",
         )
         fun String.isForbiddenImplementationGroup(): Boolean =
             forbiddenGroups.any { forbidden -> this == forbidden || startsWith("$forbidden.") }
@@ -162,7 +172,8 @@ tasks.register("verifyModuleBoundaries") {
         val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
         val encapsulationProjects = subprojects
             .filter { it.path.startsWith(":feature:") } +
-            project(":core:data")
+            project(":core:data") +
+            project(":app")
 
         encapsulationProjects.forEach { targetProject ->
             val isFeature = targetProject.path.startsWith(":feature:")
