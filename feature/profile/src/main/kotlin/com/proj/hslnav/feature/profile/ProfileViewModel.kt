@@ -9,6 +9,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -29,14 +30,21 @@ sealed interface ProfileUiState {
 }
 
 @HiltViewModel
-class ProfileViewModel @Inject constructor(
+class ProfileViewModel internal constructor(
     progressionRepository: ProgressionRepository,
     private val journeyRepository: JourneyRepository,
+    computation: CoroutineDispatcher,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        progressionRepository: ProgressionRepository,
+        journeyRepository: JourneyRepository,
+    ) : this(progressionRepository, journeyRepository, Dispatchers.Default)
+
     // Keeps the last progress while the tab is hidden or if loading fails. Opening the tab loads again.
     val uiState: StateFlow<ProfileUiState> = progressionRepository.observeProgression()
         .map<_, ProfileUiState>(ProfileUiState::Content)
-        .flowOn(Dispatchers.Default)
+        .flowOn(computation)
         .catch { error ->
             logger.log(Level.WARNING, "Could not load progress", error)
             if (!hasContent()) emit(ProfileUiState.Error)
@@ -47,6 +55,7 @@ class ProfileViewModel @Inject constructor(
     val resetFailed: StateFlow<Boolean> = _resetFailed.asStateFlow()
 
     fun onResetProgress() {
+        _resetFailed.value = false
         viewModelScope.launch {
             _resetFailed.value = journeyRepository.resetAllJourneys().isFailure
         }

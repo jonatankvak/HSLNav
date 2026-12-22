@@ -8,6 +8,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -25,13 +26,19 @@ sealed interface JourneyHistoryUiState {
 }
 
 @HiltViewModel
-class JourneyHistoryViewModel @Inject constructor(
+class JourneyHistoryViewModel internal constructor(
     progressionRepository: ProgressionRepository,
+    computation: CoroutineDispatcher,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        progressionRepository: ProgressionRepository,
+    ) : this(progressionRepository, Dispatchers.Default)
+
     // Keeps the last history while the tab is hidden or if loading fails. Opening the tab loads again.
     val uiState: StateFlow<JourneyHistoryUiState> = progressionRepository.observeJourneyHistory()
         .map<_, JourneyHistoryUiState>(JourneyHistoryUiState::Content)
-        .flowOn(Dispatchers.Default)
+        .flowOn(computation)
         .catch { error ->
             logger.log(Level.WARNING, "Could not load journey history", error)
             if (!hasContent()) emit(JourneyHistoryUiState.Error)

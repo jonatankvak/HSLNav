@@ -92,8 +92,7 @@ private fun ProgressSections(progression: PlayerProgression, modifier: Modifier 
             Message("Accept your first journey to start discovering stops, Territories, and Achievements.")
         }
         DiscoverySummary(progression)
-        // Empty until the first Mode Stop Catalogs have been loaded.
-        if (progression.modeProgress.isNotEmpty()) ModeBreakdown(progression.modeProgress)
+        ModeBreakdown(progression.modeProgress)
         Territories(progression.territoryProgress)
         Achievements(progression.achievements)
     }

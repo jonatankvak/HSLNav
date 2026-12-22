@@ -109,6 +109,7 @@ class JourneyLoopTest {
 
         openTab("Profile")
         waitForText("Reset all progress")
+        composeRule.onNode(hasText("Journeys") and hasText("1")).assertIsDisplayed()
         composeRule.onNodeWithText("Reset all progress").performScrollTo().performClick()
         composeRule.onNodeWithText("Delete everything").performClick()
         waitForText("0 XP in total")

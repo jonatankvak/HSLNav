@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.profile
 
-import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.PlayerProgression
@@ -10,15 +9,14 @@ import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.awaitCancellation
-import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.job
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -35,23 +33,20 @@ class ProfileViewModelTest {
 
     private val journeyRepository = FakeJourneyRepository()
 
-    private lateinit var viewModel: ProfileViewModel
+    private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
-    fun tearDown() {
-        // Loading runs on a background thread and must be done before the main dispatcher is reset.
-        runBlocking { viewModel.viewModelScope.coroutineContext.job.cancelAndJoin() }
-        Dispatchers.resetMain()
-    }
+    fun tearDown() = Dispatchers.resetMain()
 
     @Test
     fun followsAcceptedJourneysAndReset() = runTest {
-        viewModel = ProfileViewModel(
+        val viewModel = ProfileViewModel(
             DefaultProgressionRepository(journeyRepository, FakeTerritoryRepository(), FakeModeStopCatalogRepository()),
             journeyRepository,
+            dispatcher,
         )
         assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
 
@@ -65,7 +60,7 @@ class ProfileViewModelTest {
 
     @Test
     fun failedReset_isReportedUntilAResetSucceeds() = runTest {
-        viewModel = ProfileViewModel(FakeProgressionRepository(), journeyRepository)
+        val viewModel = ProfileViewModel(FakeProgressionRepository(), journeyRepository, dispatcher)
 
         journeyRepository.resetFailure = IllegalStateException("database unavailable")
         viewModel.onResetProgress()
@@ -78,16 +73,33 @@ class ProfileViewModelTest {
 
     @Test
     fun showsAnErrorWhenNothingCouldBeLoaded() = runTest {
-        viewModel = createViewModel(flow { error("database unavailable") })
+        val viewModel = createViewModel(flow { error("database unavailable") })
 
         assertEquals(ProfileUiState.Error, viewModel.uiState.first { it != ProfileUiState.Loading })
+    }
+
+    @Test
+    fun failureAfterLoading_keepsTheLastProgress() = runTest {
+        val progression = samplePopulatedPlayerProgression()
+        val failure = CompletableDeferred<Nothing>()
+        val viewModel = createViewModel(
+            flow {
+                emit(progression)
+                failure.await()
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+
+        failure.completeExceptionally(IllegalStateException("database unavailable"))
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
     }
 
     @Test
     fun returningToTheTab_showsTheLastProgressWhileLoadingAgain() = runTest {
         val progression = samplePopulatedPlayerProgression()
         var subscriptions = 0
-        viewModel = createViewModel(
+        val viewModel = createViewModel(
             flow {
                 if (subscriptions++ == 0) emit(progression)
                 awaitCancellation()
@@ -110,5 +122,6 @@ class ProfileViewModelTest {
             override fun observeProgression() = progression
         },
         journeyRepository,
+        dispatcher,
     )
 }

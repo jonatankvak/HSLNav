@@ -69,7 +69,8 @@ internal fun JourneyHistoryScreen(
             modifier = Modifier.padding(vertical = HslNavDimens.Space20),
         )
         LazyColumn(modifier = Modifier.weight(1f)) {
-            items(entries, key = { it.journey.id }) { JourneyHistoryRow(it) }
+            // Without keys, the list stays at the top when a new journey is added there.
+            items(entries) { JourneyHistoryRow(it) }
         }
         HslNavPrimaryButton(
             text = "Start journey",

@@ -50,6 +50,18 @@ class JourneyHistoryScreenTest {
     }
 
     @Test
+    fun newJourney_isVisibleAtTheTopOfALongHistory() {
+        val entries = List(30) { JourneyHistoryEntry(sampleSimulatedMetroJourney(id = "journey-$it"), xpEarned = 5) }
+        uiState = JourneyHistoryUiState.Content(entries)
+        showScreen()
+        composeRule.waitForIdle()
+
+        val newJourney = sampleSimulatedMetroJourney(id = "new")
+        uiState = JourneyHistoryUiState.Content(listOf(JourneyHistoryEntry(newJourney, xpEarned = 65)) + entries)
+        composeRule.onNodeWithText("+65 XP", substring = true).assertIsDisplayed()
+    }
+
+    @Test
     fun failedHistory_explainsHowToRetry() {
         uiState = JourneyHistoryUiState.Error
         showScreen()
