@@ -74,8 +74,8 @@ class JourneyLoopTest {
         composeRule.onNodeWithText("Journeys").performClick()
         composeRule.onNodeWithTag(HslNavAppTestTags.JourneysPlaceholder).assertIsDisplayed()
 
-        startSimulatedJourney("Kamppi to Kalasatama")
-        composeRule.onNodeWithText("Finish now").performClick()
+        startSimulatedJourney("Kauppatori to Suomenlinna")
+        waitForText("Review journey")
         composeRule.onNodeWithText("Accept journey").performClick()
         waitForText("Journey complete!")
         composeRule.onNodeWithText("Back to map").performClick()
