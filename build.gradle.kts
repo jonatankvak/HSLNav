@@ -45,6 +45,11 @@ val allowedProjectDependencies = mapOf(
     ":core:designsystem" to emptySet(),
     ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),
+    ":core:testing" to setOf(":core:model", ":core:data"),
+)
+
+val allowedTestOnlyProjectDependencies = mapOf(
+    ":core:data" to setOf(":core:testing"),
 )
 
 tasks.register("verifyModuleBoundaries") {
@@ -52,38 +57,79 @@ tasks.register("verifyModuleBoundaries") {
     description = "Fails when a module adds a project dependency outside the approved graph."
 
     doLast {
-        val declaredDependencyConfigurations = setOf(
+        val productionDependencyConfigurations = setOf(
             "api",
             "implementation",
-            "testImplementation",
-            "androidTestImplementation",
+            "compileOnly",
+            "runtimeOnly",
             "debugImplementation",
+            "releaseImplementation",
         )
-        allowedProjectDependencies.forEach { (sourcePath, allowedTargets) ->
-            val actualTargets = project(sourcePath).configurations
-                .filter { it.name in declaredDependencyConfigurations }
+        val testDependencyConfigurations = setOf(
+            "testImplementation",
+            "testCompileOnly",
+            "testRuntimeOnly",
+            "androidTestImplementation",
+            "androidTestCompileOnly",
+            "androidTestRuntimeOnly",
+        )
+        val allDeclaredDependencyConfigurations =
+            productionDependencyConfigurations + testDependencyConfigurations
+
+        fun org.gradle.api.Project.projectDependencyPaths(configurationNames: Set<String>): Set<String> =
+            configurations
+                .filter { it.name in configurationNames }
                 .flatMap { configuration ->
                     configuration.dependencies
                         .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
                         .map { dependency -> dependency.path }
                 }
                 .toSet()
-            val violations = actualTargets - allowedTargets
-            check(violations.isEmpty()) {
-                "$sourcePath has forbidden project dependencies: ${violations.sorted().joinToString()}"
+
+        val leafSubprojects = subprojects.filter { it.subprojects.isEmpty() }
+        val unregisteredSubprojects = leafSubprojects.map { it.path }.toSet() - allowedProjectDependencies.keys
+        check(unregisteredSubprojects.isEmpty()) {
+            "Subprojects missing from allowedProjectDependencies: " +
+                unregisteredSubprojects.sorted().joinToString()
+        }
+
+        allowedProjectDependencies.forEach { (sourcePath, allowedProductionTargets) ->
+            val sourceProject = project(sourcePath)
+            val actualProductionTargets =
+                sourceProject.projectDependencyPaths(productionDependencyConfigurations)
+            val productionViolations = actualProductionTargets - allowedProductionTargets
+            check(productionViolations.isEmpty()) {
+                "$sourcePath has forbidden production project dependencies: " +
+                    productionViolations.sorted().joinToString()
+            }
+
+            val allowedTestTargets = allowedProductionTargets +
+                allowedTestOnlyProjectDependencies[sourcePath].orEmpty() +
+                if (sourcePath.startsWith(":feature:")) setOf(":core:testing") else emptySet()
+            val actualTestTargets = sourceProject.projectDependencyPaths(testDependencyConfigurations)
+            val testViolations = actualTestTargets - allowedTestTargets
+            check(testViolations.isEmpty()) {
+                "$sourcePath has forbidden test project dependencies: " +
+                    testViolations.sorted().joinToString()
             }
         }
 
         subprojects
+            .filter { it.path != ":core:testing" }
+            .forEach { subproject ->
+                val leakedTestingDeps = subproject
+                    .projectDependencyPaths(productionDependencyConfigurations)
+                    .filter { it == ":core:testing" }
+                check(leakedTestingDeps.isEmpty()) {
+                    "${subproject.path} must only depend on :core:testing in test configurations."
+                }
+            }
+
+        subprojects
             .filter { it.path.startsWith(":feature:") }
             .forEach { featureProject ->
-                val featureTargets = featureProject.configurations
-                    .filter { it.name in declaredDependencyConfigurations }
-                    .flatMap { configuration ->
-                        configuration.dependencies
-                            .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
-                            .map { dependency -> dependency.path }
-                    }
+                val featureTargets = featureProject
+                    .projectDependencyPaths(allDeclaredDependencyConfigurations)
                     .filter { targetPath -> targetPath.startsWith(":feature:") }
                     .toSet()
                 check(featureTargets.isEmpty()) {
@@ -106,14 +152,30 @@ tasks.register("verifyModuleBoundaries") {
             val forbidden = componentNames.filter { componentName ->
                 (componentName.contains("project :core:network") && isFeature) ||
                     (componentName.contains("project :core:database") && isFeature) ||
+                    componentName.contains("project :core:testing") ||
                     componentName.contains("com.apollographql.apollo") ||
                     componentName.contains("com.apollographql.cache") ||
                     componentName.contains("androidx.room")
             }
             check(forbidden.isEmpty()) {
-                "$projectPath leaks network or database implementation details onto its compile classpath: " +
+                "$projectPath leaks forbidden implementation or test-only details onto its compile classpath: " +
                     forbidden.sorted().joinToString()
             }
         }
+
+        subprojects
+            .filter { it.path != ":core:testing" }
+            .forEach { subproject ->
+                val compileClasspath = subproject.configurations.findByName("debugCompileClasspath")
+                    ?: subproject.configurations.findByName("compileClasspath")
+                    ?: return@forEach
+                val leakedTesting = compileClasspath.incoming.resolutionResult.allComponents
+                    .map { it.id.displayName }
+                    .filter { it.contains("project :core:testing") }
+                check(leakedTesting.isEmpty()) {
+                    "${subproject.path} leaks :core:testing onto ${compileClasspath.name}: " +
+                        leakedTesting.sorted().joinToString()
+                }
+            }
     }
 }

@@ -2,17 +2,16 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
-import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.model.NearbyTransitItem
-import com.proj.hslnav.core.model.Territory
-import com.proj.hslnav.core.model.TerritoryPolygon
-import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
+import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
+import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
+import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiTerritory
+import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.StandardTestDispatcher
@@ -46,9 +45,9 @@ class ExploreViewModelTest {
     @Test
     fun init_loadsNearbyTransitAndTerritories() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(listOf(Result.success(NearbyTransitData(sampleItems())))),
+            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
-        val territories = FakeTerritoryRepository(listOf(centralTerritory(), kallioTerritory()))
+        val territories = FakeTerritoryRepository(sampleHelsinkiTerritories())
 
         val viewModel = createViewModel(repository, territories)
         assertEquals(NearbyTransitUiState.Loading, viewModel.uiState.value.nearbyTransitState)
@@ -75,9 +74,9 @@ class ExploreViewModelTest {
     @Test
     fun modeFilter_filtersStopsAndClearsHiddenSelection() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(listOf(Result.success(NearbyTransitData(sampleItems())))),
+            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
         advanceUntilIdle()
 
         viewModel.onSelectStop("HSL:1020601")
@@ -104,14 +103,12 @@ class ExploreViewModelTest {
     @Test
     fun retry_forcesRefreshAndRecoversFromError() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(
-                listOf(
-                    Result.failure(NearbyTransitFailure.Connection(RuntimeException("offline"))),
-                    Result.success(NearbyTransitData(sampleItems())),
-                ),
+            queuedResponses = listOf(
+                Result.failure(NearbyTransitFailure.Connection(RuntimeException("offline"))),
+                Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
             ),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
         advanceUntilIdle()
 
         val errorState = viewModel.uiState.value.nearbyTransitState as NearbyTransitUiState.Error
@@ -128,9 +125,9 @@ class ExploreViewModelTest {
     @Test
     fun emptyResponse_setsEmptyState() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(listOf(Result.success(NearbyTransitData(emptyList())))),
+            defaultResponse = Result.success(NearbyTransitData(emptyList())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
         advanceUntilIdle()
 
         assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
@@ -139,9 +136,9 @@ class ExploreViewModelTest {
     @Test
     fun recenterMap_incrementsCounter() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(listOf(Result.success(NearbyTransitData(emptyList())))),
+            defaultResponse = Result.success(NearbyTransitData(emptyList())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository(emptyList()))
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
         assertEquals(0, viewModel.uiState.value.recenterRequest)
 
         viewModel.onRecenterMap()
@@ -151,18 +148,15 @@ class ExploreViewModelTest {
 
     @Test
     fun deviceLocationUpdates_applyHslGeofenceAndReloadWhenAnchorChanges() = runTest(testDispatcher) {
-        val kallioPoint = GeoPoint(latitude = 60.1840, longitude = 24.9500)
-        val outsideHsl = GeoPoint(latitude = 37.4220, longitude = -122.0841)
+        val kallioPoint = HelsinkiTestCoordinates.Kallio
+        val outsideHsl = HelsinkiTestCoordinates.OutsideHslServiceArea
         val repository = FakeNearbyTransitRepository(
-            responses = ArrayDeque(
-                listOf(
-                    Result.success(NearbyTransitData(sampleItems())),
-                    Result.success(NearbyTransitData(sampleItems())),
-                    Result.success(NearbyTransitData(sampleItems())),
-                ),
-            ),
+            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository(listOf(centralTerritory())))
+        val viewModel = createViewModel(
+            repository,
+            FakeTerritoryRepository(listOf(sampleCentralHelsinkiTerritory())),
+        )
         advanceUntilIdle()
 
         // Default startup without device GPS fix anchors to Central Helsinki in City Preview.
@@ -189,88 +183,4 @@ class ExploreViewModelTest {
         territoryRepository = territories,
         locationResolver = ExploreLocationResolver(territories),
     )
-
-    private fun sampleItems(): List<NearbyTransitItem> = listOf(
-        NearbyTransitItem(
-            location = TransitLocation(
-                id = "HSL:1020601",
-                name = "Rautatientori",
-                position = GeoPoint(latitude = 60.1712, longitude = 24.9414),
-                kind = TransitLocationKind.STATION,
-                modes = setOf(TransitMode.METRO),
-            ),
-            walkingDistanceMeters = 120,
-        ),
-        NearbyTransitItem(
-            location = TransitLocation(
-                id = "HSL:1020450",
-                name = "Lasipalatsi",
-                position = GeoPoint(latitude = 60.1704, longitude = 24.9369),
-                kind = TransitLocationKind.STOP,
-                modes = setOf(TransitMode.TRAM, TransitMode.BUS),
-            ),
-            walkingDistanceMeters = 190,
-        ),
-    )
-
-    private fun centralTerritory(): Territory = Territory(
-        id = "central",
-        name = "Central Helsinki",
-        description = "Central district",
-        targetDiscoveryCount = 16,
-        claimDiscoveryCount = 24,
-        polygons = listOf(
-            TerritoryPolygon(
-                exteriorRing = listOf(
-                    GeoPoint(60.16, 24.92),
-                    GeoPoint(60.18, 24.92),
-                    GeoPoint(60.18, 24.96),
-                    GeoPoint(60.16, 24.96),
-                ),
-            ),
-        ),
-    )
-
-    private fun kallioTerritory(): Territory = Territory(
-        id = "kallio",
-        name = "Kallio & Sörnäinen",
-        description = "Kallio district",
-        targetDiscoveryCount = 12,
-        claimDiscoveryCount = 20,
-        polygons = listOf(
-            TerritoryPolygon(
-                exteriorRing = listOf(
-                    GeoPoint(60.18, 24.94),
-                    GeoPoint(60.19, 24.94),
-                    GeoPoint(60.19, 24.97),
-                    GeoPoint(60.18, 24.97),
-                ),
-            ),
-        ),
-    )
-
-    private class FakeNearbyTransitRepository(
-        private val responses: ArrayDeque<Result<NearbyTransitData>>,
-    ) : NearbyTransitRepository {
-        val forceRefreshCalls = mutableListOf<Boolean>()
-
-        override suspend fun getNearbyTransit(
-            latitude: Double,
-            longitude: Double,
-            radiusMeters: Int,
-            forceRefresh: Boolean,
-        ): Result<NearbyTransitData> {
-            forceRefreshCalls += forceRefresh
-            return responses.removeFirst()
-        }
-    }
-
-    private class FakeTerritoryRepository(
-        private val territories: List<Territory>,
-    ) : TerritoryRepository {
-        override fun getTerritories(): List<Territory> = territories
-
-        override fun findTerritory(position: GeoPoint): Territory? =
-            TerritoryMatcher.findTerritory(position, territories)
-    }
 }
