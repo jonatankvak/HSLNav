@@ -34,7 +34,7 @@ import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.launch
 
 @Composable
-fun ExploreRoute(
+internal fun ExploreRoute(
     onStartJourney: () -> Unit,
     modifier: Modifier = Modifier,
     viewModel: ExploreViewModel = hiltViewModel(),

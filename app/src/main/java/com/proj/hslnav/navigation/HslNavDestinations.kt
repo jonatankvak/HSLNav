@@ -55,7 +55,7 @@ enum class TopLevelDestination(
             HslNavBottomTab.Profile -> Profile
         }
 
-        fun fromRouteClass(routeClass: KClass<*>): TopLevelDestination? =
+        internal fun fromRouteClass(routeClass: KClass<*>): TopLevelDestination? =
             entries.firstOrNull { it.routeClass == routeClass }
 
         fun fromDestination(destination: NavDestination?): TopLevelDestination? =
@@ -74,10 +74,13 @@ enum class TopLevelDestination(
  */
 object HslNavBottomBarPolicy {
     fun shouldShowBottomBar(destination: NavDestination?): Boolean =
-        destination == null || TopLevelDestination.fromDestination(destination)?.showsBottomBar == true
+        destination == null || shouldShowBottomBar(TopLevelDestination.fromDestination(destination))
 
-    fun shouldShowBottomBarForRoute(routeClass: KClass<*>?): Boolean =
-        routeClass == null || TopLevelDestination.fromRouteClass(routeClass)?.showsBottomBar == true
+    internal fun shouldShowBottomBarForRoute(routeClass: KClass<*>?): Boolean =
+        routeClass == null || shouldShowBottomBar(TopLevelDestination.fromRouteClass(routeClass))
+
+    private fun shouldShowBottomBar(topLevel: TopLevelDestination?): Boolean =
+        topLevel?.showsBottomBar == true
 }
 
 /**
