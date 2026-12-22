@@ -5,82 +5,69 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.emitAll
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.retryWhen
-import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.withTimeoutOrNull
 
 internal class DefaultLocationRepository @Inject constructor(
     private val accessChecker: LocationAccessChecker,
     private val client: LocationClient,
 ) : LocationRepository {
-    private val refreshCount = MutableStateFlow(0)
+    /** Every request makes active collectors start over. The first one is replayed to new collectors. */
+    private val refreshRequests =
+        MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+            .apply { tryEmit(Unit) }
 
-    override fun refresh() = refreshCount.update { it + 1 }
+    override fun refresh() {
+        refreshRequests.tryEmit(Unit)
+    }
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeLocation(): Flow<LocationState> =
-        refreshCount
-            .map { accessChecker.currentAccess() }
-            .distinctUntilChanged()
-            .flatMapLatest { access ->
+        refreshRequests
+            .flatMapLatest {
+                val access = accessChecker.currentAccess()
                 when {
                     access.permission == LocationPermission.NONE -> flowOf(LocationState.PermissionRequired)
                     !access.isProviderEnabled -> flowOf(LocationState.ProviderDisabled)
                     else -> locationUpdates()
                 }
             }
-            .distinctUntilChanged()
+            .distinctUntilChanged { old, new ->
+                // Keep showing the last fix while updates restart.
+                old == new || (old is LocationState.Fix && new == LocationState.Locating)
+            }
 
-    private fun locationUpdates(): Flow<LocationState> = flow {
-        // Read when each attempt starts, so a refresh that races with a failure still retries.
-        var refreshCountAtAttempt = refreshCount.value
-        val attempts = flow<LocationState> {
-            refreshCountAtAttempt = refreshCount.value
-            var hasFix = false
-            emitAll(
-                client.locationUpdates().mapNotNull { update ->
-                    when (update) {
-                        LocationUpdate.Started -> LocationState.Locating.takeUnless { hasFix }
-                        is LocationUpdate.Reading -> update.toFixOrNull()?.also { hasFix = true }
-                    }
-                },
-            )
-        }
-
-        emit(LocationState.Locating)
-        // A retry reports Locating only once updates start, so a missing provider does not flicker in the UI.
-        emitAll(
-            attempts.retryWhen { cause, _ ->
-                when (cause) {
-                    is SecurityException -> {
-                        emit(LocationState.PermissionRequired)
-                        awaitRefreshAfter(refreshCountAtAttempt)
-                        true
-                    }
-                    is LocationClientException -> {
-                        emit(LocationState.ProviderDisabled)
-                        withTimeoutOrNull(CLIENT_RETRY_DELAY_MILLIS) {
-                            awaitRefreshAfter(refreshCountAtAttempt)
-                        }
-                        true
-                    }
-                    else -> false
+    private fun locationUpdates(): Flow<LocationState> =
+        client.locationUpdates()
+            .mapNotNull { update ->
+                when (update) {
+                    LocationUpdate.Started -> LocationState.Locating
+                    is LocationUpdate.Reading -> update.toFixOrNull()
                 }
-            },
-        )
-    }
-
-    private suspend fun awaitRefreshAfter(count: Int): Int = refreshCount.first { it != count }
+            }
+            .retryWhen { cause, _ ->
+                if (cause is LocationClientException) {
+                    emit(LocationState.ProviderDisabled)
+                    delay(CLIENT_RETRY_DELAY_MILLIS)
+                    true
+                } else {
+                    false
+                }
+            }
+            .catch { cause ->
+                if (cause !is SecurityException) throw cause
+                emit(LocationState.PermissionRequired)
+            }
+            .onStart { emit(LocationState.Locating) }
 
     /** Drops readings that cannot be placed on the map or whose accuracy is unknown. */
     private fun LocationUpdate.Reading.toFixOrNull(): LocationState.Fix? {

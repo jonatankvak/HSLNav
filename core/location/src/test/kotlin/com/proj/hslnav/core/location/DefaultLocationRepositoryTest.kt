@@ -123,16 +123,24 @@ class DefaultLocationRepositoryTest {
     }
 
     @Test
-    fun refreshLeavesHealthyUpdatesUndisturbed() = runTest {
+    fun refreshRestartsUpdatesAndKeepsTheLastFixUntilANewOne() = runTest {
         collectStates()
         client.send(reading())
         runCurrent()
 
         repository.refresh()
         runCurrent()
+        client.send(LocationUpdate.Started)
+        runCurrent()
 
         assertEquals(listOf(LocationState.Locating, fix()), states)
-        assertEquals(1, client.requestCount)
+        assertEquals(2, client.requestCount)
+        assertEquals(1, client.activeRequests)
+
+        client.send(reading(accuracyMeters = 4f))
+        runCurrent()
+
+        assertEquals(listOf(LocationState.Locating, fix(), fix(accuracyMeters = 4f)), states)
     }
 
     @Test
@@ -201,9 +209,11 @@ class DefaultLocationRepositoryTest {
         repository.refresh()
         runCurrent()
 
+        assertEquals(LocationState.Locating, states.last())
+
+        advanceTimeBy(DefaultLocationRepository.CLIENT_RETRY_DELAY_MILLIS * 2)
         assertEquals(2, client.requestCount)
         assertEquals(1, client.activeRequests)
-        assertEquals(LocationState.ProviderDisabled, states.last())
     }
 
     @Test
