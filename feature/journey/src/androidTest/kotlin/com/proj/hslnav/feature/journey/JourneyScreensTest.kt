@@ -32,6 +32,13 @@ class JourneyScreensTest {
 
     private val simulatedJourneys = BundledSimulatedJourneyAssetSource().simulatedJourneys
     private val ferryJourney = simulatedJourneys.first { it.stops.size == 2 }
+    private val journey = JourneyUiState(ferryJourney, pathIndex = ferryJourney.path.lastIndex).toJourney("journey", 0)
+    private val rewards = ProgressionEngine.summarizeJourneyRewards(
+        priorJourneys = emptyList(),
+        acceptedJourney = journey,
+        territories = sampleHelsinkiTerritories(),
+        modeStopCatalogs = emptyList(),
+    )
 
     @Test
     fun picker_startsASimulatedJourneyButNotLiveGps() {
@@ -78,18 +85,7 @@ class JourneyScreensTest {
 
     @Test
     fun reveal_tapShowsTheFullRewardsImmediately() {
-        val journey = JourneyUiState(ferryJourney, pathIndex = ferryJourney.path.lastIndex).toJourney("journey", 0)
-        val rewards = ProgressionEngine.summarizeJourneyRewards(
-            priorJourneys = emptyList(),
-            acceptedJourney = journey,
-            territories = sampleHelsinkiTerritories(),
-            modeStopCatalogs = emptyList(),
-        )
-        composeRule.mainClock.autoAdvance = false
-        composeRule.setContent {
-            HslNavTheme { JourneyRevealScreen(journey, rewards, onBackToMap = {}) }
-        }
-        composeRule.mainClock.advanceTimeByFrame()
+        showReveal(reducedMotion = false)
         composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertDoesNotExist()
 
         composeRule.onNodeWithText("Journey complete!").performClick()
@@ -97,5 +93,23 @@ class JourneyScreensTest {
         composeRule.mainClock.advanceTimeByFrame()
 
         composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+    }
+
+    @Test
+    fun reveal_withReducedMotionShowsTheFullRewardsWithoutATap() {
+        showReveal(reducedMotion = true)
+
+        composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+    }
+
+    /** Stops the clock after the first frame, before the reveal has had time to play. */
+    private fun showReveal(reducedMotion: Boolean) {
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            HslNavTheme {
+                JourneyRevealScreen(journey, rewards, onBackToMap = {}, reducedMotion = reducedMotion)
+            }
+        }
+        composeRule.mainClock.advanceTimeByFrame()
     }
 }
