@@ -13,7 +13,7 @@ interface LocationRepository {
     /**
      * Re-checks location access and restarts updates for active collectors. Call it after a
      * permission result and on every resume, because access changes are not observed.
-     * The last fix stays current until a new one arrives.
+     * The last fix stays current until a new one arrives or location becomes unavailable.
      */
     fun refresh()
 }

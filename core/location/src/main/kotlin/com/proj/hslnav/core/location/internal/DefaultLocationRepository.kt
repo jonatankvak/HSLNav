@@ -21,7 +21,7 @@ internal class DefaultLocationRepository @Inject constructor(
     private val accessChecker: LocationAccessChecker,
     private val client: LocationClient,
 ) : LocationRepository {
-    /** Every request makes active collectors start over. The first one is replayed to new collectors. */
+    /** Each request makes collectors start over. It is replayed, so new collectors start at once. */
     private val refreshRequests =
         MutableSharedFlow<Unit>(replay = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
             .apply { tryEmit(Unit) }

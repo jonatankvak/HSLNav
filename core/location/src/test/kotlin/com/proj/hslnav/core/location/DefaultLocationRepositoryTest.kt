@@ -85,11 +85,18 @@ class DefaultLocationRepositoryTest {
         assertEquals(LocationState.Locating, states.last())
         assertEquals(1, client.activeRequests)
 
+        client.send(reading())
         accessChecker.isProviderEnabled = false
+        runCurrent()
         repository.refresh()
         runCurrent()
-        assertEquals(LocationState.ProviderDisabled, states.last())
+        assertEquals(listOf(fix(), LocationState.ProviderDisabled), states.takeLast(2))
         assertEquals(0, client.activeRequests)
+
+        accessChecker.isProviderEnabled = true
+        repository.refresh()
+        runCurrent()
+        assertEquals(LocationState.Locating, states.last())
     }
 
     @Test
