@@ -145,7 +145,7 @@ private val savedJourney = Journey(
     finishedAtEpochMillis = 2_000L,
     visitedStops = listOf(
         JourneyVisitedStop(
-            stopId = "HSL:1020601",
+            stopId = "HSL:1000103",
             stopName = "Rautatientori",
             stopPosition = GeoPoint(60.1712, 24.9414),
             stopKind = TransitLocationKind.STATION,

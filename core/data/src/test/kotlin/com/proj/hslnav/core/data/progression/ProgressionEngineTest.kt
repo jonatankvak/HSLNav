@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.progression
 
 import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
+import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.model.GeoPoint
@@ -56,24 +57,24 @@ class ProgressionEngineTest {
     @Test
     fun childStopsGroupUnderParentStationOnceWhilePreservingExactStopIds() {
         val kamppiPlatform1 = JourneyVisitedStop(
-            stopId = "HSL:1020601",
+            stopId = "HSL:1040601",
             stopName = "Kamppi platform 1",
             stopPosition = GeoPoint(60.1689, 24.9317),
             stopKind = TransitLocationKind.STOP,
             modes = setOf(TransitMode.METRO),
             visitedAtEpochMillis = 1_000L,
-            parentStationId = "HSL:1000002",
+            parentStationId = "HSL:1000102",
             parentStationName = "Kamppi",
             parentStationPosition = GeoPoint(60.1689, 24.9317),
         )
         val kamppiPlatform2 = JourneyVisitedStop(
-            stopId = "HSL:1020602",
+            stopId = "HSL:1040602",
             stopName = "Kamppi platform 2",
             stopPosition = GeoPoint(60.1690, 24.9318),
             stopKind = TransitLocationKind.STOP,
             modes = setOf(TransitMode.BUS),
             visitedAtEpochMillis = 1_200L,
-            parentStationId = "HSL:1000002",
+            parentStationId = "HSL:1000102",
             parentStationName = "Kamppi",
             parentStationPosition = GeoPoint(60.1689, 24.9317),
         )
@@ -87,11 +88,11 @@ class ProgressionEngineTest {
         val progression = ProgressionEngine.derive(listOf(journey), territories, modeStopCatalogs)
 
         assertEquals(1, progression.discoveredLocationCount)
-        val kamppi = progression.discoveries.getValue("HSL:1000002")
+        val kamppi = progression.discoveries.getValue("HSL:1000102")
         assertEquals("Kamppi", kamppi.location.name)
         assertEquals(TransitLocationKind.STATION, kamppi.location.kind)
         assertEquals(setOf(TransitMode.METRO, TransitMode.BUS), kamppi.location.modes)
-        assertEquals(setOf("HSL:1020601", "HSL:1020602"), kamppi.exactStopIds)
+        assertEquals(setOf("HSL:1040601", "HSL:1040602"), kamppi.exactStopIds)
         assertEquals("central-helsinki", kamppi.territoryId)
         assertEquals(1, kamppi.visitCount)
 
@@ -126,13 +127,13 @@ class ProgressionEngineTest {
 
     @Test
     fun repeatRideEarnsRepeatJourneyXpWithoutDoubleCountingDiscoveries() {
-        val kamppi = metroStationStop("HSL:1020601", "HSL:1000002", "Kamppi", 60.1689, 24.9317, 1_000L)
+        val kamppi = metroStationStop("HSL:1040601", "HSL:1000102", "Kamppi", 60.1689, 24.9317, 1_000L)
         val firstJourney = journey("j-1", 1_000L, 2_000L, listOf(kamppi))
         val repeatJourney = journey(
             "j-2",
             3_000L,
             4_000L,
-            listOf(kamppi.copy(stopId = "HSL:1020602", visitedAtEpochMillis = 3_100L)),
+            listOf(kamppi.copy(stopId = "HSL:1040602", visitedAtEpochMillis = 3_100L)),
         )
 
         val reward = ProgressionEngine.summarizeJourneyRewards(
@@ -143,7 +144,7 @@ class ProgressionEngineTest {
         )
 
         assertTrue(reward.newlyDiscoveredLocations.isEmpty())
-        assertEquals(listOf("HSL:1000002"), reward.repeatVisitLocations.map { it.id })
+        assertEquals(listOf("HSL:1000102"), reward.repeatVisitLocations.map { it.id })
         assertEquals(0, reward.discoveryXp)
         assertEquals(ProgressionEngine.REPEAT_JOURNEY_XP, reward.repeatJourneyXp)
         assertEquals(5, reward.totalXpEarned)
@@ -161,9 +162,9 @@ class ProgressionEngineTest {
             startedAt = 1_000L,
             finishedAt = 2_000L,
             stops = listOf(
-                metroStationStop("HSL:1020601", "HSL:1000002", "Kamppi", 60.1689, 24.9317, 1_100L),
-                metroStationStop("HSL:1020603", "HSL:1000001", "Rautatientori", 60.1712, 24.9414, 1_400L),
-                metroStationStop("HSL:1020605", "HSL:1000011", "Ruoholahti", 60.1632, 24.9154, 1_800L),
+                metroStationStop("HSL:1040601", "HSL:1000102", "Kamppi", 60.1689, 24.9317, 1_100L),
+                metroStationStop("HSL:1020601", "HSL:1000103", "Rautatientori", 60.1712, 24.9414, 1_400L),
+                metroStationStop("HSL:1201601", "HSL:1000101", "Ruoholahti", 60.1632, 24.9154, 1_800L),
             ),
         )
         val afterFirst = ProgressionEngine.derive(listOf(centralJourney), territories, modeStopCatalogs)
@@ -188,16 +189,16 @@ class ProgressionEngineTest {
             startedAt = 5_000L,
             finishedAt = 6_000L,
             stops = listOf(
-                standaloneStop("HSL:1000201", "Suomenlinna (päälaituri)", 60.1489, 24.9841, TransitMode.FERRY, 5_100L),
+                standaloneStop("HSL:1520702", "Suomenlinna (päälaituri)", 60.1489, 24.9841, TransitMode.FERRY, 5_100L),
                 standaloneStop(
-                    "HSL:1000202",
+                    "HSL:1520703",
                     "Suomenlinna (huoltolaituri)",
                     60.1465,
                     24.9912,
                     TransitMode.FERRY,
                     5_300L,
                 ),
-                standaloneStop("HSL:1000204", "Kruunuvuorenranta", 60.1665, 25.0125, TransitMode.FERRY, 5_600L),
+                standaloneStop("HSL:1080702", "Kruunuvuorenranta", 60.1665, 25.0125, TransitMode.FERRY, 5_600L),
             ),
         )
         val reward2 = ProgressionEngine.summarizeJourneyRewards(
@@ -229,8 +230,8 @@ class ProgressionEngineTest {
             startedAt = 8_000L,
             finishedAt = 9_000L,
             stops = listOf(
-                metroStationStop("HSL:1020607", "HSL:1000004", "Hakaniemi", 60.1795, 24.9506, 8_100L),
-                metroStationStop("HSL:1020609", "HSL:1000010", "Itäkeskus", 60.2098, 25.0777, 8_500L),
+                metroStationStop("HSL:1111601", "HSL:1000105", "Hakaniemi", 60.1795, 24.9506, 8_100L),
+                metroStationStop("HSL:1453601", "HSL:1000111", "Itäkeskus", 60.2098, 25.0777, 8_500L),
             ),
         )
         val afterThird = ProgressionEngine.derive(
@@ -249,6 +250,35 @@ class ProgressionEngineTest {
     }
 
     @Test
+    fun offlineSimulatedJourneyCountsOnlyTowardsItsOwnMode() {
+        BundledSimulatedJourneyAssetSource().simulatedJourneys.forEach { simulated ->
+            val visitedStops = simulated.stops.map { stop ->
+                JourneyVisitedStop(
+                    stopId = stop.location.id,
+                    stopName = stop.location.name,
+                    stopPosition = stop.location.position,
+                    stopKind = stop.location.kind,
+                    modes = stop.location.modes,
+                    visitedAtEpochMillis = 1_500L,
+                    parentStationId = stop.parentStation?.id,
+                    parentStationName = stop.parentStation?.name,
+                    parentStationPosition = stop.parentStation?.position,
+                )
+            }
+            val progression = ProgressionEngine.derive(
+                journeys = listOf(journey(simulated.id, 1_000L, 2_000L, visitedStops)),
+                territories = territories,
+                modeStopCatalogs = modeStopCatalogs,
+            )
+
+            progression.modeProgress.forEach { progress ->
+                val expected = if (progress.mode.transitMode == simulated.mode) simulated.stops.size else 0
+                assertEquals(expected, progress.discoveredCount)
+            }
+        }
+    }
+
+    @Test
     fun levelCurveScalesMonotonicallyWithExpectedThresholds() {
         assertEquals(1, ProgressionEngine.levelForXp(0).level)
         assertEquals(1, ProgressionEngine.levelForXp(49).level)
@@ -262,21 +292,21 @@ class ProgressionEngineTest {
     @Test
     fun trackedNetworkCountsDeduplicateSharedHubsAndExcludeUntrackedBusStops() {
         val sharedHub = com.proj.hslnav.core.model.TransitLocation(
-            id = "HSL:1000001",
+            id = "HSL:1000103",
             name = "Rautatientori",
             position = GeoPoint(60.1712, 24.9414),
             kind = TransitLocationKind.STATION,
             modes = setOf(TransitMode.METRO, TransitMode.COMMUTER_RAIL),
         )
         val metroOnly = com.proj.hslnav.core.model.TransitLocation(
-            id = "HSL:1000002",
+            id = "HSL:1000102",
             name = "Kamppi",
             position = GeoPoint(60.1689, 24.9317),
             kind = TransitLocationKind.STATION,
             modes = setOf(TransitMode.METRO),
         )
         val railOnly = com.proj.hslnav.core.model.TransitLocation(
-            id = "HSL:1000003",
+            id = "HSL:1000202",
             name = "Pasila",
             position = GeoPoint(60.1986, 24.9336),
             kind = TransitLocationKind.STATION,
@@ -301,7 +331,7 @@ class ProgressionEngineTest {
             startedAt = 1_000L,
             finishedAt = 2_000L,
             stops = listOf(
-                metroStationStop("HSL:1020603", "HSL:1000001", "Rautatientori", 60.1712, 24.9414, 1_100L),
+                metroStationStop("HSL:1020601", "HSL:1000103", "Rautatientori", 60.1712, 24.9414, 1_100L),
                 standaloneStop("HSL:bus-1", "Bus stop 1", 60.1700, 24.9350, TransitMode.BUS, 1_400L),
                 standaloneStop("HSL:bus-2", "Bus stop 2", 60.1705, 24.9360, TransitMode.BUS, 1_600L),
                 standaloneStop("HSL:bus-3", "Bus stop 3", 60.1710, 24.9370, TransitMode.BUS, 1_800L),

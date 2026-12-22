@@ -80,7 +80,7 @@ private fun defaultMetroVisitedStops(
     startedAtEpochMillis: Long = DEFAULT_JOURNEY_START_EPOCH_MILLIS,
 ): List<JourneyVisitedStop> {
     val kamppiPlatform = sampleTransitLocation(
-        id = "HSL:1020602",
+        id = "HSL:1040601",
         name = "Kamppi platform 1",
         position = HelsinkiTestCoordinates.Kamppi,
         kind = TransitLocationKind.STOP,

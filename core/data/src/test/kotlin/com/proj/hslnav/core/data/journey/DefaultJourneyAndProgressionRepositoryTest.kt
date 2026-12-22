@@ -56,13 +56,13 @@ class DefaultJourneyAndProgressionRepositoryTest {
             finishedAtEpochMillis = 20_000L,
             visitedStops = listOf(
                 JourneyVisitedStop(
-                    stopId = "HSL:1020601",
+                    stopId = "HSL:1040601",
                     stopName = "Kamppi platform 1",
                     stopPosition = GeoPoint(60.1689, 24.9317),
                     stopKind = TransitLocationKind.STOP,
                     modes = setOf(TransitMode.METRO),
                     visitedAtEpochMillis = 12_000L,
-                    parentStationId = "HSL:1000002",
+                    parentStationId = "HSL:1000102",
                     parentStationName = "Kamppi",
                     parentStationPosition = GeoPoint(60.1689, 24.9317),
                 ),
@@ -74,7 +74,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
         )
 
         val previewRewards = progressionRepository.summarizeJourneyRewards(acceptedJourney)
-        assertEquals(listOf("HSL:1000002"), previewRewards.newlyDiscoveredLocations.map { it.id })
+        assertEquals(listOf("HSL:1000102"), previewRewards.newlyDiscoveredLocations.map { it.id })
         assertEquals(55, previewRewards.totalXpEarned)
         assertTrue(previewRewards.leveledUp)
 
@@ -84,8 +84,8 @@ class DefaultJourneyAndProgressionRepositoryTest {
         assertEquals(previewRewards, revealRewards)
 
         val savedJourney = journeyRepository.getJourneyById("sim-metro-1")
-        assertEquals("HSL:1020601", savedJourney?.visitedStops?.single()?.stopId)
-        assertEquals("HSL:1000002", savedJourney?.visitedStops?.single()?.parentStationId)
+        assertEquals("HSL:1040601", savedJourney?.visitedStops?.single()?.stopId)
+        assertEquals("HSL:1000102", savedJourney?.visitedStops?.single()?.parentStationId)
 
         val populatedProgression = progressionRepository.getCurrentProgression()
         assertEquals(1, populatedProgression.journeysCount)

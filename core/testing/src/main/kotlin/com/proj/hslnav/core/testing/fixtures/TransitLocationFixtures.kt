@@ -11,7 +11,7 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 
 fun sampleTransitLocation(
-    id: String = "HSL:1020601",
+    id: String = "HSL:1000103",
     name: String = "Rautatientori",
     position: GeoPoint = HelsinkiTestCoordinates.Rautatientori,
     kind: TransitLocationKind = TransitLocationKind.STATION,
@@ -25,7 +25,7 @@ fun sampleTransitLocation(
 )
 
 fun rautatientoriStation(): TransitLocation = sampleTransitLocation(
-    id = "HSL:1020601",
+    id = "HSL:1000103",
     name = "Rautatientori",
     position = HelsinkiTestCoordinates.Rautatientori,
     kind = TransitLocationKind.STATION,
@@ -33,7 +33,7 @@ fun rautatientoriStation(): TransitLocation = sampleTransitLocation(
 )
 
 fun kamppiStation(): TransitLocation = sampleTransitLocation(
-    id = "HSL:1000002",
+    id = "HSL:1000102",
     name = "Kamppi",
     position = HelsinkiTestCoordinates.Kamppi,
     kind = TransitLocationKind.STATION,
@@ -41,7 +41,7 @@ fun kamppiStation(): TransitLocation = sampleTransitLocation(
 )
 
 fun lasipalatsiStop(): TransitLocation = sampleTransitLocation(
-    id = "HSL:1020450",
+    id = "HSL:1020444",
     name = "Lasipalatsi",
     position = HelsinkiTestCoordinates.Lasipalatsi,
     kind = TransitLocationKind.STOP,
@@ -49,7 +49,7 @@ fun lasipalatsiStop(): TransitLocation = sampleTransitLocation(
 )
 
 fun pasilaStation(): TransitLocation = sampleTransitLocation(
-    id = "HSL:1000003",
+    id = "HSL:1000202",
     name = "Pasila",
     position = HelsinkiTestCoordinates.Pasila,
     kind = TransitLocationKind.STATION,
@@ -57,7 +57,7 @@ fun pasilaStation(): TransitLocation = sampleTransitLocation(
 )
 
 fun kauppatoriFerryStop(): TransitLocation = sampleTransitLocation(
-    id = "HSL:1020605",
+    id = "HSL:1030701",
     name = "Kauppatori",
     position = HelsinkiTestCoordinates.Kauppatori,
     kind = TransitLocationKind.STOP,
