@@ -10,6 +10,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -17,12 +18,17 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.AlertDialogDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -58,8 +64,6 @@ internal fun JourneyRoute(
     }
 
     if (uiState.isFinished) {
-        // Leaving while the save is running would hide whether the journey was kept.
-        BackHandler(enabled = uiState.isSaving) {}
         JourneyReviewScreen(
             uiState = uiState,
             onStopKeptChange = viewModel::onStopKeptChange,
@@ -177,6 +181,19 @@ internal fun JourneyReviewScreen(
     modifier: Modifier = Modifier,
 ) {
     val journey = uiState.simulatedJourney
+    var isConfirmingDiscard by rememberSaveable { mutableStateOf(false) }
+    // Leaving while the save is running would hide whether the journey was kept.
+    BackHandler { isConfirmingDiscard = !uiState.isSaving }
+    if (isConfirmingDiscard) {
+        DiscardJourneyDialog(
+            onDiscard = {
+                isConfirmingDiscard = false
+                onDiscard()
+            },
+            onKeepReviewing = { isConfirmingDiscard = false },
+        )
+    }
+
     JourneyScreenLayout(
         modifier = modifier,
         footer = {
@@ -201,7 +218,7 @@ internal fun JourneyReviewScreen(
             )
             HslNavSecondaryButton(
                 text = "Discard",
-                onClick = onDiscard,
+                onClick = { isConfirmingDiscard = true },
                 enabled = !uiState.isSaving,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -241,6 +258,38 @@ internal fun JourneyReviewScreen(
             }
         }
     }
+}
+
+@Composable
+private fun DiscardJourneyDialog(
+    onDiscard: () -> Unit,
+    onKeepReviewing: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    AlertDialog(
+        onDismissRequest = onKeepReviewing,
+        title = { Text("Discard this journey?") },
+        text = { Text("Its stops will not be added to your map.") },
+        confirmButton = {
+            Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+                HslNavPrimaryButton(
+                    text = "Keep reviewing",
+                    onClick = onKeepReviewing,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                HslNavSecondaryButton(
+                    text = "Discard journey",
+                    onClick = onDiscard,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+        },
+        containerColor = colors.surface,
+        titleContentColor = colors.inkPrimary,
+        textContentColor = colors.inkSecondary,
+        modifier = modifier.border(HslNavDimens.BorderStrong, colors.borderStrong, AlertDialogDefaults.shape),
+    )
 }
 
 private fun formatElapsed(elapsedMillis: Long): String {

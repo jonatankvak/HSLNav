@@ -107,13 +107,21 @@ class JourneyLoopTest {
     }
 
     @Test
-    fun discardingInReview_savesNothingAndReturnsToThePicker() {
+    fun leavingReview_asksBeforeDiscardingTheJourney() {
         startSimulatedJourney("Kamppi to Kalasatama")
         composeRule.onNodeWithText("Finish now").performClick()
-        composeRule.onNodeWithText("Discard").performClick()
+        waitForText("Review journey")
 
+        Espresso.pressBack()
+        waitForText("Discard this journey?")
+        composeRule.onNodeWithText("Keep reviewing").performClick()
+        composeRule.onNodeWithText("Discard this journey?").assertDoesNotExist()
+        composeRule.onNodeWithText("Review journey").assertIsDisplayed()
+
+        composeRule.onNodeWithText("Discard").performClick()
+        composeRule.onNodeWithText("Discard journey").performClick()
         waitForText("Kamppi to Kalasatama")
-        composeRule.onNodeWithText("Discard").assertDoesNotExist()
+        composeRule.onNodeWithText("Review journey").assertDoesNotExist()
         assertTrue(runBlocking { journeyRepository.getJourneys() }.isEmpty())
     }
 
