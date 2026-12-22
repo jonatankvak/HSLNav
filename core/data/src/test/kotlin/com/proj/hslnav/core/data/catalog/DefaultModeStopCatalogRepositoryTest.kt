@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.catalog
 
+import android.database.SQLException
 import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
 import com.proj.hslnav.core.model.ModeStopCatalogSource
@@ -303,6 +304,37 @@ class DefaultModeStopCatalogRepositoryTest {
         fetchedModes.clear()
         repository.refreshAllModeStopCatalogs(forceRefresh = true).getOrThrow()
         assertEquals(NetworkTrackedMode.entries.toSet(), fetchedModes.toSet())
+    }
+
+    @Test
+    fun cacheStorageFailuresStillServeRemoteOrBundledCatalogs() = runTest {
+        val brokenCache = object : ModeStopCatalogApiCache {
+            override fun observeModeStopCatalogLocations() =
+                MutableStateFlow<Map<String, List<CachedModeStopCatalogLocation>>>(emptyMap())
+
+            override suspend fun getModeStopCatalogLocations(
+                trackedMode: String,
+            ): List<CachedModeStopCatalogLocation> = throw SQLException("disk read failed")
+
+            override suspend fun replaceModeStopCatalog(
+                trackedMode: String,
+                locations: List<CachedModeStopCatalogLocation>,
+            ): Unit = throw SQLException("disk full")
+        }
+        val workingRemote = object : ModeStopCatalogRemoteSource {
+            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
+                sampleRemoteCatalog(mode, locationId = "HSL:${mode.name}")
+        }
+        val offlineRemote = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException()))
+
+        val online = DefaultModeStopCatalogRepository(workingRemote, brokenCache, bundledAssetSource)
+            .refreshAllModeStopCatalogs().getOrThrow()
+        val offline = DefaultModeStopCatalogRepository(offlineRemote, brokenCache, bundledAssetSource)
+            .refreshAllModeStopCatalogs().getOrThrow()
+
+        assertEquals(TrackedMode.entries.size, online.size)
+        assertTrue(online.all { it.source == ModeStopCatalogSource.REMOTE })
+        assertTrue(offline.all { it.source == ModeStopCatalogSource.OFFLINE_FALLBACK })
     }
 
     private fun sampleRemoteCatalog(

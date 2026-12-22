@@ -3,6 +3,7 @@ package com.proj.hslnav.navigation
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
@@ -13,6 +14,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
@@ -91,11 +93,17 @@ class ExploreHiltScopingTest {
 
         // Mutate ViewModel state, switch through Journeys -> Profile -> Explore, confirm retention
         composeRule.runOnIdle { navScopedVm.onRecenterMap() }
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            navScopedVm.uiState.value.recenterRequest == 1
+        }
         composeRule.onNode(hasText("Journeys") and isSelectable()).performClick()
         composeRule.onNode(hasText("Profile") and isSelectable()).performClick()
         composeRule.onNode(hasText("Explore") and isSelectable()).performClick()
         composeRule.onNodeWithText("ExploreHiltReady").assertIsDisplayed()
 
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            latestResolvedVm?.uiState?.value?.recenterRequest == 1
+        }
         composeRule.runOnIdle {
             assertSame(navScopedVm, latestResolvedVm)
             assertEquals(1, latestResolvedVm?.uiState?.value?.recenterRequest)
@@ -130,6 +138,8 @@ class ExploreHiltScopingTest {
         viewModel: ExploreViewModel = hiltViewModel(),
     ) {
         onResolved(viewModel)
+        val uiState by viewModel.uiState.collectAsStateWithLifecycle()
         Text(text = "ExploreHiltReady", modifier = modifier)
+        checkNotNull(uiState)
     }
 }

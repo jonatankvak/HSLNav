@@ -6,6 +6,10 @@ plugins {
 
 android {
     namespace = "com.proj.hslnav.core.data"
+    testOptions {
+        // Lets JVM tests construct framework exceptions such as android.database.SQLException.
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 dependencies {

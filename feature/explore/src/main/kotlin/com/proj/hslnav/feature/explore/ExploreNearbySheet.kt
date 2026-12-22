@@ -57,8 +57,9 @@ internal val NearbySheetPeekHeight: Dp = 176.dp
 @Composable
 internal fun ExploreNearbySheetContent(
     items: List<NearbyTransitItem>,
+    discoveredLocationIds: Set<String>,
     selectedStopId: String?,
-    progress: SimulatedExplorationProgress,
+    progress: ExploreProgressUiModel,
     expanded: Boolean,
     maxSheetHeight: Dp,
     onToggleExpand: () -> Unit,
@@ -70,9 +71,7 @@ internal fun ExploreNearbySheetContent(
         topStart = HslNavDimens.RadiusSheet,
         topEnd = HslNavDimens.RadiusSheet,
     )
-    val undiscoveredCount = items.indices.count { index ->
-        !ExploreUiState.isSimulatedDiscovered(items[index].location.id, index)
-    }
+    val undiscoveredCount = items.count { it.location.id !in discoveredLocationIds }
 
     Column(
         modifier = modifier
@@ -121,10 +120,11 @@ internal fun ExploreNearbySheetContent(
                 itemsIndexed(
                     items = items,
                     key = { _, item -> item.location.id },
+                    contentType = { _, _ -> "nearby_stop" },
                 ) { index, item ->
                     NearbyStopListRow(
                         item = item,
-                        discovered = ExploreUiState.isSimulatedDiscovered(item.location.id, index),
+                        discovered = item.location.id in discoveredLocationIds,
                         selected = item.location.id == selectedStopId,
                         showBottomDivider = index < items.lastIndex,
                         onClick = { onSelectStop(item.location.id) },
@@ -191,10 +191,15 @@ private fun NearbySheetHeader(
 
 @Composable
 private fun CompactNetworkProgressStrip(
-    progress: SimulatedExplorationProgress,
+    progress: ExploreProgressUiModel,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
+    val summaryText = if (progress.trackedNetworkTotalCount > 0) {
+        "${progress.trackedNetworkDiscoveredCount} / ${progress.trackedNetworkTotalCount} stops"
+    } else {
+        "${progress.discoveredLocationsCount} discovered"
+    }
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space4),
@@ -211,7 +216,7 @@ private fun CompactNetworkProgressStrip(
                 maxLines = 1,
             )
             HslNavTabularText(
-                text = "${progress.discoveredStopsCount} / ${progress.totalAreaStopsCount} stops",
+                text = summaryText,
                 style = MaterialTheme.typography.labelMedium.copy(
                     fontFamily = SpaceGroteskFontFamily,
                     fontWeight = FontWeight.Bold,

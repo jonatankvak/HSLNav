@@ -90,6 +90,11 @@ object ProgressionEngine {
         val finalDiscoveries = discoveriesById.mapValues { (_, mutable) -> mutable.toImmutable() }
         val territoryProgress = buildTerritoryProgress(territories, finalDiscoveries)
         val modeProgress = buildModeProgress(modeStopCatalogs, finalDiscoveries)
+        val trackedNetworkLocationIds = modeStopCatalogs.flatMapTo(hashSetOf()) { catalog ->
+            catalog.locations.map(TransitLocation::id)
+        }
+        val trackedNetworkDiscoveredCount = trackedNetworkLocationIds.count { id -> id in finalDiscoveries }
+        val trackedNetworkTotalCount = trackedNetworkLocationIds.size
         val achievements = buildAchievements(
             journeysCount = journeysProcessed,
             discoveries = finalDiscoveries,
@@ -121,6 +126,8 @@ object ProgressionEngine {
             activeSuggestedChallenge = activeChallenge,
             level = level,
             totalXp = totalXp,
+            trackedNetworkDiscoveredCount = trackedNetworkDiscoveredCount,
+            trackedNetworkTotalCount = trackedNetworkTotalCount,
         )
     }
 

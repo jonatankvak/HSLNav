@@ -79,7 +79,7 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun populatedState_rendersHierarchyAndTriggersStartJourney() {
+    fun newPlayerState_rendersLevelOneZeroXpFirstChallengeAndAccessibleControls() {
         var startedJourney = false
         var recentered = false
         var selectedFilter: TransitMode? = null
@@ -89,6 +89,25 @@ class ExploreScreenTest {
                 ExploreScreen(
                     uiState = ExploreUiState(
                         nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop())),
+                        progress = ExploreProgressUiModel(
+                            playerLevel = 1,
+                            totalXp = 0,
+                            xpIntoCurrentLevel = 0,
+                            xpNeededForNextLevel = 50,
+                            discoveredLocationsCount = 0,
+                            trackedNetworkDiscoveredCount = 0,
+                            trackedNetworkTotalCount = 106,
+                            territoryDiscoveredCount = 0,
+                            territoryClaimCount = 8,
+                            activeChallenge = ExploreSuggestedChallengeUiModel(
+                                id = "challenge-first-journey",
+                                title = "Take your first journey",
+                                description = "Record or simulate a Helsinki transit journey to begin your map.",
+                                currentCount = 0,
+                                targetCount = 1,
+                                xpReward = 20,
+                            ),
+                        ),
                     ),
                     onSelectModeFilter = { selectedFilter = it },
                     onSelectStop = {},
@@ -103,10 +122,14 @@ class ExploreScreenTest {
 
         composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.LevelPill).assertIsDisplayed()
+        composeRule.onNodeWithText("LV 1 · 0 XP", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 8").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
         composeRule.onNodeWithText("Network explored").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 106 stops").assertIsDisplayed()
         composeRule.onNodeWithText("Suggested challenge", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Take your first journey").assertIsDisplayed()
 
         // Verify >= 48dp accessible touch targets on key controls
         composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton)
@@ -130,6 +153,92 @@ class ExploreScreenTest {
         assertTrue("Expected >= 48dp touch height, got $touchHeightDp", touchHeightDp >= 48.dp)
         tramChip.performClick()
         assertEquals(TransitMode.TRAM, selectedFilter)
+    }
+
+    @Test
+    fun populatedProgressionState_rendersLiveLevelXpAndDiscoveredStopBadge() {
+        val stop = sampleStop()
+
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        nearbyTransitState = NearbyTransitUiState.Content(listOf(stop)),
+                        discoveredLocationIds = setOf(stop.location.id),
+                        selectedStopId = stop.location.id,
+                        progress = ExploreProgressUiModel(
+                            playerLevel = 3,
+                            totalXp = 175,
+                            xpIntoCurrentLevel = 50,
+                            xpNeededForNextLevel = 100,
+                            discoveredLocationsCount = 6,
+                            trackedNetworkDiscoveredCount = 6,
+                            trackedNetworkTotalCount = 106,
+                            territoryDiscoveredCount = 4,
+                            territoryClaimCount = 8,
+                            activeChallenge = ExploreSuggestedChallengeUiModel(
+                                id = "challenge-discover-8",
+                                title = "Discover 8 transit locations",
+                                description = "Expand your personal map.",
+                                currentCount = 6,
+                                targetCount = 8,
+                                xpReward = 40,
+                            ),
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("LV 3 · 175 XP", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
+        composeRule.onNodeWithText("6 / 106 stops").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
+        composeRule.onNodeWithText("Discovered").assertIsDisplayed()
+    }
+
+    @Test
+    fun allChallengesCompletedState_rendersGracefulCompletedFallbackCard() {
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop())),
+                        progress = ExploreProgressUiModel(
+                            playerLevel = 5,
+                            totalXp = 410,
+                            xpIntoCurrentLevel = 60,
+                            xpNeededForNextLevel = 150,
+                            discoveredLocationsCount = 15,
+                            trackedNetworkDiscoveredCount = 15,
+                            trackedNetworkTotalCount = 106,
+                            territoryDiscoveredCount = 8,
+                            territoryClaimCount = 8,
+                            activeChallenge = null,
+                            hasCompletedAllChallenges = true,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
+        composeRule.onNodeWithText("All challenges complete").assertIsDisplayed()
+        composeRule.onNodeWithText("Helsinki network explorer").assertIsDisplayed()
     }
 
     @Test

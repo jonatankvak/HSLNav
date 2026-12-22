@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.catalog
 
+import android.database.SQLException
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -16,6 +17,8 @@ import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -59,7 +62,7 @@ class DefaultModeStopCatalogRepository internal constructor(
         mode: TrackedMode,
         forceRefresh: Boolean,
     ): Result<ModeStopCatalog> {
-        val cached = apiCache.getModeStopCatalogLocations(mode.name)
+        val cached = readCache(mode)
         val now = clockMillis()
         if (!forceRefresh && cached.isFreshAt(now)) {
             return Result.success(cached.toCachedModeStopCatalog(mode))
@@ -70,10 +73,7 @@ class DefaultModeStopCatalogRepository internal constructor(
             val writeTime = clockMillis()
             val domainLocations = remote.entries.toGroupedTransitLocations()
             if (domainLocations.isNotEmpty()) {
-                apiCache.replaceModeStopCatalog(
-                    trackedMode = mode.name,
-                    locations = domainLocations.map { it.toCachedEntry(mode, writeTime) },
-                )
+                writeCache(mode, domainLocations.map { it.toCachedEntry(mode, writeTime) })
                 Result.success(
                     ModeStopCatalog(
                         mode = mode,
@@ -106,6 +106,25 @@ class DefaultModeStopCatalogRepository internal constructor(
         return Result.success(refreshed)
     }
 
+    // The API cache is disposable (ADR-0003): storage failures must not fail a catalog read.
+    private suspend fun readCache(mode: TrackedMode): List<CachedModeStopCatalogLocation> = try {
+        apiCache.getModeStopCatalogLocations(mode.name)
+    } catch (error: SQLException) {
+        logger.log(Level.WARNING, "Reading the ${mode.name} stop catalog cache failed", error)
+        emptyList()
+    }
+
+    private suspend fun writeCache(
+        mode: TrackedMode,
+        locations: List<CachedModeStopCatalogLocation>,
+    ) {
+        try {
+            apiCache.replaceModeStopCatalog(trackedMode = mode.name, locations = locations)
+        } catch (error: SQLException) {
+            logger.log(Level.WARNING, "Writing the ${mode.name} stop catalog cache failed", error)
+        }
+    }
+
     private fun fallbackCatalog(
         mode: TrackedMode,
         cached: List<CachedModeStopCatalogLocation>,
@@ -122,6 +141,10 @@ class DefaultModeStopCatalogRepository internal constructor(
         updatedAtEpochMillis = 0L,
         source = ModeStopCatalogSource.OFFLINE_FALLBACK,
     )
+
+    private companion object {
+        val logger: Logger = Logger.getLogger("ModeStopCatalogRepository")
+    }
 }
 
 private fun List<NetworkModeStopCatalogEntry>.toGroupedTransitLocations(): List<TransitLocation> =

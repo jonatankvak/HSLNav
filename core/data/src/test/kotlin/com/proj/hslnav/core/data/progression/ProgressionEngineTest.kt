@@ -234,6 +234,69 @@ class ProgressionEngineTest {
         assertEquals(4, ProgressionEngine.levelForXp(225).level)
         assertEquals(5, ProgressionEngine.levelForXp(350).level)
     }
+
+    @Test
+    fun trackedNetworkCountsDeduplicateSharedHubsAndExcludeUntrackedBusStops() {
+        val sharedHub = com.proj.hslnav.core.model.TransitLocation(
+            id = "HSL:1000001",
+            name = "Rautatientori",
+            position = GeoPoint(60.1712, 24.9414),
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.METRO, TransitMode.COMMUTER_RAIL),
+        )
+        val metroOnly = com.proj.hslnav.core.model.TransitLocation(
+            id = "HSL:1000002",
+            name = "Kamppi",
+            position = GeoPoint(60.1689, 24.9317),
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.METRO),
+        )
+        val railOnly = com.proj.hslnav.core.model.TransitLocation(
+            id = "HSL:1000003",
+            name = "Pasila",
+            position = GeoPoint(60.1986, 24.9336),
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.COMMUTER_RAIL),
+        )
+        val overlappingCatalogs = listOf(
+            ModeStopCatalog(
+                mode = TrackedMode.METRO,
+                locations = listOf(sharedHub, metroOnly),
+                updatedAtEpochMillis = 0L,
+                source = ModeStopCatalogSource.CACHE,
+            ),
+            ModeStopCatalog(
+                mode = TrackedMode.COMMUTER_RAIL,
+                locations = listOf(sharedHub, railOnly),
+                updatedAtEpochMillis = 0L,
+                source = ModeStopCatalogSource.CACHE,
+            ),
+        )
+        val journey = journey(
+            id = "j-hub-and-bus",
+            startedAt = 1_000L,
+            finishedAt = 2_000L,
+            stops = listOf(
+                metroStationStop("HSL:1020603", "HSL:1000001", "Rautatientori", 60.1712, 24.9414, 1_100L),
+                standaloneStop("HSL:bus-1", "Bus stop 1", 60.1700, 24.9350, TransitMode.BUS, 1_400L),
+                standaloneStop("HSL:bus-2", "Bus stop 2", 60.1705, 24.9360, TransitMode.BUS, 1_600L),
+                standaloneStop("HSL:bus-3", "Bus stop 3", 60.1710, 24.9370, TransitMode.BUS, 1_800L),
+            ),
+        )
+
+        val progression = ProgressionEngine.derive(
+            journeys = listOf(journey),
+            territories = territories,
+            modeStopCatalogs = overlappingCatalogs,
+        )
+
+        // 4 total personal discoveries (1 hub + 3 bus stops), but only 3 unique tracked-network
+        // locations (Rautatientori counted once across Metro + Rail) with 1 discovered.
+        assertEquals(4, progression.discoveredLocationCount)
+        assertEquals(1, progression.trackedNetworkDiscoveredCount)
+        assertEquals(3, progression.trackedNetworkTotalCount)
+        assertTrue(progression.trackedNetworkDiscoveredCount <= progression.trackedNetworkTotalCount)
+    }
 }
 
 private fun metroStationStop(
