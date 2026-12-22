@@ -1,5 +1,6 @@
 package com.proj.hslnav.feature.explore
 
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
@@ -27,7 +28,7 @@ class ExploreLocationResolverTest {
         assertTrue(resolver.isInsideHslServiceArea(kerava))
         assertTrue(resolver.isInsideHslServiceArea(kirkkonummi))
 
-        val resolved = resolver.resolve(espooTapiola)
+        val resolved = resolver.resolve(fixAt(espooTapiola))
         assertEquals(espooTapiola, resolved.anchorPosition)
         assertEquals(ExploreAnchorMode.DEVICE_LOCATION, resolved.mode)
         assertFalse(resolved.isCityPreview)
@@ -45,18 +46,23 @@ class ExploreLocationResolverTest {
         assertFalse(resolver.isInsideHslServiceArea(openGulfOfFinland))
         assertFalse(resolver.isInsideHslServiceArea(porvoo))
 
-        val resolved = resolver.resolve(mountainView)
+        val resolved = resolver.resolve(fixAt(mountainView))
         assertEquals(HelsinkiCenter, resolved.anchorPosition)
         assertEquals(ExploreAnchorMode.CITY_PREVIEW_OUTSIDE_HSL, resolved.mode)
         assertTrue(resolved.isCityPreview)
     }
 
     @Test
-    fun nullDevicePosition_entersCityPreviewWithNoFix() {
-        val resolved = resolver.resolve(null)
+    fun missingFix_entersCityPreviewWithNoFix() {
+        listOf(LocationState.PermissionRequired, LocationState.ProviderDisabled, LocationState.Locating).forEach {
+            val resolved = resolver.resolve(it)
 
-        assertEquals(HelsinkiCenter, resolved.anchorPosition)
-        assertEquals(ExploreAnchorMode.CITY_PREVIEW_NO_FIX, resolved.mode)
-        assertTrue(resolved.isCityPreview)
+            assertEquals(HelsinkiCenter, resolved.anchorPosition)
+            assertEquals(ExploreAnchorMode.CITY_PREVIEW_NO_FIX, resolved.mode)
+            assertTrue(resolved.isCityPreview)
+        }
     }
+
+    private fun fixAt(position: GeoPoint) =
+        LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
 }

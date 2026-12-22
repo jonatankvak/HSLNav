@@ -7,5 +7,6 @@ android {
 }
 
 dependencies {
+    implementation(project(":core:location"))
     implementation(project(":core:maps"))
 }

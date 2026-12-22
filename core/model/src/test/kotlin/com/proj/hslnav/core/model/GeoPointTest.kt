@@ -13,4 +13,13 @@ class GeoPointTest {
     fun rejectsInvalidLatitude() {
         GeoPoint(90.1, 24.9)
     }
+
+    @Test
+    fun distanceMetersTo_measuresGreatCircleDistance() {
+        val helsinki = GeoPoint(60.0, 25.0)
+
+        assertEquals(0, helsinki.distanceMetersTo(helsinki))
+        assertEquals(1_112, helsinki.distanceMetersTo(GeoPoint(60.01, 25.0)))
+        assertEquals(556, helsinki.distanceMetersTo(GeoPoint(60.0, 25.01)))
+    }
 }

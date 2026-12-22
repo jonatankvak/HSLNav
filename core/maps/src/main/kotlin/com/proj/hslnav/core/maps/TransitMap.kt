@@ -2,10 +2,7 @@ package com.proj.hslnav.core.maps
 
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
@@ -74,17 +71,14 @@ fun TransitMap(
         UserLocationPuckLayers(userCollection, colors)
     }
 
-    var hasCenteredOnUser by remember { mutableStateOf(false) }
-    LaunchedEffect(userPosition) {
-        if (userPosition != null && !hasCenteredOnUser) {
-            mapState.animateCamera(
-                CameraUpdate(
-                    center = userPosition.toPosition(),
-                    zoom = DefaultMapZoom,
-                ),
-            )
-            hasCenteredOnUser = true
-        }
+    // Move to the player when they are first located, and back to central Helsinki when that is lost.
+    LaunchedEffect(userPosition != null) {
+        mapState.animateCamera(
+            CameraUpdate(
+                center = (userPosition ?: HelsinkiCenter).toPosition(),
+                zoom = DefaultMapZoom,
+            ),
+        )
     }
     LaunchedEffect(recenterRequest) {
         if (recenterRequest > 0) {

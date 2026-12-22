@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
@@ -23,11 +24,13 @@ import com.proj.hslnav.core.designsystem.HslNavBottomBar
 import com.proj.hslnav.core.designsystem.HslNavBottomTab
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -272,6 +275,7 @@ class ExploreScreenTest {
                 ExploreScreen(
                     uiState = ExploreUiState(
                         isCityPreview = true,
+                        locationState = LocationState.PermissionRequired,
                         nearbyTransitState = NearbyTransitUiState.Error(
                             reason = NearbyTransitUiError.RATE_LIMITED,
                             retryable = true,
@@ -410,12 +414,96 @@ class ExploreScreenTest {
         }
 
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
-        composeRule.onNodeWithText("City preview · Central Helsinki").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
             .assertIsDisplayed()
             .performClick()
         assertEquals(stop.location.id, selectedStopId)
     }
+
+    @Test
+    fun permissionRequired_offersAllowLocation() {
+        var allowClicked = false
+        setCityPreview(LocationState.PermissionRequired, onAllowLocation = { allowClicked = true })
+
+        composeRule.onNodeWithText("Allow location").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(allowClicked)
+    }
+
+    @Test
+    fun providerDisabled_offersTurnOnLocation() {
+        var turnOnClicked = false
+        setCityPreview(LocationState.ProviderDisabled, onTurnOnLocation = { turnOnClicked = true })
+
+        composeRule.onNodeWithText("Location unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("Turn on location").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(turnOnClicked)
+    }
+
+    @Test
+    fun locating_showsProgressWithoutAction() {
+        setCityPreview(LocationState.Locating)
+
+        composeRule.onNodeWithText("City preview · Finding you…").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
+    }
+
+    @Test
+    fun fixOutsideHsl_explainsCityPreviewWithoutAction() {
+        setCityPreview(fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea))
+
+        composeRule.onNodeWithText("City preview · Outside HSL area").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
+    }
+
+    @Test
+    fun fixInsideHsl_hidesCityPreviewPill() {
+        setExploreScreen(
+            ExploreUiState(
+                userPosition = HelsinkiTestCoordinates.Kallio,
+                locationState = fixAt(HelsinkiTestCoordinates.Kallio),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertDoesNotExist()
+    }
+
+    private fun setCityPreview(
+        locationState: LocationState,
+        onAllowLocation: () -> Unit = {},
+        onTurnOnLocation: () -> Unit = {},
+    ) = setExploreScreen(
+        ExploreUiState(isCityPreview = true, locationState = locationState),
+        onAllowLocation,
+        onTurnOnLocation,
+    )
+
+    private fun setExploreScreen(
+        uiState: ExploreUiState,
+        onAllowLocation: () -> Unit = {},
+        onTurnOnLocation: () -> Unit = {},
+    ) {
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = uiState,
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    onAllowLocation = onAllowLocation,
+                    onTurnOnLocation = onTurnOnLocation,
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+
+    private fun fixAt(position: GeoPoint) =
+        LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
 
     private fun sampleStop(): NearbyTransitItem = NearbyTransitItem(
         location = TransitLocation(

@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.territory.TerritoryMatcher
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TerritoryPolygon
@@ -53,14 +54,14 @@ class ExploreLocationResolver @Inject constructor(
         territoryRepository.findTerritory(position) != null ||
             TerritoryMatcher.containsPoint(position, HslServiceAreaPolygon)
 
-    fun resolve(devicePosition: GeoPoint?): ResolvedExploreLocation = when {
-        devicePosition == null -> ResolvedExploreLocation(
+    fun resolve(locationState: LocationState): ResolvedExploreLocation = when {
+        locationState !is LocationState.Fix -> ResolvedExploreLocation(
             anchorPosition = HelsinkiCenter,
             mode = ExploreAnchorMode.CITY_PREVIEW_NO_FIX,
         )
 
-        isInsideHslServiceArea(devicePosition) -> ResolvedExploreLocation(
-            anchorPosition = devicePosition,
+        isInsideHslServiceArea(locationState.position) -> ResolvedExploreLocation(
+            anchorPosition = locationState.position,
             mode = ExploreAnchorMode.DEVICE_LOCATION,
         )
 
