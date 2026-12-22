@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.room.Room
 import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
+import com.proj.hslnav.core.database.di.DatabaseAllowDestructiveMigration
 import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
+import com.proj.hslnav.core.database.internal.applyHslNavMigrationPolicy
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -13,13 +15,14 @@ import javax.inject.Singleton
 @Singleton
 class HslNavDatabaseProvider @Inject constructor(
     @ApplicationContext context: Context,
+    @DatabaseAllowDestructiveMigration allowDestructiveMigration: Boolean,
 ) {
     private val room: HslNavRoomDatabase = Room.databaseBuilder(
         context.applicationContext,
         HslNavRoomDatabase::class.java,
         DATABASE_NAME,
     )
-        .fallbackToDestructiveMigration(dropAllTables = true)
+        .applyHslNavMigrationPolicy(allowDestructiveMigration = allowDestructiveMigration)
         .build()
 
     internal fun journeyDao(): JourneyDao = room.journeyDao()

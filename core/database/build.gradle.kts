@@ -1,10 +1,39 @@
+import java.io.File
+import org.gradle.api.tasks.InputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.process.CommandLineArgumentProvider
+
 plugins {
     id("hslnav.android.library")
     id("hslnav.hilt")
+    alias(libs.plugins.ksp)
+}
+
+class RoomSchemaArgProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val schemaDir: File,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=${schemaDir.path}")
 }
 
 android {
     namespace = "com.proj.hslnav.core.database"
+
+    sourceSets {
+        getByName("androidTest").assets.directories.add("$projectDir/schemas")
+    }
+
+    testOptions {
+        unitTests.all {
+            it.systemProperty("room.schemaDir", file("schemas").absolutePath)
+        }
+    }
+}
+
+ksp {
+    arg(RoomSchemaArgProvider(file("schemas")))
 }
 
 dependencies {
@@ -14,4 +43,5 @@ dependencies {
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.kotlinx.serialization.json)
 }
