@@ -2,7 +2,7 @@ package com.proj.hslnav.core.location
 
 import com.proj.hslnav.core.location.internal.DefaultLocationRepository
 import com.proj.hslnav.core.location.internal.LocationAccess
-import com.proj.hslnav.core.location.internal.LocationAccessMonitor
+import com.proj.hslnav.core.location.internal.LocationAccessChecker
 import com.proj.hslnav.core.location.internal.LocationClient
 import com.proj.hslnav.core.location.internal.LocationClientException
 import com.proj.hslnav.core.location.internal.LocationPermission
@@ -12,10 +12,8 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flow
-import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
@@ -28,15 +26,15 @@ import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultLocationRepositoryTest {
-    private val accessMonitor = FakeLocationAccessMonitor()
+    private val accessChecker = FakeLocationAccessChecker()
     private val client = FakeLocationClient()
-    private val repository = DefaultLocationRepository(accessMonitor, client)
+    private val repository = DefaultLocationRepository(accessChecker, client)
     private val states = mutableListOf<LocationState>()
 
     @Test
     fun missingPermissionIsReportedWithoutRequestingUpdates() = runTest {
-        accessMonitor.permission = LocationPermission.NONE
-        accessMonitor.setProviderEnabled(false)
+        accessChecker.permission = LocationPermission.NONE
+        accessChecker.isProviderEnabled = false
 
         collectStates()
 
@@ -46,10 +44,10 @@ class DefaultLocationRepositoryTest {
 
     @Test
     fun permissionGrantedWhileCollectingIsPickedUpOnRefresh() = runTest {
-        accessMonitor.permission = LocationPermission.NONE
+        accessChecker.permission = LocationPermission.NONE
         collectStates()
 
-        accessMonitor.permission = LocationPermission.PRECISE
+        accessChecker.permission = LocationPermission.PRECISE
         repository.refresh()
         runCurrent()
 
@@ -59,14 +57,14 @@ class DefaultLocationRepositoryTest {
 
     @Test
     fun approximatePermissionYieldsFixesAndUpgradingToPreciseRestartsTheRequest() = runTest {
-        accessMonitor.permission = LocationPermission.APPROXIMATE
+        accessChecker.permission = LocationPermission.APPROXIMATE
         collectStates()
         client.send(reading(accuracyMeters = 2_000f))
         runCurrent()
 
         assertEquals(listOf(LocationState.Locating, fix(accuracyMeters = 2_000f)), states)
 
-        accessMonitor.permission = LocationPermission.PRECISE
+        accessChecker.permission = LocationPermission.PRECISE
         repository.refresh()
         runCurrent()
 
@@ -75,18 +73,20 @@ class DefaultLocationRepositoryTest {
     }
 
     @Test
-    fun providerToggledWhileCollectingStartsAndStopsUpdates() = runTest {
-        accessMonitor.setProviderEnabled(false)
+    fun providerToggledWhileCollectingIsPickedUpOnRefresh() = runTest {
+        accessChecker.isProviderEnabled = false
         collectStates()
         assertEquals(listOf(LocationState.ProviderDisabled), states)
         assertEquals(0, client.requestCount)
 
-        accessMonitor.setProviderEnabled(true)
+        accessChecker.isProviderEnabled = true
+        repository.refresh()
         runCurrent()
         assertEquals(LocationState.Locating, states.last())
         assertEquals(1, client.activeRequests)
 
-        accessMonitor.setProviderEnabled(false)
+        accessChecker.isProviderEnabled = false
+        repository.refresh()
         runCurrent()
         assertEquals(LocationState.ProviderDisabled, states.last())
         assertEquals(0, client.activeRequests)
@@ -207,16 +207,14 @@ class DefaultLocationRepositoryTest {
     }
 
     @Test
-    fun cancellingCollectionStopsUpdatesAndProviderObservation() = runTest {
+    fun cancellingCollectionStopsUpdates() = runTest {
         val collection = collectStates()
         assertEquals(1, client.activeRequests)
-        assertEquals(1, accessMonitor.activeObservers)
 
         collection.cancel()
         runCurrent()
 
         assertEquals(0, client.activeRequests)
-        assertEquals(0, accessMonitor.activeObservers)
     }
 
     private fun TestScope.collectStates(): Job {
@@ -241,22 +239,11 @@ class DefaultLocationRepositoryTest {
     )
 }
 
-private class FakeLocationAccessMonitor : LocationAccessMonitor {
-    private val providerEnabled = MutableStateFlow(true)
+private class FakeLocationAccessChecker : LocationAccessChecker {
     var permission = LocationPermission.PRECISE
-    var activeObservers = 0
-        private set
+    var isProviderEnabled = true
 
-    override val providerChanges: Flow<Unit> = flow {
-        activeObservers += 1
-        emitAll(providerEnabled.map { })
-    }.onCompletion { activeObservers -= 1 }
-
-    override fun currentAccess() = LocationAccess(permission, providerEnabled.value)
-
-    fun setProviderEnabled(enabled: Boolean) {
-        providerEnabled.value = enabled
-    }
+    override fun currentAccess() = LocationAccess(permission, isProviderEnabled)
 }
 
 private class FakeLocationClient : LocationClient {

@@ -7,20 +7,20 @@ import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withTimeoutOrNull
 
 internal class DefaultLocationRepository @Inject constructor(
-    private val accessMonitor: LocationAccessMonitor,
+    private val accessChecker: LocationAccessChecker,
     private val client: LocationClient,
 ) : LocationRepository {
     private val refreshCount = MutableStateFlow(0)
@@ -29,7 +29,8 @@ internal class DefaultLocationRepository @Inject constructor(
 
     @OptIn(ExperimentalCoroutinesApi::class)
     override fun observeLocation(): Flow<LocationState> =
-        combine(refreshCount, accessMonitor.providerChanges) { _, _ -> accessMonitor.currentAccess() }
+        refreshCount
+            .map { accessChecker.currentAccess() }
             .distinctUntilChanged()
             .flatMapLatest { access ->
                 when {

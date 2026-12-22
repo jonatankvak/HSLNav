@@ -4,14 +4,15 @@ import kotlinx.coroutines.flow.Flow
 
 interface LocationRepository {
     /**
-     * Emits the current state on collection and then every change. Never fails, and only requests
-     * device location updates while it is collected.
+     * Emits the current state on collection, then new fixes and provider failures as they happen.
+     * Permission and location-setting changes are picked up on [refresh]. Never fails, and only
+     * requests device location updates while it is collected.
      */
     fun observeLocation(): Flow<LocationState>
 
     /**
      * Re-checks location access for active collectors and retries a failed provider. Call it after a
-     * permission result and on resume, because Android does not announce permission changes.
+     * permission result and on every resume, because access changes are not observed.
      * Healthy updates are left undisturbed.
      */
     fun refresh()

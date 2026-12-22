@@ -1,10 +1,10 @@
 package com.proj.hslnav.core.location.di
 
 import com.proj.hslnav.core.location.LocationRepository
-import com.proj.hslnav.core.location.internal.AndroidLocationAccessMonitor
+import com.proj.hslnav.core.location.internal.AndroidLocationAccessChecker
 import com.proj.hslnav.core.location.internal.DefaultLocationRepository
 import com.proj.hslnav.core.location.internal.FusedLocationClient
-import com.proj.hslnav.core.location.internal.LocationAccessMonitor
+import com.proj.hslnav.core.location.internal.LocationAccessChecker
 import com.proj.hslnav.core.location.internal.LocationClient
 import dagger.Binds
 import dagger.Module
@@ -22,9 +22,9 @@ internal abstract class LocationModule {
     ): LocationRepository
 
     @Binds
-    abstract fun bindLocationAccessMonitor(
-        implementation: AndroidLocationAccessMonitor,
-    ): LocationAccessMonitor
+    abstract fun bindLocationAccessChecker(
+        implementation: AndroidLocationAccessChecker,
+    ): LocationAccessChecker
 
     @Binds
     abstract fun bindLocationClient(
