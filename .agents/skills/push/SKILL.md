@@ -4,8 +4,9 @@ description: >-
   Standard workflow for committing changes, running required local verification
   checks (verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
   assembleDebug), capturing before/after UI screenshots when applicable,
-  pushing the branch, and opening a compliant PR/MR on HSLNav. This is the only
-  way an agent may commit changes in this repository.
+  pushing the branch, opening a compliant PR/MR on HSLNav, and running an
+  independent post-push code review on major updates. This is the only way an
+  agent may commit changes in this repository.
 ---
 
 # Push
@@ -106,3 +107,30 @@ Keep the PR description short and easy to understand:
 ## Screenshots
 <!-- Include Before/After table only for UI changes; omit this section otherwise -->
 ```
+
+### 6. Post-push code review (major updates)
+
+After the PR is opened or updated, run an independent, read-only code review
+whenever the push qualifies as a **major update**:
+
+- **Qualifies as a major update** when `git diff --stat origin/main...HEAD`
+  meets **any** of:
+  - Touches Kotlin/Android production code (`app/`, `feature/`, `core/`,
+    `build-logic/`) across **2+ files** or **> 100 changed lines**
+  - Adds or modifies a UI screen, ViewModel, repository/cache/Room schema,
+    map layer, `AndroidManifest.xml`, or permission/location flow
+- **Skip automatically** for `release/*` version-bump PRs, docs/skills-only
+  changes, or trivial single-file tweaks (`<= 100` lines with no new behavior).
+
+When triggered:
+
+1. Launch a **fresh read-only review subagent** (so the reviewer has zero
+   author bias from the implementation session) instructed to follow
+   `.agents/skills/code-review/SKILL.md` (including the matching installed
+   `android` CLI specialist skills: `jetpack-compose-performance`,
+   `anr-audit-and-fix`, `edge-to-edge`, `android-permissions-security`) against
+   `git diff origin/main...HEAD`.
+2. Present the reviewer's verdict and findings directly to the user after the
+   PR link.
+3. If the review returns **Must Fix** findings, do not push silently — offer to
+   fix them in a follow-up commit and re-run `/push` (or let the user decide).
