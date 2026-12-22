@@ -45,26 +45,32 @@ internal class DefaultLocationRepository @Inject constructor(
         var refreshCountAtAttempt = refreshCount.value
         val attempts = flow<LocationState> {
             refreshCountAtAttempt = refreshCount.value
-            emitAll(client.locationReadings().mapNotNull { it.toFixOrNull() })
+            var hasFix = false
+            emitAll(
+                client.locationUpdates().mapNotNull { update ->
+                    when (update) {
+                        LocationUpdate.Started -> LocationState.Locating.takeUnless { hasFix }
+                        is LocationUpdate.Reading -> update.toFixOrNull()?.also { hasFix = true }
+                    }
+                },
+            )
         }
 
         emit(LocationState.Locating)
+        // A retry reports Locating only once updates start, so a missing provider does not flicker in the UI.
         emitAll(
             attempts.retryWhen { cause, _ ->
                 when (cause) {
                     is SecurityException -> {
                         emit(LocationState.PermissionRequired)
                         awaitRefreshAfter(refreshCountAtAttempt)
-                        emit(LocationState.Locating)
                         true
                     }
                     is LocationClientException -> {
                         emit(LocationState.ProviderDisabled)
-                        val refreshed = withTimeoutOrNull(CLIENT_RETRY_DELAY_MILLIS) {
+                        withTimeoutOrNull(CLIENT_RETRY_DELAY_MILLIS) {
                             awaitRefreshAfter(refreshCountAtAttempt)
                         }
-                        // Timed retries stay quiet so a missing provider does not flicker in the UI.
-                        if (refreshed != null) emit(LocationState.Locating)
                         true
                     }
                     else -> false
@@ -76,7 +82,7 @@ internal class DefaultLocationRepository @Inject constructor(
     private suspend fun awaitRefreshAfter(count: Int): Int = refreshCount.first { it != count }
 
     /** Drops readings that cannot be placed on the map or whose accuracy is unknown. */
-    private fun LocationReading.toFixOrNull(): LocationState.Fix? {
+    private fun LocationUpdate.Reading.toFixOrNull(): LocationState.Fix? {
         val accuracy = accuracyMeters
         val hasValidPosition = latitude in -90.0..90.0 && longitude in -180.0..180.0
         return if (accuracy != null && hasValidPosition) {

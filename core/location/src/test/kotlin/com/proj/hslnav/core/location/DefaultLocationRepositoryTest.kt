@@ -6,7 +6,7 @@ import com.proj.hslnav.core.location.internal.LocationAccessMonitor
 import com.proj.hslnav.core.location.internal.LocationClient
 import com.proj.hslnav.core.location.internal.LocationClientException
 import com.proj.hslnav.core.location.internal.LocationPermission
-import com.proj.hslnav.core.location.internal.LocationReading
+import com.proj.hslnav.core.location.internal.LocationUpdate
 import com.proj.hslnav.core.model.GeoPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -136,6 +136,17 @@ class DefaultLocationRepositoryTest {
     }
 
     @Test
+    fun startSignalAfterFirstFixKeepsTheFix() = runTest {
+        collectStates()
+
+        client.send(reading())
+        client.send(LocationUpdate.Started)
+        runCurrent()
+
+        assertEquals(listOf(LocationState.Locating, fix()), states)
+    }
+
+    @Test
     fun permissionRevokedMidStreamWaitsForRefresh() = runTest {
         collectStates()
         client.send(reading())
@@ -148,26 +159,37 @@ class DefaultLocationRepositoryTest {
 
         repository.refresh()
         runCurrent()
+        client.send(LocationUpdate.Started)
+        runCurrent()
 
         assertEquals(LocationState.Locating, states.last())
         assertEquals(1, client.activeRequests)
     }
 
     @Test
-    fun clientFailureReportsDisabledProviderAndRetriesQuietly() = runTest {
+    fun failedTimedRetriesStayQuietUntilUpdatesStart() = runTest {
         collectStates()
         client.fail(playServicesMissing())
         runCurrent()
-        assertEquals(listOf(LocationState.Locating, LocationState.ProviderDisabled), states)
 
         advanceTimeBy(DefaultLocationRepository.CLIENT_RETRY_DELAY_MILLIS)
+        runCurrent()
+        client.fail(playServicesMissing())
         runCurrent()
         assertEquals(2, client.requestCount)
         assertEquals(listOf(LocationState.Locating, LocationState.ProviderDisabled), states)
 
-        client.send(reading())
+        advanceTimeBy(DefaultLocationRepository.CLIENT_RETRY_DELAY_MILLIS)
         runCurrent()
-        assertEquals(fix(), states.last())
+        assertEquals(3, client.requestCount)
+        assertEquals(LocationState.ProviderDisabled, states.last())
+
+        client.send(LocationUpdate.Started)
+        runCurrent()
+        assertEquals(
+            listOf(LocationState.Locating, LocationState.ProviderDisabled, LocationState.Locating),
+            states,
+        )
     }
 
     @Test
@@ -179,11 +201,9 @@ class DefaultLocationRepositoryTest {
         repository.refresh()
         runCurrent()
 
-        assertEquals(
-            listOf(LocationState.Locating, LocationState.ProviderDisabled, LocationState.Locating),
-            states,
-        )
+        assertEquals(2, client.requestCount)
         assertEquals(1, client.activeRequests)
+        assertEquals(LocationState.ProviderDisabled, states.last())
     }
 
     @Test
@@ -205,9 +225,9 @@ class DefaultLocationRepositoryTest {
         return job
     }
 
-    private fun playServicesMissing() = LocationClientException(IllegalStateException("Play Services missing"))
+    private fun playServicesMissing() = LocationClientException("Play Services missing")
 
-    private fun reading(accuracyMeters: Float? = 8f, timestampMillis: Long = 1_000L) = LocationReading(
+    private fun reading(accuracyMeters: Float? = 8f, timestampMillis: Long = 1_000L) = LocationUpdate.Reading(
         latitude = 60.17,
         longitude = 24.94,
         accuracyMeters = accuracyMeters,
@@ -240,24 +260,24 @@ private class FakeLocationAccessMonitor : LocationAccessMonitor {
 }
 
 private class FakeLocationClient : LocationClient {
-    private var readings = Channel<LocationReading>(Channel.UNLIMITED)
+    private var updates = Channel<LocationUpdate>(Channel.UNLIMITED)
     var requestCount = 0
         private set
     var activeRequests = 0
         private set
 
-    override fun locationReadings(): Flow<LocationReading> = flow {
+    override fun locationUpdates(): Flow<LocationUpdate> = flow {
         requestCount += 1
         activeRequests += 1
-        readings = Channel(Channel.UNLIMITED)
-        emitAll(readings.receiveAsFlow())
+        updates = Channel(Channel.UNLIMITED)
+        emitAll(updates.receiveAsFlow())
     }.onCompletion { activeRequests -= 1 }
 
-    fun send(reading: LocationReading) {
-        readings.trySend(reading)
+    fun send(update: LocationUpdate) {
+        updates.trySend(update)
     }
 
     fun fail(cause: Exception) {
-        readings.close(cause)
+        updates.close(cause)
     }
 }

@@ -164,7 +164,6 @@ tasks.register("verifyModuleBoundaries") {
             "com.apollographql.apollo",
             "com.apollographql.cache",
             "androidx.room",
-            "com.google.android.gms",
         )
         fun String.isForbiddenImplementationGroup(): Boolean =
             forbiddenGroups.any { forbidden -> this == forbidden || startsWith("$forbidden.") }
@@ -172,8 +171,7 @@ tasks.register("verifyModuleBoundaries") {
         val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
         val encapsulationProjects = subprojects
             .filter { it.path.startsWith(":feature:") } +
-            project(":core:data") +
-            project(":app")
+            project(":core:data")
 
         encapsulationProjects.forEach { targetProject ->
             val isFeature = targetProject.path.startsWith(":feature:")
@@ -196,6 +194,19 @@ tasks.register("verifyModuleBoundaries") {
                     }
                 }
         }
+
+        subprojects
+            .filter { it.path != ":core:location" }
+            .forEach { subproject ->
+                subproject.configurations
+                    .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
+                    .forEach { compileClasspath ->
+                        check("com.google.android.gms" !in compileClasspath.resolvedModuleGroups()) {
+                            "${subproject.path} exposes Play Services on ${compileClasspath.name}; " +
+                                "only :core:location may use it."
+                        }
+                    }
+            }
 
         val productionClasspathNames = setOf(
             "debugCompileClasspath",

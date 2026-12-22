@@ -3,6 +3,9 @@ package com.proj.hslnav.core.location.internal
 import android.content.Context
 import android.location.Location
 import android.os.Looper
+import com.google.android.gms.common.ConnectionResult
+import com.google.android.gms.common.GoogleApiAvailabilityLight
+import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
@@ -14,11 +17,22 @@ import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
 
-internal class FusedLocationClient @Inject constructor(
-    @param:ApplicationContext private val context: Context,
+internal class FusedLocationClient(
+    private val client: FusedLocationProviderClient,
+    private val playServicesStatus: () -> Int,
 ) : LocationClient {
-    override fun locationReadings(): Flow<LocationReading> = callbackFlow {
-        val client = LocationServices.getFusedLocationProviderClient(context)
+    @Inject
+    constructor(@ApplicationContext context: Context) : this(
+        client = LocationServices.getFusedLocationProviderClient(context),
+        playServicesStatus = { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) },
+    )
+
+    override fun locationUpdates(): Flow<LocationUpdate> = callbackFlow {
+        // When Play Services is missing, disabled or outdated, the request below never completes.
+        val status = playServicesStatus()
+        if (status != ConnectionResult.SUCCESS) {
+            throw LocationClientException("Google Play Services is unavailable (status $status).")
+        }
         val callback = object : LocationCallback() {
             override fun onLocationResult(result: LocationResult) {
                 result.locations.forEach { trySend(it.toReading()) }
@@ -26,8 +40,12 @@ internal class FusedLocationClient @Inject constructor(
         }
         try {
             client.requestLocationUpdates(updateRequest, callback, Looper.getMainLooper())
+                .addOnSuccessListener { trySend(LocationUpdate.Started) }
                 .addOnFailureListener { failure ->
-                    close(failure as? SecurityException ?: LocationClientException(failure))
+                    close(
+                        failure as? SecurityException
+                            ?: LocationClientException("Location updates could not start.", failure),
+                    )
                 }
         } catch (revoked: SecurityException) {
             close(revoked)
@@ -35,7 +53,7 @@ internal class FusedLocationClient @Inject constructor(
         awaitClose { client.removeLocationUpdates(callback) }
     }
 
-    private fun Location.toReading() = LocationReading(
+    private fun Location.toReading() = LocationUpdate.Reading(
         latitude = latitude,
         longitude = longitude,
         accuracyMeters = if (hasAccuracy()) accuracy else null,
