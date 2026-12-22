@@ -48,7 +48,7 @@ class FusedLocationClientTest {
         }
 
         assertEquals(
-            setOf(LocationUpdate.Started, reading(accuracyMeters = 7.5f), reading(accuracyMeters = null)),
+            setOf(LocationClientEvent.Started, reading(accuracyMeters = 7.5f), reading(accuracyMeters = null)),
             updates.toSet(),
         )
         assertSame(fused.requestedCallback, fused.removedCallback)
@@ -90,7 +90,7 @@ class FusedLocationClientTest {
         accuracyMeters?.let { accuracy = it }
     }
 
-    private fun reading(accuracyMeters: Float?) = LocationUpdate.Reading(
+    private fun reading(accuracyMeters: Float?) = LocationClientEvent.Reading(
         latitude = 60.17,
         longitude = 24.94,
         accuracyMeters = accuracyMeters,

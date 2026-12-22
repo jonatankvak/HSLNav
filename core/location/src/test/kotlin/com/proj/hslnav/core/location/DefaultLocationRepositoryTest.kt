@@ -3,8 +3,8 @@ package com.proj.hslnav.core.location
 import com.proj.hslnav.core.location.internal.DefaultLocationRepository
 import com.proj.hslnav.core.location.internal.LocationAccessChecker
 import com.proj.hslnav.core.location.internal.LocationClient
+import com.proj.hslnav.core.location.internal.LocationClientEvent
 import com.proj.hslnav.core.location.internal.LocationClientException
-import com.proj.hslnav.core.location.internal.LocationUpdate
 import com.proj.hslnav.core.model.GeoPoint
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -118,7 +118,7 @@ class DefaultLocationRepositoryTest {
 
         repository.refresh()
         runCurrent()
-        client.send(LocationUpdate.Started)
+        client.send(LocationClientEvent.Started)
         runCurrent()
 
         assertEquals(listOf(LocationState.Locating, fix()), states)
@@ -136,7 +136,7 @@ class DefaultLocationRepositoryTest {
         collectStates()
 
         client.send(reading())
-        client.send(LocationUpdate.Started)
+        client.send(LocationClientEvent.Started)
         runCurrent()
 
         assertEquals(listOf(LocationState.Locating, fix()), states)
@@ -155,7 +155,7 @@ class DefaultLocationRepositoryTest {
 
         repository.refresh()
         runCurrent()
-        client.send(LocationUpdate.Started)
+        client.send(LocationClientEvent.Started)
         runCurrent()
 
         assertEquals(LocationState.Locating, states.last())
@@ -180,7 +180,7 @@ class DefaultLocationRepositoryTest {
         assertEquals(3, client.requestCount)
         assertEquals(LocationState.ProviderDisabled, states.last())
 
-        client.send(LocationUpdate.Started)
+        client.send(LocationClientEvent.Started)
         runCurrent()
         assertEquals(
             listOf(LocationState.Locating, LocationState.ProviderDisabled, LocationState.Locating),
@@ -223,7 +223,7 @@ class DefaultLocationRepositoryTest {
 
     private fun playServicesMissing() = LocationClientException("Play Services missing")
 
-    private fun reading(accuracyMeters: Float? = 8f, timestampMillis: Long = 1_000L) = LocationUpdate.Reading(
+    private fun reading(accuracyMeters: Float? = 8f, timestampMillis: Long = 1_000L) = LocationClientEvent.Reading(
         latitude = 60.17,
         longitude = 24.94,
         accuracyMeters = accuracyMeters,
@@ -247,20 +247,20 @@ private class FakeLocationAccessChecker : LocationAccessChecker {
 }
 
 private class FakeLocationClient : LocationClient {
-    private var updates = Channel<LocationUpdate>(Channel.UNLIMITED)
+    private var updates = Channel<LocationClientEvent>(Channel.UNLIMITED)
     var requestCount = 0
         private set
     var activeRequests = 0
         private set
 
-    override fun locationUpdates(): Flow<LocationUpdate> = flow {
+    override fun locationUpdates(): Flow<LocationClientEvent> = flow {
         requestCount += 1
         activeRequests += 1
         updates = Channel(Channel.UNLIMITED)
         emitAll(updates.receiveAsFlow())
     }.onCompletion { activeRequests -= 1 }
 
-    fun send(update: LocationUpdate) {
+    fun send(update: LocationClientEvent) {
         updates.trySend(update)
     }
 

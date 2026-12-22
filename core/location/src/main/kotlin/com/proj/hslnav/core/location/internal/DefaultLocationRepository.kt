@@ -47,10 +47,10 @@ internal class DefaultLocationRepository @Inject constructor(
 
     private fun locationUpdates(): Flow<LocationState> =
         client.locationUpdates()
-            .mapNotNull { update ->
-                when (update) {
-                    LocationUpdate.Started -> LocationState.Locating
-                    is LocationUpdate.Reading -> update.toFixOrNull()
+            .mapNotNull { event ->
+                when (event) {
+                    LocationClientEvent.Started -> LocationState.Locating
+                    is LocationClientEvent.Reading -> event.toFixOrNull()
                 }
             }
             .retryWhen { cause, _ ->
@@ -69,7 +69,7 @@ internal class DefaultLocationRepository @Inject constructor(
             .onStart { emit(LocationState.Locating) }
 
     /** Drops readings that cannot be placed on the map or whose accuracy is unknown. */
-    private fun LocationUpdate.Reading.toFixOrNull(): LocationState.Fix? {
+    private fun LocationClientEvent.Reading.toFixOrNull(): LocationState.Fix? {
         val accuracy = accuracyMeters
         val hasValidPosition = latitude in -90.0..90.0 && longitude in -180.0..180.0
         return if (accuracy != null && hasValidPosition) {

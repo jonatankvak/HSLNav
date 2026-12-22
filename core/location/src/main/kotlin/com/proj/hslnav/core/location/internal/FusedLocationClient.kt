@@ -27,7 +27,7 @@ internal class FusedLocationClient(
         playServicesStatus = { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) },
     )
 
-    override fun locationUpdates(): Flow<LocationUpdate> = callbackFlow {
+    override fun locationUpdates(): Flow<LocationClientEvent> = callbackFlow {
         // When Play Services is missing, disabled or outdated, the request below never completes.
         val status = playServicesStatus()
         if (status != ConnectionResult.SUCCESS) {
@@ -40,7 +40,7 @@ internal class FusedLocationClient(
         }
         try {
             client.requestLocationUpdates(updateRequest, callback, Looper.getMainLooper())
-                .addOnSuccessListener { trySend(LocationUpdate.Started) }
+                .addOnSuccessListener { trySend(LocationClientEvent.Started) }
                 .addOnFailureListener { failure ->
                     close(
                         failure as? SecurityException
@@ -53,7 +53,7 @@ internal class FusedLocationClient(
         awaitClose { client.removeLocationUpdates(callback) }
     }
 
-    private fun Location.toReading() = LocationUpdate.Reading(
+    private fun Location.toReading() = LocationClientEvent.Reading(
         latitude = latitude,
         longitude = longitude,
         accuracyMeters = if (hasAccuracy()) accuracy else null,
