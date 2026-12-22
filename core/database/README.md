@@ -7,7 +7,7 @@ Owns Room/SQLite entities, DAOs, database setup, and persistence boundaries sepa
 - `journey/`: **Durable Store** for permanent user-owned accepted journeys (`JourneyDurableStore`, `RoomJourneyDurableStore`, `StoredJourneyModels`, internal `JourneyEntities` and `JourneyDao`). Never expires.
 - `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `CachedModeStopCatalogLocation`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransit*`, internal cache entities and DAOs).
 - `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared encoding helpers (`ModesCsvCodec`).
-- `di/`: Hilt bindings (`DatabaseModule`), `@DatabaseAllowDestructiveMigration` qualifier, and the public `HslNavDatabaseProvider` lifecycle holder.
+- `di/`: Hilt bindings (`DatabaseModule`) and `@DatabaseAllowDestructiveMigration` qualifier, alongside the public `HslNavDatabaseProvider` lifecycle holder.
 
 ## Schema export
 
