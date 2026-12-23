@@ -1,0 +1,64 @@
+---
+status: accepted
+---
+
+# Ride-based journeys
+
+A live **Journey** is made of **Rides**: trips on real HSL vehicles that the app identifies by comparing the player's location with HSL's live vehicle positions. Each **Ride** supplies every **Stop** from its **Boarding Stop** to its **Exit Stop**, so the player only has to tap Start. This replaces the earlier plan in `JON-12` to detect **Stops** by GPS proximity.
+
+GPS proximity answers "which **Stops** did the phone come near?", which is the wrong question. It misses underground **Metro** **Stations**, can skip **Stops** at speed, and counts **Stops** the player only passed on foot or by car. Knowing the vehicle answers "what did the player ride?", and the vehicle's trip already lists its **Stops** in order. The decision was made in `JON-12` on 2026-12-23.
+
+ADR-0002 still defines **Progression**. Rewards remain based on **Transit Locations**, **Territories**, and **Mode Stop Catalogs** only.
+
+## Ongoing Journey rules
+
+| Topic | Rule |
+|---|---|
+| Start | One tap on Explore. The app asks for precise location if it is missing. There is no picker and no destination. |
+| Contents | An **Ongoing Journey** can contain many **Rides**. Changing vehicles continues the same one. Walking between **Rides** is part of the path but earns nothing. |
+| End | The player taps Finish, or the **Ongoing Journey** ends by itself about 15 minutes after the last **Ride**. |
+| Acceptance | **Verified Rides** become a **Journey** automatically. There is no stop-by-stop review. |
+| Partly verified | **Verified Rides** are kept. The others are dropped and the player is told why. |
+| Nothing verified | No **Journey** is saved. The player sees the path once, with the reason. |
+| Interrupted | The **Ongoing Journey** is saved as it goes and resumes when the app restarts. |
+
+## Ride evidence
+
+A **Ride** is verified when all three are true:
+
+1. The player was at a **Stop** while the vehicle was there.
+2. The player moved along with that vehicle.
+3. The player and the vehicle separated at or near a later **Stop**.
+
+Two cases need different evidence:
+
+- **Started late**: when the player taps Start after boarding, the **Ride** counts from the first **Stop** where they are confirmed on board.
+- **Underground Metro**: movement often cannot be followed in a tunnel. Entering one **Station** and coming out at another is enough when a real train fits both times.
+
+Locations that Android marks as fake are rejected, except in debug builds, where they are used for testing.
+
+## Uncertain and offline rides
+
+- **Two possible vehicles**: when the answer changes which **Stops** count, the app asks as soon as it is unsure, using a notification in the background or a banner in the app. An unanswered question is asked once more before the reveal. "Not sure" keeps only the **Stops** both trips share.
+- **Partly offline**: every **Ride** needs at least one online stretch where its actual vehicle is matched. Location and time are saved for the offline parts and checked against that same trip once the phone is online. Until then it is a **Pending Ride**, and it holds back the whole **Ongoing Journey** and its reveal for up to 24 hours. After that, only the **Rides** that passed are accepted.
+- **Never matched online**: the **Ride** is not verified. HSL's feed shows only current positions, and no documented way to look up past ones was found.
+
+## Considered Options
+
+- **Ride matching vs. GPS proximity**: Proximity needs no live feed and is simpler to build, but it has the problems described above. It also needs a stop-by-stop review to remove mistakes, which is the kind of input this design avoids.
+- **Requiring a live match vs. accepting a timetable match**: A timetable match would save fully offline **Rides**, but it proves only that a trip was scheduled, not that the player was on it.
+- **One tap vs. fully automatic detection**: Automatic detection needs "always allow" location, uses more battery, and can create **Journeys** the player did not intend. It can be added later on top of the same matching.
+- **Automatic acceptance vs. stop-by-stop review**: Evidence for each **Ride** makes a full review unnecessary. One question about the vehicle is easier to answer than a list of **Stops**.
+- **Checks on the phone vs. our own server**: A server could record the feed, check offline **Rides** later, and resist tampering better. It would also mean accounts, running costs, and sending location history off the phone. There are no leaderboards or prizes to protect.
+
+## Consequences
+
+- Live **Journeys** depend on HSL's feed. When the feed is down for a whole **Ride**, that **Ride** is lost. The feed's licence and usage limits must be confirmed before building on it (`JON-55`).
+- Live vehicle positions are used only behind the scenes. Showing vehicles on the map, route planning, and departure times remain out of scope.
+- Each **Ride** saves its **Transport Mode**, route, direction, **Boarding Stop**, and **Exit Stop**. Accepted **Journeys** are immutable, so details that are not saved now could never be used by later rewards. No current reward uses them.
+- **Journeys** accepted before this change have no **Rides** and stay valid.
+- Location history stays on the phone. Asking the feed for nearby vehicles reveals roughly which area the player is in.
+- Explore shows the state of the **Ongoing Journey**, and feature modules cannot depend on each other. Tracking it and matching its **Rides** must therefore live below the feature layer.
+- The checks stop casual cheating, not someone who controls their own phone.
+- Following a live vehicle with a fake location tests the flow, but not real GPS noise or tunnels. Matching limits stay provisional until they are checked on real **Rides**.
+- **Simulated Journeys** keep their playback, review, and rewards until their role is decided in `JON-53`.

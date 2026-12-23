@@ -10,7 +10,7 @@ The core promise is:
 
 > Travel around Helsinki. Discover the network. Build a personal map of everywhere you have been.
 
-Completed journeys reveal stops and stations, and advance Territory and Mode Stop Catalog progress. They also contribute to XP, achievements, and suggested challenges. Accepted journeys are immutable, and progression is derived from them (`docs/adr/0002-stops-only-v1-domain-model.md`).
+Completed journeys reveal stops and stations, and advance Territory and Mode Stop Catalog progress. They also contribute to XP, achievements, and suggested challenges. Accepted journeys are immutable, and progression is derived from them (`docs/adr/0002-stops-only-v1-domain-model.md`). Live journeys are made of rides matched to real HSL vehicles (`docs/adr/0004-ride-based-journeys.md`).
 
 Product principles:
 
@@ -26,15 +26,15 @@ The project is building a first playable that tests whether completing a real or
 
 Core loop:
 
-`Explore -> Start -> Record or simulate -> Finish -> Review -> Reveal rewards -> Updated map and profile`
+`Explore -> Start -> Ride or simulate -> Finish -> Verify or review -> Reveal rewards -> Updated map and profile`
 
-The first playable includes explicit journey recording, simulated journeys, personal discovery progress, a discovery map, simple XP and achievements, journey results, profile, and one suggested challenge.
+The first playable includes live journeys with ride matching, simulated journeys, personal discovery progress, a discovery map, simple XP and achievements, journey results, profile, and one suggested challenge.
 
 Deferred until the core loop is proven:
 
-- Route, route segment, and per-leg route discovery, and XP for first-time transport modes
+- Rewards and map discovery for routes and route segments, and XP for first-time transport modes
 - Route planning and turn-by-turn navigation
-- Automatic background journey detection
+- Detecting a journey without the player tapping Start
 - User-facing live vehicle tracking
 - Accounts and cloud sync
 - Social feeds, leaderboards, and monetary rewards
@@ -50,10 +50,10 @@ Explore is the default screen and emotional center of the product. It combines:
 - Clear discovered and undiscovered network styling
 - Exploration progress and transport-mode filtering
 - A suggested challenge and player level
-- A prominent Start journey action
+- A prominent Start journey action, after which Explore shows the ongoing journey
 - Primary navigation to journeys and profile
 
-Keep route planning, departure boards, and live vehicles out of the first Explore version.
+Keep route planning, departure boards, and visible live vehicles out of the first Explore version. Live vehicle positions may be used behind the scenes to match rides.
 
 ## Data and maps
 
@@ -68,7 +68,7 @@ Keep route planning, departure boards, and live vehicles out of the first Explor
 The approved direction is **Helsinki Street Tactile** — a bold daylight urban street aesthetic defined in `DESIGN.md`:
 
 - Warm concrete/paper surfaces (`#F6F4EE` / `#FFFFFF`) with crisp `1.5dp` asphalt ink borders (`#14191F`) and tactile `3dp` bottom-lip shadows on primary actions and key chips.
-- Vibrant Helsinki Tram Green (`#008552`) primary actions, authentic HSL transport-mode colors (Metro Orange `#FF6319`, Tram Green `#008552`, Bus Blue `#006CB5`, Commuter Rail Violet `#7D3B8A`, Ferry Cyan `#00B9E4`), electric Reward Gold (`#FFB800`) for XP/levels/achievements, and Live Coral (`#D93829`) for active recording.
+- Vibrant Helsinki Tram Green (`#008552`) primary actions, authentic HSL transport-mode colors (Metro Orange `#FF6319`, Tram Green `#008552`, Bus Blue `#006CB5`, Commuter Rail Violet `#7D3B8A`, Ferry Cyan `#00B9E4`), electric Reward Gold (`#FFB800`) for XP/levels/achievements, and Live Coral (`#D93829`) for ongoing journeys.
 - Bundled **Space Grotesk** (display/headings/metrics with `tnum`) and **Plus Jakarta Sans** (body/lists).
 - Pure-Compose game-like motion (tactile press physics, living map beacons, tap-to-skip choreographed Journey Reveal, snappy springs) plus structured haptics, always respecting Android Reduced Motion.
 - Dark Mode is deferred until post-First-Playable.

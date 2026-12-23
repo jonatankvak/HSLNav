@@ -45,11 +45,35 @@ _Avoid_: Remote mode, remote exploration, exploring remotely
 ### Exploration & Progression
 
 **Journey**:
-A completed and accepted public-transport trip—recorded via live GPS or simulated—containing visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
-_Avoid_: Trip, ride, session
+A completed and accepted public-transport outing—made of one or more **Verified Rides**, or simulated—containing visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
+_Avoid_: Trip, session
+
+**Ongoing Journey**:
+A live outing that has been started but not yet accepted as a **Journey**, from tapping Start until its **Rides** are verified or rejected.
+_Avoid_: Recording, active journey, draft journey, session
+
+**Ride**:
+One continuous trip on a single HSL vehicle, from a **Boarding Stop** to an **Exit Stop**. Changing vehicles starts a new **Ride**.
+_Avoid_: Leg, segment, trip
+
+**Boarding Stop**:
+The first **Stop** where the player is confirmed on board the vehicle of a **Ride**.
+_Avoid_: Origin, start stop, departure stop
+
+**Exit Stop**:
+The last **Stop** of a **Ride**, where the player leaves the vehicle.
+_Avoid_: Destination, end stop, arrival stop
+
+**Verified Ride**:
+A **Ride** with enough evidence that the player travelled on that vehicle. Only **Verified Rides** become part of a live **Journey**.
+_Avoid_: Confirmed trip, valid ride
+
+**Pending Ride**:
+A **Ride** already matched to a vehicle, with offline parts that still need checking before it can become a **Verified Ride**.
+_Avoid_: Offline ride, unverified ride
 
 **Simulated Journey**:
-A curated ride along real **Stops** that the player can play back without travelling. Once accepted it counts as a **Journey** like any other.
+A curated route along real **Stops** that the player can play back without travelling. Once accepted it counts as a **Journey** like any other.
 _Avoid_: Demo journey, fake trip, test ride
 
 **Discovery**:

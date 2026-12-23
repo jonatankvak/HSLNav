@@ -65,12 +65,12 @@ Mode colors drive discovered stop pins, mode filter chips, mode badges, and Prof
 | **Commuter Rail** | `modeRail` | `#7D3B8A` | `#FFFFFF` | `#F1E3F5` | `#5A2466` | `7.33:1` solid / `9.07:1` soft |
 | **Ferry** | `modeFerry` | `#00B9E4` | `#14191F` | `#DCF6FC` | `#005E75` | `7.62:1` solid / `6.52:1` soft |
 
-### 2.4 Rewards, Live Recording & Map Neutrals
+### 2.4 Rewards, Ongoing Journey & Map Neutrals
 
 | Token | Hex | On-Fill Ink | Soft / Lip | Role | Verified Contrasts |
 |---|---|---|---|---|---|
 | `reward` | `#FFB800` | `#14191F` | lip `#CC9300`, soft `#FFF3CC`, onSoft `#7A5200` | XP pills (`+10 XP`), Level HUD badge, progress glow, achievement stamps | `10.19:1` solid / `6.24:1` soft / `6.29:1` on canvas |
-| `live` | `#D93829` | `#FFFFFF` | lip `#A8261B`, soft `#FCE5E3`, onSoft `#A32217` | Pulsing live recording dot, active recording badge, Finish/destructive emphasis | `4.62:1` solid / `6.24:1` soft |
+| `live` | `#D93829` | `#FFFFFF` | lip `#A8261B`, soft `#FCE5E3`, onSoft `#A32217` | Pulsing ongoing-journey dot and badge, Finish/destructive emphasis | `4.62:1` solid / `6.24:1` soft |
 | `undiscoveredPin` | `#6E7782` | `#FFFFFF` | — | Hollow undiscovered stop stroke (`2dp` on `#FFFFFF` center) and unchecked controls | `4.54:1` on `surface` / `4.13:1` on `canvas` |
 
 ### 2.5 Material 3 ColorScheme Mapping
@@ -146,7 +146,7 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
 - **Journey Trails (Recorded Paths)**:
   - Show the recorded path of accepted journeys. They are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
-  - Drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line, because a Journey does not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
+  - Drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because simulated and older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
 - **User Location Puck**:
   - Solid `borderStrong` + bright `action` / `modeBus` beacon core with a crisp white halo and a soft expanding radar pulse ring.
 
@@ -209,15 +209,16 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Nearby Sheet (Peek -> Expand)**:
   - Warm concrete/white sheet (`24dp` top corners, `1.5dp` ink top border, chunky drag pill).
   - Full-width `HslNavListRow` stops with mode badge on the left and either a **Gold `+10 XP` pill** (undiscovered) or a **saturated mode check badge** (discovered) on the right.
-- **Scope boundary**: No route planning, departure boards, or live vehicles.
+- **Scope boundary**: No route planning, departure boards, or visible live vehicles.
 
 ### 7.2 Journey in Progress (*Calm & Glanceable*)
-- High-contrast **Live Transit Pass** layout designed for minimal attention while riding.
-- Warm `canvas` background with one hero ticket card (`surface`, `1.5dp` ink border):
-  - Top row: Pulsing `live` coral dot (`#D93829`) + **RECORDING** pill + mode icon when recognized.
+- An ongoing live journey is shown on Explore, not on a separate screen (`docs/adr/0004-ride-based-journeys.md`). The map stays, and the ticket card and Finish CTA replace the Bottom Stage and Nearby sheet. Simulated journeys keep a full-screen version on a warm `canvas` background.
+- High-contrast **Live Transit Pass** ticket card (`surface`, `1.5dp` ink border) designed for minimal attention while riding:
+  - Top row: Pulsing `live` coral dot (`#D93829`) + **LIVE** pill + mode icon when recognized.
   - Center: Large Space Grotesk tabular elapsed timer (`displaySmall`, `tnum`).
-  - Lower row: Recently recognized stop chip (or calm *"Listening for transit stops..."* state).
-- Bottom anchor: Prominent tactile **Finish Journey** CTA (and discreet simulated-journey control during development/testing).
+  - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state). Simulated journeys show the most recently reached stop.
+- **Vehicle question**: A banner that stays until answered, with one large choice per vehicle and "Not sure".
+- Bottom anchor: Prominent tactile **Finish Journey** CTA.
 
 ### 7.3 Journey Results / Reveal (*Celebration Peak*)
 - Warm `canvas` stage with subtle gold highlight header.
@@ -234,7 +235,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Reset all progress**: Secondary action at the end of the screen, always behind a confirmation dialog.
 
 ### 7.5 Journeys (*Journey History*)
-- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because a Journey does not record which mode was ridden.
+- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because simulated and older journeys do not record which mode was ridden.
 - **Start journey** CTA that always stays on screen.
 
 ---
