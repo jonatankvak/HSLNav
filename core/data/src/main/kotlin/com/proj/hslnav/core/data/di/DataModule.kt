@@ -10,6 +10,8 @@ import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.data.vehicles.DefaultLiveVehicleRepository
+import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -48,4 +50,10 @@ abstract class DataModule {
     abstract fun bindProgressionRepository(
         implementation: DefaultProgressionRepository,
     ): ProgressionRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindLiveVehicleRepository(
+        implementation: DefaultLiveVehicleRepository,
+    ): LiveVehicleRepository
 }

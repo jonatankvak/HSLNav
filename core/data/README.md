@@ -7,6 +7,7 @@ Owns repository contracts and implementations, domain mapping, bundled static cl
 - `nearby/`: Nearby transit repository coordinating `NearbyTransitRemoteSource`, `NearbyTransitApiCache` (spatial bucketing, TTL/LRU), `BundledNearbyTransitAssetSource`, and failure mapping.
 - `catalog/`: Mode stop catalog repository coordinating `ModeStopCatalogRemoteSource`, `ModeStopCatalogApiCache`, and `BundledModeStopCatalogAssetSource`.
 - `journey/`: Pure durable accepted-journey repository backed by `JourneyDurableStore`.
+- `vehicles/`: **Live Vehicles** near the player or one at a time, each with its **Vehicle Trip** (`LiveVehicleRepository`). Owns reconnecting, removing silent vehicles, and retrying trip lookups. Nothing is stored.
 - `simulated/`: Curated Simulated Journeys (`BundledSimulatedJourneyAssetSource`), built from HSL's published GTFS feed.
 - `territory/`: Territory repository, bundled GeoJSON asset source (`BundledTerritoryAssetSource`), GeoJSON parser, and polygon matcher.
 - `progression/`: Pure derived `ProgressionEngine` and read-only `ProgressionRepository` (including idempotent journey reward summarization).

@@ -6,6 +6,10 @@ import com.proj.hslnav.core.network.catalog.ApolloModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.nearby.ApolloNearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
+import com.proj.hslnav.core.network.vehicles.ApolloVehicleTripRemoteSource
+import com.proj.hslnav.core.network.vehicles.LiveVehicleRemoteSource
+import com.proj.hslnav.core.network.vehicles.MqttLiveVehicleRemoteSource
+import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
 import dagger.Binds
 import dagger.Module
 import dagger.Provides
@@ -25,6 +29,16 @@ abstract class NetworkBindings {
     abstract fun bindModeStopCatalogRemoteSource(
         implementation: ApolloModeStopCatalogRemoteSource,
     ): ModeStopCatalogRemoteSource
+
+    @Binds
+    abstract fun bindLiveVehicleRemoteSource(
+        implementation: MqttLiveVehicleRemoteSource,
+    ): LiveVehicleRemoteSource
+
+    @Binds
+    abstract fun bindVehicleTripRemoteSource(
+        implementation: ApolloVehicleTripRemoteSource,
+    ): VehicleTripRemoteSource
 }
 
 @Module

@@ -6,7 +6,8 @@ Owns the device location stream shared by Explore and live **Journey** recording
 
 - Root: public `LocationRepository` contract and sealed `LocationState`.
 - `internal/`: state derivation (`DefaultLocationRepository`) and the Android and Play Services seams (`LocationAccessChecker`, `LocationClient`).
-- `di/`: Hilt bindings (`LocationModule`).
+- `di/`: Hilt bindings (`LocationModule`, and `LocationClientModule` for each build type).
+- `src/debug`: `FakeLocationOverride`, which replaces the device location for the fake-ride tool in `:app`. Release builds do not contain it.
 
 ## Consumer contract
 

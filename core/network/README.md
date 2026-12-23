@@ -1,10 +1,23 @@
 # Core network
 
-Owns Apollo, Digitransit GraphQL operations, generated types, network DTOs, transport failures, and stateless **Remote Source** implementations (`*RemoteSource`). Apollo-generated types stay `internal` to this module, and all API caching lives in `:core:database` and `:core:data` (see `docs/adr/0003-caching-and-storage-architecture.md`).
+Owns Apollo, Digitransit GraphQL operations, HSL's live vehicle feed, generated types, network DTOs, transport failures, and stateless **Remote Source** implementations (`*RemoteSource`). Apollo-generated and MQTT client types stay `internal` to this module, and all API caching lives in `:core:database` and `:core:data` (see `docs/adr/0003-caching-and-storage-architecture.md`).
 
 ## Package layout
 
 - `nearby/`: Nearby transit remote source (`NearbyTransitRemoteSource`, `ApolloNearbyTransitRemoteSource`) and nearby-specific DTOs (`NetworkNearbyTransitData`).
 - `catalog/`: Mode stop catalog remote source (`ModeStopCatalogRemoteSource`, `ApolloModeStopCatalogRemoteSource`) and catalog DTOs (`NetworkModeStopCatalog`).
+- `vehicles/`: Live vehicle feed (`LiveVehicleRemoteSource`, `MqttLiveVehicleRemoteSource`) and the lookup of the trip a vehicle is running (`VehicleTripRemoteSource`, `ApolloVehicleTripRemoteSource`).
 - Root (`com.proj.hslnav.core.network`): Shared transport failures (`NetworkFailure`, `NetworkFailureMapping`) and shared location DTOs (`NetworkTransitLocation`).
 - `di/`: Hilt bindings (`NetworkBindings`), `ApolloClient` provider (`NetworkModule`), and `@DigitransitApiKey`.
+
+## Live vehicle feed
+
+HSL's [high-frequency positioning feed](https://digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/) is MQTT over TLS at `mqtt.hsl.fi:8883`. Checked on 2026-12-23:
+
+- **Access**: no login or API key. The trip lookup uses the routing API, which does need the Digitransit key.
+- **Licence**: CC BY 4.0 under the [Digitransit terms](https://digitransit.fi/en/developers/apis/7-terms-of-use/), with credit and the date and time of receipt (`JON-60`).
+- **Limits**: none are published for this feed, and Digitransit may limit heavy users. Keep to a small area, one connection per use, and slow reconnects.
+- **Messages**: many are sent more than once. Only position messages (`vp`) are used, because Metro and ferries send no arrival or door events.
+- **Metro**: positions are marked as set manually (`MAN`), not estimated (`DR`), also above ground.
+- **Route IDs**: some have an extra variant digit, such as `1001H6` for route `1001H`. The parser removes it, because the routing API does not know those IDs.
+- **Trips**: 111 of 115 vehicles matched a trip before that digit was removed, and 3 of the other 4 matched after. The last one, `1013E`, is not a route in the routing API.

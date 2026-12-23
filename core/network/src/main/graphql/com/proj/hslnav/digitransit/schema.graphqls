@@ -1,12 +1,14 @@
 # Minimal client schema for the fields HSLNav consumes. Its field types and
 # enums were validated by authenticated production introspection on 2026-09-11
-# at https://api.digitransit.fi/routing/v2/hsl/gtfs/v1. It was also reviewed
+# at https://api.digitransit.fi/routing/v2/hsl/gtfs/v1. fuzzyTrip and Trip were
+# checked there with real queries on 2026-12-23. It was also reviewed
 # against OpenTripPlanner GTFS revision b9e1f7b26fb5494f60881bb81332f2d6ffe622c1.
 schema {
   query: QueryType
 }
 
 type QueryType {
+  fuzzyTrip(date: String!, direction: Int, route: String!, time: Int!): Trip
   stopsByRadius(
     after: String
     before: String
@@ -46,6 +48,11 @@ type Stop {
   name(language: String): String!
   parentStation: Stop
   routes: [Route!]
+}
+
+type Trip {
+  gtfsId: String!
+  stops: [Stop!]!
 }
 
 type Route {

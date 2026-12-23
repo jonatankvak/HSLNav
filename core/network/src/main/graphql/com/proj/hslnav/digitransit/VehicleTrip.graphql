@@ -1,0 +1,25 @@
+query VehicleTrip($routeId: String!, $directionId: Int!, $serviceDate: String!, $departureSeconds: Int!) {
+  fuzzyTrip(route: $routeId, direction: $directionId, date: $serviceDate, time: $departureSeconds) {
+    gtfsId
+    stops {
+      gtfsId
+      name
+      lat
+      lon
+      locationType
+      routes {
+        mode
+      }
+      parentStation {
+        gtfsId
+        name
+        lat
+        lon
+        locationType
+        routes {
+          mode
+        }
+      }
+    }
+  }
+}

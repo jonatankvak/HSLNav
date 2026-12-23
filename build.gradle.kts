@@ -41,6 +41,8 @@ val allowedProjectDependencies = mapOf(
         ":feature:explore",
         ":feature:journey",
         ":feature:profile",
+        // Only the debug fake-ride tool uses domain models.
+        ":core:model",
         ":core:designsystem",
         ":core:data",
         ":core:network",
@@ -62,7 +64,6 @@ val allowedProjectDependencies = mapOf(
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
-    ":app" to setOf(":core:model"),
     ":core:data" to setOf(":core:testing"),
 )
 
