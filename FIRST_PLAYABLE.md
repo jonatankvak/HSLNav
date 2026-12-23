@@ -12,8 +12,8 @@ It is a product prototype, not a complete transit application.
 
 1. Open the exploration map.
 2. Start a journey.
-3. Travel or run a simulated journey.
-4. Finish the journey.
+3. Ride any HSL vehicles, or run a simulated journey.
+4. Finish the journey, or let it end by itself.
 5. Reveal newly discovered stops and stations, and update Territory and Mode Stop Catalog progress.
 6. Award XP, unlock achievements, and complete any suggested challenges.
 7. Suggest one understandable challenge for a future journey.
@@ -35,22 +35,25 @@ It shows:
 
 The map should make progress visible without requiring the player to read statistics.
 
-### Journey in progress
+### Ongoing journey
 
-A deliberately simple recording state.
+Explore shows the ongoing journey after **Start journey**. There is no picker and no separate screen, and the phone can stay in a pocket.
 
 It shows:
 
-- That recording is active.
-- Elapsed time.
-- Recently recognized stop, when available.
+- That the journey is live, and the elapsed time.
+- The current state, such as "Looking for your ride" or "Tram 4, next stop Kauppatori".
+- Stops lighting up on the map as they are passed. XP waits for the results.
+- A question when two vehicles are possible, such as "Tram 4 or tram 10?".
 - A clear **Finish journey** action.
 
-It does not provide turn-by-turn directions.
+A notification shows the same state while the app is in the background. Explore does not show turn-by-turn directions, departure times, or live vehicles during a journey.
+
+Simulated journeys keep their own playback and review screen.
 
 ### Journey results
 
-The reward moment after finishing a journey.
+The reward moment after finishing a journey. If rides still need checking, it waits until they are done.
 
 It reveals rewards in this order:
 
@@ -81,7 +84,7 @@ The history of accepted journeys, newest first, and a way to start another one.
 
 ## Initial progression rules
 
-Progression uses stops and stations, Territories, and Mode Stop Catalogs only. Routes, route segments, and XP for first-time transport modes are deferred; see [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md).
+Progression uses stops and stations, Territories, and Mode Stop Catalogs only. Rewards for routes, route segments, and first-time transport modes are deferred; see [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md).
 
 Exact values will be tuned after trying the prototype.
 
@@ -148,30 +151,37 @@ After all seven are complete, no challenge is suggested.
 
 ## Journey capture
 
-The first playable uses explicit **Start journey** and **Finish journey** controls.
+The player taps **Start journey** once and travels. The app works out which vehicles they ride by comparing their location with HSL's live vehicle positions; see [ADR-0004](docs/adr/0004-ride-based-journeys.md).
 
-During development, it must also support simulated journeys. This allows the reward loop and map reveal to be tested repeatedly without physically traveling for every iteration.
+- A journey can contain many rides. Changing vehicles continues the same journey.
+- A ride counts when the player was at a stop with the vehicle, moved with it, and left it at or near a later stop. ADR-0004 lists the exceptions for late starts and underground Metro.
+- The journey ends when the player taps **Finish journey**, or about 15 minutes after the last ride.
+- Verified rides are accepted automatically. Rides that cannot be verified are dropped with a reason, and a journey with no verified rides is not saved.
+- A ride needs a live match at some point. Parts travelled offline are checked once the phone is online, for up to 24 hours.
+- Each ride saves its mode, route, direction, boarding stop, and exit stop for future use. No reward uses them yet.
 
-Automatic background journey detection is deferred until the core experience proves enjoyable.
+During development, the first playable must also support simulated journeys. This allows the reward loop and map reveal to be tested repeatedly without physically traveling for every iteration. Their long-term role is being decided in `JON-53`.
+
+Detecting a journey without tapping Start is deferred until the core experience proves enjoyable.
 
 ## Discovery rules
 
 For the first playable:
 
-- A stop is discovered when it is part of an accepted completed journey.
+- A stop is discovered when it is part of an accepted completed journey. A verified ride includes every stop from boarding to exit.
 - Stops that belong to the same station count as one discovery.
 - A discovery counts toward the Territory that contains it. A stop or station outside every Territory can still be discovered and earns XP.
 - A discovery counts toward the Mode Stop Catalog of every tracked mode that lists it.
 - Accepted journeys cannot be edited or deleted individually. The only removal is a full progress reset, which clears all journeys.
 - Discoveries, XP, levels, and achievements are derived from the stored journeys, so a full reset clears them too.
 
-The player should review detected journey details before accepting rewards when detection is uncertain.
+When the app is unsure which vehicle the player rode, it asks one question instead of listing every stop. Simulated journeys keep their stop-by-stop review.
 
 ## Prototype boundaries
 
 Included:
 
-- Manual journey recording state.
+- Live journeys that start with one tap and match rides to vehicles.
 - Simulated journey data.
 - Personal discovery state.
 - Map progress visualization.
@@ -181,12 +191,12 @@ Included:
 
 Not included:
 
-- Route, route segment, or per-leg route discovery.
+- Rewards or map discovery for routes and route segments.
 - XP for using a transport mode for the first time.
 - Editing or deleting individual accepted journeys.
 - Route planning or navigation.
-- Automatic background journey detection.
-- Real-time vehicle positions.
+- Detecting a journey without tapping Start.
+- Showing live vehicle positions to the player.
 - Friends, leaderboards, or social feeds.
 - Accounts or cloud sync.
 - Monetary rewards.
@@ -200,13 +210,13 @@ After using the first playable, we should be able to answer:
 - Does the journey result feel rewarding?
 - Which reward creates the most curiosity: stops, Territories, mode progress, XP, or achievements?
 - Does the suggested challenge create a believable reason to explore?
-- Is manual journey recording acceptable at this stage?
+- Does a live journey feel effortless, and does the app recognize rides reliably?
 - Does the player want to complete another journey?
 
 ## Completion criteria
 
 The first playable is successful when a test journey can move through the entire core loop and update persistent player progress:
 
-`Explore -> Start -> Record or simulate -> Finish -> Review -> Reveal rewards -> Updated map and profile`
+`Explore -> Start -> Ride or simulate -> Finish -> Verify or review -> Reveal rewards -> Updated map and profile`
 
-Visual polish matters at the reveal moment, but production-grade journey detection does not.
+Visual polish matters at the reveal moment, but production-grade ride matching does not.

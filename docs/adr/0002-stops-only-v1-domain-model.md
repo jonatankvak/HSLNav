@@ -4,6 +4,8 @@ status: accepted
 
 # Stops-only v1 domain model
 
+> [ADR-0004](0004-ride-based-journeys.md) changes how live **Journeys** are recorded and accepted, and saves the route used on each **Ride**. The **Progression** rules below still apply.
+
 First Playable **Progression** is built from **Transit Locations** (**Stops** and **Stations**), **Territories**, and **Mode Stop Catalogs** only. Routes, route segments, per-leg routes, and XP for using a **Transport Mode** for the first time are deferred. Accepted **Journeys** are immutable: players cannot edit or delete an individual **Journey**, and the only removal is a full progress reset. **Discoveries**, XP, levels, and **Achievements** are always derived from the stored **Journeys** and are never saved separately.
 
 Earlier product documents promised route and segment discovery, but an accepted **Journey** stores only its visited **Stops** and a recorded path. It does not record which route the player rode or where one leg ended and the next began. Stops alone are enough to test the First Playable question: whether revealing the network makes the player want another **Journey**. These documents also implied that **Discoveries** outlive deleted **Journeys**, which would need a second, separately stored source of truth. Both decisions were made in `JON-35` on 2026-12-22.
@@ -19,7 +21,7 @@ Earlier product documents promised route and segment discovery, but an accepted 
 | **Mode Stop Catalog** progress | The number of a **Tracked Mode**'s catalog locations that are discovered. It is a progress measure only and awards no XP or **Achievements**. Bus has no catalog. |
 | XP | The sum of discovery XP, repeat-**Journey** XP, unlocked **Achievements**, and completed **Suggested Challenges**. |
 | Level | Calculated from total XP. |
-| **Journey** | Immutable once accepted. Any review or correction happens before acceptance. |
+| **Journey** | Immutable once accepted. Any check or correction happens before acceptance: ADR-0004 covers live **Journeys**, and **Simulated Journeys** use a review step. |
 | Reset | Removes all accepted **Journeys** at once, which returns every derived value to its starting state. |
 
 ## Considered Options
@@ -33,13 +35,12 @@ Earlier product documents promised route and segment discovery, but an accepted 
 - Stored **Journeys** remain the only durable progress data, as described in ADR-0003. The same **Journeys**, **Territories**, and **Mode Stop Catalogs** always produce the same **Progression**.
 - Changing XP values, **Achievement** rules, or bundled **Territory** definitions in an app update recalculates existing players' XP, levels, and **Achievements**. Such changes need the same care as a data migration.
 - A refreshed **Mode Stop Catalog** can change mode completion progress, but not XP, levels, or **Achievements**.
-- A player who accepts a wrong **Journey** cannot remove only that one, so the review step before acceptance matters.
+- A player who accepts a wrong **Journey** cannot remove only that one, so the checks before acceptance matter.
 - Journey Results and Profile must not show route, segment, or first-time-mode rewards. The recorded path can still be drawn, but it is not a discovered route.
 
 ## Deferred
 
 - Discovery of routes and route segments, and any map layer or count based on them
-- The route used on each leg of a **Journey**
 - XP for a first route, segment, or **Transport Mode**
 - **Achievements** that depend on routes or on the modes actually ridden
 - Editing or deleting an individual accepted **Journey**

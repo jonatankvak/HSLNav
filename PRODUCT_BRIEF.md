@@ -12,7 +12,7 @@ Travel around Helsinki. Discover the network. Build a personal map of everywhere
 
 ## Core experience
 
-This section describes the long-term product. The first version discovers stops and stations only; routes, route segments, and first-time-mode rewards come later. See [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md).
+This section describes the long-term product. The first version discovers stops and stations only; routes, route segments, and first-time-mode rewards come later. See [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md). [ADR-0004](docs/adr/0004-ride-based-journeys.md) describes how journeys are recognized.
 
 1. The player travels using public transport.
 2. HSLNav recognizes the journey with minimal interaction.
@@ -37,7 +37,7 @@ The central artifact is the player's own history and discovered transit map. Pro
 
 ### Trustworthy
 
-Journey detection, discoveries, and rewards must be understandable. When detection is uncertain, the app should let the player review or correct a journey.
+Journey detection, discoveries, and rewards must be understandable. When detection is uncertain, the app should ask one clear question. When it cannot verify a ride, it should say why.
 
 ### Healthy and safe
 
@@ -94,7 +94,7 @@ The first version should prove that discovering the transit network is enjoyable
 It should include:
 
 - A clear player profile and progression summary.
-- Journey recording with review and correction before a journey is accepted.
+- Live journeys that start with one tap and verify the vehicles ridden.
 - Discovery of stops and stations, with Territory and Mode Stop Catalog progress.
 - A personal exploration map.
 - XP or another simple progression measure.
@@ -115,7 +115,7 @@ It does not initially need:
 
 ## Important product questions
 
-These questions must be answered before creating an implementation backlog:
+ADR-0004 answers questions 1 to 3 for the first version: the player starts with one tap, a ride is matched to a real vehicle, and the app asks which vehicle it was when unsure. The other questions guide later work.
 
 1. Does the player explicitly start and stop a journey, or should detection be automatic?
 2. What evidence makes a journey, route, stop, or segment count as discovered?
@@ -132,4 +132,4 @@ The concept is working when a player finishes an ordinary journey, enjoys seeing
 
 ## Current direction
 
-Product discovery comes before a new engineering checklist. The agreed next step is the first playable described in `FIRST_PLAYABLE.md`: manually record or simulate a journey, reveal the discovered network, award a small set of rewards, and evaluate whether the loop creates a desire to explore again.
+Product discovery comes before a new engineering checklist. The agreed next step is the first playable described in `FIRST_PLAYABLE.md`: record or simulate a journey, reveal the discovered network, award a small set of rewards, and evaluate whether the loop creates a desire to explore again.
