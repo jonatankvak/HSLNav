@@ -6,14 +6,17 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
+import kotlinx.coroutines.withTimeoutOrNull
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -23,7 +26,13 @@ class MqttLiveVehicleRemoteSourceTest {
     private val filters = MutableStateFlow<NetworkVehicleFilter>(vehicle(1))
 
     @After
-    fun closeBroker() = broker.close()
+    fun everyConnectionIsReleased() = runFeedTest {
+        // Checked before the broker closes, because that would end forgotten connections too.
+        val isReleased = withTimeoutOrNull(5_000) { while (feedThreads().isNotEmpty()) delay(50) } != null
+        val leftOver = feedThreads()
+        broker.close()
+        assertTrue("Still running: $leftOver", isReleased)
+    }
 
     @Test
     fun deliversPositionsAfterSubscribing() = runFeedTest {
@@ -101,7 +110,21 @@ class MqttLiveVehicleRemoteSourceTest {
         assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
         assertEquals("connect", broker.nextCall())
         assertEquals("closed", broker.nextCall())
+        assertNull("must not connect again", broker.nextCallOrNull(timeoutMillis = 1_000))
     }
+
+    @Test
+    fun cancellingWhileConnectingReleasesTheConnection() = runFeedTest {
+        // The client starts its threads one by one, so stop it at several points.
+        for (delayMillis in listOf(0L, 20, 50, 100, 200, 300)) {
+            val collection = launch { source().observeVehicles(filters).collect() }
+            delay(delayMillis)
+            collection.cancelAndJoin()
+        }
+    }
+
+    private fun feedThreads(): List<String> =
+        Thread.getAllStackTraces().keys.map { it.name }.filter { "hslnav-" in it }
 
     private fun source() = MqttLiveVehicleRemoteSource(broker.uri)
 

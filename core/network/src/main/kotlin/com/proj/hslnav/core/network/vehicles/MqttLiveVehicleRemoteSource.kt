@@ -6,7 +6,11 @@ import java.util.UUID
 import javax.inject.Inject
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -15,6 +19,7 @@ import kotlinx.coroutines.flow.callbackFlow
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
@@ -38,12 +43,16 @@ class MqttLiveVehicleRemoteSource internal constructor(
     @Inject
     constructor() : this("ssl://mqtt.hsl.fi:8883")
 
+    /** Outlives the collectors, because a client that is still connecting cannot be stopped yet. */
+    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
     override fun observeVehicles(filters: Flow<NetworkVehicleFilter>): Flow<NetworkVehicleFeedEvent> =
         callbackFlow {
             val client = MqttAsyncClient(brokerUri, "hslnav-${UUID.randomUUID()}", MemoryPersistence())
+            val connectEnded = CompletableDeferred<Unit>()
             try {
                 client.setCallback(FeedCallback(this))
-                client.awaitAction { connect(connectOptions(), null, it) }
+                client.awaitAction(onEnd = { connectEnded.complete(Unit) }) { connect(connectOptions(), null, it) }
                 var topics: Set<String>? = null
                 filters.map(NetworkVehicleFilter::toHfpTopics).distinctUntilChanged().collect { wanted ->
                     client.replaceTopics(current = topics.orEmpty(), wanted = wanted)
@@ -54,7 +63,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
             } catch (error: MqttException) {
                 throw NetworkFailure.Transport(error)
             } finally {
-                client.shutDown()
+                if (connectEnded.isCompleted) client.shutDown() else client.shutDownAfter(connectEnded)
             }
         }
             // A slow collector loses the newest positions instead of blocking the connection.
@@ -73,16 +82,30 @@ class MqttLiveVehicleRemoteSource internal constructor(
         if (removed.isNotEmpty()) awaitAction { unsubscribe(removed, null, it) }
     }
 
+    /** Stopping the client while it connects would leave its threads or its connection behind. */
+    private fun MqttAsyncClient.shutDownAfter(connectEnded: Deferred<Unit>) {
+        cleanupScope.launch {
+            withTimeoutOrNull(replyTimeoutMillis) { connectEnded.await() }
+            shutDown()
+        }
+    }
+
     private suspend fun MqttAsyncClient.awaitAction(
+        onEnd: () -> Unit = {},
         start: MqttAsyncClient.(IMqttActionListener) -> Unit,
     ): IMqttToken = withTimeoutOrNull(replyTimeoutMillis) {
         suspendCancellableCoroutine { continuation ->
             start(
                 object : IMqttActionListener {
-                    override fun onSuccess(asyncActionToken: IMqttToken) = continuation.resume(asyncActionToken)
+                    override fun onSuccess(asyncActionToken: IMqttToken) {
+                        onEnd()
+                        continuation.resume(asyncActionToken)
+                    }
 
-                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) =
+                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) {
+                        onEnd()
                         continuation.resumeWithException(exception)
+                    }
                 },
             )
         }
@@ -123,6 +146,8 @@ private class FeedCallback(
 
 private fun connectOptions() = MqttConnectOptions().apply {
     isCleanSession = true
+    // By default the client tries an older version after a failure, even when it is being shut down.
+    mqttVersion = MqttConnectOptions.MQTT_VERSION_3_1_1
     isAutomaticReconnect = false
     connectionTimeout = CONNECT_TIMEOUT_SECONDS
     keepAliveInterval = KEEP_ALIVE_SECONDS

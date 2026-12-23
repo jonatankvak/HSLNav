@@ -43,8 +43,10 @@ internal class FakeMqttBroker(
     }
 
     /** Waits for the next thing the client did: connect, subscribe, unsubscribe or close. */
-    suspend fun nextCall(): String = withContext(Dispatchers.IO) {
-        checkNotNull(calls.poll(5, TimeUnit.SECONDS)) { "The client did nothing." }
+    suspend fun nextCall(): String = checkNotNull(nextCallOrNull(timeoutMillis = 5_000)) { "The client did nothing." }
+
+    suspend fun nextCallOrNull(timeoutMillis: Long): String? = withContext(Dispatchers.IO) {
+        calls.poll(timeoutMillis, TimeUnit.MILLISECONDS)
     }
 
     fun publish(topic: String, payload: String) {
