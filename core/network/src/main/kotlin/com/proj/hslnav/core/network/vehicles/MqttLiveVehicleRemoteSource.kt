@@ -30,7 +30,6 @@ import org.eclipse.paho.client.mqttv3.MqttCallback
 import org.eclipse.paho.client.mqttv3.MqttConnectOptions
 import org.eclipse.paho.client.mqttv3.MqttException
 import org.eclipse.paho.client.mqttv3.MqttMessage
-import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 
 /**
  * HSL's high-frequency positioning feed. It needs no login or API key, unlike the routing API.
@@ -48,7 +47,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
 
     override fun observeVehicles(filters: Flow<NetworkVehicleFilter>): Flow<NetworkVehicleFeedEvent> =
         callbackFlow {
-            val client = MqttAsyncClient(brokerUri, "hslnav-${UUID.randomUUID()}", MemoryPersistence())
+            val client = FeedMqttClient(brokerUri, clientId = "hslnav-${UUID.randomUUID()}")
             val connectEnded = CompletableDeferred<Unit>()
             try {
                 client.setCallback(FeedCallback(this))

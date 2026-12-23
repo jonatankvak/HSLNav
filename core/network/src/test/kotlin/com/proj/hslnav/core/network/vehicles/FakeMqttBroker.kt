@@ -21,8 +21,9 @@ private const val UNSUBSCRIBE = 10
 internal class FakeMqttBroker(
     private val refuseSubscriptions: Boolean = false,
     private val ignoreConnect: Boolean = false,
+    private val closeAfterMillis: Long? = null,
 ) : AutoCloseable {
-    private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
+    private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val calls = LinkedBlockingQueue<String>()
 
     @Volatile private var client: Socket? = null
@@ -67,6 +68,10 @@ internal class FakeMqttBroker(
     private fun serve(socket: Socket) {
         val input = DataInputStream(socket.getInputStream())
         val output = DataOutputStream(socket.getOutputStream())
+        if (closeAfterMillis != null) {
+            Thread.sleep(closeAfterMillis)
+            return
+        }
         while (true) {
             val type = input.readUnsignedByte() shr 4
             val body = ByteArray(input.readRemainingLength()).also(input::readFully)

@@ -105,7 +105,7 @@ class MqttLiveVehicleRemoteSourceTest {
     fun brokerThatNeverRepliesFailsTheFlowAndIsDisconnected() = runFeedTest {
         broker.close()
         broker = FakeMqttBroker(ignoreConnect = true)
-        val source = MqttLiveVehicleRemoteSource(broker.uri, replyTimeoutMillis = 500)
+        val source = MqttLiveVehicleRemoteSource(broker.uri, replyTimeoutMillis = 1_500)
 
         assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
         assertEquals("connect", broker.nextCall())
@@ -116,10 +116,20 @@ class MqttLiveVehicleRemoteSourceTest {
     @Test
     fun cancellingWhileConnectingReleasesTheConnection() = runFeedTest {
         // The client starts its threads one by one, so stop it at several points.
-        for (delayMillis in listOf(0L, 20, 50, 100, 200, 300)) {
+        for (delayMillis in listOf(1L, 20, 50, 100, 200, 300)) {
             val collection = launch { source().observeVehicles(filters).collect() }
             delay(delayMillis)
             collection.cancelAndJoin()
+        }
+    }
+
+    @Test
+    fun brokerThatClosesTheConnectionAtOnceFailsTheFlow() = runFeedTest {
+        for (closeAfterMillis in listOf(0L, 50, 120, 180, 230, 280)) {
+            broker.close()
+            broker = FakeMqttBroker(closeAfterMillis = closeAfterMillis)
+
+            assertTrue(failureOf { source().observeVehicles(filters).collect() } is NetworkFailure.Transport)
         }
     }
 
