@@ -80,10 +80,18 @@ class HfpMessageParserTest {
     }
 
     @Test
-    fun variantDigitIsRemovedFromLongRouteIdsOnly() {
-        val routes = listOf("1001H6", "1001H", "31M2", "2550", "9999KT3").map { parse(route = it)?.tripKey?.routeId }
+    fun variantIsRemovedFromRouteIds() {
+        fun routeIds(vararg feedIds: String) = feedIds.map { parse(route = it)?.tripKey?.routeId }
 
-        assertEquals(listOf("HSL:1001H", "HSL:1001H", "HSL:31M2", "HSL:2550", "HSL:9999KT"), routes)
+        assertEquals(listOf("HSL:1001H"), routeIds("1001H6"))
+        assertEquals(List(4) { "HSL:100H" }, routeIds("100H", "100HA3", "100HM3", "100HE4"))
+    }
+
+    @Test
+    fun routeIdsWithoutAVariantAreKept() {
+        val routeIds = listOf("2550", "1001H", "31M2", "31M1B", "2246KT")
+
+        assertEquals(routeIds.map { "HSL:$it" }, routeIds.map { parse(route = it)?.tripKey?.routeId })
     }
 
     @Test

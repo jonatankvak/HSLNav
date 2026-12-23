@@ -92,6 +92,17 @@ class MqttLiveVehicleRemoteSourceTest {
         assertTrue(failureOf { source().observeVehicles(filters).collect() } is NetworkFailure.Transport)
     }
 
+    @Test
+    fun brokerThatNeverRepliesFailsTheFlowAndIsDisconnected() = runFeedTest {
+        broker.close()
+        broker = FakeMqttBroker(ignoreConnect = true)
+        val source = MqttLiveVehicleRemoteSource(broker.uri, replyTimeoutMillis = 500)
+
+        assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
+        assertEquals("connect", broker.nextCall())
+        assertEquals("closed", broker.nextCall())
+    }
+
     private fun source() = MqttLiveVehicleRemoteSource(broker.uri)
 
     private fun runFeedTest(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000, block) }

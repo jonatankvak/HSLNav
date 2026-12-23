@@ -12,17 +12,23 @@ import com.proj.hslnav.core.model.VehicleTrip
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
+import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancelChildren
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.mapNotNull
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -31,6 +37,9 @@ import kotlinx.coroutines.withTimeoutOrNull
 internal const val FIX_INTERVAL_MILLIS = 5_000L
 private const val ACCURACY_METERS = 10f
 private val SEARCH_TIMEOUT = 2.minutes
+
+/** Some vehicles never get a trip, so the search cannot wait for all of them. */
+private val OTHER_TRIPS_TIMEOUT = 10.seconds
 
 /** Debug builds only: puts the player on a real vehicle that is running right now. */
 @Singleton
@@ -54,10 +63,11 @@ class FakeRideController internal constructor(
 
     fun start(request: FakeRideRequest) = replaceRide {
         log("Looking for a vehicle: $request")
-        val vehicle = withTimeoutOrNull(SEARCH_TIMEOUT) { findVehicle(request) }
+        val vehicle = findVehicle(request)
         val trip = vehicle?.trip
         if (trip == null) {
             log("Found no matching vehicle with a known trip. Try another mode, route or near.")
+            stayInPlace()
         } else {
             log(
                 "Following ${vehicle.mode} ${vehicle.routeName} (vehicle ${vehicle.id.toText()}), " +
@@ -92,15 +102,26 @@ class FakeRideController internal constructor(
         }
     }
 
-    /** Picks the match with the most stops left, so the ride lasts. */
-    private suspend fun findVehicle(request: FakeRideRequest): LiveVehicle {
+    /** Keeps a player who is already in a fake place there during the search. */
+    private suspend fun findVehicle(request: FakeRideRequest): LiveVehicle? = coroutineScope {
+        launch { stayInPlace() }
         val candidates = request.vehicleId?.let(liveVehicles::observeVehicle)
             ?: liveVehicles.observeNearbyVehicles(flowOf(request.near))
-        return candidates.logConnectionChanges().mapNotNull { state ->
-            state.vehicles
-                .filter { request.matches(it) && it.trip != null }
-                .maxByOrNull { it.stopsLeft() }
-        }.first()
+        val matches = candidates.logConnectionChanges()
+            .map { state -> state.vehicles.filter(request::matches) }
+            .stateIn(this, SharingStarted.Eagerly, emptyList())
+        longestRide(matches).also { coroutineContext.cancelChildren() }
+    }
+
+    /** Trips arrive a few at a time, so the first one is not always the one with the most stops left. */
+    private suspend fun longestRide(matches: StateFlow<List<LiveVehicle>>): LiveVehicle? {
+        val firstWithTrip = withTimeoutOrNull(SEARCH_TIMEOUT) {
+            matches.first { it.withMostStopsLeft() != null }
+        } ?: return null
+        val allWithTrips = withTimeoutOrNull(OTHER_TRIPS_TIMEOUT) {
+            matches.first { vehicles -> vehicles.all { it.trip != null } }
+        }
+        return (allWithTrips ?: matches.value).withMostStopsLeft() ?: firstWithTrip.withMostStopsLeft()
     }
 
     /** Returns when the vehicle starts another trip, or goes quiet after its last stop. */
@@ -157,6 +178,9 @@ private fun LiveVehicles.hasEnded(trip: VehicleTrip, lastSeen: LiveVehicle?): Bo
         vehicle.trip != null && vehicle.trip != trip
     }
 }
+
+private fun List<LiveVehicle>.withMostStopsLeft(): LiveVehicle? =
+    filter { it.trip != null }.maxByOrNull { it.stopsLeft() }
 
 private fun LiveVehicle.stopsLeft(): Int {
     val stops = trip?.stops.orEmpty()

@@ -18,7 +18,10 @@ private const val SUBSCRIBE = 8
 private const val UNSUBSCRIBE = 10
 
 /** Just enough of an MQTT 3.1.1 broker to accept one client at a time over a real socket. */
-internal class FakeMqttBroker(private val refuseSubscriptions: Boolean = false) : AutoCloseable {
+internal class FakeMqttBroker(
+    private val refuseSubscriptions: Boolean = false,
+    private val ignoreConnect: Boolean = false,
+) : AutoCloseable {
     private val server = ServerSocket(0, 1, InetAddress.getLoopbackAddress())
     private val calls = LinkedBlockingQueue<String>()
 
@@ -67,7 +70,7 @@ internal class FakeMqttBroker(private val refuseSubscriptions: Boolean = false) 
             val body = ByteArray(input.readRemainingLength()).also(input::readFully)
             when (type) {
                 CONNECT -> {
-                    output.write(byteArrayOf(0x20, 2, 0, 0))
+                    if (!ignoreConnect) output.write(byteArrayOf(0x20, 2, 0, 0))
                     calls += "connect"
                 }
                 SUBSCRIBE -> {

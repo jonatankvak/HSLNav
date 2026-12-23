@@ -201,18 +201,22 @@ tasks.register("verifyModuleBoundaries") {
                 }
         }
 
-        subprojects
-            .filter { it.path != ":core:location" }
-            .forEach { subproject ->
-                subproject.configurations
-                    .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
-                    .forEach { compileClasspath ->
-                        check("com.google.android.gms" !in compileClasspath.resolvedModuleGroups()) {
-                            "${subproject.path} exposes Play Services on ${compileClasspath.name}; " +
-                                "only :core:location may use it."
-                        }
+        val singleOwnerGroups = mapOf(
+            "com.google.android.gms" to ":core:location",
+            "org.eclipse.paho" to ":core:network",
+        )
+        subprojects.forEach { subproject ->
+            val forbiddenHere = singleOwnerGroups.filterValues { it != subproject.path }
+            subproject.configurations
+                .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
+                .forEach { compileClasspath ->
+                    val exposed = forbiddenHere.keys.intersect(compileClasspath.resolvedModuleGroups())
+                    check(exposed.isEmpty()) {
+                        "${subproject.path} exposes ${exposed.joinToString()} on ${compileClasspath.name}; " +
+                            "only ${exposed.joinToString { forbiddenHere.getValue(it) }} may use it."
                     }
-            }
+                }
+        }
 
         val productionClasspathNames = setOf(
             "debugCompileClasspath",

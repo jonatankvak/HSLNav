@@ -55,6 +55,44 @@ class FakeRideControllerTest {
     }
 
     @Test
+    fun searchWaitsForTheTripsOfTheOtherMatches() = runTest {
+        val shortRide = liveVehicle(number = 1, nextStop = 3)
+        vehicles.nearby.value = connected(shortRide, liveVehicle(number = 2, tripId = null))
+        controller().start(FakeRideRequest())
+        runCurrent()
+        assertNull(vehicles.followedId)
+
+        vehicles.nearby.value = connected(shortRide, liveVehicle(number = 2, nextStop = 1))
+        runCurrent()
+
+        assertEquals(LiveVehicleId(40, 2), vehicles.followedId)
+    }
+
+    @Test
+    fun searchDoesNotWaitForeverForAMatchWithoutATrip() = runTest {
+        vehicles.nearby.value = connected(liveVehicle(number = 1), liveVehicle(number = 2, tripId = null))
+        controller().start(FakeRideRequest())
+        advanceTimeBy(10_001)
+
+        assertEquals(LiveVehicleId(40, 1), vehicles.followedId)
+    }
+
+    @Test
+    fun playerStaysInPlaceDuringAndAfterASearchThatFindsNothing() = runTest {
+        val controller = startedRide()
+        vehicles.nearby.value = connected()
+
+        controller.start(FakeRideRequest())
+        advanceTimeBy(60_001)
+        assertEquals("during the search", 60_000L, fakeLocation.fix.value?.timestampMillis)
+
+        advanceTimeBy(120_000)
+        assertTrue(messages.last().startsWith("Found no matching vehicle"))
+        assertEquals("after the search", 180_000L, fakeLocation.fix.value?.timestampMillis)
+        assertEquals(60.1, latitude)
+    }
+
+    @Test
     fun gettingOffKeepsThePlayerInPlaceWhileTheVehicleDrivesOn() = runTest {
         val controller = startedRide()
 

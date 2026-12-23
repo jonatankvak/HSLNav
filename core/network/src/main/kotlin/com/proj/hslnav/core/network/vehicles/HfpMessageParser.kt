@@ -79,7 +79,7 @@ internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePos
 private fun HfpPosition.toTripKey(recordedAt: Instant): NetworkTripKey {
     require(direction in 1..2) { "Direction must be 1 or 2." }
     return NetworkTripKey(
-        routeId = "HSL:${routeId.withoutVariantDigit()}",
+        routeId = "HSL:${routeId.withoutVariant()}",
         directionId = direction - 1,
         serviceDate = operatingDay,
         departureSeconds = departureSeconds(LocalDate.parse(operatingDay), LocalTime.parse(startTime), recordedAt),
@@ -87,11 +87,16 @@ private fun HfpPosition.toTripKey(recordedAt: Instant): NetworkTripKey {
 }
 
 /**
- * The feed adds a variant digit to some route IDs, so route `1001H` can appear as `1001H6`. The
- * routing API does not know those. Metro `31M2` keeps its digit, which is part of the base ID.
+ * The feed adds a variant to some route IDs, and the routing API does not know those. Usually it is
+ * one digit, so `1001H` can appear as `1001H6`. Tram `100H` is the only route whose base ID ends in
+ * a letter, and it gets a letter and a digit, such as `100HA3`. Metro `31M2` is a base ID.
  */
-private fun String.withoutVariantDigit(): String =
-    if (length > BASE_ROUTE_ID_LENGTH && last().isDigit()) dropLast(1) else this
+private fun String.withoutVariant(): String = when {
+    length <= BASE_ROUTE_ID_LENGTH -> this
+    this[BASE_ROUTE_ID_LENGTH - 1].isLetter() -> take(BASE_ROUTE_ID_LENGTH)
+    last().isDigit() -> dropLast(1)
+    else -> this
+}
 
 /**
  * Seconds from the start of the operating day. An operating day runs past midnight, but the feed

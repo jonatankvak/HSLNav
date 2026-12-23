@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withTimeoutOrNull
 import org.eclipse.paho.client.mqttv3.IMqttActionListener
 import org.eclipse.paho.client.mqttv3.IMqttDeliveryToken
 import org.eclipse.paho.client.mqttv3.IMqttToken
@@ -32,6 +33,7 @@ import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
  */
 class MqttLiveVehicleRemoteSource internal constructor(
     private val brokerUri: String,
+    private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS,
 ) : LiveVehicleRemoteSource {
     @Inject
     constructor() : this("ssl://mqtt.hsl.fi:8883")
@@ -59,6 +61,33 @@ class MqttLiveVehicleRemoteSource internal constructor(
             .buffer(POSITION_BUFFER_SIZE)
             .flowOn(Dispatchers.IO)
 
+    private suspend fun MqttAsyncClient.replaceTopics(current: Set<String>, wanted: Set<String>) {
+        val added = (wanted - current).toTypedArray()
+        val removed = (current - wanted).toTypedArray()
+        if (added.isNotEmpty()) {
+            val token = awaitAction { subscribe(added, IntArray(added.size), null, it) }
+            if (SUBSCRIPTION_REFUSED in token.grantedQos) {
+                throw MqttException(MqttException.REASON_CODE_SUBSCRIBE_FAILED.toInt())
+            }
+        }
+        if (removed.isNotEmpty()) awaitAction { unsubscribe(removed, null, it) }
+    }
+
+    private suspend fun MqttAsyncClient.awaitAction(
+        start: MqttAsyncClient.(IMqttActionListener) -> Unit,
+    ): IMqttToken = withTimeoutOrNull(replyTimeoutMillis) {
+        suspendCancellableCoroutine { continuation ->
+            start(
+                object : IMqttActionListener {
+                    override fun onSuccess(asyncActionToken: IMqttToken) = continuation.resume(asyncActionToken)
+
+                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) =
+                        continuation.resumeWithException(exception)
+                },
+            )
+        }
+    } ?: throw NetworkFailure.Transport(IOException("The vehicle feed did not reply."))
+
     private companion object {
         const val POSITION_BUFFER_SIZE = 512
     }
@@ -66,6 +95,12 @@ class MqttLiveVehicleRemoteSource internal constructor(
 
 private const val CONNECT_TIMEOUT_SECONDS = 15
 private const val KEEP_ALIVE_SECONDS = 30
+
+/**
+ * The client itself waits forever for a reply, for example when the signal drops while connecting.
+ * This leaves time for the socket and the TLS handshake, which each have [CONNECT_TIMEOUT_SECONDS].
+ */
+private const val REPLY_TIMEOUT_MILLIS = 30_000L
 
 /** The client always waits this long, because nothing confirms a disconnect. Only the send matters. */
 private const val SHUTDOWN_TIMEOUT_MILLIS = 100L
@@ -91,31 +126,6 @@ private fun connectOptions() = MqttConnectOptions().apply {
     isAutomaticReconnect = false
     connectionTimeout = CONNECT_TIMEOUT_SECONDS
     keepAliveInterval = KEEP_ALIVE_SECONDS
-}
-
-private suspend fun MqttAsyncClient.replaceTopics(current: Set<String>, wanted: Set<String>) {
-    val added = (wanted - current).toTypedArray()
-    val removed = (current - wanted).toTypedArray()
-    if (added.isNotEmpty()) {
-        val token = awaitAction { subscribe(added, IntArray(added.size), null, it) }
-        if (SUBSCRIPTION_REFUSED in token.grantedQos) {
-            throw MqttException(MqttException.REASON_CODE_SUBSCRIBE_FAILED.toInt())
-        }
-    }
-    if (removed.isNotEmpty()) awaitAction { unsubscribe(removed, null, it) }
-}
-
-private suspend fun MqttAsyncClient.awaitAction(
-    start: MqttAsyncClient.(IMqttActionListener) -> Unit,
-): IMqttToken = suspendCancellableCoroutine { continuation ->
-    start(
-        object : IMqttActionListener {
-            override fun onSuccess(asyncActionToken: IMqttToken) = continuation.resume(asyncActionToken)
-
-            override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) =
-                continuation.resumeWithException(exception)
-        },
-    )
 }
 
 private fun MqttAsyncClient.shutDown() {

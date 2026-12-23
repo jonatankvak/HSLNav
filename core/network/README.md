@@ -19,5 +19,6 @@ HSL's [high-frequency positioning feed](https://digitransit.fi/en/developers/api
 - **Limits**: none are published for this feed, and Digitransit may limit heavy users. Keep to a small area, one connection per use, and slow reconnects.
 - **Messages**: many are sent more than once. Only position messages (`vp`) are used, because Metro and ferries send no arrival or door events.
 - **Metro**: positions are marked as set manually (`MAN`), not estimated (`DR`), also above ground.
-- **Route IDs**: some have an extra variant digit, such as `1001H6` for route `1001H`. The parser removes it, because the routing API does not know those IDs.
-- **Trips**: 111 of 115 vehicles matched a trip before that digit was removed, and 3 of the other 4 matched after. The last one, `1013E`, is not a route in the routing API.
+- **Data use**: the four map cells around Rautatientori sent about 100 MB an hour at 22:30. Daytime was not measured.
+- **Route IDs**: some have an extra variant, such as `1001H6` for route `1001H`, or `100HA3` for tram `100H`. The parser removes it, because the routing API does not know those IDs.
+- **Trips**: of 477 vehicles, 474 have a route the routing API knows once the variant is removed. The others were `3002X3` trains and tram `1009TX`.
