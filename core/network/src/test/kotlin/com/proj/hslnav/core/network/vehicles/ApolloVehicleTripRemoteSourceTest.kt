@@ -1,0 +1,85 @@
+@file:OptIn(com.apollographql.apollo.annotations.ApolloExperimental::class)
+
+package com.proj.hslnav.core.network.vehicles
+
+import com.apollographql.apollo.ApolloClient
+import com.apollographql.apollo.testing.QueueTestNetworkTransport
+import com.apollographql.apollo.testing.enqueueTestResponse
+import com.proj.hslnav.core.network.NetworkFailure
+import com.proj.hslnav.core.network.NetworkTransitLocationKind
+import com.proj.hslnav.core.network.NetworkTransitMode
+import com.proj.hslnav.core.network.digitransit.generated.VehicleTripQuery
+import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
+import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class ApolloVehicleTripRemoteSourceTest {
+    private val client = ApolloClient.Builder().networkTransport(QueueTestNetworkTransport()).build()
+    private val source = ApolloVehicleTripRemoteSource(client, "test-key")
+
+    @Test
+    fun mapsStopsInTravelOrderWithTheirStations() = runTest {
+        enqueueTrip(stop("HSL:2", parentStationId = "HSL:20"), stop("HSL:1"), stop("HSL:2"))
+
+        val trip = source.findTrip(KEY)
+
+        assertEquals("HSL:trip", trip?.id)
+        assertEquals(listOf("HSL:2", "HSL:1", "HSL:2"), trip?.stops?.map { it.location.id })
+        val first = trip?.stops?.first()
+        assertEquals("HSL:20", first?.parentStation?.id)
+        assertEquals(NetworkTransitLocationKind.STATION, first?.parentStation?.kind)
+        assertEquals(setOf(NetworkTransitMode.METRO), first?.location?.modes)
+        assertNull(trip?.stops?.last()?.parentStation)
+    }
+
+    @Test
+    fun unknownTripIsNull() = runTest {
+        client.enqueueTestResponse(QUERY, VehicleTripQuery.Data(fuzzyTrip = null))
+
+        assertNull(source.findTrip(KEY))
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun stopWithoutCoordinatesRejectsTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1"), stop("HSL:2", latitude = null))
+
+        source.findTrip(KEY)
+    }
+
+    @Test(expected = NetworkFailure.Configuration::class)
+    fun missingApiKeyFailsBeforeNetworkExecution() = runTest {
+        ApolloVehicleTripRemoteSource(client, "").findTrip(KEY)
+    }
+
+    private fun enqueueTrip(vararg stops: VehicleTripQuery.Stop) = client.enqueueTestResponse(
+        QUERY,
+        VehicleTripQuery.Data(VehicleTripQuery.FuzzyTrip(gtfsId = "HSL:trip", stops = stops.toList())),
+    )
+
+    private fun stop(id: String, latitude: Double? = 60.17, parentStationId: String? = null) = VehicleTripQuery.Stop(
+        gtfsId = id,
+        name = "Stop $id",
+        lat = latitude,
+        lon = 24.94,
+        locationType = LocationType.STOP,
+        routes = listOf(VehicleTripQuery.Route(TransitMode.SUBWAY)),
+        parentStation = parentStationId?.let {
+            VehicleTripQuery.ParentStation(
+                gtfsId = it,
+                name = "Station $it",
+                lat = 60.17,
+                lon = 24.94,
+                locationType = LocationType.STATION,
+                routes = listOf(VehicleTripQuery.Route1(TransitMode.SUBWAY)),
+            )
+        },
+    )
+
+    private companion object {
+        val KEY = NetworkTripKey("HSL:31M1", directionId = 0, "2026-12-23", departureSeconds = 76_000)
+        val QUERY = VehicleTripQuery("HSL:31M1", 0, "2026-12-23", 76_000)
+    }
+}

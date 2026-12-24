@@ -1,16 +1,14 @@
 package com.proj.hslnav.core.network.nearby
 
 import com.apollographql.apollo.ApolloClient
-import com.apollographql.apollo.exception.ApolloException
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.di.DigitransitApiKey
 import com.proj.hslnav.core.network.digitransit.generated.NearbyTransitQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
-import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
-import com.proj.hslnav.core.network.toNetworkFailure
+import com.proj.hslnav.core.network.queryData
+import com.proj.hslnav.core.network.toNetworkMode
 import javax.inject.Inject
 
 class ApolloNearbyTransitRemoteSource @Inject constructor(
@@ -28,19 +26,7 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
         require(radiusMeters in 1..5_000) { "Radius must be between 1 and 5000 metres." }
 
         val operation = NearbyTransitQuery(latitude, longitude, radiusMeters)
-        val response = try {
-            apolloClient.query(operation).execute()
-        } catch (error: ApolloException) {
-            throw error.toNetworkFailure()
-        }
-
-        response.exception?.let { throw it.toNetworkFailure() }
-        if (response.hasErrors()) {
-            throw NetworkFailure.GraphQl(response.errors.orEmpty().map { it.message })
-        }
-
-        return response.data?.toNetworkNearbyTransitData()
-            ?: throw NetworkFailure.InvalidPayload("data")
+        return apolloClient.queryData(operation).toNetworkNearbyTransitData()
     }
 }
 
@@ -138,12 +124,3 @@ private fun LocationType?.toNetworkKind(): NetworkTransitLocationKind = when (th
 
 private fun String.requireNotBlank(field: String): String =
     takeUnless(String::isBlank) ?: throw NetworkFailure.InvalidPayload(field)
-
-private fun TransitMode?.toNetworkMode(): NetworkTransitMode = when (this) {
-    TransitMode.BUS -> NetworkTransitMode.BUS
-    TransitMode.TRAM -> NetworkTransitMode.TRAM
-    TransitMode.SUBWAY -> NetworkTransitMode.METRO
-    TransitMode.RAIL -> NetworkTransitMode.COMMUTER_RAIL
-    TransitMode.FERRY -> NetworkTransitMode.FERRY
-    else -> NetworkTransitMode.OTHER
-}

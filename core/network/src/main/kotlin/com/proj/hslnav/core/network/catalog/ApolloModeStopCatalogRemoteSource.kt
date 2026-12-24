@@ -2,7 +2,6 @@ package com.proj.hslnav.core.network.catalog
 
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
-import com.apollographql.apollo.exception.ApolloException
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
@@ -12,7 +11,7 @@ import com.proj.hslnav.core.network.digitransit.generated.ModeStopCatalogQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
 import com.proj.hslnav.core.network.digitransit.generated.type.Mode
 import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
-import com.proj.hslnav.core.network.toNetworkFailure
+import com.proj.hslnav.core.network.queryData
 import javax.inject.Inject
 
 class ApolloModeStopCatalogRemoteSource @Inject constructor(
@@ -23,19 +22,7 @@ class ApolloModeStopCatalogRemoteSource @Inject constructor(
         if (apiKey.isBlank()) throw NetworkFailure.Configuration()
 
         val operation = ModeStopCatalogQuery(Optional.present(listOf(mode.toGraphQlMode())))
-        val response = try {
-            apolloClient.query(operation).execute()
-        } catch (error: ApolloException) {
-            throw error.toNetworkFailure()
-        }
-
-        response.exception?.let { throw it.toNetworkFailure() }
-        if (response.hasErrors()) {
-            throw NetworkFailure.GraphQl(response.errors.orEmpty().map { it.message })
-        }
-
-        val data = response.data ?: throw NetworkFailure.InvalidPayload("data")
-        return data.toNetworkModeStopCatalog(mode)
+        return apolloClient.queryData(operation).toNetworkModeStopCatalog(mode)
     }
 }
 

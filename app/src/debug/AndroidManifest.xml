@@ -5,6 +5,12 @@
         <activity
             android:name=".HiltTestActivity"
             android:exported="false" />
+
+        <!-- Only adb holds DUMP, so other apps cannot fake the location. -->
+        <receiver
+            android:name=".fakeride.FakeRideReceiver"
+            android:exported="true"
+            android:permission="android.permission.DUMP" />
     </application>
 
 </manifest>

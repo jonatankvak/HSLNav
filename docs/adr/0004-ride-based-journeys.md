@@ -53,7 +53,7 @@ Locations that Android marks as fake are rejected, except in debug builds, where
 
 ## Consequences
 
-- Live **Journeys** depend on HSL's feed. When the feed is down for a whole **Ride**, that **Ride** is lost. The feed's licence and usage limits must be confirmed before building on it (`JON-55`).
+- Live **Journeys** depend on HSL's feed. When the feed is down for a whole **Ride**, that **Ride** is lost. `JON-55` confirmed that the feed is open under CC BY 4.0 and needs no login. HSL publishes no connection limit for it, and may limit heavy users. Nearby vehicles are therefore requested for a small area only, and a lost connection is retried every 30 seconds.
 - Live vehicle positions are used only behind the scenes. Showing vehicles on the map, route planning, and departure times remain out of scope.
 - Each **Ride** saves its **Transport Mode**, route, direction, **Boarding Stop**, and **Exit Stop**. Accepted **Journeys** are immutable, so details that are not saved now could never be used by later rewards. No current reward uses them.
 - **Journeys** accepted before this change have no **Rides** and stay valid.

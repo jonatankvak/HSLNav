@@ -38,6 +38,14 @@ _Avoid_: Rolled-up location, canonical location, stop-or-station
 The rule that collapses child **Stops** sharing a parent **Station** into one **Transit Location** for map display, **Discovery** identity, and progress counting while merging their **Transport Modes**.
 _Avoid_: Roll-up, rolling up, stop deduplication
 
+**Live Vehicle**:
+An HSL vehicle that is reporting its position while it runs a **Vehicle Trip**.
+_Avoid_: Tracked vehicle, active vehicle
+
+**Vehicle Trip**:
+One scheduled run of a route on one operating day, with all of its **Stops** in order. A **Ride** covers part of one.
+_Avoid_: Departure, run, journey
+
 **City Preview**:
 Browsing the Explore map anchored to central Helsinki when the player is physically outside the **HSL Service Area** or has no device location fix.
 _Avoid_: Remote mode, remote exploration, exploring remotely

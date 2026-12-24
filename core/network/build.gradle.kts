@@ -2,6 +2,7 @@ plugins {
     id("hslnav.kotlin.library")
     id("hslnav.hilt")
     alias(libs.plugins.apollo)
+    alias(libs.plugins.kotlin.serialization)
 }
 
 apollo {
@@ -19,6 +20,8 @@ apollo {
 dependencies {
     implementation(libs.apollo.runtime)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
+    implementation(libs.paho.mqtt.client)
     testImplementation(libs.junit)
     testImplementation(libs.apollo.testing.support)
     testImplementation(libs.kotlinx.coroutines.test)

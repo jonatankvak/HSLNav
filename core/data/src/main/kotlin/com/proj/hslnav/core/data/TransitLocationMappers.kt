@@ -16,17 +16,17 @@ internal fun NetworkTransitLocation.toDomain(): TransitLocation = TransitLocatio
         NetworkTransitLocationKind.STOP -> TransitLocationKind.STOP
         NetworkTransitLocationKind.STATION -> TransitLocationKind.STATION
     },
-    modes = modes.mapTo(linkedSetOf()) { mode ->
-        when (mode) {
-            NetworkTransitMode.BUS -> TransitMode.BUS
-            NetworkTransitMode.TRAM -> TransitMode.TRAM
-            NetworkTransitMode.METRO -> TransitMode.METRO
-            NetworkTransitMode.COMMUTER_RAIL -> TransitMode.COMMUTER_RAIL
-            NetworkTransitMode.FERRY -> TransitMode.FERRY
-            NetworkTransitMode.OTHER -> TransitMode.OTHER
-        }
-    },
+    modes = modes.mapTo(linkedSetOf(), NetworkTransitMode::toDomain),
 )
+
+internal fun NetworkTransitMode.toDomain(): TransitMode = when (this) {
+    NetworkTransitMode.BUS -> TransitMode.BUS
+    NetworkTransitMode.TRAM -> TransitMode.TRAM
+    NetworkTransitMode.METRO -> TransitMode.METRO
+    NetworkTransitMode.COMMUTER_RAIL -> TransitMode.COMMUTER_RAIL
+    NetworkTransitMode.FERRY -> TransitMode.FERRY
+    NetworkTransitMode.OTHER -> TransitMode.OTHER
+}
 
 internal fun String.toTransitLocationKind(): TransitLocationKind = when (this) {
     TransitLocationKind.STATION.name -> TransitLocationKind.STATION
