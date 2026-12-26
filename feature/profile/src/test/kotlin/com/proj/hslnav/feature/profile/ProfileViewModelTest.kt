@@ -11,6 +11,7 @@ import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.samplePlayerProgression
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
 import kotlinx.coroutines.CompletableDeferred
@@ -135,6 +136,30 @@ class ProfileViewModelTest {
         gate.complete(Unit)
         assertFalse(viewModel.isResetting.value)
         assertFalse(viewModel.resetFailed.value)
+    }
+
+    @Test
+    fun reset_reloadsProgressWhenTheStreamHadStopped() = runTest {
+        val populated = samplePopulatedPlayerProgression()
+        val empty = samplePlayerProgression()
+        val failure = CompletableDeferred<Unit>()
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) {
+                    emit(populated)
+                    failure.await()
+                    error("database unavailable")
+                }
+                emit(empty)
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        failure.complete(Unit)
+        assertEquals(ProfileUiState.Content(populated), viewModel.uiState.value)
+
+        viewModel.onResetProgress()
+        assertEquals(ProfileUiState.Content(empty), viewModel.uiState.value)
     }
 
     @Test
