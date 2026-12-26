@@ -77,8 +77,8 @@ private fun ModeStopCatalogQuery.Stop.toNetworkLocation(
 ): NetworkTransitLocation? {
     val id = gtfsId.takeUnless(String::isBlank)
     val stopName = name.takeUnless(String::isBlank)
-    val latitude = lat
-    val longitude = lon
+    val latitude = lat?.takeIf { it.isFinite() && it in -90.0..90.0 }
+    val longitude = lon?.takeIf { it.isFinite() && it in -180.0..180.0 }
     val kind = when (locationType) {
         LocationType.STATION -> NetworkTransitLocationKind.STATION
         LocationType.STOP, null -> NetworkTransitLocationKind.STOP
@@ -105,8 +105,8 @@ private fun ModeStopCatalogQuery.ParentStation.toNetworkLocation(
 ): NetworkTransitLocation? {
     val id = gtfsId.takeUnless(String::isBlank)
     val stationName = name.takeUnless(String::isBlank)
-    val latitude = lat
-    val longitude = lon
+    val latitude = lat?.takeIf { it.isFinite() && it in -90.0..90.0 }
+    val longitude = lon?.takeIf { it.isFinite() && it in -180.0..180.0 }
     val hasIdentity = id != null && stationName != null
     val hasCoords = latitude != null && longitude != null
     return if (hasIdentity && hasCoords) {

@@ -11,6 +11,14 @@ class RetryAfterTest {
     @Test
     fun parsesDeltaSeconds() {
         assertEquals(120L, "120".parseRetryAfterSeconds(now))
+        assertEquals(0L, "0".parseRetryAfterSeconds(now))
+        assertEquals(45L, "  45  ".parseRetryAfterSeconds(now))
+    }
+
+    @Test
+    fun rejectsNegativeDeltaSeconds() {
+        assertNull("-1".parseRetryAfterSeconds(now))
+        assertNull("-120".parseRetryAfterSeconds(now))
     }
 
     @Test
@@ -19,7 +27,13 @@ class RetryAfterTest {
     }
 
     @Test
-    fun rejectsInvalidValue() {
+    fun clampsPastHttpDateToZero() {
+        assertEquals(0L, "Fri, 11 Sep 2026 11:55:00 GMT".parseRetryAfterSeconds(now))
+    }
+
+    @Test
+    fun rejectsInvalidOrBlankValue() {
         assertNull("later".parseRetryAfterSeconds(now))
+        assertNull("   ".parseRetryAfterSeconds(now))
     }
 }

@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.nearby
 
+import android.database.SQLException
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -16,6 +17,8 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
+import java.util.logging.Level
+import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -55,8 +58,8 @@ class DefaultNearbyTransitRepository internal constructor(
         val bucket = snapToNearbyTransitBucket(latitude = latitude, longitude = longitude)
         val cacheKey = bucket.cacheKey(radiusMeters)
         val now = clockMillis()
-        val cachedBucket = apiCache.getBucket(
-            key = cacheKey,
+        val cachedBucket = readCache(
+            cacheKey = cacheKey,
             minFetchedAtEpochMillis = now - NEARBY_STALE_TTL_MILLIS,
             accessedAtEpochMillis = now,
         )
@@ -95,10 +98,9 @@ class DefaultNearbyTransitRepository internal constructor(
         )
         if (response.cacheable) {
             val writeTime = clockMillis()
-            apiCache.putBucket(
+            writeCache(
                 bucket = domainData.toCachedBucket(key = cacheKey, timestampEpochMillis = writeTime),
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
-                maxBuckets = NEARBY_MAX_CACHED_BUCKETS,
             )
         }
         Result.success(domainData)
@@ -151,6 +153,41 @@ class DefaultNearbyTransitRepository internal constructor(
             allowsStaleCache && cachedBucket != null -> Result.success(cachedBucket.toDomain())
             else -> Result.failure(error.toDataFailure())
         }
+    }
+
+    // The API cache is disposable (ADR-0003): storage failures must not fail a nearby transit read.
+    private suspend fun readCache(
+        cacheKey: NearbyTransitCacheKey,
+        minFetchedAtEpochMillis: Long,
+        accessedAtEpochMillis: Long,
+    ): CachedNearbyTransitBucket? = try {
+        apiCache.getBucket(
+            key = cacheKey,
+            minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+            accessedAtEpochMillis = accessedAtEpochMillis,
+        )
+    } catch (error: SQLException) {
+        logger.log(Level.WARNING, "Reading nearby transit cache bucket failed", error)
+        null
+    }
+
+    private suspend fun writeCache(
+        bucket: CachedNearbyTransitBucket,
+        minFetchedAtEpochMillis: Long,
+    ) {
+        try {
+            apiCache.putBucket(
+                bucket = bucket,
+                minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+                maxBuckets = NEARBY_MAX_CACHED_BUCKETS,
+            )
+        } catch (error: SQLException) {
+            logger.log(Level.WARNING, "Writing nearby transit cache bucket failed", error)
+        }
+    }
+
+    private companion object {
+        val logger: Logger = Logger.getLogger("NearbyTransitRepository")
     }
 }
 

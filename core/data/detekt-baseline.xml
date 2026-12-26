@@ -2,7 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$fun derive: PlayerProgression</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$fun summarizeJourneyRewards: JourneyRewardSummary</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$private fun buildAchievements: List&lt;Achievement&gt;</ID>
     <ID>LongMethod:ProgressionEngine.kt:ProgressionEngine$private fun buildSuggestedChallengeLadder: List&lt;SuggestedChallenge&gt;</ID>

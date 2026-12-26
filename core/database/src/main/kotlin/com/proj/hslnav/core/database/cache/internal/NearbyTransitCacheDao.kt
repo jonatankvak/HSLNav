@@ -25,6 +25,31 @@ internal interface NearbyTransitCacheDao {
     @Query("DELETE FROM nearby_transit_cache_buckets WHERE bucketKey = :bucketKey")
     suspend fun deleteBucket(bucketKey: String)
 
+    @Query(
+        "DELETE FROM nearby_transit_cache_buckets " +
+            "WHERE bucketKey = :bucketKey AND fetchedAtEpochMillis < :minFetchedAtEpochMillis",
+    )
+    suspend fun deleteBucketIfExpired(
+        bucketKey: String,
+        minFetchedAtEpochMillis: Long,
+    )
+
+    @Transaction
+    suspend fun getOrEvictExpiredBucket(
+        bucketKey: String,
+        minFetchedAtEpochMillis: Long,
+        accessedAtEpochMillis: Long,
+    ): NearbyTransitCacheBucketWithItems? {
+        val existing = getBucketWithItems(bucketKey) ?: return null
+        return if (existing.bucket.fetchedAtEpochMillis < minFetchedAtEpochMillis) {
+            deleteBucketIfExpired(bucketKey, minFetchedAtEpochMillis)
+            null
+        } else {
+            touchBucket(bucketKey, accessedAtEpochMillis)
+            existing
+        }
+    }
+
     @Query("DELETE FROM nearby_transit_cache_buckets WHERE fetchedAtEpochMillis < :minFetchedAtEpochMillis")
     suspend fun deleteExpiredBuckets(minFetchedAtEpochMillis: Long)
 

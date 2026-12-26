@@ -22,6 +22,7 @@ internal class FakeMqttBroker(
     private val refuseSubscriptions: Boolean = false,
     private val ignoreConnect: Boolean = false,
     private val closeAfterMillis: Long? = null,
+    private val publishOnSubscribe: Pair<String, String>? = null,
 ) : AutoCloseable {
     private val server = ServerSocket(0, 50, InetAddress.getLoopbackAddress())
     private val calls = LinkedBlockingQueue<String>()
@@ -51,9 +52,8 @@ internal class FakeMqttBroker(
     }
 
     fun publish(topic: String, payload: String) {
-        val body = topic.withLength() + payload.toByteArray()
         checkNotNull(client).getOutputStream().apply {
-            write(byteArrayOf((PUBLISH shl 4).toByte()) + remainingLength(body.size) + body)
+            write(publishPacket(topic, payload))
             flush()
         }
     }
@@ -83,8 +83,12 @@ internal class FakeMqttBroker(
                 SUBSCRIBE -> {
                     val topics = body.topics(hasQos = true)
                     val result = if (refuseSubscriptions) 0x80 else 0
+                    publishOnSubscribe?.let { (topic, payload) ->
+                        output.write(publishPacket(topic, payload))
+                    }
                     output.write(byteArrayOf(0x90.toByte(), (2 + topics.size).toByte(), body[0], body[1]))
                     output.write(ByteArray(topics.size) { result.toByte() })
+                    output.flush()
                     calls += "subscribe $topics"
                 }
                 UNSUBSCRIBE -> {
@@ -120,6 +124,11 @@ internal class FakeMqttBroker(
         } else {
             byteArrayOf((size and 0x7F or 0x80).toByte(), (size shr 7).toByte())
         }
+
+    private fun publishPacket(topic: String, payload: String): ByteArray {
+        val body = topic.withLength() + payload.toByteArray()
+        return byteArrayOf((PUBLISH shl 4).toByte()) + remainingLength(body.size) + body
+    }
 
     private fun String.withLength(): ByteArray =
         toByteArray().let { byteArrayOf((it.size shr 8).toByte(), it.size.toByte()) + it }

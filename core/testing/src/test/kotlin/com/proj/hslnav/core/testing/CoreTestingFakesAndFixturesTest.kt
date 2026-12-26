@@ -130,6 +130,19 @@ class CoreTestingFakesAndFixturesTest {
         }
 
     @Test
+    fun fakeProgressionRepository_summarizeJourneyRewardsExcludesLaterJourneys() = runTest {
+        val earlierMetroJourney = sampleSimulatedMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
+        val laterTramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
+        val repository = FakeProgressionRepository(initialJourneys = listOf(earlierMetroJourney, laterTramJourney))
+
+        val earlierSummary = repository.summarizeJourneyRewards(earlierMetroJourney)
+
+        assertEquals(earlierMetroJourney.id, earlierSummary.journeyId)
+        assertTrue(earlierSummary.repeatVisitLocations.isEmpty())
+        assertTrue(earlierSummary.newlyDiscoveredLocations.any { it.id == rautatientoriStation().id })
+    }
+
+    @Test
     fun fakeModeStopCatalogRepository_servesCatalogsRecordsRequestsAndInjectsFailures() = runTest {
         val metroCatalog = sampleModeStopCatalog(mode = TrackedMode.METRO)
         val repository = FakeModeStopCatalogRepository(listOf(metroCatalog))

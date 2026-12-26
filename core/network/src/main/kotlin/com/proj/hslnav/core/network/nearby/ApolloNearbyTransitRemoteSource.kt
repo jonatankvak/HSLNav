@@ -21,8 +21,8 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
         radiusMeters: Int,
     ): NetworkNearbyTransitData {
         if (apiKey.isBlank()) throw NetworkFailure.Configuration()
-        require(latitude in -90.0..90.0) { "Latitude must be between -90 and 90." }
-        require(longitude in -180.0..180.0) { "Longitude must be between -180 and 180." }
+        require(latitude.isFinite() && latitude in -90.0..90.0) { "Latitude must be between -90 and 90." }
+        require(longitude.isFinite() && longitude in -180.0..180.0) { "Longitude must be between -180 and 180." }
         require(radiusMeters in 1..5_000) { "Radius must be between 1 and 5000 metres." }
 
         val operation = NearbyTransitQuery(latitude, longitude, radiusMeters)
@@ -92,12 +92,8 @@ private fun NearbyTransitQuery.Stop.toNetworkLocation(index: Int): NetworkTransi
     NetworkTransitLocation(
         id = gtfsId.requireNotBlank("stopsByRadius.edges[$index].node.stop.gtfsId"),
         name = name.requireNotBlank("stopsByRadius.edges[$index].node.stop.name"),
-        latitude = lat ?: throw NetworkFailure.InvalidPayload(
-            "stopsByRadius.edges[$index].node.stop.lat",
-        ),
-        longitude = lon ?: throw NetworkFailure.InvalidPayload(
-            "stopsByRadius.edges[$index].node.stop.lon",
-        ),
+        latitude = lat.requireValidLatitude("stopsByRadius.edges[$index].node.stop.lat"),
+        longitude = lon.requireValidLongitude("stopsByRadius.edges[$index].node.stop.lon"),
         kind = locationType.toNetworkKind(),
         modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toNetworkMode() },
     )
@@ -106,21 +102,25 @@ private fun NearbyTransitQuery.ParentStation.toNetworkLocation(index: Int): Netw
     NetworkTransitLocation(
         id = gtfsId.requireNotBlank("stopsByRadius.edges[$index].node.stop.parentStation.gtfsId"),
         name = name.requireNotBlank("stopsByRadius.edges[$index].node.stop.parentStation.name"),
-        latitude = lat ?: throw NetworkFailure.InvalidPayload(
-            "stopsByRadius.edges[$index].node.stop.parentStation.lat",
-        ),
-        longitude = lon ?: throw NetworkFailure.InvalidPayload(
-            "stopsByRadius.edges[$index].node.stop.parentStation.lon",
-        ),
+        latitude = lat.requireValidLatitude("stopsByRadius.edges[$index].node.stop.parentStation.lat"),
+        longitude = lon.requireValidLongitude("stopsByRadius.edges[$index].node.stop.parentStation.lon"),
         kind = NetworkTransitLocationKind.STATION,
         modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toNetworkMode() },
     )
 
 private fun LocationType?.toNetworkKind(): NetworkTransitLocationKind = when (this) {
-    LocationType.STOP -> NetworkTransitLocationKind.STOP
+    LocationType.STOP, null -> NetworkTransitLocationKind.STOP
     LocationType.STATION -> NetworkTransitLocationKind.STATION
     else -> throw NetworkFailure.InvalidPayload("stop.locationType")
 }
+
+private fun Double?.requireValidLatitude(field: String): Double =
+    this?.takeIf { it.isFinite() && it in -90.0..90.0 }
+        ?: throw NetworkFailure.InvalidPayload(field)
+
+private fun Double?.requireValidLongitude(field: String): Double =
+    this?.takeIf { it.isFinite() && it in -180.0..180.0 }
+        ?: throw NetworkFailure.InvalidPayload(field)
 
 private fun String.requireNotBlank(field: String): String =
     takeUnless(String::isBlank) ?: throw NetworkFailure.InvalidPayload(field)

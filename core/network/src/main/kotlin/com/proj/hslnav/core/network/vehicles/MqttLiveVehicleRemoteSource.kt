@@ -4,8 +4,10 @@ import com.proj.hslnav.core.network.NetworkFailure
 import java.io.IOException
 import java.util.UUID
 import javax.inject.Inject
+import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -35,9 +37,11 @@ import org.eclipse.paho.client.mqttv3.MqttMessage
  * HSL's high-frequency positioning feed. It needs no login or API key, unlike the routing API.
  * See https://digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/
  */
+@Singleton
 class MqttLiveVehicleRemoteSource internal constructor(
     private val brokerUri: String,
     private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS,
+    private val clientFactory: (brokerUri: String, clientId: String) -> MqttAsyncClient = ::FeedMqttClient,
 ) : LiveVehicleRemoteSource {
     @Inject
     constructor() : this("ssl://mqtt.hsl.fi:8883")
@@ -47,22 +51,34 @@ class MqttLiveVehicleRemoteSource internal constructor(
 
     override fun observeVehicles(filters: Flow<NetworkVehicleFilter>): Flow<NetworkVehicleFeedEvent> =
         callbackFlow {
-            val client = FeedMqttClient(brokerUri, clientId = "hslnav-${UUID.randomUUID()}")
+            var client: MqttAsyncClient? = null
             val connectEnded = CompletableDeferred<Unit>()
             try {
-                client.setCallback(FeedCallback(this))
-                client.awaitAction(onEnd = { connectEnded.complete(Unit) }) { connect(connectOptions(), null, it) }
+                val mqttClient = clientFactory(brokerUri, "hslnav-${UUID.randomUUID()}")
+                client = mqttClient
+                val callback = FeedCallback(this, POSITION_BUFFER_SIZE)
+                mqttClient.setCallback(callback)
+                mqttClient.awaitAction(onEnd = { connectEnded.complete(Unit) }) {
+                    connect(connectOptions(), null, it)
+                }
                 var topics: Set<String>? = null
                 filters.map(NetworkVehicleFilter::toHfpTopics).distinctUntilChanged().collect { wanted ->
-                    client.replaceTopics(current = topics.orEmpty(), wanted = wanted)
-                    if (topics == null) send(NetworkVehicleFeedEvent.Connected)
+                    mqttClient.replaceTopics(current = topics.orEmpty(), wanted = wanted)
+                    if (topics == null) callback.markConnected()
                     topics = wanted
                 }
                 awaitClose()
             } catch (error: MqttException) {
                 throw NetworkFailure.Transport(error)
             } finally {
-                if (connectEnded.isCompleted) client.shutDown() else client.shutDownAfter(connectEnded)
+                val mqttClient = client
+                if (mqttClient != null) {
+                    if (connectEnded.isCompleted) {
+                        mqttClient.shutDown()
+                    } else {
+                        mqttClient.shutDownAfter(connectEnded)
+                    }
+                }
             }
         }
             // A slow collector loses the newest positions instead of blocking the connection.
@@ -94,25 +110,43 @@ class MqttLiveVehicleRemoteSource internal constructor(
         start: MqttAsyncClient.(IMqttActionListener) -> Unit,
     ): IMqttToken = withTimeoutOrNull(replyTimeoutMillis) {
         suspendCancellableCoroutine { continuation ->
-            start(
-                object : IMqttActionListener {
-                    override fun onSuccess(asyncActionToken: IMqttToken) {
-                        onEnd()
-                        continuation.resume(asyncActionToken)
-                    }
+            val listener = object : IMqttActionListener {
+                override fun onSuccess(asyncActionToken: IMqttToken) {
+                    onEnd()
+                    if (continuation.isActive) continuation.resume(asyncActionToken)
+                }
 
-                    override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) {
-                        onEnd()
-                        continuation.resumeWithException(exception)
+                override fun onFailure(asyncActionToken: IMqttToken?, exception: Throwable) {
+                    onEnd()
+                    if (continuation.isActive) {
+                        continuation.resumeWithException(exception.toFeedFailure())
                     }
-                },
-            )
+                }
+            }
+            var started = false
+            try {
+                start(listener)
+                started = true
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (@Suppress("TooGenericExceptionCaught") failure: Exception) {
+                if (continuation.isActive) {
+                    continuation.resumeWithException(failure.toFeedFailure())
+                }
+            } finally {
+                if (!started) onEnd()
+            }
         }
     } ?: throw NetworkFailure.Transport(IOException("The vehicle feed did not reply."))
 
     private companion object {
         const val POSITION_BUFFER_SIZE = 512
     }
+}
+
+private fun Throwable.toFeedFailure(): Throwable = when (this) {
+    is CancellationException, is Error, is NetworkFailure -> this
+    else -> NetworkFailure.Transport(this)
 }
 
 private const val CONNECT_TIMEOUT_SECONDS = 15
@@ -130,10 +164,36 @@ private const val SUBSCRIPTION_REFUSED = 128
 
 private class FeedCallback(
     private val events: ProducerScope<NetworkVehicleFeedEvent>,
+    private val maxBufferedPositions: Int,
 ) : MqttCallback {
+    private val lock = Any()
+    private var connected = false
+    private val pendingPositions = ArrayDeque<NetworkVehicleFeedEvent.PositionReceived>()
+
+    fun markConnected() {
+        synchronized(lock) {
+            if (connected) return
+            connected = true
+            events.trySend(NetworkVehicleFeedEvent.Connected)
+            while (pendingPositions.isNotEmpty()) {
+                events.trySend(pendingPositions.removeFirst())
+            }
+        }
+    }
+
     override fun messageArrived(topic: String, message: MqttMessage) {
         val position = parseHfpPosition(topic, message.payload.decodeToString()) ?: return
-        events.trySend(NetworkVehicleFeedEvent.PositionReceived(position))
+        val event = NetworkVehicleFeedEvent.PositionReceived(position)
+        synchronized(lock) {
+            if (connected) {
+                events.trySend(event)
+            } else {
+                if (pendingPositions.size >= maxBufferedPositions) {
+                    pendingPositions.removeFirst()
+                }
+                pendingPositions.addLast(event)
+            }
+        }
     }
 
     override fun connectionLost(cause: Throwable?) {
