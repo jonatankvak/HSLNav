@@ -45,24 +45,22 @@ class RideInTrafficTest {
     }
 
     @Test
-    fun theNextTramRightBehindIsNotTheOneThePlayerTook() = listOf(200, 400).forEach { spacing ->
-        listOf(15, 30, 45, 60, 90).forEach { behind ->
-            val first = TestVehicle(stopsEvery(spacing, 8), metersPerSecond = 7.0)
-            val next =
-                TestVehicle(first.stops, startSecond = 60 + behind, metersPerSecond = 7.0, route = "6", number = 2)
-            val end = next.leaves(7) + 100
+    fun theNextTramRightBehindIsNotTheOneThePlayerTook() = listOf(150, 200, 250, 400).forEach { spacing ->
+        listOf(15, 20, 25, 30, 45, 60, 90).forEach { behind ->
+            listOf(3, 4, 5).forEach { exit ->
+                val first = TestVehicle(stopsEvery(spacing, 8), metersPerSecond = 7.0)
+                val next =
+                    TestVehicle(first.stops, startSecond = 60 + behind, metersPerSecond = 7.0, route = "6", number = 2)
+                val end = next.leaves(7) + 100
+                val sightings = first.sightings(0..end) + next.sightings(0..end)
 
-            val result = matcher.match(
-                rideLog(
-                    fixes(0..end, at = first.passenger(2, 5)),
-                    first.sightings(0..end) + next.sightings(0..end),
-                    end,
-                ),
-            )
+                val result = matcher.match(rideLog(fixes(0..end, at = first.passenger(2, exit)), sightings, end))
 
-            val ride = result.singleRide()
-            assertEquals("$spacing m, $behind s behind", listOf("S2", "S3", "S4", "S5"), ride.stopIds())
-            assertEquals("$spacing m, $behind s behind", listOf(first.id), ride.options.map { it.vehicle?.id })
+                val name = "$spacing m, $behind s behind, exit $exit"
+                assertEquals(name, listOf((2..exit).map { "S$it" }), result.rides.map { it.stopIds() })
+                // Trams this close may need a question, but the right one comes first.
+                assertEquals(name, first.id, result.singleRide().options.first().vehicle?.id)
+            }
         }
     }
 
@@ -81,19 +79,65 @@ class RideInTrafficTest {
     }
 
     @Test
-    fun walkingInsideATrainWithFewLocationsCounts() = listOf(10, 15, 20).forEach { every ->
+    fun walkingInsideATrainWithFewLocationsCounts() = listOf(5, 10, 15, 20).forEach { every ->
         listOf(-110.0, 0.0, 110.0).forEach { platform ->
-            val end = train.leaves(5) + 200
-            val ride = train.passenger(1, 4)
-            val fixes = fixes(0..end, every = every) { second ->
-                // Up to 25 meters back and forth, at walking speed.
-                val walked = (second % 40).let { if (it < 20) it else 40 - it } * 1.25
-                ride(second).let { it.copy(east = it.east + platform + walked) }
+            listOf(train.arrivesAt(4) - 5, train.leaves(5)).forEach { reportsEnd ->
+                val end = train.leaves(5) + 200
+                val ride = train.passenger(1, 4)
+                val fixes = fixes(0..end, accuracy = 5f, every = every) { second ->
+                    // Up to 28 meters back and forth, at walking speed.
+                    val walked = (second % 40).let { if (it < 20) it else 40 - it } * 1.4
+                    ride(second).let { it.copy(east = it.east + platform + walked) }
+                }
+
+                val result = matcher.match(rideLog(fixes, train.sightings(0..reportsEnd), end))
+
+                assertEquals(
+                    "every $every s at $platform m, reports end at $reportsEnd",
+                    listOf("S1", "S2", "S3", "S4"),
+                    result.singleRide().stopIds(),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun walkingAwayAlongThePlatformWhileTheTrainWaitsCounts() = listOf(25, 40, 60).forEach { halt ->
+        val waiting = TestVehicle(
+            stops = stopsEvery(2_000, 6),
+            metersPerSecond = 20.0,
+            dwellSeconds = halt,
+            mode = TransitMode.COMMUTER_RAIL,
+            route = "K",
+        )
+        val end = waiting.leaves(5) + 200
+        val exit = waiting.arrivesAt(4) + 5
+        listOf(-110, -90, -75, 0, 75, 90, 110).forEach { platform ->
+            val direction = if (platform < 0) -1.4 else 1.4
+            val fixes = fixes(0..end) { second ->
+                val walked = (second - exit).coerceIn(0, 200) * direction
+                waiting.passenger(1, 4)(second).let { it.copy(east = it.east + platform + walked) }
             }
 
-            val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+            val result = matcher.match(rideLog(fixes, waiting.sightings(0..end), end))
 
-            assertEquals("every $every s at $platform m", listOf("S1", "S2", "S3", "S4"), result.singleRide().stopIds())
+            assertEquals("halt $halt at $platform m", listOf("S1", "S2", "S3", "S4"), result.singleRide().stopIds())
+        }
+    }
+
+    @Test
+    fun tappingFinishWhileSteppingOffCounts() = listOf(10.0, 15.0).forEach { speed ->
+        val quick = TestVehicle(tram.stops, metersPerSecond = speed, dwellSeconds = 2)
+        (0..4).forEach { phase ->
+            (3..20).forEach { wait ->
+                val finish = quick.arrivesAt(4) + wait
+
+                val result = matcher.match(
+                    rideLog(fixes(phase..finish, at = quick.passenger(1, 4)), quick.sightings(0..finish), finish),
+                )
+
+                assertEquals("$speed m/s, wait $wait", (1..4).map { "S$it" }, result.singleRide().stopIds())
+            }
         }
     }
 

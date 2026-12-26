@@ -16,9 +16,12 @@ internal fun List<RideCandidate.Accepted>.toMatchedRides(): List<MatchedRide> {
         .forEach { candidate ->
             val previous = groups.lastOrNull()
             when {
-                previous == null || previous.none { it.overlaps(candidate) } -> groups += mutableListOf(candidate)
-                candidate.isAlternativeTo(previous.first()) -> previous += candidate
+                previous == null -> groups += mutableListOf(candidate)
+                previous.any { it.overlaps(candidate) } && candidate.isAlternativeTo(previous.first()) ->
+                    previous += candidate
+                // On short rides, two trams close together barely overlap.
                 previous.any { candidate.arrivesWhereItEnded(it) } -> Unit
+                previous.none { it.overlaps(candidate) } -> groups += mutableListOf(candidate)
                 else -> candidate.after(previous.maxOf { it.onBoard.last })?.let { groups += mutableListOf(it) }
             }
         }

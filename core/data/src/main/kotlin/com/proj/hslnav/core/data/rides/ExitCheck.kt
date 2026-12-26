@@ -23,7 +23,7 @@ internal class ExitCheck(private val track: VehicleTrack, private val fixes: Lis
         val wasSlow = slowsDownAt(place, fromMillis = arrivalAt(stop, run.last), untilMillis = run.last.atEpochMillis)
         val stayedBehind = run.separatedAt?.isNear(place, RideLimits.STOP_RADIUS_METERS) == true
         return when {
-            staysOnFoot(place, run.last.atEpochMillis) -> ExitProof.PROVEN
+            staysOnFoot(place, (track.lastFixAt(place, run) ?: run.last).atEpochMillis) -> ExitProof.PROVEN
             wasSlow && (stayedBehind || stop == track.stops.lastIndex) -> ExitProof.PROVEN
             else -> ExitProof.NEEDS_ONWARD_RIDE
         }
@@ -34,9 +34,17 @@ internal class ExitCheck(private val track: VehicleTrack, private val fixes: Lis
         val place = track.stops.getOrNull(stop)?.location?.position ?: return ExitProof.NONE
         val fromMillis = arrivalAt(stop, arrival)
         val isProven = arrival.isNear(place, RideLimits.EXIT_RADIUS_METERS) &&
-            (slowsDownAt(place, fromMillis, arrival.atEpochMillis) || isLastBeforeGap(arrival))
+            (
+                slowsDownAt(place, fromMillis, arrival.atEpochMillis) ||
+                    staysToTheEnd(stop, arrival) ||
+                    isLastBeforeGap(arrival)
+                )
         return if (isProven) ExitProof.PROVEN else ExitProof.NONE
     }
+
+    /** Finish can be tapped while stepping off, before it shows that the player stays there. */
+    private fun staysToTheEnd(stop: Int, arrival: PlayerFix): Boolean =
+        fixes.filter { it.atEpochMillis >= arrival.atEpochMillis }.all { track.isAtStop(it, stop) }
 
     /** The player came back at [next], after the phone had no location around the exit. */
     fun afterGap(last: PlayerFix, exit: ExitDuringGap, next: PlayerFix): ExitProof {
