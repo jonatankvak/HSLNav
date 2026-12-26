@@ -66,11 +66,15 @@ class ProfileViewModel internal constructor(
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), ProfileUiState.Loading)
 
-    val dataFreshness: StateFlow<TransitDataFreshness?> = dataAttributionRepository.observeTransitDataFreshness()
-        .catch { error ->
-            logger.log(Level.WARNING, "Could not load transit data freshness", error)
+    val dataFreshness: StateFlow<TransitDataFreshness?> = retryTrigger
+        .onStart { emit(Unit) }
+        .flatMapLatest {
+            dataAttributionRepository.observeTransitDataFreshness()
+                .catch { error ->
+                    logger.log(Level.WARNING, "Could not load transit data freshness", error)
+                }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), null)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), null)
 
     private val _resetFailed = MutableStateFlow(false)
     val resetFailed: StateFlow<Boolean> = _resetFailed.asStateFlow()

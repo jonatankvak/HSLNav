@@ -259,6 +259,28 @@ class ProfileViewModelTest {
         assertNull(failingViewModel.dataFreshness.value)
     }
 
+    @Test
+    fun retry_reloadsTransitDataFreshness() = runTest {
+        val freshness = TransitDataFreshness(latestTransitDataReceivedAtEpochMillis = 1_798_320_000_000L)
+        var attempts = 0
+        val viewModel = ProfileViewModel(
+            FakeProgressionRepository(),
+            journeyRepository,
+            object : DataAttributionRepository {
+                override fun observeTransitDataFreshness(): Flow<TransitDataFreshness> = flow {
+                    if (attempts++ == 0) error("cache metadata unavailable")
+                    emit(freshness)
+                }
+            },
+            dispatcher,
+        )
+        backgroundScope.launch(dispatcher) { viewModel.dataFreshness.collect {} }
+        assertNull(viewModel.dataFreshness.value)
+
+        viewModel.onRetry()
+        assertEquals(freshness, viewModel.dataFreshness.value)
+    }
+
     private suspend fun ProfileViewModel.awaitProgression(
         predicate: (PlayerProgression) -> Boolean,
     ): PlayerProgression {
