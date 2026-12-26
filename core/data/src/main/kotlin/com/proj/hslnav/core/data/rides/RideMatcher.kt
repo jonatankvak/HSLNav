@@ -1,0 +1,93 @@
+package com.proj.hslnav.core.data.rides
+
+import com.proj.hslnav.core.model.RejectedRide
+import com.proj.hslnav.core.model.RideRejectionReason
+
+/**
+ * Finds the **Rides** in an **Ongoing Journey** by comparing where the player was with where the
+ * vehicles were, following the rules in `docs/adr/0004-ride-based-journeys.md`.
+ *
+ * It keeps no state: the same log always gives the same answer, so it can be run again whenever a
+ * new location arrives, after a restart, or once an offline phone is back online.
+ *
+ * @param acceptsFakeLocations true only in debug builds, where fake locations are used for testing.
+ */
+class RideMatcher(private val acceptsFakeLocations: Boolean) {
+    fun match(log: RideLog): RideMatches {
+        val (fakeFixes, realFixes) = log.fixes
+            .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
+            .distinctBy(PlayerFix::atEpochMillis)
+            .sortedBy(PlayerFix::atEpochMillis)
+            .partition { it.isFake && !acceptsFakeLocations }
+        val finders = log.vehicleSightings.toTracks()
+            .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
+        val candidates = finders.flatMap { (_, finder) -> finder.find() }
+        val accepted = candidates.filterIsInstance<RideCandidate.Accepted>()
+        val onVehicles = accepted.map { it.startMillis..it.endMillis }
+        val rejectedVehicles = candidates.filterIsInstance<RideCandidate.Rejected>()
+            .map(RideCandidate.Rejected::ride)
+            .filter { rejected -> onVehicles.none { it.overlapsMostOf(rejected.window()) } }
+            .longestOfEachOverlap()
+        val unmatched = realFixes.splitAround(onVehicles)
+            .flatMap(List<PlayerFix>::fastTravel)
+            .filter(log::isSettled)
+            .map { it.rejected(log.reasonForNoVehicle(it)) }
+            // Driving on after leaving a vehicle's side is part of the travel already rejected.
+            .filter { travel -> rejectedVehicles.none { it.window().overlaps(travel.window()) } }
+        val fake = fakeFixes.fastTravel().map { it.rejected(RideRejectionReason.FAKE_LOCATION) }
+
+        return RideMatches(
+            rides = accepted.toMatchedRides(),
+            rejected = (rejectedVehicles + unmatched + fake).sortedBy(RejectedRide::startedAtEpochMillis),
+            vehiclesToFollow = finders
+                .filter { (_, finder) -> finder.isWorthFollowing() }
+                .mapTo(linkedSetOf()) { (id, _) -> id },
+        )
+    }
+}
+
+/** False while a vehicle can still turn up that explains the travel. */
+private fun RideLog.isSettled(travel: FastTravel): Boolean {
+    val isOfflineNow = offlinePeriods.any { it.endedAtEpochMillis == null }
+    val isOver = nowEpochMillis - travel.endMillis > RideLimits.ONGOING_TIMEOUT_MILLIS
+    return isFinished || (isOver && !isOfflineNow)
+}
+
+private fun RideLog.reasonForNoVehicle(travel: FastTravel): RideRejectionReason {
+    val offlineMillis = offlinePeriods.sumOf { period ->
+        val end = minOf(period.endedAtEpochMillis ?: nowEpochMillis, travel.endMillis)
+        (end - maxOf(period.startedAtEpochMillis, travel.startMillis)).coerceAtLeast(0L)
+    }
+    return if (offlineMillis * 2 >= travel.endMillis - travel.startMillis) {
+        RideRejectionReason.NEVER_MATCHED_ONLINE
+    } else {
+        RideRejectionReason.NO_MATCHING_VEHICLE
+    }
+}
+
+private fun FastTravel.rejected(reason: RideRejectionReason) =
+    RejectedRide(vehicle = null, reason = reason, startedAtEpochMillis = startMillis, endedAtEpochMillis = endMillis)
+
+private fun RejectedRide.window(): LongRange = startedAtEpochMillis..endedAtEpochMillis
+
+/** The fixes before, between and after the [windows]. */
+private fun List<PlayerFix>.splitAround(windows: List<LongRange>): List<List<PlayerFix>> =
+    filter { fix -> windows.none { fix.atEpochMillis in it } }
+        .groupBy { fix -> windows.count { it.last < fix.atEpochMillis } }
+        .values
+        .toList()
+
+private fun List<RejectedRide>.longestOfEachOverlap(): List<RejectedRide> {
+    val kept = mutableListOf<RejectedRide>()
+    sortedByDescending { it.endedAtEpochMillis - it.startedAtEpochMillis }.forEach { travel ->
+        if (kept.none { it.window().overlapsMostOf(travel.window()) }) kept += travel
+    }
+    return kept
+}
+
+private fun LongRange.overlaps(other: LongRange): Boolean = first <= other.last && other.first <= last
+
+private fun LongRange.overlapsMostOf(other: LongRange): Boolean {
+    val shared = minOf(last, other.last) - maxOf(first, other.first)
+    return shared * 2 >= other.last - other.first
+}

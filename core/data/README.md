@@ -8,6 +8,7 @@ Owns repository contracts and implementations, domain mapping, bundled static cl
 - `catalog/`: Mode stop catalog repository coordinating `ModeStopCatalogRemoteSource`, `ModeStopCatalogApiCache`, and `BundledModeStopCatalogAssetSource`.
 - `journey/`: Pure durable accepted-journey repository backed by `JourneyDurableStore`.
 - `vehicles/`: **Live Vehicles** near the player or one at a time, each with its **Vehicle Trip** (`LiveVehicleRepository`). Owns reconnecting, removing silent vehicles, and retrying trip lookups. Nothing is stored.
+- `rides/`: Pure ride matching (`RideMatcher`). Compares a log of player locations and **Live Vehicles** with the rules in `docs/adr/0004-ride-based-journeys.md`, and returns matched rides, rejected travel with a reason, and the vehicles to keep following. Every limit is in `RideLimits` and stays provisional until it is checked on real **Rides**. Nothing is stored.
 - `simulated/`: Curated Simulated Journeys (`BundledSimulatedJourneyAssetSource`), built from HSL's published GTFS feed.
 - `territory/`: Territory repository, bundled GeoJSON asset source (`BundledTerritoryAssetSource`), GeoJSON parser, and polygon matcher.
 - `progression/`: Pure derived `ProgressionEngine` and read-only `ProgressionRepository` (including idempotent journey reward summarization).

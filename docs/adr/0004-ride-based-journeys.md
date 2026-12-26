@@ -35,6 +35,8 @@ Two cases need different evidence:
 - **Started late**: when the player taps Start after boarding, the **Ride** counts from the first **Stop** where they are confirmed on board.
 - **Underground Metro**: movement often cannot be followed in a tunnel. Entering one **Station** and coming out at another is enough when a real train fits both times.
 
+Tapping Finish while the vehicle is at a later **Stop** counts as getting off there. Between **Stops** the **Ride** is not verified, because the third point is missing.
+
 Locations that Android marks as fake are rejected, except in debug builds, where they are used for testing.
 
 ## Uncertain and offline rides
