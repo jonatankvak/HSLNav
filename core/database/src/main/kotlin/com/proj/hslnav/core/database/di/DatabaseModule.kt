@@ -1,7 +1,9 @@
 package com.proj.hslnav.core.database.di
 
+import com.proj.hslnav.core.database.cache.ApiCacheMetadataStore
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
+import com.proj.hslnav.core.database.cache.RoomApiCacheMetadataStore
 import com.proj.hslnav.core.database.cache.RoomModeStopCatalogApiCache
 import com.proj.hslnav.core.database.cache.RoomNearbyTransitApiCache
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
@@ -32,4 +34,10 @@ abstract class DatabaseModule {
     abstract fun bindNearbyTransitApiCache(
         implementation: RoomNearbyTransitApiCache,
     ): NearbyTransitApiCache
+
+    @Binds
+    @Singleton
+    abstract fun bindApiCacheMetadataStore(
+        implementation: RoomApiCacheMetadataStore,
+    ): ApiCacheMetadataStore
 }
