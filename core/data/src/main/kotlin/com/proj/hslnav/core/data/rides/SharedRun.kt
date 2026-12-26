@@ -78,17 +78,3 @@ internal fun speedBetween(from: PlayerFix, to: PlayerFix): Double {
     val meters = from.position.distanceMetersTo(to.position)
     return if (seconds == 0.0) 0.0 else meters / seconds
 }
-
-/** True when the player slowed down to walking near the **Stop**, instead of driving past it. */
-internal fun List<PlayerFix>.showExitOnFoot(stop: GeoPoint, fromMillis: Long): Boolean {
-    val afterExit = filter { it.atEpochMillis >= fromMillis }
-    return afterExit
-        .takeWhile { it.atEpochMillis <= fromMillis + RideLimits.ON_FOOT_WINDOW_MILLIS }
-        .filter { it.isNear(stop, RideLimits.EXIT_RADIUS_METERS) }
-        .any { from ->
-            // Neighboring fixes are too close in time: noise alone can look like driving.
-            val to = afterExit.firstOrNull { it.atEpochMillis - from.atEpochMillis >= RideLimits.ON_FOOT_MILLIS }
-                ?: afterExit.last()
-            to != from && speedBetween(from, to) <= RideLimits.MAX_ON_FOOT_SPEED
-        }
-}

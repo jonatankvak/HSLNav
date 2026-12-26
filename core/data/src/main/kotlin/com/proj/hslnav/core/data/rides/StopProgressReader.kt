@@ -9,6 +9,8 @@ internal class StopProgressReader(private val stops: List<VehicleTripStop>, sigh
     private val indexesById = stops.indices.groupBy { stops[it].location.id }
     private var reachedStop: Int? = null
 
+    private val reportsStops = sightings.any { it.currentStopId != null }
+
     /** Tells the two ends of a loop apart until the vehicle's progress is known. */
     private val firstCertainStop: Int? = sightings.firstNotNullOfOrNull { sighting ->
         listOfNotNull(sighting.currentStopId, sighting.nextStopId)
@@ -41,9 +43,10 @@ internal class StopProgressReader(private val stops: List<VehicleTripStop>, sigh
         }
     }
 
-    /** Not every vehicle reports the **Stop** it is at, and platforms can change. */
+    /** Not every vehicle reports the **Stop** it is at, and the platform can differ from the trip's. */
     private fun stopByPosition(sighting: LiveVehicle, nextStop: Int?): Int? {
-        val around = nextStop ?: reachedStop?.plus(1) ?: return null
+        val around = nextStop ?: reachedStop?.plus(1)
+        if (around == null || (reportsStops && sighting.currentStopId == null)) return null
         return listOf(around - 1, around)
             .filter { it in stops.indices }
             .minByOrNull { stops[it].location.position.distanceMetersTo(sighting.position) }

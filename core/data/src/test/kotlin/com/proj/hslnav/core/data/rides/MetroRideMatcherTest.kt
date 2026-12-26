@@ -51,6 +51,75 @@ class MetroRideMatcherTest {
     }
 
     @Test
+    fun aTrainThatArrivesAfterThePlayerCameOutIsNotChosen() {
+        val next = metro(startSecond = 250, number = 2)
+        val fixes = underground(from = 1, to = 4, goesIn = 120, comesOut = train.arrivesAt(4) + 130)
+        val sightings = train.sightings(0..end) + next.sightings(0..end)
+
+        val ride = matcher.match(rideLog(fixes, sightings, end)).singleRide()
+
+        assertEquals("HSL:trip-M1-100", ride.options.single().vehicle?.tripId)
+    }
+
+    @Test
+    fun wifiLocationsInStationsDoNotSplitTheRide() {
+        fun near(station: Int, second: Int) = fixes(second..second) { line[station].spot.copy(north = 220.0) }
+        val fixes = fixes(0..120) { entrance(1) } +
+            near(2, train.arrivesAt(2) + 10) +
+            near(3, train.arrivesAt(3) + 10) +
+            fixes(train.arrivesAt(4) + 90..end) { entrance(4) }
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(listOf("M1", "M2", "M3", "M4"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun aSignalGapWhileWalkingBetweenCloseStationsIsNotARide() {
+        val close = stopsEvery(spacing = 500, count = 5, prefix = "M")
+        (0..230 step 10).forEach { phase ->
+            val trains = (0..5).map { index ->
+                TestVehicle(
+                    stops = close,
+                    startSecond = phase + index * 240,
+                    metersPerSecond = 15.0,
+                    mode = TransitMode.METRO,
+                    route = "M1",
+                    number = index + 1,
+                )
+            }
+            // The player passes M1 after 185 seconds and M2 after 570.
+            val gaps = (190..320 step 65).flatMap { lost -> (450..525 step 25).map { found -> lost..found } }
+            gaps.forEach { gap ->
+                val fixes = fixes(0..770) { Spot(500 + (it - 185) * 1.3) }
+                    .filter { it.atEpochMillis !in gap.first.toMillis()..gap.last.toMillis() }
+
+                val result = matcher.match(rideLog(fixes, trains.flatMap { it.sightings(0..1_000) }, 770))
+
+                assertEquals("phase $phase gap $gap", emptyList<Any>(), result.rides)
+            }
+        }
+    }
+
+    @Test
+    fun aRideOfOneStopBetweenCloseStationsCounts() {
+        val close = stopsEvery(spacing = 500, count = 5, prefix = "M")
+        val train =
+            TestVehicle(close, startSecond = 250, metersPerSecond = 15.0, mode = TransitMode.METRO, route = "M1")
+        listOf(60, 120, 180).forEach { wait ->
+            val goesIn = train.arrivesAt(1) - wait
+            val fixes = fixes(0..goesIn) { Spot(500.0 - (goesIn - it) * 1.3, north = 60.0) } +
+                fixes(train.arrivesAt(2) + 90..900) {
+                    Spot(1_000.0 + (it - train.arrivesAt(2) - 90) * 1.3, north = 60.0)
+                }
+
+            val result = matcher.match(rideLog(fixes, train.sightings(0..900), 900))
+
+            assertEquals("wait $wait", listOf("M1", "M2"), result.singleRide().stopIds())
+        }
+    }
+
+    @Test
     fun noTrainAtTheRightTimeIsRejected() {
         val late = metro(startSecond = 700, number = 2)
         val fixes = underground(from = 1, to = 4, goesIn = 120, comesOut = 520)

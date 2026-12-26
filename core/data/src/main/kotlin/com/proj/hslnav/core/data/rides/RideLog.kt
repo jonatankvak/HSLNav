@@ -36,7 +36,9 @@ data class RideLog(
     val offlinePeriods: List<OfflinePeriod>,
     val nowEpochMillis: Long,
     val isFinished: Boolean,
-)
+) {
+    internal val isOfflineNow: Boolean get() = offlinePeriods.any { it.endedAtEpochMillis == null }
+}
 
 /**
  * @property rides in travel order.

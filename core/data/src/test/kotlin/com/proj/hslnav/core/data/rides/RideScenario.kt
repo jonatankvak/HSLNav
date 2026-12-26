@@ -36,6 +36,7 @@ internal class TestVehicle(
     private val startSecond: Int = 60,
     private val metersPerSecond: Double = 10.0,
     private val dwellSeconds: Int = 20,
+    private val lastDwellSeconds: Int = dwellSeconds,
     private val mode: TransitMode = TransitMode.TRAM,
     private val route: String = "4",
     number: Int = 1,
@@ -67,7 +68,8 @@ internal class TestVehicle(
 
     fun arrivesAt(stop: Int): Int = arrivals[stop]
 
-    fun leaves(stop: Int): Int = arrivals[stop] + dwellSeconds
+    fun leaves(stop: Int): Int =
+        arrivals[stop] + if (stop == stops.lastIndex) lastDwellSeconds else dwellSeconds
 
     fun spotAt(second: Int): Spot {
         val last = arrivals.indexOfLast { it <= second }

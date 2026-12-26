@@ -22,10 +22,12 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
         val finders = log.vehicleSightings.toTracks()
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
         val candidates = finders.flatMap { (_, finder) -> finder.find() }
-        val accepted = candidates.filterIsInstance<RideCandidate.Accepted>()
-        val onVehicles = accepted.map { it.startMillis..it.endMillis }
+        val (accepted, notLeft) = candidates.filterIsInstance<RideCandidate.Accepted>().partitionByOnwardRide()
+        val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>()
+        val onVehicles = (accepted + unsettled).map(RideCandidate::window)
         val rejectedVehicles = candidates.filterIsInstance<RideCandidate.Rejected>()
             .map(RideCandidate.Rejected::ride)
+            .plus(notLeft.map(RideCandidate.Accepted::notLeftAtStop))
             .filter { rejected -> onVehicles.none { it.overlapsMostOf(rejected.window()) } }
             .longestOfEachOverlap()
         val unmatched = realFixes.splitAround(onVehicles)
@@ -48,7 +50,6 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
 
 /** False while a vehicle can still turn up that explains the travel. */
 private fun RideLog.isSettled(travel: FastTravel): Boolean {
-    val isOfflineNow = offlinePeriods.any { it.endedAtEpochMillis == null }
     val isOver = nowEpochMillis - travel.endMillis > RideLimits.ONGOING_TIMEOUT_MILLIS
     return isFinished || (isOver && !isOfflineNow)
 }
@@ -64,6 +65,9 @@ private fun RideLog.reasonForNoVehicle(travel: FastTravel): RideRejectionReason 
         RideRejectionReason.NO_MATCHING_VEHICLE
     }
 }
+
+private fun RideCandidate.Accepted.notLeftAtStop() =
+    RejectedRide(ride.vehicle, RideRejectionReason.NOT_LEFT_AT_STOP, window.first, window.last)
 
 private fun FastTravel.rejected(reason: RideRejectionReason) =
     RejectedRide(vehicle = null, reason = reason, startedAtEpochMillis = startMillis, endedAtEpochMillis = endMillis)

@@ -339,9 +339,8 @@ class RideMatcherTest {
     @Test
     fun anOfflineEndIsRejectedWhenTheVehicleWasStillBehind() {
         val lost = tram.leaves(3) + 10
-        val slow = TestVehicle(tram.stops, metersPerSecond = 10.0, number = 1)
         // The vehicle broke down where it was last seen.
-        val stuck = slow.sightings(lost..lost).single()
+        val stuck = tram.sightings(lost..lost).single()
         val later = (400..end + 60 step 10).map { stuck.copy(positionAtEpochMillis = it.toMillis()) }
 
         val result = match(

@@ -27,14 +27,28 @@ internal object RideLimits {
     const val STOP_RADIUS_METERS = 75
     const val EXIT_RADIUS_METERS = 150
 
-    /** Faster than this right after the exit means the player drove on. */
+    /** Faster than this around the exit means the player drove on. */
     const val MAX_ON_FOOT_SPEED = 4.0
     const val ON_FOOT_MILLIS = 25_000L
+    const val STANDING_MILLIS = 10_000L
+    const val MAX_STANDING_SPEED = 3.0
     const val ON_FOOT_WINDOW_MILLIS = 45_000L
 
     /** Slower than this between two stops could be walking. */
     const val MIN_VEHICLE_SPEED = 2.5
     const val MAX_UNSEEN_STOPS = 3
+    const val MAX_DWELL_MILLIS = 120_000L
+
+    /** Arrivals first seen after a longer silence have no known time. */
+    const val MAX_ARRIVAL_GAP_MILLIS = 60_000L
+
+    /** A vehicle can run its route again after this long. */
+    const val MAX_UNKNOWN_TRIP_GAP_MILLIS = 10 * 60_000L
+
+    /** No location for this long means the phone was indoors or underground. */
+    const val MIN_GAP_MILLIS = 60_000L
+    const val MAX_WAIT_MILLIS = 15 * 60_000L
+    const val MAX_WALK_OUT_MILLIS = 10 * 60_000L
 
     /** Vehicle and phone clocks, and the time it takes to get off. */
     const val EARLY_TOLERANCE_MILLIS = 30_000L
@@ -42,9 +56,10 @@ internal object RideLimits {
 
     /** Entrances can be this far from the platform. */
     const val METRO_STATION_RADIUS_METERS = 250
-    const val METRO_MIN_GAP_MILLIS = 60_000L
-    const val METRO_MAX_WAIT_MILLIS = 15 * 60_000L
-    const val METRO_MAX_WALK_OUT_MILLIS = 10 * 60_000L
+
+    /** Getting this much nearer to a station within this time means walking past it. */
+    const val PASSING_MILLIS = 60_000L
+    const val PASSING_METERS = 50
 
     const val SAME_TIME_MILLIS = 30_000L
 
