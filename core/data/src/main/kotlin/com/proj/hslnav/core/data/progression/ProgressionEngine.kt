@@ -6,6 +6,7 @@ import com.proj.hslnav.core.model.AchievementCategory
 import com.proj.hslnav.core.model.AchievementTier
 import com.proj.hslnav.core.model.DiscoveredLocation
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.ModeStopCatalog
@@ -27,8 +28,7 @@ object ProgressionEngine {
     private const val LEVEL_BASE_STEP_XP: Int = 50
     private const val LEVEL_STEP_INCREMENT_XP: Int = 25
 
-    internal val JourneyOrder: Comparator<Journey> =
-        compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id)
+    internal val JourneyOrder: Comparator<Journey> = Journey.ChronologicalOrder
 
     fun derive(
         journeys: List<Journey>,
@@ -36,59 +36,12 @@ object ProgressionEngine {
         modeStopCatalogs: List<ModeStopCatalog>,
     ): PlayerProgression {
         val orderedJourneys = journeys.sortedWith(JourneyOrder)
-
-        val discoveriesById = linkedMapOf<String, MutableDiscovery>()
-        val unlockedAtByAchievementId = linkedMapOf<String, Long>()
-        var discoveryXp = 0
-        var repeatJourneyXp = 0
-        var journeysProcessed = 0
-
+        val accumulator = ProgressionAccumulator(territories)
         orderedJourneys.forEach { journey ->
-            val groupedStops = journey.visitedStops.groupVisitedStopsByStation()
-            var newDiscoveriesInJourney = 0
-
-            groupedStops.forEach { grouped ->
-                val existing = discoveriesById[grouped.location.id]
-                if (existing == null) {
-                    newDiscoveriesInJourney++
-                    val territoryId = TerritoryMatcher.findTerritoryId(
-                        position = grouped.location.position,
-                        territories = territories,
-                    )
-                    discoveriesById[grouped.location.id] = MutableDiscovery(
-                        location = grouped.location,
-                        firstDiscoveredAtEpochMillis = grouped.earliestVisitedAtEpochMillis,
-                        firstJourneyId = journey.id,
-                        visitCount = 1,
-                        exactStopIds = grouped.exactStopIds.toMutableSet(),
-                        territoryId = territoryId,
-                    )
-                } else {
-                    existing.visitCount += 1
-                    existing.exactStopIds += grouped.exactStopIds
-                    existing.location = existing.location.copy(
-                        modes = existing.location.modes + grouped.location.modes,
-                    )
-                }
-            }
-
-            if (newDiscoveriesInJourney > 0) {
-                discoveryXp += newDiscoveriesInJourney * DISCOVERY_XP
-            } else {
-                repeatJourneyXp += REPEAT_JOURNEY_XP
-            }
-
-            journeysProcessed += 1
-            recordNewlyUnlockedAchievements(
-                unlockedAtByAchievementId = unlockedAtByAchievementId,
-                journeysCount = journeysProcessed,
-                discoveriesById = discoveriesById,
-                territories = territories,
-                unlockedAtEpochMillis = journey.finishedAtEpochMillis,
-            )
+            accumulator.process(journey)
         }
 
-        val finalDiscoveries = discoveriesById.mapValues { (_, mutable) -> mutable.toImmutable() }
+        val finalDiscoveries = accumulator.discoveriesById.mapValues { (_, mutable) -> mutable.toImmutable() }
         val territoryProgress = buildTerritoryProgress(territories, finalDiscoveries)
         val modeProgress = buildModeProgress(modeStopCatalogs, finalDiscoveries)
         val trackedNetworkLocationIds = modeStopCatalogs.flatMapTo(hashSetOf()) { catalog ->
@@ -97,15 +50,17 @@ object ProgressionEngine {
         val trackedNetworkDiscoveredCount = trackedNetworkLocationIds.count { id -> id in finalDiscoveries }
         val trackedNetworkTotalCount = trackedNetworkLocationIds.size
         val achievements = buildAchievements(
-            journeysCount = journeysProcessed,
+            journeysCount = accumulator.journeysProcessed,
             discoveries = finalDiscoveries,
             territoryProgress = territoryProgress,
-            unlockedAtByAchievementId = unlockedAtByAchievementId,
+            unlockedAtByAchievementId = accumulator.unlockedAtByAchievementId,
         )
         val challenges = buildSuggestedChallengeLadder(
-            journeysCount = journeysProcessed,
+            journeysCount = accumulator.journeysProcessed,
             discoveriesCount = finalDiscoveries.size,
-            territoryProgress = territoryProgress,
+            territoriesWithDiscoveries = territoryProgress.count { it.discoveredCount > 0 },
+            territoriesWithMilestone = territoryProgress.count(TerritoryProgress::isMilestoneReached),
+            claimedTerritories = territoryProgress.count(TerritoryProgress::isClaimed),
         )
         val completedChallenges = challenges.filter(SuggestedChallenge::isCompleted)
         val activeChallenge = challenges.firstOrNull { !it.isCompleted }
@@ -114,11 +69,11 @@ object ProgressionEngine {
             .filter(Achievement::isUnlocked)
             .sumOf(Achievement::xpReward)
         val challengeXp = completedChallenges.sumOf(SuggestedChallenge::xpReward)
-        val totalXp = discoveryXp + repeatJourneyXp + achievementXp + challengeXp
+        val totalXp = accumulator.discoveryXp + accumulator.repeatJourneyXp + achievementXp + challengeXp
         val level = levelForXp(totalXp)
 
         return PlayerProgression(
-            journeysCount = journeysProcessed,
+            journeysCount = accumulator.journeysProcessed,
             discoveries = finalDiscoveries,
             territoryProgress = territoryProgress,
             modeProgress = modeProgress,
@@ -130,6 +85,23 @@ object ProgressionEngine {
             trackedNetworkDiscoveredCount = trackedNetworkDiscoveredCount,
             trackedNetworkTotalCount = trackedNetworkTotalCount,
         )
+    }
+
+    internal fun deriveHistory(
+        journeys: List<Journey>,
+        territories: List<Territory>,
+    ): List<JourneyHistoryEntry> {
+        if (journeys.isEmpty()) return emptyList()
+        val orderedJourneys = journeys.sortedWith(JourneyOrder)
+        val accumulator = ProgressionAccumulator(territories)
+        var previousXp = 0
+        return orderedJourneys.map { journey ->
+            accumulator.process(journey)
+            val currentXp = accumulator.currentTotalXp()
+            JourneyHistoryEntry(journey = journey, xpEarned = currentXp - previousXp).also {
+                previousXp = currentXp
+            }
+        }.asReversed()
     }
 
     fun summarizeJourneyRewards(
@@ -222,50 +194,6 @@ object ProgressionEngine {
             }
             currentMin = nextMin
             level += 1
-        }
-    }
-
-    private fun recordNewlyUnlockedAchievements(
-        unlockedAtByAchievementId: MutableMap<String, Long>,
-        journeysCount: Int,
-        discoveriesById: Map<String, MutableDiscovery>,
-        territories: List<Territory>,
-        unlockedAtEpochMillis: Long,
-    ) {
-        val discoveredCount = discoveriesById.size
-        val countsByTerritory = discoveriesById.values
-            .mapNotNull(MutableDiscovery::territoryId)
-            .groupingBy { it }
-            .eachCount()
-        val territoriesVisited = countsByTerritory.size
-
-        if (journeysCount >= 1) {
-            unlockedAtByAchievementId.putIfAbsent(ACHIEVEMENT_FIRST_RIDE, unlockedAtEpochMillis)
-        }
-        if (discoveredCount >= 10) {
-            unlockedAtByAchievementId.putIfAbsent(ACHIEVEMENT_GETTING_AROUND, unlockedAtEpochMillis)
-        }
-        if (discoveredCount >= 25) {
-            unlockedAtByAchievementId.putIfAbsent(ACHIEVEMENT_NETWORK_EXPLORER, unlockedAtEpochMillis)
-        }
-        if (territoriesVisited >= 3) {
-            unlockedAtByAchievementId.putIfAbsent(ACHIEVEMENT_ACROSS_HELSINKI, unlockedAtEpochMillis)
-        }
-
-        territories.forEach { territory ->
-            val count = countsByTerritory[territory.id] ?: 0
-            if (count >= territory.targetDiscoveryCount) {
-                unlockedAtByAchievementId.putIfAbsent(
-                    territoryExploreAchievementId(territory.id),
-                    unlockedAtEpochMillis,
-                )
-            }
-            if (count >= territory.claimDiscoveryCount) {
-                unlockedAtByAchievementId.putIfAbsent(
-                    territoryClaimAchievementId(territory.id),
-                    unlockedAtEpochMillis,
-                )
-            }
         }
     }
 
@@ -392,84 +320,203 @@ object ProgressionEngine {
     private fun buildSuggestedChallengeLadder(
         journeysCount: Int,
         discoveriesCount: Int,
-        territoryProgress: List<TerritoryProgress>,
-    ): List<SuggestedChallenge> {
-        val territoriesWithDiscoveries = territoryProgress.count { it.discoveredCount > 0 }
-        val territoriesWithMilestone = territoryProgress.count(TerritoryProgress::isMilestoneReached)
-        val claimedTerritories = territoryProgress.count(TerritoryProgress::isClaimed)
+        territoriesWithDiscoveries: Int,
+        territoriesWithMilestone: Int,
+        claimedTerritories: Int,
+    ): List<SuggestedChallenge> = listOf(
+        SuggestedChallenge(
+            id = CHALLENGE_FIRST_JOURNEY,
+            stepOrder = 1,
+            title = "Take your first journey",
+            description = "Record or simulate a Helsinki transit journey to begin your map.",
+            xpReward = 20,
+            currentCount = journeysCount.coerceAtMost(1),
+            targetCount = 1,
+            isCompleted = journeysCount >= 1,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_DISCOVER_3,
+            stepOrder = 2,
+            title = "Discover 3 transit locations",
+            description = "Visit 3 unique stops or stations across the Helsinki network.",
+            xpReward = 25,
+            currentCount = discoveriesCount.coerceAtMost(3),
+            targetCount = 3,
+            isCompleted = discoveriesCount >= 3,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_FIRST_TERRITORY_MILESTONE,
+            stepOrder = 3,
+            title = "Reach a territory milestone",
+            description = "Hit the exploration goal in any Helsinki territory.",
+            xpReward = 35,
+            currentCount = territoriesWithMilestone.coerceAtMost(1),
+            targetCount = 1,
+            isCompleted = territoriesWithMilestone >= 1,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_TWO_TERRITORIES,
+            stepOrder = 4,
+            title = "Explore a second territory",
+            description = "Discover transit locations in 2 different territories.",
+            xpReward = 35,
+            currentCount = territoriesWithDiscoveries.coerceAtMost(2),
+            targetCount = 2,
+            isCompleted = territoriesWithDiscoveries >= 2,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_DISCOVER_8,
+            stepOrder = 5,
+            title = "Discover 8 transit locations",
+            description = "Expand your personal map to 8 unique stops or stations.",
+            xpReward = 40,
+            currentCount = discoveriesCount.coerceAtMost(8),
+            targetCount = 8,
+            isCompleted = discoveriesCount >= 8,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_FOUR_TERRITORIES,
+            stepOrder = 6,
+            title = "Venture across 4 territories",
+            description = "Discover transit locations in 4 distinct Helsinki-region territories.",
+            xpReward = 50,
+            currentCount = territoriesWithDiscoveries.coerceAtMost(4),
+            targetCount = 4,
+            isCompleted = territoriesWithDiscoveries >= 4,
+        ),
+        SuggestedChallenge(
+            id = CHALLENGE_CLAIM_TERRITORY,
+            stepOrder = 7,
+            title = "Claim a Helsinki territory",
+            description = "Reach the full claim target in any territory.",
+            xpReward = 75,
+            currentCount = claimedTerritories.coerceAtMost(1),
+            targetCount = 1,
+            isCompleted = claimedTerritories >= 1,
+        ),
+    )
 
-        return listOf(
-            SuggestedChallenge(
-                id = CHALLENGE_FIRST_JOURNEY,
-                stepOrder = 1,
-                title = "Take your first journey",
-                description = "Record or simulate a Helsinki transit journey to begin your map.",
-                xpReward = 20,
-                currentCount = journeysCount.coerceAtMost(1),
-                targetCount = 1,
-                isCompleted = journeysCount >= 1,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_DISCOVER_3,
-                stepOrder = 2,
-                title = "Discover 3 transit locations",
-                description = "Visit 3 unique stops or stations across the Helsinki network.",
-                xpReward = 25,
-                currentCount = discoveriesCount.coerceAtMost(3),
-                targetCount = 3,
-                isCompleted = discoveriesCount >= 3,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_FIRST_TERRITORY_MILESTONE,
-                stepOrder = 3,
-                title = "Reach a territory milestone",
-                description = "Hit the exploration goal in any Helsinki territory.",
-                xpReward = 35,
-                currentCount = territoriesWithMilestone.coerceAtMost(1),
-                targetCount = 1,
-                isCompleted = territoriesWithMilestone >= 1,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_TWO_TERRITORIES,
-                stepOrder = 4,
-                title = "Explore a second territory",
-                description = "Discover transit locations in 2 different territories.",
-                xpReward = 35,
-                currentCount = territoriesWithDiscoveries.coerceAtMost(2),
-                targetCount = 2,
-                isCompleted = territoriesWithDiscoveries >= 2,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_DISCOVER_8,
-                stepOrder = 5,
-                title = "Discover 8 transit locations",
-                description = "Expand your personal map to 8 unique stops or stations.",
-                xpReward = 40,
-                currentCount = discoveriesCount.coerceAtMost(8),
-                targetCount = 8,
-                isCompleted = discoveriesCount >= 8,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_FOUR_TERRITORIES,
-                stepOrder = 6,
-                title = "Venture across 4 territories",
-                description = "Discover transit locations in 4 distinct Helsinki-region territories.",
-                xpReward = 50,
-                currentCount = territoriesWithDiscoveries.coerceAtMost(4),
-                targetCount = 4,
-                isCompleted = territoriesWithDiscoveries >= 4,
-            ),
-            SuggestedChallenge(
-                id = CHALLENGE_CLAIM_TERRITORY,
-                stepOrder = 7,
-                title = "Claim a Helsinki territory",
-                description = "Reach the full claim target in any territory.",
-                xpReward = 75,
-                currentCount = claimedTerritories.coerceAtMost(1),
-                targetCount = 1,
-                isCompleted = claimedTerritories >= 1,
-            ),
-        )
+    private class ProgressionAccumulator(
+        private val territories: List<Territory>,
+    ) {
+        private val territoriesById = territories.associateBy(Territory::id)
+        private val countsByTerritory = hashMapOf<String, Int>()
+        val discoveriesById = linkedMapOf<String, MutableDiscovery>()
+        val unlockedAtByAchievementId = linkedMapOf<String, Long>()
+
+        var journeysProcessed: Int = 0
+            private set
+        var discoveryXp: Int = 0
+            private set
+        var repeatJourneyXp: Int = 0
+            private set
+        private var achievementXp: Int = 0
+        private var territoriesWithMilestone: Int = 0
+        private var claimedTerritories: Int = 0
+
+        fun process(journey: Journey) {
+            val groupedStops = journey.visitedStops.groupVisitedStopsByStation()
+            var newDiscoveriesInJourney = 0
+
+            groupedStops.forEach { grouped ->
+                val existing = discoveriesById[grouped.location.id]
+                if (existing == null) {
+                    newDiscoveriesInJourney++
+                    recordNewDiscovery(grouped, journey)
+                } else {
+                    existing.visitCount += 1
+                    existing.exactStopIds += grouped.exactStopIds
+                    existing.location = existing.location.copy(
+                        modes = existing.location.modes + grouped.location.modes,
+                    )
+                }
+            }
+
+            if (newDiscoveriesInJourney > 0) {
+                discoveryXp += newDiscoveriesInJourney * DISCOVERY_XP
+            } else {
+                repeatJourneyXp += REPEAT_JOURNEY_XP
+            }
+
+            journeysProcessed += 1
+            unlockOverallAchievements(journey.finishedAtEpochMillis)
+        }
+
+        fun currentTotalXp(): Int {
+            val challengeXp = buildSuggestedChallengeLadder(
+                journeysCount = journeysProcessed,
+                discoveriesCount = discoveriesById.size,
+                territoriesWithDiscoveries = countsByTerritory.size,
+                territoriesWithMilestone = territoriesWithMilestone,
+                claimedTerritories = claimedTerritories,
+            ).sumOf { if (it.isCompleted) it.xpReward else 0 }
+            return discoveryXp + repeatJourneyXp + achievementXp + challengeXp
+        }
+
+        private fun recordNewDiscovery(
+            grouped: GroupedJourneyLocation,
+            journey: Journey,
+        ) {
+            val territoryId = TerritoryMatcher.findTerritoryId(
+                position = grouped.location.position,
+                territories = territories,
+            )
+            discoveriesById[grouped.location.id] = MutableDiscovery(
+                location = grouped.location,
+                firstDiscoveredAtEpochMillis = grouped.earliestVisitedAtEpochMillis,
+                firstJourneyId = journey.id,
+                visitCount = 1,
+                exactStopIds = grouped.exactStopIds.toMutableSet(),
+                territoryId = territoryId,
+            )
+            if (territoryId == null) return
+
+            val previousCount = countsByTerritory[territoryId] ?: 0
+            val newCount = previousCount + 1
+            countsByTerritory[territoryId] = newCount
+            val territory = territoriesById[territoryId] ?: return
+            if (previousCount < territory.targetDiscoveryCount && newCount >= territory.targetDiscoveryCount) {
+                territoriesWithMilestone += 1
+                unlock(
+                    id = territoryExploreAchievementId(territory.id),
+                    tier = AchievementTier.BRONZE,
+                    unlockedAtEpochMillis = journey.finishedAtEpochMillis,
+                )
+            }
+            if (previousCount < territory.claimDiscoveryCount && newCount >= territory.claimDiscoveryCount) {
+                claimedTerritories += 1
+                unlock(
+                    id = territoryClaimAchievementId(territory.id),
+                    tier = AchievementTier.GOLD,
+                    unlockedAtEpochMillis = journey.finishedAtEpochMillis,
+                )
+            }
+        }
+
+        private fun unlockOverallAchievements(unlockedAtEpochMillis: Long) {
+            if (journeysProcessed >= 1) {
+                unlock(ACHIEVEMENT_FIRST_RIDE, AchievementTier.BRONZE, unlockedAtEpochMillis)
+            }
+            if (discoveriesById.size >= 10) {
+                unlock(ACHIEVEMENT_GETTING_AROUND, AchievementTier.SILVER, unlockedAtEpochMillis)
+            }
+            if (countsByTerritory.size >= 3) {
+                unlock(ACHIEVEMENT_ACROSS_HELSINKI, AchievementTier.SILVER, unlockedAtEpochMillis)
+            }
+            if (discoveriesById.size >= 25) {
+                unlock(ACHIEVEMENT_NETWORK_EXPLORER, AchievementTier.GOLD, unlockedAtEpochMillis)
+            }
+        }
+
+        private fun unlock(
+            id: String,
+            tier: AchievementTier,
+            unlockedAtEpochMillis: Long,
+        ) {
+            if (unlockedAtByAchievementId.putIfAbsent(id, unlockedAtEpochMillis) == null) {
+                achievementXp += tier.xpReward
+            }
+        }
     }
 
     private fun List<JourneyVisitedStop>.groupVisitedStopsByStation(): List<GroupedJourneyLocation> =

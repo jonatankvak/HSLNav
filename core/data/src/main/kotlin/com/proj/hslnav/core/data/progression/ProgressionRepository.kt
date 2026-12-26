@@ -23,9 +23,9 @@ interface ProgressionRepository {
     suspend fun getCurrentProgression(): PlayerProgression
 
     /**
-     * Derives the reward delta for [journey] against all other accepted journeys. Idempotent
-     * whether called before [JourneyRepository.saveAcceptedJourney] (review preview) or after
-     * saving (reward reveal).
+     * Derives the reward delta for [journey] against all accepted journeys strictly preceding it
+     * in chronological order ([ProgressionEngine.JourneyOrder]). Idempotent whether called before
+     * [JourneyRepository.saveAcceptedJourney] (review preview) or after saving (reward reveal).
      */
     suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary
 }
@@ -57,7 +57,9 @@ class DefaultProgressionRepository @Inject constructor(
         observeProgression().first()
 
     override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary {
-        val priorJourneys = journeyRepository.getJourneys().filterNot { it.id == journey.id }
+        val priorJourneys = journeyRepository.getJourneys().filter { existing ->
+            existing.id != journey.id && ProgressionEngine.JourneyOrder.compare(existing, journey) < 0
+        }
         val territories = territoryRepository.getTerritories()
         val modeStopCatalogs = modeStopCatalogRepository.observeModeStopCatalogs().first()
         return ProgressionEngine.summarizeJourneyRewards(
