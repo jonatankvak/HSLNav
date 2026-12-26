@@ -5,13 +5,17 @@ import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.journey.StoredJourney
 import com.proj.hslnav.core.database.journey.StoredJourneyPathPoint
+import com.proj.hslnav.core.database.journey.StoredJourneyRide
 import com.proj.hslnav.core.database.journey.StoredJourneyStop
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
+import com.proj.hslnav.core.model.JourneyRide
+import com.proj.hslnav.core.model.JourneyRideVehicle
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitMode
+import java.time.LocalDate
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
@@ -78,6 +82,20 @@ private fun Journey.toStored(): StoredJourney = StoredJourney(
             recordedAtEpochMillis = point.recordedAtEpochMillis,
         )
     },
+    rides = rides.map(JourneyRide::toStored),
+)
+
+private fun JourneyRide.toStored() = StoredJourneyRide(
+    mode = vehicle?.mode?.name,
+    routeId = vehicle?.routeId,
+    routeName = vehicle?.routeName,
+    directionId = vehicle?.directionId,
+    tripId = vehicle?.tripId,
+    serviceDate = vehicle?.serviceDate?.toString(),
+    boardingStopId = boardingStopId,
+    boardedAtEpochMillis = boardedAtEpochMillis,
+    exitStopId = exitStopId,
+    exitedAtEpochMillis = exitedAtEpochMillis,
 )
 
 private fun StoredJourney.toDomain(): Journey = Journey(
@@ -93,7 +111,31 @@ private fun StoredJourney.toDomain(): Journey = Journey(
             recordedAtEpochMillis = point.recordedAtEpochMillis,
         )
     },
+    rides = rides.map(StoredJourneyRide::toDomain),
 )
+
+private fun StoredJourneyRide.toDomain() = JourneyRide(
+    vehicle = toVehicleOrNull(),
+    boardingStopId = boardingStopId,
+    boardedAtEpochMillis = boardedAtEpochMillis,
+    exitStopId = exitStopId,
+    exitedAtEpochMillis = exitedAtEpochMillis,
+)
+
+private fun StoredJourneyRide.toVehicleOrNull(): JourneyRideVehicle? {
+    val storedMode = mode?.toTransitModeOrNull()
+    val storedRouteId = routeId
+    val storedDirection = directionId
+    if (storedMode == null || storedRouteId == null || storedDirection == null) return null
+    return JourneyRideVehicle(
+        mode = storedMode,
+        routeId = storedRouteId,
+        routeName = routeName.orEmpty(),
+        directionId = storedDirection,
+        tripId = tripId,
+        serviceDate = serviceDate?.let(LocalDate::parse),
+    )
+}
 
 private fun StoredJourneyStop.toDomain(): JourneyVisitedStop {
     val parentId = parentStationId

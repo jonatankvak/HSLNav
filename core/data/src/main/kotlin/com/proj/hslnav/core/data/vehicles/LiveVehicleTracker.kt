@@ -149,6 +149,7 @@ private fun NetworkVehicleFilter.matchesFilter(
     marginMeters: Int,
 ): Boolean = when (this) {
     is NetworkVehicleFilter.Vehicle -> position.vehicleId == id
+    is NetworkVehicleFilter.AnyOf -> filters.any { it.matchesFilter(position, marginMeters) }
     is NetworkVehicleFilter.Around -> {
         val hasValidFilter = latitude in -90.0..90.0 && longitude in -180.0..180.0
         val hasValidPosition = position.latitude in -90.0..90.0 && position.longitude in -180.0..180.0

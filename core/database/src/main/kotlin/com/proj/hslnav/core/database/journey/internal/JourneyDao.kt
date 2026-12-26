@@ -30,15 +30,20 @@ internal interface JourneyDao {
     @Insert(onConflict = OnConflictStrategy.ABORT)
     suspend fun insertPathPoints(points: List<JourneyPathPointEntity>)
 
+    @Insert(onConflict = OnConflictStrategy.ABORT)
+    suspend fun insertRides(rides: List<JourneyRideEntity>)
+
     @Transaction
     suspend fun insertJourneyWithDetails(
         journey: JourneyEntity,
         stops: List<JourneyVisitedStopEntity>,
         pathPoints: List<JourneyPathPointEntity>,
+        rides: List<JourneyRideEntity> = emptyList(),
     ) {
         insertJourney(journey)
         if (stops.isNotEmpty()) insertVisitedStops(stops)
         if (pathPoints.isNotEmpty()) insertPathPoints(pathPoints)
+        if (rides.isNotEmpty()) insertRides(rides)
     }
 
     @Query("DELETE FROM journeys")

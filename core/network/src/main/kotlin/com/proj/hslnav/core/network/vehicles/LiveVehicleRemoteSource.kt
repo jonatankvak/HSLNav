@@ -21,6 +21,9 @@ sealed interface NetworkVehicleFilter {
     ) : NetworkVehicleFilter
 
     data class Vehicle(val id: NetworkVehicleId) : NetworkVehicleFilter
+
+    /** Every vehicle that matches at least one of [filters]. */
+    data class AnyOf(val filters: List<NetworkVehicleFilter>) : NetworkVehicleFilter
 }
 
 sealed interface NetworkVehicleFeedEvent {

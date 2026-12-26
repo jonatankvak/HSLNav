@@ -8,6 +8,7 @@ data class StoredJourney(
     val finishedAtEpochMillis: Long,
     val visitedStops: List<StoredJourneyStop>,
     val pathPoints: List<StoredJourneyPathPoint>,
+    val rides: List<StoredJourneyRide> = emptyList(),
 )
 
 data class StoredJourneyStop(
@@ -28,4 +29,18 @@ data class StoredJourneyPathPoint(
     val latitude: Double,
     val longitude: Double,
     val recordedAtEpochMillis: Long,
+)
+
+/** Vehicle details are null when the player was not sure which vehicle it was. */
+data class StoredJourneyRide(
+    val mode: String?,
+    val routeId: String?,
+    val routeName: String?,
+    val directionId: Int?,
+    val tripId: String?,
+    val serviceDate: String?,
+    val boardingStopId: String,
+    val boardedAtEpochMillis: Long,
+    val exitStopId: String,
+    val exitedAtEpochMillis: Long,
 )

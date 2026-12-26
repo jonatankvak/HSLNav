@@ -7,13 +7,13 @@ internal object HslNavDatabaseMigrations {
     /**
      * Explicit Room migrations applied across all build types.
      *
-     * Durable Store tables (`journeys`, `journey_visited_stops`, `journey_path_points`) must
-     * preserve accepted user journeys across version upgrades. Disposable API Cache tables
+     * Durable Store tables (`journeys`, `journey_*`, `ongoing_journey*`) must preserve accepted and
+     * ongoing user journeys across version upgrades. Disposable API Cache tables
      * (`mode_stop_catalog_locations`, `nearby_transit_cache_buckets`,
      * `nearby_transit_cache_items`) may be dropped and recreated during a migration when their
      * schema changes.
      */
-    val ALL: Array<Migration> = emptyArray()
+    val ALL: Array<Migration> = arrayOf(Migration3To4)
 }
 
 internal interface DatabaseBuilderPolicyTarget {

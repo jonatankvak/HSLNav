@@ -4,7 +4,8 @@ Owns Room/SQLite entities, DAOs, database setup, and persistence boundaries sepa
 
 ## Package layout
 
-- `journey/`: **Durable Store** for permanent user-owned accepted journeys (`JourneyDurableStore`, `RoomJourneyDurableStore`, `StoredJourneyModels`, internal `JourneyEntities` and `JourneyDao`). Never expires.
+- `journey/`: **Durable Store** for permanent user-owned accepted journeys with their **Rides** (`JourneyDurableStore`, `RoomJourneyDurableStore`, `StoredJourneyModels`, internal entities and `JourneyDao`). Never expires.
+- `ongoing/`: **Durable Store** for the one **Ongoing Journey** (`OngoingJourneyStore`, `RoomOngoingJourneyStore`, `StoredOngoingJourneyModels`, internal entities and DAOs): player locations, vehicle positions, **Vehicle Trips**, offline periods, answers, and the outcome. It stays on the phone. Vehicle data is deleted once the journey is accepted, and the rest once the player has seen the result.
 - `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `CachedModeStopCatalogLocation`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransit*`, internal cache entities and DAOs).
 - `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared encoding helpers (`ModesCsvCodec`).
 - `di/`: Hilt bindings (`DatabaseModule`) and `@DatabaseAllowDestructiveMigration` qualifier, alongside the public `HslNavDatabaseProvider` lifecycle holder.
@@ -32,7 +33,7 @@ Whenever any Room entity changes after the baseline exported schema (`version = 
 
 1. Increment `HslNavRoomDatabase.VERSION`.
 2. Add an explicit `Migration(oldVersion, newVersion)` to `HslNavDatabaseMigrations.ALL`:
-   - **Durable Store tables** (`journeys`, `journey_visited_stops`, `journey_path_points`): preserve existing rows with lossless `ALTER TABLE` / table-copy SQL so accepted **Journeys** and **Discoveries** are never lost.
+   - **Durable Store tables** (`journeys`, `journey_*`, `ongoing_journey*`): preserve existing rows with lossless `ALTER TABLE` / table-copy SQL so accepted **Journeys** and **Discoveries** are never lost.
    - **Disposable API Cache tables** (`mode_stop_catalog_locations`, `nearby_transit_cache_buckets`, `nearby_transit_cache_items`): may be dropped and recreated cleanly inside the migration when their columns or indexes change; repositories repopulate them from the **Remote Source** or **Bundled Fallback** on next read.
 3. Compile `:core:database` so KSP exports the new `<newVersion>.json` snapshot under `core/database/schemas/` and commit it.
 4. Update `HslNavRoomDatabaseSchemaTest` (and add migration verification tests for the new version step).

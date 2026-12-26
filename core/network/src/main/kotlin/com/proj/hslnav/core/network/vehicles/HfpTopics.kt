@@ -14,6 +14,7 @@ private const val MAX_LONGITUDE_CELL = 180 * CELLS_PER_DEGREE
 /** The topics to subscribe to. Empty when the area cannot contain HSL vehicles. */
 internal fun NetworkVehicleFilter.toHfpTopics(): Set<String> = when (this) {
     is NetworkVehicleFilter.Around -> cellTopics()
+    is NetworkVehicleFilter.AnyOf -> filters.flatMapTo(linkedSetOf()) { it.toHfpTopics() }
     is NetworkVehicleFilter.Vehicle -> {
         require(id.operatorId >= 0) { "Operator ID must be non-negative." }
         require(id.vehicleNumber >= 0) { "Vehicle number must be non-negative." }

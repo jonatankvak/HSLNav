@@ -27,6 +27,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.conflate
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -69,15 +70,17 @@ class DefaultLiveVehicleRepository internal constructor(
     private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
     private val rateLimitedUntil = AtomicLong(0L)
 
-    override fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles> =
-        observe(
-            playerPositions.map {
-                NetworkVehicleFilter.Around(it.latitude, it.longitude, NEARBY_RADIUS_METERS)
-            },
-        )
+    override fun observeNearbyVehicles(
+        playerPositions: Flow<GeoPoint>,
+        followedVehicles: Flow<Set<LiveVehicleId>>,
+    ): Flow<LiveVehicles> = observe(
+        combine(playerPositions, followedVehicles.distinctUntilChanged()) { player, followed ->
+            val nearby = NetworkVehicleFilter.Around(player.latitude, player.longitude, NEARBY_RADIUS_METERS)
+            if (followed.isEmpty()) nearby else NetworkVehicleFilter.AnyOf(followed.map { it.toFilter() } + nearby)
+        },
+    )
 
-    override fun observeVehicle(id: LiveVehicleId): Flow<LiveVehicles> =
-        observe(flowOf(NetworkVehicleFilter.Vehicle(NetworkVehicleId(id.operatorId, id.vehicleNumber))))
+    override fun observeVehicle(id: LiveVehicleId): Flow<LiveVehicles> = observe(flowOf(id.toFilter()))
 
     private fun observe(filters: Flow<NetworkVehicleFilter>): Flow<LiveVehicles> = channelFlow {
         // Collected once here, so a reconnect starts from the latest filter.
@@ -221,6 +224,9 @@ class DefaultLiveVehicleRepository internal constructor(
         data class TripLookedUp(val key: NetworkTripKey, val result: TripLookup) : Input
     }
 }
+
+private fun LiveVehicleId.toFilter() =
+    NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = operatorId, vehicleNumber = vehicleNumber))
 
 private fun NetworkFailure.isTemporary(): Boolean =
     this is NetworkFailure.Transport ||

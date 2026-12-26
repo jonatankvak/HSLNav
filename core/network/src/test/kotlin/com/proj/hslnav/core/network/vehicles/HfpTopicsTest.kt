@@ -44,6 +44,17 @@ class HfpTopicsTest {
     }
 
     @Test
+    fun combinedFiltersSubscribeToEveryTopicOnce() {
+        val vehicle = NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = 40, vehicleNumber = 446))
+        val nearby = NetworkVehicleFilter.Around(latitude = 60.17, longitude = 24.94, radiusMeters = 300)
+
+        assertEquals(
+            vehicle.toHfpTopics() + nearby.toHfpTopics(),
+            NetworkVehicleFilter.AnyOf(listOf(vehicle, nearby, vehicle)).toHfpTopics(),
+        )
+    }
+
+    @Test
     fun polarAndOutOfFeedCoordinatesReturnEmptyTopicsWithoutThrowing() {
         val outsideFeed = listOf(
             NetworkVehicleFilter.Around(latitude = 89.5, longitude = 24.94, radiusMeters = 300),

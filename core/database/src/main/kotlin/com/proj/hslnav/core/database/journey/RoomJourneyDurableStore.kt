@@ -6,6 +6,7 @@ import com.proj.hslnav.core.database.internal.encodeModesCsv
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
 import com.proj.hslnav.core.database.journey.internal.JourneyEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyPathPointEntity
+import com.proj.hslnav.core.database.journey.internal.JourneyRideEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyVisitedStopEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyWithDetails
 import javax.inject.Inject
@@ -53,6 +54,7 @@ class RoomJourneyDurableStore internal constructor(
             journey = journeyEntity,
             stops = stopEntities,
             pathPoints = pathEntities,
+            rides = journey.rides.mapIndexed { index, ride -> ride.toEntity(journey.id, sequenceIndex = index) },
         )
     }
 
@@ -79,6 +81,35 @@ internal fun JourneyWithDetails.toStoredJourney(): StoredJourney = StoredJourney
                 recordedAtEpochMillis = point.recordedAtEpochMillis,
             )
         },
+    rides = rides.sortedBy(JourneyRideEntity::sequenceIndex).map(JourneyRideEntity::toStoredJourneyRide),
+)
+
+private fun StoredJourneyRide.toEntity(journeyId: String, sequenceIndex: Int) = JourneyRideEntity(
+    journeyId = journeyId,
+    sequenceIndex = sequenceIndex,
+    mode = mode,
+    routeId = routeId,
+    routeName = routeName,
+    directionId = directionId,
+    tripId = tripId,
+    serviceDate = serviceDate,
+    boardingStopId = boardingStopId,
+    boardedAtEpochMillis = boardedAtEpochMillis,
+    exitStopId = exitStopId,
+    exitedAtEpochMillis = exitedAtEpochMillis,
+)
+
+private fun JourneyRideEntity.toStoredJourneyRide() = StoredJourneyRide(
+    mode = mode,
+    routeId = routeId,
+    routeName = routeName,
+    directionId = directionId,
+    tripId = tripId,
+    serviceDate = serviceDate,
+    boardingStopId = boardingStopId,
+    boardedAtEpochMillis = boardedAtEpochMillis,
+    exitStopId = exitStopId,
+    exitedAtEpochMillis = exitedAtEpochMillis,
 )
 
 internal fun StoredJourneyStop.toEntity(

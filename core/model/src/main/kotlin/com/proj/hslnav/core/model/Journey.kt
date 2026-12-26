@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.model
 
+import java.time.LocalDate
+
 enum class JourneySource {
     LIVE_GPS,
     SIMULATED,
@@ -69,6 +71,29 @@ data class JourneyPathPoint(
     val recordedAtEpochMillis: Long,
 )
 
+/**
+ * What a **Journey** keeps about one of its **Ride**s. No reward uses it yet.
+ *
+ * @property vehicle null when the player was not sure which vehicle it was.
+ */
+data class JourneyRide(
+    val vehicle: JourneyRideVehicle?,
+    val boardingStopId: String,
+    val boardedAtEpochMillis: Long,
+    val exitStopId: String,
+    val exitedAtEpochMillis: Long,
+)
+
+data class JourneyRideVehicle(
+    val mode: TransitMode,
+    val routeId: String,
+    val routeName: String,
+    val directionId: Int,
+    val tripId: String?,
+    val serviceDate: LocalDate?,
+)
+
+/** @property rides empty for **Simulated Journeys** and those accepted before rides were saved. */
 data class Journey(
     val id: String,
     val title: String,
@@ -77,6 +102,7 @@ data class Journey(
     val finishedAtEpochMillis: Long,
     val visitedStops: List<JourneyVisitedStop>,
     val path: List<JourneyPathPoint>,
+    val rides: List<JourneyRide> = emptyList(),
 ) {
     init {
         require(id.isNotBlank()) { "Journey ID must not be blank." }

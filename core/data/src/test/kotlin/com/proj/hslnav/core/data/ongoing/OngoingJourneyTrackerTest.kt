@@ -1,0 +1,299 @@
+package com.proj.hslnav.core.data.ongoing
+
+import com.proj.hslnav.core.data.rides.Spot
+import com.proj.hslnav.core.data.rides.TestStop
+import com.proj.hslnav.core.data.rides.TestVehicle
+import com.proj.hslnav.core.data.rides.passenger
+import com.proj.hslnav.core.data.rides.stopsEvery
+import com.proj.hslnav.core.data.rides.withPositionsOf
+import com.proj.hslnav.core.model.JourneySource
+import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
+import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OngoingJourneyTrackerTest {
+    private val tram = TestVehicle(stopsEvery(spacing = 400, count = 12))
+    private val onTram = tram.passenger(boarding = 1, exit = 4)
+
+    @Test
+    fun finishedRideBecomesAJourney() = runTest {
+        val world = world(onTram)
+        world.start()
+
+        world.goTo(tram.leaves(2) + 10)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        assertEquals(RideStatus.ONGOING, world.journey?.rides?.single()?.status)
+        assertEquals("S3", world.journey?.currentVehicle?.nextStopId)
+        assertEquals(PlayerLocationStatus.AVAILABLE, world.journey?.location)
+
+        world.goTo(tram.arrivesAt(4) + 120)
+        world.finish()
+
+        val journey = world.journeys.savedJourneys.single()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(journey.id, world.journey?.acceptedJourneyId)
+        assertEquals(JourneySource.LIVE_GPS, journey.source)
+        assertEquals("S1 – S4", journey.title)
+        assertEquals(listOf("S1", "S2", "S3", "S4"), journey.visitedStops.map { it.stopId })
+        assertTrue(journey.path.size > 30)
+        val ride = journey.rides.single()
+        assertEquals(TransitMode.TRAM, ride.vehicle?.mode)
+        assertEquals("HSL:4", ride.vehicle?.routeId)
+        assertEquals(0, ride.vehicle?.directionId)
+        assertEquals("S1" to "S4", ride.boardingStopId to ride.exitStopId)
+        assertTrue("vehicle positions are not kept", world.store.saved?.sightings.orEmpty().isEmpty())
+
+        world.repository.dismiss()
+        assertEquals(OngoingJourneyState.None, world.repository.state.value)
+        assertNull(world.store.saved)
+    }
+
+    @Test
+    fun endsByItself15MinutesAfterTheLastRide() = runTest {
+        val world = world(onTram)
+        world.start()
+
+        world.goTo(tram.arrivesAt(4) + 14 * 60)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+
+        world.goTo(tram.arrivesAt(4) + 17 * 60)
+        val journey = world.journeys.savedJourneys.single()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        // The quarter of an hour at the end is not part of the outing.
+        assertEquals(journey.rides.single().exitedAtEpochMillis, journey.finishedAtEpochMillis)
+        assertTrue(journey.path.last().recordedAtEpochMillis <= journey.finishedAtEpochMillis)
+    }
+
+    @Test
+    fun changingVehiclesContinuesTheSameJourney() = runTest {
+        val next = TestVehicle(
+            stopsEvery(spacing = 400, count = 12).drop(4),
+            startSecond = tram.arrivesAt(4) + 13 * 60,
+            route = "7",
+            number = 2,
+        )
+        val onNext = next.passenger(boarding = 0, exit = 3)
+        val world = world({ if (it < tram.arrivesAt(4) + 60) onTram(it) else onNext(it) }, tram, next)
+        world.start()
+
+        world.goTo(next.arrivesAt(3) + 60)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.goTo(next.arrivesAt(3) + 17 * 60)
+
+        val journey = world.journeys.savedJourneys.single()
+        assertEquals(listOf("4", "7"), journey.rides.map { it.vehicle?.routeName })
+        assertEquals(listOf("S1", "S2", "S3", "S4", "S5", "S6", "S7"), journey.visitedStops.map { it.stopId })
+    }
+
+    @Test
+    fun closingTheAppDuringARideLosesNothing() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        val pointsBefore = checkNotNull(world.journey).path.size
+
+        world.killApp()
+        world.goTo(tram.leaves(2) + 25)
+        world.openApp()
+        world.goTo(tram.leaves(2) + 40)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        assertTrue(checkNotNull(world.journey).path.size >= pointsBefore - 1)
+
+        world.goTo(tram.arrivesAt(4) + 120)
+        world.finish()
+        val journey = world.journeys.savedJourneys.single()
+        assertEquals(listOf("S1", "S2", "S3", "S4"), journey.visitedStops.map { it.stopId })
+    }
+
+    @Test
+    fun aRideThatEndedOfflineWaitsForTheInternet() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        world.isOnline = false
+        world.goTo(tram.arrivesAt(4) + 30)
+        assertTrue(checkNotNull(world.journey).isOffline)
+
+        world.finish()
+        world.goTo(tram.arrivesAt(4) + 120)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertEquals(RideStatus.PENDING, world.journey?.rides?.single()?.status)
+        assertEquals(0, world.journeys.savedJourneys.size)
+
+        // The tram is still running, and is where its passenger's locations say it should be.
+        world.isOnline = true
+        world.runAgain()
+        world.goTo(tram.arrivesAt(4) + 180)
+        assertEquals(
+            listOf("S1", "S2", "S3", "S4"),
+            world.journeys.savedJourneys.single().visitedStops.map {
+                it.stopId
+            },
+        )
+    }
+
+    @Test
+    fun aPendingRideSurvivesARestartAndIsDroppedAfter24Hours() = runTest {
+        val second = TestVehicle(
+            stopsEvery(spacing = 400, count = 12).drop(4),
+            startSecond = tram.arrivesAt(4) + 5 * 60,
+            route = "7",
+            number = 2,
+        )
+        val onSecond = second.passenger(boarding = 0, exit = 4)
+        val world = world({ if (it < tram.arrivesAt(4) + 60) onTram(it) else onSecond(it) }, tram, second)
+        world.start()
+        world.goTo(second.leaves(2) + 10)
+        world.isOnline = false
+        val finishedAt = second.arrivesAt(4) + 30
+        world.goTo(finishedAt)
+        world.finish()
+        world.goTo(finishedAt + 120)
+        world.killApp()
+
+        world.goTo(finishedAt + 23 * 3_600)
+        world.openApp()
+        world.goTo(finishedAt + 23 * 3_600 + 120)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+
+        world.goTo(finishedAt + 24 * 3_600)
+        world.runAgain()
+        world.goTo(finishedAt + 24 * 3_600 + 120)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(listOf("4"), world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName })
+        val dropped = checkNotNull(world.journey).rejected.single()
+        assertEquals(RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED, dropped.reason)
+        assertEquals("7", dropped.vehicle?.routeName)
+    }
+
+    @Test
+    fun withoutAVerifiedRideNoJourneyIsSavedButTheReasonIsKept() = runTest {
+        val driver = TestVehicle(stopsEvery(spacing = 400, count = 12), metersPerSecond = 13.0)
+        val world = world({ driver.spotAt(it).copy(north = 900.0) })
+        world.start()
+        world.goTo(400)
+        world.finish()
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertNull(world.journey?.acceptedJourneyId)
+        assertEquals(RideRejectionReason.NO_MATCHING_VEHICLE, world.journey?.rejected?.single()?.reason)
+        assertTrue(checkNotNull(world.journey).path.isNotEmpty())
+        assertEquals(0, world.journeys.savedJourneys.size)
+
+        // The result can still be shown after a restart.
+        world.killApp()
+        world.openApp()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(RideRejectionReason.NO_MATCHING_VEHICLE, world.journey?.rejected?.single()?.reason)
+        assertTrue(checkNotNull(world.journey).path.isNotEmpty())
+    }
+
+    @Test
+    fun anUnansweredQuestionIsAskedBeforeTheJourneyIsAccepted() = runTest {
+        val world = undecidedWorld()
+        world.finish()
+
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        assertEquals(0, world.journeys.savedJourneys.size)
+        val question = checkNotNull(world.journey).questions.single()
+        assertEquals(setOf("4", "10"), question.options.map { it.vehicle?.routeName }.toSet())
+
+        world.killApp()
+        world.openApp()
+        assertEquals("asked again after a restart", OngoingJourneyPhase.ASKING, world.journey?.phase)
+
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+        world.repository.answer(checkNotNull(world.journey).questions.single(), chosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
+    }
+
+    @Test
+    fun notSureKeepsOnlyTheSharedStops() = runTest {
+        val world = undecidedWorld()
+        val question = checkNotNull(world.journey).questions.single()
+        val shared = question.options.map { option -> option.stops.map { it.stop.location.id }.toSet() }
+            .reduce(Set<String>::intersect)
+
+        world.repository.answer(question, vehicleId = null)
+        world.finish()
+
+        val journey = world.journeys.savedJourneys.single()
+        assertEquals(shared, journey.visitedStops.map { it.stopId }.toSet())
+        assertNull(journey.rides.single().vehicle)
+    }
+
+    @Test
+    fun aJourneyThatCannotBeSavedIsTriedAgain() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 120)
+        world.journeys.saveFailure = IllegalStateException("disk full")
+        world.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+
+        world.journeys.saveFailure = null
+        world.runAgain()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(1, world.journeys.savedJourneys.size)
+    }
+
+    @Test
+    fun aFullPhoneDoesNotStopTracking() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        world.store.isFull = true
+        world.goTo(tram.leaves(2) + 40)
+        world.store.isFull = false
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        val stored = checkNotNull(world.store.saved)
+        assertEquals("nothing was skipped", checkNotNull(world.journey).path.size, stored.fixes.size)
+        world.finish()
+        assertEquals(1, world.journeys.savedJourneys.size)
+    }
+
+    @Test
+    fun startingTwiceKeepsTheFirstJourney() = runTest {
+        val world = world(onTram)
+        world.start()
+        val id = checkNotNull(world.journey).id
+        world.goTo(30)
+
+        world.start()
+
+        assertEquals(id, world.journey?.id)
+        assertNotNull(world.store.saved)
+    }
+
+    /** Both trams report the same places, but one of them skips stops. */
+    private suspend fun TestScope.undecidedWorld(): OngoingJourneyWorld {
+        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")
+        val express = TestVehicle(
+            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4]),
+            metersPerSecond = 800.0 / (local.arrivesAt(2) - local.leaves(0)),
+            route = "10",
+            number = 2,
+        )
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { local.sightings(it..it) + express.withPositionsOf(local, it..it) },
+            player = local.passenger(boarding = 0, exit = 4),
+        )
+        world.start()
+        world.goTo(local.leaves(4) + 120)
+        return world
+    }
+
+    private fun TestScope.world(player: (Int) -> Spot?, vararg vehicles: TestVehicle = arrayOf(tram)) =
+        OngoingJourneyWorld(this, { second -> vehicles.flatMap { it.sightings(second..second) } }, player)
+}

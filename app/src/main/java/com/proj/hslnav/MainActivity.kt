@@ -6,12 +6,20 @@ import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.navigation.HslNavAppRoot
+import com.proj.hslnav.ongoing.OngoingJourneyResumer
 import dagger.hilt.android.AndroidEntryPoint
+import javax.inject.Inject
+import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
+    @Inject lateinit var ongoingJourney: OngoingJourneyResumer
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(
@@ -24,6 +32,9 @@ class MainActivity : ComponentActivity() {
                 darkScrim = Color.TRANSPARENT,
             ),
         )
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.STARTED) { ongoingJourney.keepRunning() }
+        }
         window.isNavigationBarContrastEnforced = false
         setContent {
             HslNavTheme {

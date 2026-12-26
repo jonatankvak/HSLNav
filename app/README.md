@@ -2,6 +2,14 @@
 
 Owns the Android application, manifest, activity, Hilt component root, and platform configuration bindings. Product UI and data behavior belong to feature/core modules.
 
+## Ongoing Journey
+
+`ongoing/` keeps the **Ongoing Journey** running outside the app's screens. What it records and how it ends is decided in `:core:data` (`ongoing/`).
+
+- `OngoingJourneyResumer`: starts the service or the job for a new or interrupted **Ongoing Journey** whenever the app comes on screen.
+- `OngoingJourneyService`: a foreground service of type `location`, with a notification that can finish the journey. It starts while the app is on screen, so "while using the app" location access is enough. When Android closes the app, the journey resumes when the player opens it again; a notification asks for that when Android allows it.
+- `VerifyOngoingJourneyJob`: verifies **Pending Rides** when the phone is back online, or after 24 hours.
+
 ## Fake rides (debug builds only)
 
 The fake-ride tool puts the player on a real HSL vehicle that is running right now, so live **Journeys** can be tested without travelling. It lives in `src/debug` and is not in release builds. Finding a vehicle needs the Digitransit API key.
