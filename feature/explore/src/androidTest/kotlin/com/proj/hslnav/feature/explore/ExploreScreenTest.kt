@@ -4,7 +4,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
@@ -23,6 +28,7 @@ import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.designsystem.HslNavBottomBar
@@ -370,6 +376,64 @@ class ExploreScreenTest {
         composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).performTouchInput { swipeDown() }
 
         composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertIsDisplayed()
+    }
+
+    @Test
+    fun largestText_keepsRetryAboveBottomBar() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                HslNavTheme {
+                    ExploreScreen(
+                        uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
+                        onSelectModeFilter = {},
+                        onSelectStop = {},
+                        onRecenterMap = {},
+                        modifier = Modifier.width(360.dp),
+                        onRetry = {},
+                        onStartJourney = {},
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val retry = composeRule.onNodeWithTag(ExploreTestTags.RetryButton).getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Retry $retry is cut off by $screen", retry.bottom <= screen.bottom)
+    }
+
+    @Test
+    fun expandedSheet_settlesAtPeekWhenFilterLeavesNoStops() {
+        val stops = List(8) { index ->
+            sampleStop().let { it.copy(location = it.location.copy(id = "HSL:$index")) }
+        }
+        var uiState by mutableStateOf(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops)))
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = uiState,
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheetToggle).performClick()
+        composeRule.onNodeWithText("Less").assertIsDisplayed()
+
+        uiState = ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(stops),
+            selectedModeFilter = TransitMode.FERRY,
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
     }
 
     @Test

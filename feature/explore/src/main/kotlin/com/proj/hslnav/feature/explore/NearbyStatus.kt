@@ -101,7 +101,8 @@ private fun StatusMessage(
     val colors = HslNavTheme.colors
     Row(
         modifier = modifier.fillMaxWidth(),
-        verticalAlignment = Alignment.CenterVertically,
+        // Top-aligned so large text cannot push the action below the sheet's peek height.
+        verticalAlignment = Alignment.Top,
         horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
     ) {
         Column(

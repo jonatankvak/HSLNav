@@ -74,9 +74,6 @@ data class ExploreUiState(
 ) {
     val isCityPreview: Boolean = userPosition == null
 
-    val isFilteredEmpty: Boolean =
-        nearbyTransitState is NearbyTransitUiState.Content && filteredItems.isEmpty()
-
     val isOfflineFallback: Boolean =
         (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
 
