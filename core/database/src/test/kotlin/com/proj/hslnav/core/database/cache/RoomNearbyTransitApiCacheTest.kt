@@ -104,6 +104,33 @@ class RoomNearbyTransitApiCacheTest {
         assertEquals(keyC, apiCache.getBucket(keyC, 0L, 5_000L)?.key)
     }
 
+    @Test
+    fun conditionalExpiredDeleteDoesNotRemoveNewerConcurrentBucket() = runTest {
+        val dao = FakeNearbyTransitCacheDao()
+        val apiCache = RoomNearbyTransitApiCache(dao)
+        val key = NearbyTransitCacheKey(bucketLatE4 = 601_700, bucketLonE4 = 249_380, radiusMeters = 800)
+
+        apiCache.putBucket(emptyBucket(key, fetchedAt = 1_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        // Simulate a concurrent writer replacing the expired row with a fresher one right after read
+        dao.onBeforeConditionalDelete = {
+            apiCache.putBucket(emptyBucket(key, fetchedAt = 5_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        }
+
+        val expiredRead = apiCache.getBucket(
+            key = key,
+            minFetchedAtEpochMillis = 2_000L,
+            accessedAtEpochMillis = 6_000L,
+        )
+
+        assertNull(expiredRead)
+        val surviving = apiCache.getBucket(
+            key = key,
+            minFetchedAtEpochMillis = 2_000L,
+            accessedAtEpochMillis = 7_000L,
+        )
+        assertEquals(5_000L, surviving?.fetchedAtEpochMillis)
+    }
+
     private fun emptyBucket(key: NearbyTransitCacheKey, fetchedAt: Long) = CachedNearbyTransitBucket(
         key = key,
         fetchedAtEpochMillis = fetchedAt,
@@ -115,6 +142,7 @@ class RoomNearbyTransitApiCacheTest {
 private class FakeNearbyTransitCacheDao : NearbyTransitCacheDao {
     private val buckets = linkedMapOf<String, NearbyTransitCacheBucketEntity>()
     private val itemsByBucket = linkedMapOf<String, List<NearbyTransitCacheItemEntity>>()
+    var onBeforeConditionalDelete: (suspend () -> Unit)? = null
 
     fun bucketCount(): Int = buckets.size
 
@@ -134,6 +162,20 @@ private class FakeNearbyTransitCacheDao : NearbyTransitCacheDao {
     override suspend fun deleteBucket(bucketKey: String) {
         buckets.remove(bucketKey)
         itemsByBucket.remove(bucketKey)
+    }
+
+    override suspend fun deleteBucketIfExpired(
+        bucketKey: String,
+        minFetchedAtEpochMillis: Long,
+    ) {
+        val hook = onBeforeConditionalDelete
+        onBeforeConditionalDelete = null
+        hook?.invoke()
+        val existing = buckets[bucketKey] ?: return
+        if (existing.fetchedAtEpochMillis < minFetchedAtEpochMillis) {
+            buckets.remove(bucketKey)
+            itemsByBucket.remove(bucketKey)
+        }
     }
 
     override suspend fun deleteExpiredBuckets(minFetchedAtEpochMillis: Long) {

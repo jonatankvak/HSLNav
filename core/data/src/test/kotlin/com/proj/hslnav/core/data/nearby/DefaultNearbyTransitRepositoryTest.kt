@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.nearby
 
+import android.database.SQLException
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
@@ -384,6 +385,99 @@ class DefaultNearbyTransitRepositoryTest {
         DefaultNearbyTransitRepository(
             remoteSource = FailingNearbyTransitRemoteSource(CancellationException()),
             apiCache = InMemoryNearbyTransitApiCache(),
+            bundledAssetSource = bundledAssetSource,
+        ).getNearbyTransit(60.17, 24.94, 800)
+    }
+
+    @Test
+    fun cacheReadSqlExceptionFallsThroughToRemoteAndFallback() = runTest {
+        val throwingReadCache = object : NearbyTransitApiCache {
+            override suspend fun getBucket(
+                key: NearbyTransitCacheKey,
+                minFetchedAtEpochMillis: Long,
+                accessedAtEpochMillis: Long,
+            ): CachedNearbyTransitBucket? = throw SQLException("disk read error")
+
+            override suspend fun putBucket(
+                bucket: CachedNearbyTransitBucket,
+                minFetchedAtEpochMillis: Long,
+                maxBuckets: Int,
+            ) = Unit
+
+            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
+        }
+        val onlineRepository = DefaultNearbyTransitRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:remote-ok") },
+            apiCache = throwingReadCache,
+            bundledAssetSource = bundledAssetSource,
+            clockMillis = { 1_000_000L },
+        )
+
+        val onlineData = onlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertEquals("HSL:remote-ok", onlineData.items.single().location.id)
+        assertFalse(onlineData.isOfflineFallback)
+
+        val offlineRepository = DefaultNearbyTransitRepository(
+            remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
+            apiCache = throwingReadCache,
+            bundledAssetSource = bundledAssetSource,
+            clockMillis = { 1_000_000L },
+        )
+        val fallbackData = offlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertTrue(fallbackData.isOfflineFallback)
+        assertTrue(fallbackData.items.isNotEmpty())
+    }
+
+    @Test
+    fun cacheWriteSqlExceptionStillReturnsFetchedRemoteData() = runTest {
+        val throwingWriteCache = object : NearbyTransitApiCache {
+            override suspend fun getBucket(
+                key: NearbyTransitCacheKey,
+                minFetchedAtEpochMillis: Long,
+                accessedAtEpochMillis: Long,
+            ): CachedNearbyTransitBucket? = null
+
+            override suspend fun putBucket(
+                bucket: CachedNearbyTransitBucket,
+                minFetchedAtEpochMillis: Long,
+                maxBuckets: Int,
+            ): Unit = throw SQLException("disk full")
+
+            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
+        }
+        val repository = DefaultNearbyTransitRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:fresh") },
+            apiCache = throwingWriteCache,
+            bundledAssetSource = bundledAssetSource,
+            clockMillis = { 1_000_000L },
+        )
+
+        val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+
+        assertEquals("HSL:fresh", data.items.single().location.id)
+        assertFalse(data.isOfflineFallback)
+    }
+
+    @Test(expected = CancellationException::class)
+    fun cancellationDuringCacheReadIsNotSwallowed() = runTest {
+        val cancellingCache = object : NearbyTransitApiCache {
+            override suspend fun getBucket(
+                key: NearbyTransitCacheKey,
+                minFetchedAtEpochMillis: Long,
+                accessedAtEpochMillis: Long,
+            ): CachedNearbyTransitBucket? = throw CancellationException("cancelled")
+
+            override suspend fun putBucket(
+                bucket: CachedNearbyTransitBucket,
+                minFetchedAtEpochMillis: Long,
+                maxBuckets: Int,
+            ) = Unit
+
+            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
+        }
+        DefaultNearbyTransitRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:unused") },
+            apiCache = cancellingCache,
             bundledAssetSource = bundledAssetSource,
         ).getNearbyTransit(60.17, 24.94, 800)
     }
