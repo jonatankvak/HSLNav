@@ -457,17 +457,17 @@ class ExploreViewModelTest {
         assertEquals("HSL:1020444", viewModel.uiState.value.filteredItems.single().location.id)
         assertNull(viewModel.uiState.value.selectedStopId)
 
-        // Selecting a mode with no matching stops sets isFilteredEmpty
+        // Selecting a mode with no matching stops leaves nothing to list
         viewModel.onSelectModeFilter(TransitMode.FERRY)
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isFilteredEmpty)
+        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
+        assertTrue(viewModel.uiState.value.filteredItems.isEmpty())
         assertTrue(viewModel.uiState.value.mapItems.isEmpty())
 
         // Tapping the active mode again clears the filter back to All
         viewModel.onSelectModeFilter(TransitMode.FERRY)
         advanceUntilIdle()
         assertNull(viewModel.uiState.value.selectedModeFilter)
-        assertFalse(viewModel.uiState.value.isFilteredEmpty)
         assertEquals(2, viewModel.uiState.value.filteredItems.size)
     }
 

@@ -4,13 +4,19 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -20,7 +26,9 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.designsystem.HslNavBottomBar
@@ -250,7 +258,7 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun loadingState_showsLoadingBannerWhileKeepingControlsUsable() {
+    fun loadingState_isExplainedInSheetWhileKeepingControlsUsable() {
         composeRule.setContent {
             HslNavTheme {
                 ExploreScreen(
@@ -266,13 +274,13 @@ class ExploreScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.LoadingBanner).assertIsDisplayed()
+        assertStatusFillsNearbySheet(ExploreTestTags.LoadingStatus)
         composeRule.onNodeWithText("Loading nearby stops…").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
     }
 
     @Test
-    fun compactErrorState_keepsRetryClearOfMapActions() {
+    fun compactErrorState_isExplainedInSheetWithRetry() {
         var retried = false
 
         composeRule.setContent {
@@ -298,10 +306,7 @@ class ExploreScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.ErrorCard).assertIsDisplayed()
-        val error = composeRule.onNodeWithTag(ExploreTestTags.ErrorCard).fetchSemanticsNode()
-        val recenter = composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).fetchSemanticsNode()
-        assertTrue(error.boundsInRoot.bottom <= recenter.boundsInRoot.top)
+        assertStatusFillsNearbySheet(ExploreTestTags.ErrorStatus)
         composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertHeightIsAtLeast(48.dp)
         composeRule.onNodeWithText("Too many requests").assertIsDisplayed()
         composeRule.onNodeWithText("Digitransit rate limit reached. Try again in 15s.").assertIsDisplayed()
@@ -312,7 +317,7 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun emptyState_showsEmptyCardAndTriggersRetry() {
+    fun emptyState_isExplainedInSheetAndTriggersRetry() {
         var retried = false
 
         composeRule.setContent {
@@ -330,7 +335,7 @@ class ExploreScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.EmptyCard).assertIsDisplayed()
+        assertStatusFillsNearbySheet(ExploreTestTags.EmptyStatus)
         composeRule.onNodeWithText("No nearby stops found").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.RetryButton).performClick()
         assertTrue(retried)
@@ -358,9 +363,84 @@ class ExploreScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.FilteredEmptyCard).assertIsDisplayed()
+        assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
         composeRule.onNodeWithTag(ExploreTestTags.ClearFilterButton).performClick()
         assertNull(clearedTo)
+    }
+
+    @Test
+    fun hiddenSheet_movesEmptyStatusToMap() {
+        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty))
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).performTouchInput { swipeDown() }
+
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertIsDisplayed()
+    }
+
+    @Test
+    fun largestText_keepsRetryAboveBottomBar() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                HslNavTheme {
+                    ExploreScreen(
+                        uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
+                        onSelectModeFilter = {},
+                        onSelectStop = {},
+                        onRecenterMap = {},
+                        modifier = Modifier.width(360.dp),
+                        onRetry = {},
+                        onStartJourney = {},
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val retry = composeRule.onNodeWithTag(ExploreTestTags.RetryButton).getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Retry $retry is cut off by $screen", retry.bottom <= screen.bottom)
+    }
+
+    @Test
+    fun expandedSheet_settlesAtPeekWhenFilterLeavesNoStops() {
+        val stops = List(8) { index ->
+            sampleStop().let { it.copy(location = it.location.copy(id = "HSL:$index")) }
+        }
+        var uiState by mutableStateOf(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops)))
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = uiState,
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                ) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheetToggle).performClick()
+        composeRule.onNodeWithText("Less").assertIsDisplayed()
+
+        uiState = ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(stops),
+            selectedModeFilter = TransitMode.FERRY,
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+    }
+
+    @Test
+    fun singleStop_sheetStillReachesBottom() {
+        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop()))))
+
+        assertNearbySheetReachesBottom()
     }
 
     @Test
@@ -481,6 +561,20 @@ class ExploreScreenTest {
         )
 
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertDoesNotExist()
+    }
+
+    private fun assertStatusFillsNearbySheet(statusTag: String) {
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertDoesNotExist()
+        assertNearbySheetReachesBottom()
+        val status = composeRule.onNodeWithTag(statusTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Status $status is cut off by $screen", status.bottom <= screen.bottom)
+    }
+
+    private fun assertNearbySheetReachesBottom() {
+        val sheet = composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Sheet $sheet leaves a gap in $screen", sheet.bottom >= screen.bottom - 1.dp)
     }
 
     private fun setCityPreview(

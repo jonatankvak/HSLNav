@@ -208,6 +208,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
   - **Recenter FAB**: Compact tactile square/circle map button (`surface` fill, `1.5dp` ink border).
 - **Nearby Sheet (Peek -> Expand)**:
   - Warm concrete/white sheet (`24dp` top corners, `1.5dp` ink top border, chunky drag pill).
+  - Always reaches the bottom bar. With no stops to list, it says why (loading, none nearby, none for the selected mode, or an error) and offers **Retry** or **Show all**. The map shows that message only while the sheet is hidden.
   - Full-width `HslNavListRow` stops with mode badge on the left and either a **Gold `+10 XP` pill** (undiscovered) or a **saturated mode check badge** (discovered) on the right.
 - **Scope boundary**: No route planning, departure boards, or visible live vehicles.
 
