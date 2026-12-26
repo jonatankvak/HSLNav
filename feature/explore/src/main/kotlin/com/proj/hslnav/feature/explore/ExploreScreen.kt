@@ -175,6 +175,14 @@ fun ExploreScreen(
                             scope.launch { sheetState.partialExpand() }
                         }
                     },
+                    emptyContent = {
+                        NearbyStatus(
+                            nearbyTransitState = uiState.nearbyTransitState,
+                            selectedMode = uiState.selectedModeFilter,
+                            onRetry = onRetry,
+                            onClearFilter = { onSelectModeFilter(null) },
+                        )
+                    },
                 )
             },
         ) {
@@ -224,7 +232,7 @@ private fun ExploreMapStage(
             sheetState.expansionFraction(containerHeightPx, peekHeightPx, expandedHeightPx) < 0.85f
         }
     }
-    val showRestoreSheetPill by remember(sheetState) {
+    val isNearbySheetHidden by remember(sheetState) {
         derivedStateOf { sheetState.currentValue == SheetValue.Hidden }
     }
     val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
@@ -262,6 +270,7 @@ private fun ExploreMapStage(
         ) {
             ExploreTopHud(
                 uiState = uiState,
+                isNearbySheetHidden = isNearbySheetHidden,
                 onSelectModeFilter = onSelectModeFilter,
                 onRetry = onRetry,
                 onAllowLocation = onAllowLocation,
@@ -279,7 +288,7 @@ private fun ExploreMapStage(
                     progress = uiState.progress,
                     selectedItem = uiState.selectedItem,
                     isSelectedItemDiscovered = uiState.isSelectedItemDiscovered,
-                    showRestoreSheetPill = showRestoreSheetPill,
+                    showRestoreSheetPill = isNearbySheetHidden,
                     nearbyCount = uiState.filteredItems.size,
                     onRestoreSheet = onRestoreSheet,
                     onDismissSelectedStop = { onSelectStop(null) },

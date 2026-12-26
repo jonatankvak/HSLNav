@@ -59,7 +59,8 @@ internal val NearbySheetPeekHeight: Dp = 176.dp
 /**
  * Street Tactile Nearby sheet (`DESIGN.md` §7.1): `24.dp` top corners, `1.5.dp` asphalt ink top
  * border, chunky drag pill, compact network progress strip, and quiet `HslNavListRow` stops
- * separated by `1.dp` hairline dividers (no nested cards).
+ * separated by `1.dp` hairline dividers (no nested cards). [emptyContent] replaces the stops when
+ * there are none. The sheet is never shorter than its peek height, so it always reaches the bottom.
  */
 @Composable
 internal fun ExploreNearbySheetContent(
@@ -72,6 +73,7 @@ internal fun ExploreNearbySheetContent(
     onToggleExpand: () -> Unit,
     onSelectStop: (String) -> Unit,
     modifier: Modifier = Modifier,
+    emptyContent: @Composable () -> Unit,
 ) {
     val colors = HslNavTheme.colors
     val sheetShape = RoundedCornerShape(
@@ -86,7 +88,7 @@ internal fun ExploreNearbySheetContent(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .heightIn(max = maxSheetHeight)
+            .heightIn(min = NearbySheetPeekHeight, max = maxSheetHeight)
             .clip(sheetShape)
             .background(colors.surface)
             .border(BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong), sheetShape)
@@ -123,8 +125,16 @@ internal fun ExploreNearbySheetContent(
                 .padding(bottom = HslNavDimens.Space8),
         )
 
-        if (items.isNotEmpty()) {
-            HslNavHairlineDivider()
+        HslNavHairlineDivider()
+        if (items.isEmpty()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space12),
+            ) {
+                emptyContent()
+            }
+        } else {
             LazyColumn(
                 modifier = Modifier.fillMaxWidth(),
             ) {

@@ -15,7 +15,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -34,7 +33,6 @@ import com.proj.hslnav.core.designsystem.HslNavFilterChip
 import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavLevelHudPill
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
-import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
@@ -44,6 +42,7 @@ import com.proj.hslnav.core.model.TransitMode
 @Composable
 internal fun ExploreTopHud(
     uiState: ExploreUiState,
+    isNearbySheetHidden: Boolean,
     onSelectModeFilter: (TransitMode?) -> Unit,
     onRetry: () -> Unit,
     onAllowLocation: () -> Unit,
@@ -93,17 +92,29 @@ internal fun ExploreTopHud(
             )
         }
 
-        MapStatusOverlay(
-            nearbyTransitState = uiState.nearbyTransitState,
-            isFilteredEmpty = uiState.isFilteredEmpty,
-            isOfflineFallback = uiState.isOfflineFallback,
-            selectedMode = uiState.selectedModeFilter,
-            onRetry = onRetry,
-            onClearFilter = { onSelectModeFilter(null) },
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = HslNavDimens.Space16),
-        )
+        // The Nearby sheet explains missing stops itself. The map only does it while the sheet is hidden.
+        if (isNearbySheetHidden && uiState.filteredItems.isEmpty()) {
+            HslNavSurfaceCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = HslNavDimens.Space16)
+                    .testTag(ExploreTestTags.NearbyStatusCard),
+                floatingOverMap = true,
+                contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space12),
+            ) {
+                NearbyStatus(
+                    nearbyTransitState = uiState.nearbyTransitState,
+                    selectedMode = uiState.selectedModeFilter,
+                    onRetry = onRetry,
+                    onClearFilter = { onSelectModeFilter(null) },
+                )
+            }
+        } else if (uiState.isOfflineFallback) {
+            OfflineStopsPill(
+                onRetry = onRetry,
+                modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
+            )
+        }
     }
 }
 
@@ -248,165 +259,25 @@ private fun ModeFilterRow(
 }
 
 @Composable
-private fun MapStatusOverlay(
-    nearbyTransitState: NearbyTransitUiState,
-    isFilteredEmpty: Boolean,
-    isOfflineFallback: Boolean,
-    selectedMode: TransitMode?,
+private fun OfflineStopsPill(
     onRetry: () -> Unit,
-    onClearFilter: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
-
-    when {
-        nearbyTransitState is NearbyTransitUiState.Loading -> {
-            Box(modifier = modifier) {
-                HslNavMapOverlayPill(
-                    modifier = Modifier
-                        .testTag(ExploreTestTags.LoadingBanner)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(14.dp),
-                        strokeWidth = 2.dp,
-                        color = colors.action,
-                    )
-                    Text(
-                        text = "Loading nearby stops…",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkPrimary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-
-        nearbyTransitState is NearbyTransitUiState.Error -> {
-            StatusFeedbackCard(
-                title = nearbyTransitState.reason.title(),
-                message = nearbyTransitState.message(),
-                actionLabel = if (nearbyTransitState.retryable) "Retry" else null,
-                onAction = if (nearbyTransitState.retryable) onRetry else null,
-                actionTag = ExploreTestTags.RetryButton,
-                modifier = modifier.testTag(ExploreTestTags.ErrorCard),
-            )
-        }
-
-        nearbyTransitState is NearbyTransitUiState.Empty -> {
-            StatusFeedbackCard(
-                title = "No nearby stops found",
-                message = "Try refreshing to check for HSL stops in this area.",
-                actionLabel = "Retry",
-                onAction = onRetry,
-                actionTag = ExploreTestTags.RetryButton,
-                modifier = modifier.testTag(ExploreTestTags.EmptyCard),
-            )
-        }
-
-        isFilteredEmpty -> {
-            val modeLabel = selectedMode?.displayLabel()?.lowercase() ?: "selected"
-            StatusFeedbackCard(
-                title = "No $modeLabel stops nearby",
-                message = "Switch back to all modes to view nearby stops on the map.",
-                actionLabel = "Show all",
-                onAction = onClearFilter,
-                actionTag = ExploreTestTags.ClearFilterButton,
-                modifier = modifier.testTag(ExploreTestTags.FilteredEmptyCard),
-            )
-        }
-
-        isOfflineFallback -> {
-            Box(modifier = modifier) {
-                HslNavMapOverlayPill(
-                    containerColor = colors.surfaceSubtle,
-                    contentColor = colors.inkPrimary,
-                    contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
-                    onClick = onRetry,
-                    modifier = Modifier
-                        .testTag(ExploreTestTags.OfflineFallbackBanner)
-                        .semantics { liveRegion = LiveRegionMode.Polite },
-                ) {
-                    Text(
-                        text = "Offline stops · Tap to refresh",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = colors.inkSecondary,
-                        maxLines = 1,
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun StatusFeedbackCard(
-    title: String,
-    message: String,
-    actionLabel: String?,
-    onAction: (() -> Unit)?,
-    actionTag: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    HslNavSurfaceCard(
-        modifier = modifier,
-        floatingOverMap = true,
-        contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space12),
+    HslNavMapOverlayPill(
+        containerColor = colors.surfaceSubtle,
+        contentColor = colors.inkPrimary,
+        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
+        onClick = onRetry,
+        modifier = modifier
+            .testTag(ExploreTestTags.OfflineFallbackBanner)
+            .semantics { liveRegion = LiveRegionMode.Polite },
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
-        ) {
-            Column(
-                modifier = Modifier.weight(1f),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-            ) {
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleSmall,
-                    color = colors.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = message,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-            if (actionLabel != null && onAction != null) {
-                HslNavSecondaryButton(
-                    text = actionLabel,
-                    onClick = onAction,
-                    modifier = Modifier.testTag(actionTag),
-                )
-            }
-        }
+        Text(
+            text = "Offline stops · Tap to refresh",
+            style = MaterialTheme.typography.labelMedium,
+            color = colors.inkSecondary,
+            maxLines = 1,
+        )
     }
-}
-
-private fun NearbyTransitUiError.title(): String = when (this) {
-    NearbyTransitUiError.CONNECTION -> "Unable to load stops"
-    NearbyTransitUiError.RATE_LIMITED -> "Too many requests"
-    NearbyTransitUiError.CONFIGURATION -> "Transit data unavailable"
-    NearbyTransitUiError.INVALID_REQUEST -> "Invalid area query"
-    NearbyTransitUiError.INVALID_RESPONSE -> "Unexpected transit data"
-    NearbyTransitUiError.UNKNOWN -> "Could not load stops"
-}
-
-private fun NearbyTransitUiState.Error.message(): String = when (reason) {
-    NearbyTransitUiError.CONNECTION -> "Check your internet connection and try again."
-    NearbyTransitUiError.RATE_LIMITED -> if (retryAfterSeconds != null) {
-        "Digitransit rate limit reached. Try again in ${retryAfterSeconds}s."
-    } else {
-        "Digitransit rate limit reached. Please try again shortly."
-    }
-    NearbyTransitUiError.CONFIGURATION -> "Digitransit API key is missing or not authorized."
-    NearbyTransitUiError.INVALID_REQUEST -> "Unable to query stops for this location."
-    NearbyTransitUiError.INVALID_RESPONSE -> "The transit service returned an unreadable response."
-    NearbyTransitUiError.UNKNOWN -> "Something went wrong while fetching nearby stops."
 }
