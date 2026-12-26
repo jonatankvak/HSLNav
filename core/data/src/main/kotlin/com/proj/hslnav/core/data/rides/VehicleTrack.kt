@@ -38,19 +38,24 @@ internal class VehicleTrack(sightings: List<LiveVehicle>, trip: VehicleTrip?) {
     /** Null when the vehicle was not seen around that time. */
     fun positionAt(atMillis: Long): GeoPoint? {
         val next = indexAfter(atMillis)
-        val before = points.getOrNull(next - 1)
-        val after = points.getOrNull(next)
-        val isBridgeable = before != null &&
-            after != null &&
-            after.atMillis - before.atMillis <= RideLimits.MAX_SIGHTING_GAP_MILLIS
-        return if (isBridgeable) {
-            between(before, after, atMillis)
+        return if (isReportedAround(atMillis)) {
+            between(points[next - 1], points[next], atMillis)
         } else {
-            listOfNotNull(before, after)
+            listOfNotNull(points.getOrNull(next - 1), points.getOrNull(next))
                 .minByOrNull { abs(it.atMillis - atMillis) }
                 ?.takeIf { abs(it.atMillis - atMillis) <= RideLimits.MAX_SIGHTING_AGE_MILLIS }
                 ?.position
         }
+    }
+
+    /** True when the vehicle was seen both shortly before and shortly after. */
+    fun isReportedAround(atMillis: Long): Boolean {
+        val next = indexAfter(atMillis)
+        val before = points.getOrNull(next - 1)
+        val after = points.getOrNull(next)
+        return before != null &&
+            after != null &&
+            after.atMillis - before.atMillis <= RideLimits.MAX_SIGHTING_GAP_MILLIS
     }
 
     fun reachedStopAt(atMillis: Long): Int? = points.getOrNull(indexAfter(atMillis) - 1)?.reachedStop
@@ -84,16 +89,6 @@ internal class VehicleTrack(sightings: List<LiveVehicle>, trip: VehicleTrip?) {
     /** When the vehicle was last seen at the **Stop**. */
     fun leftAtMillis(stop: Int): Long? = points.lastOrNull { it.isAtStop && it.reachedStop == stop }?.atMillis
 
-    /** False when a sighting proves the vehicle was not at the **Stop** around that time. */
-    fun couldBeAt(stop: Int, atMillis: Long): Boolean = points.none {
-        val isLateArrival = it.atMillis > atMillis + RideLimits.EARLY_TOLERANCE_MILLIS && !it.reached(stop)
-        val isEarlyDeparture = it.atMillis < atMillis - RideLimits.LATE_TOLERANCE_MILLIS && it.reached(stop + 1)
-        it.reachedStop != null && (isLateArrival || isEarlyDeparture)
-    }
-
-    fun wasAtStop(stop: Int, startMillis: Long, endMillis: Long): Boolean =
-        points.any { it.isAtStop && it.reachedStop == stop && it.atMillis in startMillis..endMillis }
-
     /** The feed stops reporting a trip soon after its last **Stop**. */
     fun endedBefore(atMillis: Long): Boolean {
         val last = points.last()
@@ -120,30 +115,36 @@ private fun between(before: TrackPoint, after: TrackPoint, atMillis: Long): GeoP
 /** Splits the sightings into one track for each vehicle and trip. */
 internal fun List<LiveVehicle>.toTracks(): List<VehicleTrack> =
     groupBy(LiveVehicle::id).values.flatMap { sightings ->
-        val tracks = mutableListOf<MutableList<LiveVehicle>>()
+        val tracks = mutableListOf<TripSightings>()
         sightings.distinctBy(LiveVehicle::positionAtEpochMillis)
             .sortedBy(LiveVehicle::positionAtEpochMillis)
             .forEach { sighting ->
-                val current = tracks.lastOrNull()
-                if (current != null && current.isSameTripAs(sighting)) {
-                    current += sighting
-                } else {
-                    tracks += mutableListOf(sighting)
-                }
+                if (tracks.lastOrNull()?.add(sighting) != true) tracks += TripSightings(sighting)
             }
-        tracks.map { track -> VehicleTrack(track, trip = track.firstNotNullOfOrNull(LiveVehicle::trip)) }
+        tracks.map { VehicleTrack(it.sightings, it.trip) }
     }
 
 /** A trip is null until it has been looked up, which can take a few seconds. */
-private fun List<LiveVehicle>.isSameTripAs(sighting: LiveVehicle): Boolean {
-    val knownTrip = firstNotNullOfOrNull(LiveVehicle::trip)
-    val last = last()
-    val isSameTrip = if (knownTrip == null || sighting.trip == null) {
-        sighting.positionAtEpochMillis - last.positionAtEpochMillis <= RideLimits.MAX_UNKNOWN_TRIP_GAP_MILLIS
-    } else {
-        knownTrip == sighting.trip
+private class TripSightings(first: LiveVehicle) {
+    val sightings = mutableListOf(first)
+    var trip: VehicleTrip? = first.trip
+        private set
+
+    /** False when the sighting belongs to another trip. */
+    fun add(sighting: LiveVehicle): Boolean {
+        val last = sightings.last()
+        val isSameTrip = if (trip == null || sighting.trip == null) {
+            sighting.positionAtEpochMillis - last.positionAtEpochMillis <= RideLimits.MAX_UNKNOWN_TRIP_GAP_MILLIS
+        } else {
+            trip == sighting.trip
+        }
+        val belongs = isSameTrip && last.routeId == sighting.routeId && last.directionId == sighting.directionId
+        if (belongs) {
+            sightings += sighting
+            trip = trip ?: sighting.trip
+        }
+        return belongs
     }
-    return isSameTrip && last.routeId == sighting.routeId && last.directionId == sighting.directionId
 }
 
 private fun List<LiveVehicle>.withStopProgress(stops: List<VehicleTripStop>): List<TrackPoint> {

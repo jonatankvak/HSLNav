@@ -20,12 +20,26 @@ internal object RideLimits {
     const val MAX_SEEN_SEPARATION_MILLIS = 45_000L
     const val MIN_SHARED_MOVEMENT_METERS = 150
 
+    /** Two parts next to the same vehicle this close in time are one ride with a few bad fixes. */
+    const val MAX_STRAY_MILLIS = 30_000L
+
+    /** Faster than running. Vehicles reach this between any two stops. */
+    const val MIN_RIDE_SPEED = 4.4
+    const val RIDE_SPEED_MILLIS = 30_000L
+
     /** How long an unseen vehicle can still be the current one. */
     const val ONGOING_TIMEOUT_MILLIS = 120_000L
 
     const val VEHICLE_AT_STOP_METERS = 50
     const val STOP_RADIUS_METERS = 75
     const val EXIT_RADIUS_METERS = 150
+
+    /** While the vehicle halts, someone on board or at the stop moves less than this in [STANDING_MILLIS]. */
+    const val VEHICLE_HALTS_METERS = 10
+    const val MAX_MOVEMENT_WHILE_HALTED_METERS = 20
+
+    /** Without vehicle reports, a player still on the trip's way is on board for this long. */
+    const val UNSEEN_ONGOING_MILLIS = 5 * 60_000L
 
     /** Faster than this around the exit means the player drove on. */
     const val MAX_ON_FOOT_SPEED = 4.0
@@ -36,6 +50,7 @@ internal object RideLimits {
 
     /** Slower than this between two stops could be walking. */
     const val MIN_VEHICLE_SPEED = 2.5
+    const val WALKING_SPEED = 1.7
     const val MAX_UNSEEN_STOPS = 3
     const val MAX_DWELL_MILLIS = 120_000L
 
@@ -47,8 +62,15 @@ internal object RideLimits {
 
     /** No location for this long means the phone was indoors or underground. */
     const val MIN_GAP_MILLIS = 60_000L
+
+    /** Long enough without a location for the player to have got on or off meanwhile. */
+    const val SHORT_GAP_MILLIS = 20_000L
     const val MAX_WAIT_MILLIS = 15 * 60_000L
     const val MAX_WALK_OUT_MILLIS = 10 * 60_000L
+    const val MAX_STREET_WALK_OUT_MILLIS = 3 * 60_000L
+
+    /** Coming back this close to a later stop suggests staying on the vehicle. */
+    const val SAME_LINE_METERS = 500
 
     /** Vehicle and phone clocks, and the time it takes to get off. */
     const val EARLY_TOLERANCE_MILLIS = 30_000L
@@ -57,7 +79,7 @@ internal object RideLimits {
     /** Entrances can be this far from the platform. */
     const val METRO_STATION_RADIUS_METERS = 250
 
-    /** Getting this much nearer to a station within this time means walking past it. */
+    /** Moving this far along the line within this time means walking past the station. */
     const val PASSING_MILLIS = 60_000L
     const val PASSING_METERS = 50
 

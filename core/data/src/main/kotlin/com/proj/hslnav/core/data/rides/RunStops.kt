@@ -26,6 +26,15 @@ internal fun VehicleTrack.confirmedStop(run: SharedRun): Int? {
 
 /** Null when the ride began where the player and the vehicle were first seen together. */
 internal fun VehicleTrack.unseenStartOf(run: SharedRun, fixes: List<PlayerFix>): UnseenPart? {
+    val lastBefore = fixes.lastOrNull { it.atEpochMillis < run.first.atEpochMillis }
+        ?.takeIf { wasPlayerLostBetween(it, run.first) && isReportedAround(it.atEpochMillis) }
+        ?: return followBackFrom(run, fixes)
+    return boardingDuringGap(lastBefore, run.first)?.let {
+        UnseenPart(it, lastBefore, isContradicted = false, visits = emptyMap())
+    }
+}
+
+private fun VehicleTrack.followBackFrom(run: SharedRun, fixes: List<PlayerFix>): UnseenPart? {
     val before = unseenBefore(run, fixes)
     val reached = reachedStopAt(run.first.atEpochMillis) ?: points.first().reachedStop
     if (before.isEmpty() || reached == null) return null

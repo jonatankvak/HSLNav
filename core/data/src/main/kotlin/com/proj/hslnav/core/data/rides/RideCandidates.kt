@@ -13,6 +13,7 @@ internal sealed interface RideCandidate {
     /**
      * @property onBoard from leaving the **Boarding Stop** to reaching the **Exit Stop**. The
      * player can only be on board one vehicle at a time, but can stand beside several.
+     * @property onwardNeed what has to be true for the exit to count, or null when it is proven.
      * @property mismatch lower is better, to choose between vehicles that count the same **Stops**.
      */
     data class Accepted(
@@ -21,7 +22,7 @@ internal sealed interface RideCandidate {
         override val window: LongRange,
         val onBoard: LongRange,
         val mismatch: Double,
-        val needsOnwardRide: Boolean = false,
+        val onwardNeed: OnwardNeed? = null,
     ) : RideCandidate
 
     data class Rejected(val ride: RejectedRide) : RideCandidate {
@@ -41,6 +42,7 @@ internal class RideCandidateFinder(
     private val runs = track.sharedRuns(fixes)
     private val candidates = CandidateFactory(track)
     private val exitCheck = ExitCheck(track, fixes)
+    private val onBoardCheck = OnBoardCheck(track, fixes, log)
 
     fun find(): List<RideCandidate> {
         val seen = runs.filter { it.movedTogether }.map(::check)
@@ -56,41 +58,46 @@ internal class RideCandidateFinder(
     /** True when this vehicle's next positions can still change the result. */
     fun isWorthFollowing(): Boolean {
         val lastRun = runs.lastOrNull()?.takeIf { it.movedTogether && it.separatedAt == null }
-        val isPending = lastRun != null && log.isOfflineNow
-        val isOnBoard = lastRun != null && isStillOnBoard(lastRun)
+        val isPending = lastRun != null && onBoardCheck.isWaitingToBeOnline(lastRun)
+        val isOnBoard = lastRun != null && onBoardCheck.isStillOnBoard(lastRun)
         val isUnderground = fixes.lastOrNull()?.let(track::mayCarryUnderground) == true
         return isPending || (!log.isFinished && (isOnBoard || isUnderground))
     }
 
+    /** True when the player left the place in [need] with this vehicle, even if that **Ride** does not count. */
+    fun tookPlayerOn(need: OnwardNeed): Boolean = track.tookPlayerOn(need, runs, fixes)
+
     private fun check(run: SharedRun): RideCandidate {
-        val isOnBoard = !log.isFinished && isStillOnBoard(run)
+        val isOnBoard = !log.isFinished && onBoardCheck.isStillOnBoard(run)
+        val lostAround = track.lostAroundExit(run, fixes)
         return when {
-            track.stops.isEmpty() ->
-                if (isOnBoard) unsettled(run) else candidates.rejected(run, RideRejectionReason.TRIP_UNKNOWN)
+            track.stops.isEmpty() && isOnBoard -> candidates.unsettled(run, log)
+            track.stops.isEmpty() -> candidates.rejected(run, RideRejectionReason.TRIP_UNKNOWN)
+            lostAround != null -> checkExitDuringGap(run, lostAround.first, lostAround.second)
             run.sawSeparation -> checkSeenExit(run)
-            isOnBoard -> accept(run, track.stopReachedBy(run), RideStatus.ONGOING) ?: unsettled(run)
+            isOnBoard -> accept(run, onBoardCheck.unseenEndOf(run).stop, RideStatus.ONGOING)
+                ?: candidates.unsettled(run, log)
             run.last == fixes.last() -> checkLastFix(run)
             else -> checkUnseenExit(run)
         }
     }
 
-    private fun isStillOnBoard(run: SharedRun): Boolean {
-        val isRecent = log.nowEpochMillis - run.last.atEpochMillis <= RideLimits.ONGOING_TIMEOUT_MILLIS
-        return run.separatedAt == null &&
-            !track.endedBefore(log.nowEpochMillis) &&
-            (isRecent || run.last == fixes.last())
-    }
-
     private fun checkSeenExit(run: SharedRun): RideCandidate {
         val exit = track.exitStopNear(run)
         val proof = exit?.let { exitCheck.whenSeen(run, it) } ?: ExitProof.NONE
-        val isTooEarlyToTell = !log.isFinished &&
-            log.nowEpochMillis - run.last.atEpochMillis <= RideLimits.ON_FOOT_WINDOW_MILLIS + RideLimits.ON_FOOT_MILLIS
         return when {
-            exit != null && proof != ExitProof.NONE ->
-                accept(run, exit, needsOnwardRide = proof == ExitProof.NEEDS_ONWARD_RIDE) ?: noLaterStop(run)
-            isTooEarlyToTell -> unsettled(run)
+            exit != null && proof != ExitProof.NONE -> acceptExit(run, exit, proof, seenAgain = run.last)
+            onBoardCheck.isTooEarlyToTell(run.last) -> candidates.unsettled(run, log)
             else -> candidates.rejected(run, RideRejectionReason.NOT_LEFT_AT_STOP)
+        }
+    }
+
+    private fun checkExitDuringGap(run: SharedRun, last: PlayerFix, next: PlayerFix): RideCandidate {
+        val exit = track.exitDuringGap(last, next, isOnFoot = exitCheck.continuesOnFoot(next))
+        return when {
+            onBoardCheck.isTooEarlyToTell(next) -> candidates.unsettled(run, log)
+            exit != null -> acceptExit(run, exit.stop, exitCheck.afterGap(last, exit, next), seenAgain = next)
+            else -> candidates.rejected(run, RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED)
         }
     }
 
@@ -98,26 +105,38 @@ internal class RideCandidateFinder(
     private fun checkLastFix(run: SharedRun): RideCandidate {
         val confirmed = track.confirmedStop(run)
         return when {
-            log.isOfflineNow -> accept(run, track.stopReachedBy(run), RideStatus.PENDING) ?: unsettled(run)
+            onBoardCheck.isWaitingToBeOnline(run) ->
+                accept(run, track.stopReachedBy(run), RideStatus.PENDING) ?: candidates.unsettled(run, log)
             // Tapping Finish at a stop counts as getting off there.
-            confirmed != null -> accept(run, confirmed) ?: noLaterStop(run)
+            confirmed != null -> accept(run, confirmed) ?: candidates.noLaterStop(run)
             else -> candidates.rejected(run, RideRejectionReason.STILL_ON_BOARD)
         }
     }
 
     private fun checkUnseenExit(run: SharedRun): RideCandidate {
-        val after = fixes.filter { it.atEpochMillis >= run.last.atEpochMillis }
-        val part = track.followStops(track.stopReachedBy(run), after, isBackward = false)
+        val part = onBoardCheck.unseenEndOf(run)
         val confirmed = track.confirmedStop(run)
             ?.takeIf { exitCheck.isLastBeforeGap(run.last) && (part.visits.isEmpty() || part.stop == it) }
         return when {
-            log.isOfflineNow -> accept(run, part.stop, RideStatus.PENDING, part) ?: unsettled(run)
+            onBoardCheck.isWaitingToBeOnline(run) ->
+                accept(run, part.stop, RideStatus.PENDING, part) ?: candidates.unsettled(run, log)
             part.isContradicted -> candidates.rejected(run, RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED)
-            confirmed != null -> accept(run, confirmed) ?: noLaterStop(run)
+            confirmed != null -> accept(run, confirmed) ?: candidates.noLaterStop(run)
             exitCheck.whenUnseen(part.stop, part.fix) == ExitProof.PROVEN ->
-                accept(run, part.stop, unseenEnd = part) ?: noLaterStop(run)
+                accept(run, part.stop, unseenEnd = part) ?: candidates.noLaterStop(run)
             else -> candidates.rejected(run, RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED)
         }
+    }
+
+    /** @param seenAgain the first fix that can belong to the next vehicle. */
+    private fun acceptExit(run: SharedRun, exit: Int, proof: ExitProof, seenAgain: PlayerFix): RideCandidate {
+        val need = OnwardNeed(
+            place = track.stops[exit].location.position,
+            window = run.last.atEpochMillis..seenAgain.atEpochMillis + RideLimits.ON_FOOT_WINDOW_MILLIS,
+            isTooEarlyToTell = onBoardCheck.isTooEarlyToTell(seenAgain),
+        )
+        return accept(run, exit)?.copy(onwardNeed = need.takeIf { proof == ExitProof.NEEDS_ONWARD_RIDE })
+            ?: candidates.noLaterStop(run)
     }
 
     private fun accept(
@@ -125,7 +144,6 @@ internal class RideCandidateFinder(
         exit: Int,
         status: RideStatus = RideStatus.VERIFIED,
         unseenEnd: UnseenPart? = null,
-        needsOnwardRide: Boolean = false,
     ): RideCandidate.Accepted? {
         val unseenStart = track.unseenStartOf(run, fixes)
         val boarding = unseenStart?.stop ?: track.firstStopBetween(run.first.atEpochMillis, run.last.atEpochMillis)
@@ -138,11 +156,6 @@ internal class RideCandidateFinder(
             end = unseenEnd?.fix ?: run.last,
             status = status,
             visits = unseenStart?.visits.orEmpty() + unseenEnd?.visits.orEmpty(),
-        ).copy(mismatch = track.averageDistance(run.fixes), needsOnwardRide = needsOnwardRide)
+        ).copy(mismatch = track.averageDistance(run.fixes))
     }
-
-    private fun noLaterStop(run: SharedRun) = candidates.rejected(run, RideRejectionReason.NO_LATER_STOP)
-
-    private fun unsettled(run: SharedRun) =
-        RideCandidate.Unsettled(run.first.atEpochMillis..maxOf(run.last.atEpochMillis, log.nowEpochMillis))
 }

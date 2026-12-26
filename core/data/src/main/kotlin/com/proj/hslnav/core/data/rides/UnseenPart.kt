@@ -30,7 +30,11 @@ internal fun VehicleTrack.followStops(fromStop: Int, fixes: List<PlayerFix>, isB
     val visits = mutableMapOf<Int, Long>()
     fun result(isContradicted: Boolean) = UnseenPart(stop, arrival, isContradicted, visits)
 
-    for ((previous, fix) in fixes.zipWithNext()) {
+    val steps = fixes.zipWithNext().takeWhile { (previous, fix) ->
+        // Away from the vehicle, the player is no longer on its way.
+        isBackward || isSignalGap(previous, fix) || contactAt(fix) != Contact.APART
+    }
+    for ((previous, fix) in steps) {
         val isGap = isSignalGap(previous, fix)
         val reached = nextStopNear(fix, stop, isBackward, isGap)
         if (reached == null) {
@@ -71,7 +75,7 @@ private fun VehicleTrack.nextStopNear(fix: PlayerFix, stop: Int, isBackward: Boo
 }
 
 /** Entrances to **Metro** stations can be far from the platform. */
-private fun VehicleTrack.stationRadius(): Int =
+internal fun VehicleTrack.stationRadius(): Int =
     if (vehicle.mode == TransitMode.METRO) RideLimits.METRO_STATION_RADIUS_METERS else RideLimits.EXIT_RADIUS_METERS
 
 /** The player waits for the vehicle after going in, and needs time to walk out after it arrives. */
@@ -83,7 +87,13 @@ internal fun VehicleTrack.wasThereDuringGap(stop: Int, fixMillis: Long, isEntry:
     )
 } else {
     val arrival = reachedAtMillis(stop)
-    arrival != null && fixMillis - arrival in -RideLimits.EARLY_TOLERANCE_MILLIS..RideLimits.MAX_WALK_OUT_MILLIS
+    arrival != null && fixMillis - arrival in -RideLimits.EARLY_TOLERANCE_MILLIS..walkOutMillis()
+}
+
+/** Getting out of a tunnel takes longer than leaving a tram stop. */
+private fun VehicleTrack.walkOutMillis(): Long = when (vehicle.mode) {
+    TransitMode.METRO, TransitMode.COMMUTER_RAIL -> RideLimits.MAX_WALK_OUT_MILLIS
+    else -> RideLimits.MAX_STREET_WALK_OUT_MILLIS
 }
 
 /** The fixes just before [run] that say nothing about the vehicle, from the latest to the earliest. */
@@ -96,3 +106,13 @@ internal fun VehicleTrack.unseenBefore(run: SharedRun, fixes: List<PlayerFix>): 
         before.takeWhile { contactAt(it) == Contact.UNKNOWN }
     }
 }
+
+/** False when a sighting proves the vehicle was not at the **Stop** around that time. */
+private fun VehicleTrack.couldBeAt(stop: Int, atMillis: Long): Boolean = points.none {
+    val isLateArrival = it.atMillis > atMillis + RideLimits.EARLY_TOLERANCE_MILLIS && !it.reached(stop)
+    val isEarlyDeparture = it.atMillis < atMillis - RideLimits.LATE_TOLERANCE_MILLIS && it.reached(stop + 1)
+    it.reachedStop != null && (isLateArrival || isEarlyDeparture)
+}
+
+private fun VehicleTrack.wasAtStop(stop: Int, startMillis: Long, endMillis: Long): Boolean =
+    points.any { it.isAtStop && it.reachedStop == stop && it.atMillis in startMillis..endMillis }

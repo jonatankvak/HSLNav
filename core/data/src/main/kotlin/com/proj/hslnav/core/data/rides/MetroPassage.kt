@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.distanceMetersTo
 
@@ -11,7 +12,12 @@ internal fun VehicleTrack.metroPassages(fixes: List<PlayerFix>): List<MetroPassa
     if (vehicle.mode != TransitMode.METRO) return emptyList()
     return fixes.zipWithNext()
         .filter { (entry, exit) -> isSignalGap(entry, exit) }
-        .mapNotNull { (entry, exit) -> passageBetween(entry, exit)?.takeUnless { it.looksLikeWalking(this, fixes) } }
+        .mapNotNull { (entry, exit) ->
+            passageBetween(entry, exit)?.takeUnless {
+                it.isPassingAtSpeed(fixes) ||
+                    it.looksLikeWalking(this, fixes)
+            }
+        }
         .fold(emptyList()) { passages, next ->
             val last = passages.lastOrNull()
             // Wi-Fi on a platform can give a location in the middle of the ride.
@@ -44,16 +50,37 @@ private fun VehicleTrack.isClearlyAt(station: Int, fix: PlayerFix, other: Int): 
  * passed the first station when the signal was lost, or only reached the second one afterwards.
  */
 private fun MetroPassage.looksLikeWalking(track: VehicleTrack, fixes: List<PlayerFix>): Boolean {
-    if (speedBetween(entry, exit) >= RideLimits.MIN_VEHICLE_SPEED) return false
+    if (speedBetween(entry, exit) >= RideLimits.MIN_RIDE_SPEED) return false
     val before = fixes.filter { entry.atEpochMillis - it.atEpochMillis in 1..RideLimits.PASSING_MILLIS }
     val after = fixes.filter { it.atEpochMillis - exit.atEpochMillis in 1..RideLimits.PASSING_MILLIS }
-    return track.anyNearer(stops.first, before, than = entry) || track.anyNearer(stops.last, after, than = exit)
+    val from = track.stops[stops.first].location.position
+    val to = track.stops[stops.last].location.position
+    val metersPastFrom = entry.position.metersAlong(from, to)
+    val metersBeforeTo = from.distanceMetersTo(to) - exit.position.metersAlong(from, to)
+    val hadPassedFrom = metersPastFrom >= RideLimits.PASSING_METERS &&
+        before.any { it.position.metersAlong(from, to) <= metersPastFrom - RideLimits.PASSING_METERS }
+    val reachesToLater = metersBeforeTo >= RideLimits.PASSING_METERS &&
+        after.any {
+            it.position.metersAlong(from, to) - exit.position.metersAlong(from, to) >= RideLimits.PASSING_METERS
+        }
+    return hadPassedFrom || reachesToLater
 }
 
-private fun VehicleTrack.anyNearer(station: Int, fixes: List<PlayerFix>, than: PlayerFix): Boolean {
-    val place = stops[station].location.position
-    val limit = than.position.distanceMetersTo(place) - RideLimits.PASSING_METERS
-    return fixes.any { it.position.distanceMetersTo(place) < limit }
+/** Nobody rides or drives into a station, so the player went past it. */
+private fun MetroPassage.isPassingAtSpeed(fixes: List<PlayerFix>): Boolean {
+    val before = fixes.lastOrNull { entry.atEpochMillis - it.atEpochMillis >= RideLimits.STANDING_MILLIS }
+    val after = fixes.firstOrNull { it.atEpochMillis - exit.atEpochMillis >= RideLimits.STANDING_MILLIS }
+    return listOf(before to entry, exit to after).any { (from, to) ->
+        from != null && to != null && !isSignalGap(from, to) && speedBetween(from, to) >= RideLimits.MIN_RIDE_SPEED
+    }
+}
+
+/** How far this is along the straight line between two stations, whichever street it is on. */
+private fun GeoPoint.metersAlong(from: GeoPoint, to: GeoPoint): Double {
+    val length = from.distanceMetersTo(to).toDouble()
+    val fromStart = distanceMetersTo(from).toDouble()
+    val fromEnd = distanceMetersTo(to).toDouble()
+    return (fromStart * fromStart - fromEnd * fromEnd + length * length) / (2 * length)
 }
 
 /** True when the player may have gone down to this train and has not come up again. */

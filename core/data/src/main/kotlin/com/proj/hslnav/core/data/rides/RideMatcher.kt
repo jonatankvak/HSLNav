@@ -16,14 +16,17 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
     fun match(log: RideLog): RideMatches {
         val (fakeFixes, realFixes) = log.fixes
             .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
-            .distinctBy(PlayerFix::atEpochMillis)
             .sortedBy(PlayerFix::atEpochMillis)
             .partition { it.isFake && !acceptsFakeLocations }
+            .let { (fake, real) -> fake.oneForEachTime() to real.oneForEachTime() }
         val finders = log.vehicleSightings.toTracks()
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
         val candidates = finders.flatMap { (_, finder) -> finder.find() }
-        val (accepted, notLeft) = candidates.filterIsInstance<RideCandidate.Accepted>().partitionByOnwardRide()
-        val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>()
+        val (accepted, notContinued) = candidates.filterIsInstance<RideCandidate.Accepted>().partition { candidate ->
+            candidate.onwardNeed == null || finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed) }
+        }
+        val (undecided, notLeft) = notContinued.partition { it.onwardNeed?.isTooEarlyToTell == true }
+        val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>() + undecided
         val onVehicles = (accepted + unsettled).map(RideCandidate::window)
         val rejectedVehicles = candidates.filterIsInstance<RideCandidate.Rejected>()
             .map(RideCandidate.Rejected::ride)
@@ -47,6 +50,8 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
         )
     }
 }
+
+private fun List<PlayerFix>.oneForEachTime(): List<PlayerFix> = distinctBy(PlayerFix::atEpochMillis)
 
 /** False while a vehicle can still turn up that explains the travel. */
 private fun RideLog.isSettled(travel: FastTravel): Boolean {

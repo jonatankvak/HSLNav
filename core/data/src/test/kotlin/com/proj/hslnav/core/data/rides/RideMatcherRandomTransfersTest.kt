@@ -52,8 +52,11 @@ class RideMatcherRandomTransfersTest {
         val stops = listOf((boarding..exit).map { "S$it" }, (nextBoarding..nextExit).map { "B$it" })
 
         /** False when the signal came back too late to see the player move with the second vehicle. */
-        val showsBothRides =
-            !losesSignal || (second.stops[nextExit].spot.north - second.spotAt(gap.last + 5).north) > 200
+        val showsBothRides = !losesSignal ||
+            (
+                gap.last + 40 < second.arrivesAt(nextExit) &&
+                    second.stops[nextExit].spot.north - second.spotAt(gap.last + 5).north > 200
+                )
 
         fun matchAt(now: Int, isFinished: Boolean): RideMatches = RideMatcher(acceptsFakeLocations = false).match(
             rideLog(
@@ -128,6 +131,21 @@ class RideMatcherRandomTransfersTest {
             assertEquals("$name at $now", verified, rides.take(verified.size))
             assertEquals("$name at $now", emptyList<Any>(), result.rejected)
             verified = rides
+        }
+    }
+
+    @Test
+    fun aVerifiedRideStaysVerifiedAfterASignalGap() = forEachJourney(losesSignal = true) { name, journey ->
+        if (journey.showsBothRides) {
+            val verified = (0..journey.end step 20).map { now ->
+                journey.matchAt(now, isFinished = false).rides
+                    .filter { it.status == RideStatus.VERIFIED }
+                    .map(MatchedRide::stopIds)
+            }
+            // The second ride can be settled first, when the signal came back during it.
+            verified.zipWithNext().forEach { (before, after) ->
+                assertEquals(name, before, before.filter { it in after })
+            }
         }
     }
 

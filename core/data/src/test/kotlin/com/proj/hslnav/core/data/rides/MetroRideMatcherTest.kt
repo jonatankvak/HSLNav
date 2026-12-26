@@ -89,14 +89,16 @@ class MetroRideMatcherTest {
                 )
             }
             // The player passes M1 after 185 seconds and M2 after 570.
-            val gaps = (190..320 step 65).flatMap { lost -> (450..525 step 25).map { found -> lost..found } }
+            val gaps = (235..320 step 40).flatMap { lost -> (450..525 step 25).map { found -> lost..found } }
             gaps.forEach { gap ->
-                val fixes = fixes(0..770) { Spot(500 + (it - 185) * 1.3) }
-                    .filter { it.atEpochMillis !in gap.first.toMillis()..gap.last.toMillis() }
+                listOf(0.0, 30.0, 60.0).forEach { side ->
+                    val fixes = fixes(0..770) { Spot(500 + (it - 185) * 1.3, north = side) }
+                        .filter { it.atEpochMillis !in gap.first.toMillis()..gap.last.toMillis() }
 
-                val result = matcher.match(rideLog(fixes, trains.flatMap { it.sightings(0..1_000) }, 770))
+                    val result = matcher.match(rideLog(fixes, trains.flatMap { it.sightings(0..1_000) }, 770))
 
-                assertEquals("phase $phase gap $gap", emptyList<Any>(), result.rides)
+                    assertEquals("phase $phase gap $gap side $side", emptyList<Any>(), result.rides)
+                }
             }
         }
     }

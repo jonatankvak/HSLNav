@@ -6,7 +6,7 @@ import com.proj.hslnav.core.model.GeoPoint
 internal enum class ExitProof {
     PROVEN,
 
-    /** The player left the **Stop** fast, which only fits when another **Ride** begins there. */
+    /** The player left the **Stop** fast, which only fits when another vehicle took them on. */
     NEEDS_ONWARD_RIDE,
 
     NONE,
@@ -24,8 +24,7 @@ internal class ExitCheck(private val track: VehicleTrack, private val fixes: Lis
         val stayedBehind = run.separatedAt?.isNear(place, RideLimits.STOP_RADIUS_METERS) == true
         return when {
             staysOnFoot(place, run.last.atEpochMillis) -> ExitProof.PROVEN
-            !wasSlow -> ExitProof.NONE
-            stayedBehind || stop == track.stops.lastIndex -> ExitProof.PROVEN
+            wasSlow && (stayedBehind || stop == track.stops.lastIndex) -> ExitProof.PROVEN
             else -> ExitProof.NEEDS_ONWARD_RIDE
         }
     }
@@ -37,6 +36,23 @@ internal class ExitCheck(private val track: VehicleTrack, private val fixes: Lis
         val isProven = arrival.isNear(place, RideLimits.EXIT_RADIUS_METERS) &&
             (slowsDownAt(place, fromMillis, arrival.atEpochMillis) || isLastBeforeGap(arrival))
         return if (isProven) ExitProof.PROVEN else ExitProof.NONE
+    }
+
+    /** The player came back at [next], after the phone had no location around the exit. */
+    fun afterGap(last: PlayerFix, exit: ExitDuringGap, next: PlayerFix): ExitProof {
+        val wasLostAtStop = track.isAtStop(last, exit.stop) && isSignalGap(last, next)
+        val isProven =
+            exit.isInWalkingRange || (wasLostAtStop && !track.isNearLaterStop(next.position, exit.stop))
+        return if (isProven) ExitProof.PROVEN else ExitProof.NEEDS_ONWARD_RIDE
+    }
+
+    /** A vehicle can halt too, so every moment counts, not the average. */
+    fun continuesOnFoot(from: PlayerFix): Boolean {
+        val after = fixes.filter { it.atEpochMillis >= from.atEpochMillis }
+        return after.takeWhile { it.atEpochMillis - from.atEpochMillis <= RideLimits.ON_FOOT_MILLIS }.all { one ->
+            val other = after.firstOrNull { it.atEpochMillis - one.atEpochMillis >= RideLimits.STANDING_MILLIS }
+            other == null || speedBetween(one, other) <= RideLimits.MAX_ON_FOOT_SPEED
+        }
     }
 
     /** With no location afterwards, nothing suggests that the player stayed on board. */

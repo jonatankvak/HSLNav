@@ -45,6 +45,11 @@ internal class CandidateFactory(private val track: VehicleTrack) {
         RejectedRide(track.vehicle, reason, run.first.atEpochMillis, run.last.atEpochMillis),
     )
 
+    fun noLaterStop(run: SharedRun) = rejected(run, RideRejectionReason.NO_LATER_STOP)
+
+    fun unsettled(run: SharedRun, log: RideLog) =
+        RideCandidate.Unsettled(run.first.atEpochMillis..maxOf(run.last.atEpochMillis, log.nowEpochMillis))
+
     /** Stops nobody saw get a time between their neighbors. */
     private fun visitTimes(range: IntRange, start: Long, end: Long, visits: Map<Int, Long>): List<Long> {
         val known = range.associateWith { visits[it] ?: track.arrivalSeenAt(it) }

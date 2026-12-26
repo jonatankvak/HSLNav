@@ -3,8 +3,6 @@ package com.proj.hslnav.core.data.rides
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
-import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.model.distanceMetersTo
 
 /**
  * Turns candidates from all vehicles into the rides the player took. Candidates that were on board
@@ -23,35 +21,6 @@ internal fun List<RideCandidate.Accepted>.toMatchedRides(): List<MatchedRide> {
             }
         }
     return groups.map { it.toMatchedRide() }
-}
-
-/** Splits off the candidates that needed an onward ride and did not get one. */
-internal fun List<RideCandidate.Accepted>.partitionByOnwardRide(): Pair<
-    List<RideCandidate.Accepted>,
-    List<RideCandidate.Accepted>,
-    > {
-    val kept = mutableListOf<RideCandidate.Accepted>()
-    val (needing, proven) = partition { it.needsOnwardRide }
-    kept += proven
-    // Latest first, because the onward ride can need one of its own.
-    val dropped = needing.sortedByDescending { it.onBoard.last }.filterNot { candidate ->
-        val hasOnwardRide = kept.any { it.continuesFrom(candidate) }
-        if (hasOnwardRide) kept += candidate
-        hasOnwardRide
-    }
-    return kept to dropped
-}
-
-private fun RideCandidate.Accepted.continuesFrom(earlier: RideCandidate.Accepted): Boolean {
-    val exit = earlier.ride.exitStop.stop.location.position
-    val boarding = ride.boardingStop.stop.location.position
-    val radius = if (ride.vehicle?.mode == TransitMode.METRO) {
-        RideLimits.METRO_STATION_RADIUS_METERS
-    } else {
-        RideLimits.EXIT_RADIUS_METERS
-    }
-    return exit.distanceMetersTo(boarding) <= radius &&
-        onBoard.first in earlier.onBoard.last..earlier.window.last + RideLimits.ON_FOOT_WINDOW_MILLIS
 }
 
 /** True when the player was with this vehicle for the whole of [other], and at more stops before or after. */

@@ -8,6 +8,8 @@ import com.proj.hslnav.core.model.distanceMetersTo
 internal class StopProgressReader(private val stops: List<VehicleTripStop>, sightings: List<LiveVehicle>) {
     private val indexesById = stops.indices.groupBy { stops[it].location.id }
     private var reachedStop: Int? = null
+    private var lastReadAt: Long? = null
+    private var hasUnconfirmedJump = false
 
     private val reportsStops = sightings.any { it.currentStopId != null }
 
@@ -22,14 +24,25 @@ internal class StopProgressReader(private val stops: List<VehicleTripStop>, sigh
         val nextStop = sighting.nextStopId?.let(::indexOf)
         val stop = stopByFeed ?: stopByPosition(sighting, nextStop)
         val reached = stop ?: nextStop?.minus(1) ?: reachedStop
-        // Vehicles do not go back, so an earlier stop is a mistake in the feed.
-        reachedStop = maxOf(reached ?: UNKNOWN, reachedStop ?: UNKNOWN).takeIf { it != UNKNOWN }
+        val wasJustSeen = lastReadAt?.let { sighting.positionAtEpochMillis - it <= RideLimits.MAX_SIGHTING_GAP_MILLIS }
+        advanceTo(reached, wasJustSeen == true)
+        lastReadAt = sighting.positionAtEpochMillis
         return TrackPoint(
             atMillis = sighting.positionAtEpochMillis,
             position = sighting.position,
             reachedStop = reachedStop,
             isAtStop = stop != null && stop == reachedStop,
         )
+    }
+
+    /** Vehicles do not go back, so an earlier stop is a mistake, and so is a jump seen only once. */
+    private fun advanceTo(stop: Int?, wasJustSeen: Boolean) {
+        val current = reachedStop
+        val isJump = wasJustSeen && current != null && stop != null && stop > current + 1
+        if (!isJump || hasUnconfirmedJump) {
+            reachedStop = maxOf(stop ?: UNKNOWN, current ?: UNKNOWN).takeIf { it != UNKNOWN }
+        }
+        hasUnconfirmedJump = isJump && !hasUnconfirmedJump
     }
 
     /** A loop has the same **Stop** more than once. The nearest one ahead is meant. */

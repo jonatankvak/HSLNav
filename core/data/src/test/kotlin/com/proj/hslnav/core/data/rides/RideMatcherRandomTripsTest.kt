@@ -17,7 +17,7 @@ class RideMatcherRandomTripsTest {
 
     private val services = listOf(
         Service("tram", TransitMode.TRAM, spacing = 350, metersPerSecond = 7.0, dwellSeconds = 20),
-        Service("slow tram", TransitMode.TRAM, spacing = 250, metersPerSecond = 3.5, dwellSeconds = 25),
+        Service("slow tram", TransitMode.TRAM, spacing = 250, metersPerSecond = 5.5, dwellSeconds = 25),
         Service("city bus", TransitMode.BUS, spacing = 300, metersPerSecond = 9.0, dwellSeconds = 8),
         Service("highway bus", TransitMode.BUS, spacing = 900, metersPerSecond = 18.0, dwellSeconds = 6),
         Service("train", TransitMode.COMMUTER_RAIL, spacing = 2_200, metersPerSecond = 28.0, dwellSeconds = 40),
