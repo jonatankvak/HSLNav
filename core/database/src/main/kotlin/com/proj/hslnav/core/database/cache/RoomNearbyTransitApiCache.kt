@@ -21,20 +21,13 @@ class RoomNearbyTransitApiCache internal constructor(
         key: NearbyTransitCacheKey,
         minFetchedAtEpochMillis: Long,
         accessedAtEpochMillis: Long,
-    ): CachedNearbyTransitBucket? {
-        val existing = nearbyTransitCacheDao.getBucketWithItems(key.storageKey)
-        return when {
-            existing == null -> null
-            existing.bucket.fetchedAtEpochMillis < minFetchedAtEpochMillis -> {
-                nearbyTransitCacheDao.deleteBucket(key.storageKey)
-                null
-            }
-            else -> {
-                nearbyTransitCacheDao.touchBucket(key.storageKey, accessedAtEpochMillis)
-                existing.toCachedBucket(accessedAtEpochMillis)
-            }
-        }
-    }
+    ): CachedNearbyTransitBucket? = nearbyTransitCacheDao
+        .getOrEvictExpiredBucket(
+            bucketKey = key.storageKey,
+            minFetchedAtEpochMillis = minFetchedAtEpochMillis,
+            accessedAtEpochMillis = accessedAtEpochMillis,
+        )
+        ?.toCachedBucket(accessedAtEpochMillis)
 
     override suspend fun putBucket(
         bucket: CachedNearbyTransitBucket,

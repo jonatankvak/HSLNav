@@ -23,6 +23,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version_bumped: ${{ steps.detect-release.outputs.version_bumped }}
+      base_sha: ${{ steps.detect-release.outputs.base_sha }}
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -43,10 +44,20 @@ jobs:
       - name: Detect app/version.properties change on main
         id: detect-release
         if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        env:
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
           set -euo pipefail
-          if git rev-parse --verify HEAD~1 >/dev/null 2>&1 && \
-             git diff --name-only HEAD~1..HEAD | grep -Fxq "app/version.properties"; then
+          base_ref=""
+          if [[ -n "$BEFORE_SHA" && "$BEFORE_SHA" != "0000000000000000000000000000000000000000" ]] && \
+             git rev-parse --verify "${BEFORE_SHA}^{commit}" >/dev/null 2>&1; then
+            base_ref="$BEFORE_SHA"
+          elif git rev-parse --verify "HEAD~1^{commit}" >/dev/null 2>&1; then
+            base_ref="HEAD~1"
+          fi
+          echo "base_sha=${base_ref}" >> "$GITHUB_OUTPUT"
+          if [[ -n "$base_ref" ]] && \
+             git diff --name-only "${base_ref}..HEAD" | grep -Fxq "app/version.properties"; then
             echo "version_bumped=true" >> "$GITHUB_OUTPUT"
           else
             echo "version_bumped=false" >> "$GITHUB_OUTPUT"
@@ -95,9 +106,9 @@ jobs:
         with:
           validate-wrappers: true
 
-      - name: Run detekt, unit tests, Android Lint, and assembleDebug
+      - name: Run detekt, unit tests, Android Lint, assembleDebug, and unsigned assembleRelease
         id: verify
-        run: ./gradlew detekt test lint assembleDebug --continue --stacktrace
+        run: ./gradlew detekt test lint assembleDebug :app:assembleRelease --continue --stacktrace
 
       - name: Upload verification reports on failure
         if: failure()
@@ -121,7 +132,7 @@ jobs:
           {
             echo "### Android Verification Summary"
             echo "- Outcome: **${VERIFY_OUTCOME}**"
-            echo "- Tasks: \`detekt\`, \`test\`, \`lint\`, \`assembleDebug\`"
+            echo "- Tasks: \`detekt\`, \`test\`, \`lint\`, \`assembleDebug\`, \`:app:assembleRelease\`"
             if [[ "${VERIFY_OUTCOME}" != "success" ]]; then
               echo "- Diagnostic HTML/XML reports uploaded as artifact \`verify-android-reports\`."
             fi
@@ -232,4 +243,11 @@ jobs:
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
-    secrets: inherit
+    with:
+      base_sha: ${{ needs.fast-checks.outputs.base_sha }}
+    secrets:
+      DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+      RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+      RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
+      RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}
+      RELEASE_KEY_PASSWORD: ${{ secrets.RELEASE_KEY_PASSWORD }}

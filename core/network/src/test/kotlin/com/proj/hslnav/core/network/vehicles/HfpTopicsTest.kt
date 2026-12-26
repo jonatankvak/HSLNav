@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.network.vehicles
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertThrows
 import org.junit.Test
 
 class HfpTopicsTest {
@@ -40,6 +41,37 @@ class HfpTopicsTest {
         val vehicle = NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = 40, vehicleNumber = 446))
 
         assertEquals(setOf("/hfp/v2/journey/ongoing/vp/+/0040/00446/#"), vehicle.toHfpTopics())
+    }
+
+    @Test
+    fun polarAndOutOfFeedCoordinatesReturnEmptyTopicsWithoutThrowing() {
+        val outsideFeed = listOf(
+            NetworkVehicleFilter.Around(latitude = 89.5, longitude = 24.94, radiusMeters = 300),
+            NetworkVehicleFilter.Around(latitude = 90.0, longitude = 24.94, radiusMeters = 300),
+            NetworkVehicleFilter.Around(latitude = -90.0, longitude = 24.94, radiusMeters = 300),
+            NetworkVehicleFilter.Around(latitude = 60.17, longitude = 181.0, radiusMeters = 300),
+        )
+
+        outsideFeed.forEach { filter ->
+            assertEquals(emptySet<String>(), filter.toHfpTopics())
+        }
+    }
+
+    @Test
+    fun rejectsNonFiniteCoordinatesInvalidRadiusAndNegativeVehicleIds() {
+        val invalidFilters = listOf(
+            NetworkVehicleFilter.Around(latitude = Double.NaN, longitude = 24.94, radiusMeters = 300),
+            NetworkVehicleFilter.Around(latitude = 60.17, longitude = Double.POSITIVE_INFINITY, radiusMeters = 300),
+            NetworkVehicleFilter.Around(latitude = 60.17, longitude = 24.94, radiusMeters = 0),
+            NetworkVehicleFilter.Around(latitude = 60.17, longitude = 24.94, radiusMeters = -10),
+            NetworkVehicleFilter.Around(latitude = 60.17, longitude = 24.94, radiusMeters = 10_000),
+            NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = -1, vehicleNumber = 446)),
+            NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = 40, vehicleNumber = -1)),
+        )
+
+        invalidFilters.forEach { filter ->
+            assertThrows(IllegalArgumentException::class.java) { filter.toHfpTopics() }
+        }
     }
 
     private fun cellTopic(geohash: String) = "/hfp/v2/journey/ongoing/vp/+/+/+/+/+/+/+/+/+/$geohash/#"

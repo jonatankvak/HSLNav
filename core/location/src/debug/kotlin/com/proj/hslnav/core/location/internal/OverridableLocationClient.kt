@@ -33,4 +33,5 @@ private fun LocationState.Fix.toReading() = LocationClientEvent.Reading(
     longitude = position.longitude,
     accuracyMeters = accuracyMeters,
     timestampMillis = timestampMillis,
+    isMock = true,
 )

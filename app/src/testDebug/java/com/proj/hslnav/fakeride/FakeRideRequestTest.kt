@@ -22,8 +22,16 @@ class FakeRideRequestTest {
     fun rejectsOptionsItCannotRead() {
         listOf(
             { FakeRideRequest.parse(vehicle = "446", mode = null, route = null, near = null) },
+            { FakeRideRequest.parse(vehicle = "40/foo/446", mode = null, route = null, near = null) },
+            { FakeRideRequest.parse(vehicle = "-40/446", mode = null, route = null, near = null) },
+            { FakeRideRequest.parse(vehicle = "40/-446", mode = null, route = null, near = null) },
             { FakeRideRequest.parse(vehicle = null, mode = "rocket", route = null, near = null) },
             { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "Kamppi") },
+            { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "60.2,foo,24.9") },
+            { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "NaN,24.9") },
+            { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "60.2,Infinity") },
+            { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "91.0,24.9") },
+            { FakeRideRequest.parse(vehicle = null, mode = null, route = null, near = "60.2,-181.0") },
         ).forEach { parse -> assertThrows(IllegalArgumentException::class.java) { parse() } }
     }
 
