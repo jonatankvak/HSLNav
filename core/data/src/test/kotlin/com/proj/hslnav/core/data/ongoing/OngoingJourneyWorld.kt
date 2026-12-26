@@ -100,6 +100,12 @@ internal class OngoingJourneyWorld(
         test.runCurrent()
     }
 
+    /** What [VerifyOngoingJourneyJob] and the resumer do for a finished journey. */
+    fun verifyAgain() {
+        test.backgroundScope.launch { tracker.verify() }
+        test.runCurrent()
+    }
+
     suspend fun start() {
         repository.start().getOrThrow()
         runAgain()

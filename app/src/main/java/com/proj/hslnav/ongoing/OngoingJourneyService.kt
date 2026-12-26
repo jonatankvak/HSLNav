@@ -42,42 +42,65 @@ class OngoingJourneyService : Service() {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tracking: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
+    private var lastStartId: Int = 0
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        lastStartId = startId
         if (!showInForeground()) {
             // Android restarted the app in the background, where it may not use the location.
             notifications.showPaused()
-            stopSelf()
+            stopSelf(startId)
             return START_NOT_STICKY
         }
         if (intent?.action == ACTION_FINISH) scope.launch { repository.finish() }
-        if (tracking == null) tracking = scope.launch { track() }
+        if (tracking?.isActive != true) tracking = scope.launch { track(startId) }
         return START_STICKY
     }
 
     override fun onDestroy() {
         scope.cancel()
-        wakeLock?.takeIf { it.isHeld }?.release()
+        releaseWakeLock()
         super.onDestroy()
     }
 
-    private suspend fun track() {
-        holdWakeLock()
-        val updates = scope.launch {
-            repository.state.map { it.journeyOrNull }.filterNotNull().collect(notifications::update)
+    private suspend fun track(handledStartId: Int) {
+        var updates: Job? = null
+        var fallback: Job? = null
+        try {
+            holdWakeLock()
+            updates = scope.launch {
+                repository.state.map { it.journeyOrNull }.filterNotNull().collect(notifications::update)
+            }
+            fallback = scope.launch {
+                val journey = repository.state
+                    .map { it.journeyOrNull }
+                    .first { it?.phase == OngoingJourneyPhase.VERIFYING }
+                // Finishes the job if the app is closed now, or if the phone is offline.
+                VerifyOngoingJourneyJob.schedule(
+                    context = this@OngoingJourneyService,
+                    finishedAtEpochMillis = journey?.finishedAtEpochMillis,
+                    delayMillis = FALLBACK_VERIFY_DELAY_MILLIS,
+                )
+            }
+            tracker.run()
+        } finally {
+            updates?.cancel()
+            fallback?.cancel()
+            releaseWakeLock()
+            tracking = null
         }
-        val fallback = scope.launch {
-            repository.state.first { it.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING }
-            // Finishes the job if the app is closed now, or if the phone is offline.
-            VerifyOngoingJourneyJob.schedule(this@OngoingJourneyService)
+        val phase = repository.state.value.journeyOrNull?.phase
+        if (phase != OngoingJourneyPhase.VERIFYING) {
+            VerifyOngoingJourneyJob.cancel(this)
         }
-        tracker.run()
-        updates.cancel()
-        fallback.cancel()
-        ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
-        stopSelf()
+        if (lastStartId != handledStartId && phase == OngoingJourneyPhase.TRACKING) {
+            tracking = scope.launch { track(lastStartId) }
+        } else {
+            ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
+            stopSelf(lastStartId)
+        }
     }
 
     private fun showInForeground(): Boolean = try {
@@ -98,18 +121,31 @@ class OngoingJourneyService : Service() {
 
     /** Without it the phone sleeps between two locations, and the vehicle feed disconnects. */
     private fun holdWakeLock() {
+        releaseWakeLock()
         wakeLock = getSystemService<PowerManager>()
             ?.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "HSLNav:OngoingJourney")
             ?.apply { acquire(MAX_WAKE_LOCK_MILLIS) }
     }
 
+    private fun releaseWakeLock() {
+        wakeLock?.takeIf { it.isHeld }?.release()
+        wakeLock = null
+    }
+
     companion object {
         internal const val ACTION_FINISH = "com.proj.hslnav.FINISH_JOURNEY"
         private const val MAX_WAKE_LOCK_MILLIS = 12 * 60 * 60_000L
+        private const val FALLBACK_VERIFY_DELAY_MILLIS = 60_000L
 
         /** Call it only while the app is on screen and may use the location. */
-        fun start(context: Context) {
+        fun start(context: Context): Boolean = try {
             ContextCompat.startForegroundService(context, Intent(context, OngoingJourneyService::class.java))
+            true
+        } catch (_: SecurityException) {
+            false
+        } catch (failure: IllegalStateException) {
+            if (!failure.isStartNotAllowed()) throw failure
+            false
         }
     }
 }

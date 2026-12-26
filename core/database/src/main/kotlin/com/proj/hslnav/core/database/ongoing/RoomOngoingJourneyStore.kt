@@ -41,7 +41,10 @@ class RoomOngoingJourneyStore internal constructor(
             answers = dao.getAnswers(journey.id).map { answer ->
                 StoredVehicleAnswer(
                     rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
-                    offeredVehicles = answer.offeredVehiclesCsv.split(VEHICLE_SEPARATOR).toSet(),
+                    offeredVehicles = answer.offeredVehiclesCsv
+                        .split(VEHICLE_SEPARATOR)
+                        .filter(String::isNotBlank)
+                        .toSet(),
                     chosenVehicle = answer.chosenVehicle,
                 )
             },

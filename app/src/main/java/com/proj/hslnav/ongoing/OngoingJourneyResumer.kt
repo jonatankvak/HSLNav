@@ -10,8 +10,11 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.launch
 
 /** Starts whatever a new or interrupted **Ongoing Journey** needs while the app is on screen. */
 class OngoingJourneyResumer @Inject constructor(
@@ -21,16 +24,29 @@ class OngoingJourneyResumer @Inject constructor(
     private val notifications: OngoingJourneyNotifications,
 ) {
     /** Collect only while the app is on screen: Android refuses to start the service otherwise. */
-    suspend fun keepRunning() {
+    suspend fun keepRunning() = coroutineScope {
         tracker.load()
-        repository.state.map { it.journeyOrNull?.phase }.distinctUntilChanged().collect { phase ->
-            notifications.clearPaused()
-            when (phase) {
-                OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) OngoingJourneyService.start(context)
-                OngoingJourneyPhase.VERIFYING -> VerifyOngoingJourneyJob.schedule(context)
-                OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> Unit
+        var verifyJob: Job? = null
+        repository.state
+            .map { state -> state.journeyOrNull?.let { it.phase to it.finishedAtEpochMillis } }
+            .distinctUntilChanged()
+            .collect { state ->
+                notifications.clearPaused()
+                verifyJob?.cancel()
+                verifyJob = null
+                when (state?.first) {
+                    OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) {
+                        OngoingJourneyService.start(context)
+                    }
+                    OngoingJourneyPhase.VERIFYING -> {
+                        VerifyOngoingJourneyJob.schedule(context, finishedAtEpochMillis = state.second)
+                        verifyJob = launch { tracker.verify() }
+                    }
+                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> {
+                        VerifyOngoingJourneyJob.cancel(context)
+                    }
+                }
             }
-        }
     }
 
     private fun hasLocationAccess(): Boolean =

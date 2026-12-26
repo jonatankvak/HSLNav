@@ -157,12 +157,14 @@ private fun StoredOngoingJourney.toLog(): OngoingJourneyLog {
             readOrNull { sighting.toLiveVehicle(tripsByKey[sighting.tripId to sighting.serviceDate]) }
         },
         offlinePeriods = offlinePeriods.map { OfflinePeriod(it.startedAtEpochMillis, it.endedAtEpochMillis) },
-        answers = answers.map { answer ->
-            VehicleAnswer(
-                rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
-                offered = answer.offeredVehicles.mapTo(linkedSetOf(), String::toVehicleId),
-                chosen = answer.chosenVehicle?.toVehicleId(),
-            )
+        answers = answers.mapNotNull { answer ->
+            readOrNull {
+                VehicleAnswer(
+                    rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
+                    offered = answer.offeredVehicles.mapTo(linkedSetOf(), String::toVehicleId),
+                    chosen = answer.chosenVehicle?.toVehicleId(),
+                )
+            }
         },
     )
 }

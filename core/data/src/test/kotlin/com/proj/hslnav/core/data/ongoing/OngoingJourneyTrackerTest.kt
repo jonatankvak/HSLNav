@@ -355,6 +355,57 @@ class OngoingJourneyTrackerTest {
         assertNotNull(world.store.saved)
     }
 
+    @Test
+    fun verifyRecoversOfflineAskingAfterRestart() = runTest {
+        val world = undecidedWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+
+        // Restart offline: the saved journey reloads as VERIFYING and verify() must recover ASKING without internet.
+        world.killApp()
+        world.isOnline = false
+        world.openApp(isTracking = false)
+        world.verifyAgain()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+    }
+
+    @Test
+    fun lookAgainFlushesNewlyFetchedTripsEvenWhenNeverOffline() = runTest {
+        var knowsTrip = false
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { second ->
+                tram.sightings(second..second).map { sighting ->
+                    if (knowsTrip) sighting else sighting.copy(trip = null)
+                }
+            },
+            player = onTram,
+        )
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 60)
+        // Trip becomes available right as verification runs while online the whole time.
+        knowsTrip = true
+        world.journeys.saveFailure = IllegalStateException("disk full")
+        world.finish()
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertTrue(
+            "newly fetched trip must be flushed to Room even when never offline",
+            checkNotNull(world.store.saved).trips.isNotEmpty(),
+        )
+
+        // Even after a restart when the trip is no longer served live, the flushed trip verifies the ride.
+        world.killApp()
+        knowsTrip = false
+        world.journeys.saveFailure = null
+        world.openApp(isTracking = false)
+        world.verifyAgain()
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(1, world.journeys.savedJourneys.size)
+    }
+
     /** Both trams report the same places, but one of them skips stops. */
     private suspend fun TestScope.undecidedWorld(): OngoingJourneyWorld {
         val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")

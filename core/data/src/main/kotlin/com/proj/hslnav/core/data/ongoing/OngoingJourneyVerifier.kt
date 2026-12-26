@@ -129,13 +129,22 @@ internal class OngoingJourneyVerifier internal constructor(
                 .collect { session.onVehicles(it, monitor, clock) }
         }
         val giveUpAt = clock.nowMillis() + CONNECT_WAIT_MILLIS
-        while (!monitor.hasLookedAgain(wanted, clock.nowMillis()) &&
-            (monitor.isConnected || clock.nowMillis() < giveUpAt)
-        ) {
+        while (true) {
+            val keepWaiting = session.edit {
+                !monitor.hasLookedAgain(wanted, clock.nowMillis()) &&
+                    (monitor.isConnected || clock.nowMillis() < giveUpAt)
+            } == true
+            if (!keepWaiting) break
             delay(CHECK_FEED_MILLIS)
         }
-        val wasOffline = session.edit { log -> log.isOffline } == true
-        if (wasOffline) session.saveSteps(monitor, wanted, clock)
+        session.edit { log ->
+            saver.flush(log.id)
+            if (log.isOffline) {
+                monitor.update(wanted, clock.nowMillis())
+                saver.saveOfflinePeriods(log)
+                update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
+            }
+        }
         coroutineContext.cancelChildren()
     }
 }

@@ -86,6 +86,7 @@ class OngoingJourneyTracker @Inject internal constructor(
                 session.state.first { it.journeyOrNull?.phase != OngoingJourneyPhase.TRACKING }
             }
             session.saveSteps(monitor, awaited = followed.value, clock)
+            if (session.phase != OngoingJourneyPhase.TRACKING) break
             verifier.match()?.let { matches ->
                 followed.value = matches.vehiclesToFollow
                 onMatches(matches)
