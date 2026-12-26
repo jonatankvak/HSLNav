@@ -11,11 +11,12 @@ Owns repository contracts and implementations, domain mapping, bundled static cl
 - `simulated/`: Curated Simulated Journeys (`BundledSimulatedJourneyAssetSource`), built from HSL's published GTFS feed.
 - `territory/`: Territory repository, bundled GeoJSON asset source (`BundledTerritoryAssetSource`), GeoJSON parser, and polygon matcher.
 - `progression/`: Pure derived `ProgressionEngine` and read-only `ProgressionRepository` (including idempotent journey reward summarization).
+- `attribution/`: Read-only `DataAttributionRepository` exposing latest API cache receive timestamps alongside the bundled HSL GTFS snapshot version.
 - `di/`: Hilt bindings (`DataModule`).
 
 ## Bundled stop data
 
-The stop data in `src/main/resources` comes from HSL's public GTFS feed, <https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip>, `feed_version` `2026-12-22 05:11:28`:
+The stop data in `src/main/resources` comes from HSL's public GTFS feed, <https://infopalvelut.storage.hsldev.com/gtfs/hsl.zip>, `feed_version` `2026-12-22 05:11:28` (`Europe/Helsinki`), licensed under **CC BY 4.0** (`© HSL`; terms of use at <https://digitransit.fi/en/developers/apis/7-terms-of-use/>):
 
 - `catalogs/offline_mode_catalogs.json`: the offline **Mode Stop Catalogs**. Metro and Ferry are complete. Commuter Rail (40 of 61) and Tram (31 of 363) are samples, so offline totals are lower than online ones. A tram stop usually has one ID per direction, and the sample keeps one of them.
 - `nearby/helsinki_offline_stops.json`: a small central-Helsinki subset for Explore.
@@ -28,4 +29,4 @@ To refresh the first two files, download the feed and update each entry from `st
 3. Set `modes` in the nearby file from the routes that serve the stop, or any stop of the station (`stop_times.txt` → `trips.txt` → `routes.txt`). Route types: `0` and `900` Tram, `1` Metro, `4` Ferry, `109` Commuter Rail, `7xx` Bus.
 4. Replace an entry that no route serves any more with the nearest stop of the same mode. Never make up an ID.
 5. Copy any changed name or coordinates to the same stop in `simulated_journeys.json`, and add new Metro and Ferry stops to the catalogs.
-6. Update the feed version above and run `./gradlew :core:data:testDebugUnitTest`.
+6. Update the feed version above and `TransitDataFreshness.BUNDLED_HSL_GTFS_FEED_VERSION` in `:core:model`, then run `./gradlew :core:data:testDebugUnitTest`.

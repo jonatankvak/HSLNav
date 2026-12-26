@@ -1,3 +1,3 @@
 # Profile feature
 
-Owns the Profile tab: level, XP, discoveries, Mode Stop Catalog and Territory progress, Achievements, and the full progress reset. All values come from `ProgressionRepository`; it never calculates progression itself. Journey history lives in `:feature:journey`.
+Owns the Profile tab: level, XP, discoveries, Mode Stop Catalog and Territory progress, Achievements, data and map credits, and the full progress reset. Progression values come from `ProgressionRepository` (never calculated locally), and transit data receive timestamps come from `DataAttributionRepository`. Journey history lives in `:feature:journey`.

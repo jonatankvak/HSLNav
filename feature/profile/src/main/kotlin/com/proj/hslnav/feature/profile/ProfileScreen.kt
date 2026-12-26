@@ -32,6 +32,7 @@ import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.PlayerProgression
+import com.proj.hslnav.core.model.TransitDataFreshness
 
 @Composable
 internal fun ProfileRoute(
@@ -41,6 +42,7 @@ internal fun ProfileRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
     val isResetting by viewModel.isResetting.collectAsStateWithLifecycle()
+    val dataFreshness by viewModel.dataFreshness.collectAsStateWithLifecycle()
     ProfileScreen(
         uiState = uiState,
         resetFailed = resetFailed,
@@ -48,6 +50,7 @@ internal fun ProfileRoute(
         onRetry = viewModel::onRetry,
         onResetProgress = viewModel::onResetProgress,
         modifier = modifier,
+        dataFreshness = dataFreshness,
     )
 }
 
@@ -59,6 +62,8 @@ internal fun ProfileScreen(
     modifier: Modifier = Modifier,
     isResetting: Boolean = false,
     onRetry: () -> Unit = {},
+    dataFreshness: TransitDataFreshness? = null,
+    onOpenUrl: ((String) -> Boolean)? = null,
 ) {
     Column(
         modifier = modifier
@@ -79,16 +84,18 @@ internal fun ProfileScreen(
         when (uiState) {
             ProfileUiState.Loading -> Message("Loading your progress…")
             ProfileUiState.Error -> ProfileError(onRetry = onRetry)
-            is ProfileUiState.Content -> {
-                ProgressSections(uiState.progression)
-                if (uiState.progression.journeysCount > 0) {
-                    ResetProgress(
-                        resetFailed = resetFailed,
-                        isResetting = isResetting,
-                        onResetProgress = onResetProgress,
-                    )
-                }
-            }
+            is ProfileUiState.Content -> ProgressSections(uiState.progression)
+        }
+        DataAttributionSection(
+            dataFreshness = dataFreshness,
+            onOpenUrl = onOpenUrl,
+        )
+        if (uiState is ProfileUiState.Content && uiState.progression.journeysCount > 0) {
+            ResetProgress(
+                resetFailed = resetFailed,
+                isResetting = isResetting,
+                onResetProgress = onResetProgress,
+            )
         }
     }
 }

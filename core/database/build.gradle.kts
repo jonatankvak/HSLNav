@@ -26,6 +26,8 @@ android {
     }
 
     testOptions {
+        // Lets JVM tests construct framework exceptions such as android.database.SQLException.
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             it.systemProperty("room.schemaDir", file("schemas").absolutePath)
         }
