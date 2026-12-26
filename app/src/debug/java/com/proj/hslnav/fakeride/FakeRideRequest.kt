@@ -33,9 +33,14 @@ data class FakeRideRequest(
         )
 
         private fun parseVehicleId(text: String): LiveVehicleId {
-            val numbers = text.split('/').mapNotNull(String::toIntOrNull)
-            require(numbers.size == 2) { "vehicle must look like 40/446 (operator/number), not $text" }
-            return LiveVehicleId(operatorId = numbers[0], vehicleNumber = numbers[1])
+            val parts = text.split('/')
+            require(parts.size == 2) { "vehicle must look like 40/446 (operator/number), not $text" }
+            val operatorId = parts[0].toIntOrNull()
+            val vehicleNumber = parts[1].toIntOrNull()
+            require(operatorId != null && vehicleNumber != null && operatorId >= 0 && vehicleNumber >= 0) {
+                "vehicle must look like 40/446 (operator/number), not $text"
+            }
+            return LiveVehicleId(operatorId = operatorId, vehicleNumber = vehicleNumber)
         }
 
         private fun parseMode(text: String): TransitMode = when (text.lowercase()) {
@@ -48,9 +53,22 @@ data class FakeRideRequest(
         }
 
         private fun parsePosition(text: String): GeoPoint {
-            val degrees = text.split(',').mapNotNull(String::toDoubleOrNull)
-            require(degrees.size == 2) { "near must look like 60.1712,24.9414, not $text" }
-            return GeoPoint(latitude = degrees[0], longitude = degrees[1])
+            val parts = text.split(',')
+            require(parts.size == 2) { "near must look like 60.1712,24.9414, not $text" }
+            val latitude = requireNotNull(parts[0].toDoubleOrNull()) {
+                "near must look like 60.1712,24.9414, not $text"
+            }
+            val longitude = requireNotNull(parts[1].toDoubleOrNull()) {
+                "near must look like 60.1712,24.9414, not $text"
+            }
+            val isInBounds = latitude.isFinite() &&
+                longitude.isFinite() &&
+                latitude in -90.0..90.0 &&
+                longitude in -180.0..180.0
+            require(isInBounds) {
+                "near must look like 60.1712,24.9414, not $text"
+            }
+            return GeoPoint(latitude = latitude, longitude = longitude)
         }
     }
 }

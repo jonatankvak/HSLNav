@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.vehicles
 
+import android.os.SystemClock
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -14,9 +15,13 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehicleFilter
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleTrip
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
+import java.time.DateTimeException
 import java.time.LocalDate
+import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -29,6 +34,7 @@ import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
@@ -40,20 +46,28 @@ import kotlinx.coroutines.sync.withPermit
 // Digitransit asks clients of its other vehicle feed to wait this long instead of retrying at once.
 internal const val RECONNECT_DELAY_MILLIS = 30_000L
 internal const val SNAPSHOT_INTERVAL_MILLIS = 1_000L
-private const val NEARBY_RADIUS_METERS = 300
-private const val MAX_PARALLEL_TRIP_LOOKUPS = 4
+internal const val NEARBY_RADIUS_METERS = 300
+internal const val MAX_PARALLEL_TRIP_LOOKUPS = 4
+internal const val MAX_RATE_LIMIT_COOLDOWN_MILLIS = 300_000L
+private const val HTTP_TOO_MANY_REQUESTS = 429
+private const val MILLIS_PER_SECOND = 1_000L
 
 @Singleton
 class DefaultLiveVehicleRepository internal constructor(
     private val vehicleSource: LiveVehicleRemoteSource,
     private val tripSource: VehicleTripRemoteSource,
     private val clockMillis: () -> Long,
+    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
 ) : LiveVehicleRepository {
     @Inject
     constructor(
         vehicleSource: LiveVehicleRemoteSource,
         tripSource: VehicleTripRemoteSource,
-    ) : this(vehicleSource, tripSource, System::currentTimeMillis)
+    ) : this(vehicleSource, tripSource, SystemClock::elapsedRealtime, Dispatchers.Default)
+
+    /** Shared across all collectors so switching nearby <-> single vehicle honors rate limits and caps. */
+    private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
+    private val rateLimitedUntil = AtomicLong(0L)
 
     override fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles> =
         observe(
@@ -72,29 +86,53 @@ class DefaultLiveVehicleRepository internal constructor(
 
         val tracker = LiveVehicleTracker()
         val tripResults = Channel<Input.TripLookedUp>(Channel.UNLIMITED)
-        val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
+        var inFlightLookups = 0
 
-        // Merging handles one input at a time, so the tracker needs no locking.
-        merge(ticks(), feedInputs(latestFilter.filterNotNull()), tripResults.receiveAsFlow())
-            .collect { input ->
-                when (input) {
-                    is Input.ConnectionChanged -> tracker.isConnected = input.isConnected
-                    is Input.PositionReceived -> tracker.onPosition(input.event.position, clockMillis())
-                    is Input.TripLookedUp -> tracker.onTripLookup(input.key, input.result)
-                    Input.Tick -> {
-                        val now = clockMillis()
-                        tracker.removeStale(now)
-                        tracker.takeTripsToLookUp(now).forEach { key ->
-                            launch {
-                                val result = lookupLimit.withPermit { lookUpTrip(key) }
-                                tripResults.send(Input.TripLookedUp(key, result))
-                            }
-                        }
-                        send(tracker.snapshot())
-                    }
+        fun launchPendingLookups(now: Long) {
+            val availableSlots = MAX_PARALLEL_TRIP_LOOKUPS - inFlightLookups
+            if (availableSlots <= 0) return
+            tracker.takeTripsToLookUp(
+                nowMillis = now,
+                maxCount = availableSlots,
+                sharedRateLimitedUntilMillis = rateLimitedUntil.get(),
+            ).forEach { key ->
+                inFlightLookups += 1
+                launch {
+                    val result = lookupLimit.withPermit { lookUpTrip(key) }
+                    tripResults.send(Input.TripLookedUp(key, result))
                 }
             }
-    }.distinctUntilChanged().conflate()
+        }
+
+        // Merging handles one input at a time, so the tracker needs no locking.
+        merge(
+            ticks(),
+            latestFilter.filterNotNull().map(Input::FilterChanged),
+            feedInputs(latestFilter.filterNotNull()),
+            tripResults.receiveAsFlow(),
+        ).collect { input ->
+            when (input) {
+                is Input.FilterChanged -> tracker.onFilterChanged(input.filter, clockMillis())
+                is Input.ConnectionChanged -> tracker.isConnected = input.isConnected
+                is Input.PositionReceived -> tracker.onPosition(
+                    position = input.event.position,
+                    nowMillis = clockMillis(),
+                    fallbackFilter = latestFilter.value,
+                )
+                is Input.TripLookedUp -> {
+                    inFlightLookups = (inFlightLookups - 1).coerceAtLeast(0)
+                    tracker.onTripLookup(input.key, input.result, clockMillis())
+                    launchPendingLookups(clockMillis())
+                }
+                Input.Tick -> {
+                    val now = clockMillis()
+                    tracker.removeStale(now)
+                    launchPendingLookups(now)
+                    send(tracker.snapshot())
+                }
+            }
+        }
+    }.distinctUntilChanged().conflate().flowOn(dispatcher)
 
     private fun ticks(): Flow<Input> = flow {
         while (true) {
@@ -123,16 +161,58 @@ class DefaultLiveVehicleRepository internal constructor(
         }
     }
 
-    private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup = try {
-        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(key)) } ?: TripLookup.Unavailable
+    private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup {
+        val serviceDate = parseServiceDateOrNull(key.serviceDate)
+        val blockedUntil = rateLimitedUntil.get()
+        return when {
+            serviceDate == null -> TripLookup.Unavailable
+            clockMillis() < blockedUntil -> TripLookup.RateLimited(blockedUntil)
+            else -> executeTripLookup(key, serviceDate)
+        }
+    }
+
+    private fun parseServiceDateOrNull(serviceDate: String): LocalDate? = try {
+        LocalDate.parse(serviceDate)
+    } catch (_: DateTimeException) {
+        null
+    }
+
+    private suspend fun executeTripLookup(
+        key: NetworkTripKey,
+        serviceDate: LocalDate,
+    ): TripLookup = try {
+        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(serviceDate)) } ?: TripLookup.Unavailable
     } catch (failure: NetworkFailure) {
-        if (failure.isTemporary()) TripLookup.Failed(clockMillis()) else TripLookup.Unavailable
+        mapTripLookupFailure(failure)
     } catch (_: IllegalArgumentException) {
         TripLookup.Unavailable
     }
 
+    private fun mapTripLookupFailure(failure: NetworkFailure): TripLookup {
+        val now = clockMillis()
+        return when {
+            failure is NetworkFailure.Http && failure.statusCode == HTTP_TOO_MANY_REQUESTS -> {
+                val retryAtMillis = now + rateLimitCooldownMillis(failure.retryAfterSeconds)
+                rateLimitedUntil.accumulateAndGet(retryAtMillis, ::maxOf)
+                TripLookup.RateLimited(retryAtMillis)
+            }
+            failure.isTemporary() -> TripLookup.Failed(retryAtMillis = now + TRIP_RETRY_DELAY_MILLIS)
+            else -> TripLookup.Unavailable
+        }
+    }
+
+    private fun rateLimitCooldownMillis(retryAfterSeconds: Long?): Long {
+        val requestedMillis = retryAfterSeconds
+            ?.takeIf { it > 0L }
+            ?.coerceAtMost(MAX_RATE_LIMIT_COOLDOWN_MILLIS / MILLIS_PER_SECOND)
+            ?.times(MILLIS_PER_SECOND)
+        return maxOf(requestedMillis ?: TRIP_RETRY_DELAY_MILLIS, TRIP_RETRY_DELAY_MILLIS)
+    }
+
     private sealed interface Input {
         data object Tick : Input
+
+        data class FilterChanged(val filter: NetworkVehicleFilter) : Input
 
         data class ConnectionChanged(val isConnected: Boolean) : Input
 
@@ -143,10 +223,11 @@ class DefaultLiveVehicleRepository internal constructor(
 }
 
 private fun NetworkFailure.isTemporary(): Boolean =
-    this is NetworkFailure.Transport || (this is NetworkFailure.Http && (statusCode == 429 || statusCode >= 500))
+    this is NetworkFailure.Transport ||
+        (this is NetworkFailure.Http && (statusCode == HTTP_TOO_MANY_REQUESTS || statusCode >= 500))
 
-private fun NetworkVehicleTrip.toDomain(key: NetworkTripKey) = VehicleTrip(
+private fun NetworkVehicleTrip.toDomain(serviceDate: LocalDate) = VehicleTrip(
     id = id,
-    serviceDate = LocalDate.parse(key.serviceDate),
+    serviceDate = serviceDate,
     stops = stops.map { VehicleTripStop(it.location.toDomain(), it.parentStation?.toDomain()) },
 )

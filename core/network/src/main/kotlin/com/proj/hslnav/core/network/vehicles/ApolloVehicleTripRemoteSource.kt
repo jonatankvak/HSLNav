@@ -30,7 +30,7 @@ class ApolloVehicleTripRemoteSource @Inject constructor(
 
 /** One unusable stop rejects the whole trip, because a gap would silently drop a stop from a ride. */
 private fun VehicleTripQuery.FuzzyTrip.toNetworkVehicleTrip() = NetworkVehicleTrip(
-    id = gtfsId,
+    id = gtfsId.requireNotBlank("fuzzyTrip.gtfsId"),
     stops = stops.map { stop ->
         NetworkVehicleTripStop(
             location = stop.toNetworkLocation(),
@@ -40,12 +40,12 @@ private fun VehicleTripQuery.FuzzyTrip.toNetworkVehicleTrip() = NetworkVehicleTr
 )
 
 private fun VehicleTripQuery.Stop.toNetworkLocation() = NetworkTransitLocation(
-    id = gtfsId,
-    name = name,
-    latitude = lat ?: throw NetworkFailure.InvalidPayload("fuzzyTrip.stops.lat"),
-    longitude = lon ?: throw NetworkFailure.InvalidPayload("fuzzyTrip.stops.lon"),
+    id = gtfsId.requireNotBlank("fuzzyTrip.stops.gtfsId"),
+    name = name.requireNotBlank("fuzzyTrip.stops.name"),
+    latitude = lat.requireCoordinate(-90.0..90.0, "fuzzyTrip.stops.lat"),
+    longitude = lon.requireCoordinate(-180.0..180.0, "fuzzyTrip.stops.lon"),
     kind = when (locationType) {
-        LocationType.STOP -> NetworkTransitLocationKind.STOP
+        LocationType.STOP, null -> NetworkTransitLocationKind.STOP
         LocationType.STATION -> NetworkTransitLocationKind.STATION
         else -> throw NetworkFailure.InvalidPayload("fuzzyTrip.stops.locationType")
     },
@@ -53,10 +53,17 @@ private fun VehicleTripQuery.Stop.toNetworkLocation() = NetworkTransitLocation(
 )
 
 private fun VehicleTripQuery.ParentStation.toNetworkLocation() = NetworkTransitLocation(
-    id = gtfsId,
-    name = name,
-    latitude = lat ?: throw NetworkFailure.InvalidPayload("fuzzyTrip.stops.parentStation.lat"),
-    longitude = lon ?: throw NetworkFailure.InvalidPayload("fuzzyTrip.stops.parentStation.lon"),
+    id = gtfsId.requireNotBlank("fuzzyTrip.stops.parentStation.gtfsId"),
+    name = name.requireNotBlank("fuzzyTrip.stops.parentStation.name"),
+    latitude = lat.requireCoordinate(-90.0..90.0, "fuzzyTrip.stops.parentStation.lat"),
+    longitude = lon.requireCoordinate(-180.0..180.0, "fuzzyTrip.stops.parentStation.lon"),
     kind = NetworkTransitLocationKind.STATION,
     modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toNetworkMode() },
 )
+
+private fun String.requireNotBlank(field: String): String =
+    takeUnless(String::isBlank) ?: throw NetworkFailure.InvalidPayload(field)
+
+private fun Double?.requireCoordinate(range: ClosedFloatingPointRange<Double>, field: String): Double =
+    takeIf { it != null && it.isFinite() && it in range }
+        ?: throw NetworkFailure.InvalidPayload(field)

@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.network.vehicles
 
 import com.proj.hslnav.core.network.NetworkFailure
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.async
@@ -10,10 +11,19 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.take
+import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
+import org.eclipse.paho.client.mqttv3.IMqttActionListener
+import org.eclipse.paho.client.mqttv3.IMqttToken
+import org.eclipse.paho.client.mqttv3.MqttAsyncClient
+import org.eclipse.paho.client.mqttv3.MqttConnectOptions
+import org.eclipse.paho.client.mqttv3.MqttException
+import org.eclipse.paho.client.mqttv3.MqttToken
+import org.eclipse.paho.client.mqttv3.persist.MemoryPersistence
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -131,6 +141,101 @@ class MqttLiveVehicleRemoteSourceTest {
 
             assertTrue(failureOf { source().observeVehicles(filters).collect() } is NetworkFailure.Transport)
         }
+    }
+
+    @Test
+    fun connectedIsEmittedBeforePositionsThatArriveDuringInitialSubscribe() = runFeedTest {
+        broker.close()
+        broker = FakeMqttBroker(publishOnSubscribe = TOPIC to PAYLOAD)
+
+        val events = source().observeVehicles(filters).take(2).toList()
+
+        assertEquals(NetworkVehicleFeedEvent.Connected, events[0])
+        val received = events[1] as NetworkVehicleFeedEvent.PositionReceived
+        assertEquals(NetworkVehicleId(40, 1), received.position.vehicleId)
+    }
+
+    @Test
+    fun clientConstructionFailureBecomesTransportFailure() = runFeedTest {
+        val source = MqttLiveVehicleRemoteSource(
+            brokerUri = broker.uri,
+            clientFactory = { _, _ -> throw MqttException(MqttException.REASON_CODE_CLIENT_EXCEPTION.toInt()) },
+        )
+
+        assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
+    }
+
+    @Test
+    fun synchronousConnectThrowCompletesCleanupImmediatelyAndWrapsFailure() = runFeedTest {
+        val closed = AtomicBoolean(false)
+        val source = MqttLiveVehicleRemoteSource(
+            brokerUri = broker.uri,
+            replyTimeoutMillis = 30_000L,
+            clientFactory = { uri, clientId ->
+                object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
+                    override fun connect(
+                        options: MqttConnectOptions?,
+                        userContext: Any?,
+                        callback: IMqttActionListener?,
+                    ): IMqttToken = throw IllegalStateException("sync connect failure")
+
+                    override fun close(force: Boolean) {
+                        closed.set(true)
+                        super.close(force)
+                    }
+                }
+            },
+        )
+
+        assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
+        assertTrue("client must be closed immediately without waiting for timeout", closed.get())
+    }
+
+    @Test
+    fun nonMqttFailureFromActionListenerBecomesTransportFailure() = runFeedTest {
+        val source = MqttLiveVehicleRemoteSource(
+            brokerUri = broker.uri,
+            clientFactory = { uri, clientId ->
+                object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
+                    override fun connect(
+                        options: MqttConnectOptions?,
+                        userContext: Any?,
+                        callback: IMqttActionListener?,
+                    ): IMqttToken {
+                        callback?.onFailure(null, IllegalStateException("unexpected paho failure"))
+                        return MqttToken(clientId)
+                    }
+                }
+            },
+        )
+
+        assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
+    }
+
+    @Test
+    fun jvmErrorDuringConnectPropagatesWithoutWrappingAsTransportFailure() = runFeedTest {
+        val closed = AtomicBoolean(false)
+        val source = MqttLiveVehicleRemoteSource(
+            brokerUri = broker.uri,
+            replyTimeoutMillis = 30_000L,
+            clientFactory = { uri, clientId ->
+                object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
+                    override fun connect(
+                        options: MqttConnectOptions?,
+                        userContext: Any?,
+                        callback: IMqttActionListener?,
+                    ): IMqttToken = throw AssertionError("fatal jvm error")
+
+                    override fun close(force: Boolean) {
+                        closed.set(true)
+                        super.close(force)
+                    }
+                }
+            },
+        )
+
+        assertTrue(failureOf { source.observeVehicles(filters).collect() } is AssertionError)
+        assertTrue("client must still be closed immediately on Error", closed.get())
     }
 
     private fun feedThreads(): List<String> =
