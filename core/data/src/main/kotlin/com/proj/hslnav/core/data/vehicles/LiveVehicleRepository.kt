@@ -12,9 +12,11 @@ import kotlinx.coroutines.flow.Flow
  */
 interface LiveVehicleRepository {
     /**
-     * Every vehicle within about 300 m of the latest player position, and some just outside it.
-     * Connects once the first position arrives. Uses a lot of data, about 100 MB an hour on an evening
-     * in central Helsinki, so switch to [observeVehicle] when only one vehicle matters.
+     * Vehicles near the latest player position, using a 400 m admit radius and 600 m exit radius
+     * hysteresis (300 m search radius plus 100 m admit / 300 m exit margin) to prevent boundary
+     * churn. Ride matching must apply its own tighter distance checks on the emitted vehicles.
+     * Connects once the first position arrives. Uses a lot of data, about 100 MB an hour on an
+     * evening in central Helsinki, so switch to [observeVehicle] when only one vehicle matters.
      */
     fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles>
 

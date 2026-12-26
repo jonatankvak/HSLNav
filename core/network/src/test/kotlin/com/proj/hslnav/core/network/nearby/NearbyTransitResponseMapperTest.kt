@@ -60,6 +60,86 @@ class NearbyTransitResponseMapperTest {
         assertEquals(listOf("HSL:valid"), mapped.items.map { it.location.id })
         assertFalse(mapped.cacheable)
     }
+
+    @Test
+    fun skipsEdgesWithMalformedCoordinatesAndMarksNonCacheable() {
+        val badLatEdge = NearbyTransitQuery.Edge(
+            node = NearbyTransitQuery.Node(
+                distance = 50,
+                stop = stop("HSL:bad-lat", TransitMode.BUS).copy(lat = 95.0),
+            ),
+        )
+        val nanLonEdge = NearbyTransitQuery.Edge(
+            node = NearbyTransitQuery.Node(
+                distance = 60,
+                stop = stop("HSL:nan-lon", TransitMode.BUS).copy(lon = Double.NaN),
+            ),
+        )
+        val badParentEdge = NearbyTransitQuery.Edge(
+            node = NearbyTransitQuery.Node(
+                distance = 70,
+                stop = stop("HSL:bad-parent", TransitMode.BUS).copy(
+                    parentStation = NearbyTransitQuery.ParentStation(
+                        gtfsId = "HSL:station",
+                        name = "Central",
+                        lat = 60.17,
+                        lon = -181.0,
+                        locationType = LocationType.STATION,
+                        routes = emptyList(),
+                    ),
+                ),
+            ),
+        )
+
+        val mapped = NearbyTransitQuery.Data(
+            NearbyTransitQuery.StopsByRadius(
+                listOf(badLatEdge, nanLonEdge, badParentEdge, edge("HSL:good", 120, TransitMode.TRAM)),
+            ),
+        ).toNetworkNearbyTransitData()
+
+        assertEquals(listOf("HSL:good"), mapped.items.map { it.location.id })
+        assertFalse(mapped.cacheable)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun throwsInvalidPayloadWhenAllEdgesHaveMalformedCoordinates() {
+        NearbyTransitQuery.Data(
+            NearbyTransitQuery.StopsByRadius(
+                listOf(
+                    NearbyTransitQuery.Edge(
+                        node = NearbyTransitQuery.Node(
+                            distance = 50,
+                            stop = stop("HSL:inf-lat", TransitMode.BUS).copy(lat = Double.POSITIVE_INFINITY),
+                        ),
+                    ),
+                ),
+            ),
+        ).toNetworkNearbyTransitData()
+    }
+
+    @Test
+    fun treatsNullLocationTypeAsStopAndRejectsUnsupportedLocationTypes() {
+        val nullTypeEdge = NearbyTransitQuery.Edge(
+            node = NearbyTransitQuery.Node(
+                distance = 80,
+                stop = stop("HSL:null-type", TransitMode.TRAM).copy(locationType = null),
+            ),
+        )
+        val entranceEdge = NearbyTransitQuery.Edge(
+            node = NearbyTransitQuery.Node(
+                distance = 40,
+                stop = stop("HSL:entrance", TransitMode.TRAM).copy(locationType = LocationType.ENTRANCE),
+            ),
+        )
+
+        val mapped = NearbyTransitQuery.Data(
+            NearbyTransitQuery.StopsByRadius(listOf(nullTypeEdge, entranceEdge)),
+        ).toNetworkNearbyTransitData()
+
+        assertEquals(listOf("HSL:null-type"), mapped.items.map { it.location.id })
+        assertEquals(NetworkTransitLocationKind.STOP, mapped.items.single().location.kind)
+        assertFalse(mapped.cacheable)
+    }
 }
 
 private fun edge(

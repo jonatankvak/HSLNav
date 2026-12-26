@@ -2,6 +2,7 @@ package com.proj.hslnav.core.database.internal
 
 import androidx.room.Database
 import androidx.room.RoomDatabase
+import com.proj.hslnav.core.database.cache.internal.ApiCacheMetadataDao
 import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheEntity
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketEntity
@@ -30,6 +31,8 @@ internal abstract class HslNavRoomDatabase : RoomDatabase() {
     abstract fun modeStopCatalogCacheDao(): ModeStopCatalogCacheDao
 
     abstract fun nearbyTransitCacheDao(): NearbyTransitCacheDao
+
+    abstract fun apiCacheMetadataDao(): ApiCacheMetadataDao
 
     companion object {
         const val VERSION = 3

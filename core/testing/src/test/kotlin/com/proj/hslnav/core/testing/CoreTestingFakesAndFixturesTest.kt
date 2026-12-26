@@ -5,6 +5,8 @@ import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.PlayerLevel
 import com.proj.hslnav.core.model.TrackedMode
+import com.proj.hslnav.core.model.TransitDataFreshness
+import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
@@ -130,6 +132,19 @@ class CoreTestingFakesAndFixturesTest {
         }
 
     @Test
+    fun fakeProgressionRepository_summarizeJourneyRewardsExcludesLaterJourneys() = runTest {
+        val earlierMetroJourney = sampleSimulatedMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
+        val laterTramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
+        val repository = FakeProgressionRepository(initialJourneys = listOf(earlierMetroJourney, laterTramJourney))
+
+        val earlierSummary = repository.summarizeJourneyRewards(earlierMetroJourney)
+
+        assertEquals(earlierMetroJourney.id, earlierSummary.journeyId)
+        assertTrue(earlierSummary.repeatVisitLocations.isEmpty())
+        assertTrue(earlierSummary.newlyDiscoveredLocations.any { it.id == rautatientoriStation().id })
+    }
+
+    @Test
     fun fakeModeStopCatalogRepository_servesCatalogsRecordsRequestsAndInjectsFailures() = runTest {
         val metroCatalog = sampleModeStopCatalog(mode = TrackedMode.METRO)
         val repository = FakeModeStopCatalogRepository(listOf(metroCatalog))
@@ -220,5 +235,18 @@ class CoreTestingFakesAndFixturesTest {
 
         assertEquals(LocationState.PermissionRequired, repository.observeLocation().first())
         assertEquals(1, repository.refreshCallCount)
+    }
+
+    @Test
+    fun fakeDataAttributionRepository_emitsInitialAndUpdatedFreshness() = runTest {
+        val repository = FakeDataAttributionRepository()
+        assertEquals(TransitDataFreshness(), repository.observeTransitDataFreshness().first())
+
+        val updated = TransitDataFreshness(
+            latestTransitDataReceivedAtEpochMillis = 1_798_320_000_000L,
+            modeStopCatalogReceivedAtEpochMillis = 1_798_320_000_000L,
+        )
+        repository.setFreshness(updated)
+        assertEquals(updated, repository.observeTransitDataFreshness().first())
     }
 }

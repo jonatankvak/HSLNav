@@ -4,6 +4,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.NetworkTransitLocation
 import com.proj.hslnav.core.network.NetworkTransitLocationKind
@@ -20,6 +21,7 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehicleTripStop
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
 import java.io.IOException
 import java.time.LocalDate
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
@@ -29,6 +31,7 @@ import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
@@ -109,7 +112,7 @@ class DefaultLiveVehicleRepositoryTest {
 
         advanceTimeBy(2 * SETTLE_MILLIS)
         feed.connect()
-        feed.report(position(recordedAt = 2))
+        feed.report(position(latitude = 60.20, longitude = 24.95, recordedAt = 2))
         settle()
         assertEquals(2, feed.connectionCount)
         assertEquals(60.20, (feed.filters.last() as NetworkVehicleFilter.Around).latitude, 0.0)
@@ -133,12 +136,148 @@ class DefaultLiveVehicleRepositoryTest {
     fun repeatedAndOutOfOrderPositionsAreIgnored() = runTest {
         collectNearby()
         feed.connect()
-        feed.report(position(latitude = 60.18, recordedAt = 5))
-        feed.report(position(latitude = 60.11, recordedAt = 4))
-        feed.report(position(latitude = 60.12, recordedAt = 5))
+        feed.report(position(latitude = 60.172, recordedAt = 5))
+        feed.report(position(latitude = 60.170, recordedAt = 4))
+        feed.report(position(latitude = 60.171, recordedAt = 5))
         settle()
 
-        assertEquals(60.18, states.last().vehicles.single().position.latitude, 0.0)
+        assertEquals(60.172, states.last().vehicles.single().position.latitude, 0.0)
+    }
+
+    @Test
+    fun farVehiclesInSameGeohashCellAreIgnoredWithoutTripLookups() = runTest {
+        collectNearby()
+        feed.connect()
+        // Same 0.01° cell as (60.17, 24.94) (~890 m north), outside 300 m + 100 m tracking margin.
+        feed.report(position(vehicleNumber = 1, latitude = 60.178, departureSeconds = 70_000))
+        // ~333 m north, inside the 400 m tracking radius.
+        feed.report(position(vehicleNumber = 2, latitude = 60.173, departureSeconds = 71_000))
+        settle()
+
+        assertEquals(listOf(LiveVehicleId(40, 2)), states.last().vehicles.map { it.id })
+        assertEquals(listOf(71_000), trips.requests.map { it.departureSeconds })
+    }
+
+    @Test
+    fun movingAwayPrunesPreviouslyTrackedFarVehicles() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, latitude = 60.17))
+        settle()
+        assertEquals(1, states.last().vehicles.size)
+
+        playerPositions.emit(GeoPoint(60.20, 24.95))
+        settle()
+
+        assertTrue(states.last().vehicles.isEmpty())
+    }
+
+    @Test
+    fun vehicleOscillatingAcrossAdmitBoundaryDoesNotTriggerDuplicateLookups() = runTest {
+        collectNearby()
+        feed.connect()
+        // ~390 m north (inside 400 m admit radius) vs ~420 m north (inside 600 m exit radius).
+        val insideAdmit = 60.1735
+        val betweenAdmitAndExit = 60.1738
+        feed.report(position(vehicleNumber = 1, latitude = insideAdmit, recordedAt = 1))
+        settle()
+        assertEquals(1, trips.requests.size)
+
+        repeat(6) { step ->
+            val lat = if (step % 2 == 0) betweenAdmitAndExit else insideAdmit
+            feed.report(position(vehicleNumber = 1, latitude = lat, recordedAt = 2L + step))
+            advanceTimeBy(10_000L)
+            runCurrent()
+        }
+
+        assertEquals(1, trips.requests.size)
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun vehicleLeavingExitRadiusAndReturningWithinGraceReusesCachedTrip() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, latitude = 60.17, recordedAt = 1))
+        settle()
+        assertEquals(1, trips.requests.size)
+
+        // ~700 m north, outside the 600 m exit radius.
+        feed.report(position(vehicleNumber = 1, latitude = 60.1763, recordedAt = 2))
+        settle()
+        assertTrue(states.last().vehicles.isEmpty())
+
+        // Returns within the 30s grace window: reuses the cached trip without another API call.
+        feed.report(position(vehicleNumber = 1, latitude = 60.17, recordedAt = 3))
+        settle()
+        assertEquals(1, trips.requests.size)
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun lateFailureOrUnavailableDoesNotOverwriteAlreadyFoundTrip() {
+        val tracker = LiveVehicleTracker()
+        val vehiclePosition = position(vehicleNumber = 1, latitude = 60.17, recordedAt = 1)
+        val foundTrip = VehicleTrip(
+            id = "trip-found",
+            serviceDate = LocalDate.of(2026, 12, 23),
+            stops = emptyList(),
+        )
+        tracker.onPosition(vehiclePosition, nowMillis = 1_000L)
+        tracker.onTripLookup(vehiclePosition.tripKey, TripLookup.Found(foundTrip), nowMillis = 1_000L)
+
+        tracker.onTripLookup(vehiclePosition.tripKey, TripLookup.Failed(retryAtMillis = 31_000L), nowMillis = 2_000L)
+        tracker.onTripLookup(
+            vehiclePosition.tripKey,
+            TripLookup.RateLimited(retryAtMillis = 62_000L),
+            nowMillis = 2_000L,
+        )
+        tracker.onTripLookup(vehiclePosition.tripKey, TripLookup.Unavailable, nowMillis = 3_000L)
+
+        assertEquals(foundTrip, tracker.snapshot().vehicles.single().trip)
+    }
+
+    @Test
+    fun secondCollectorRespectsShared429CooldownTriggeredByFirstCollector() = runTest {
+        val repo = repository()
+        trips.failure = NetworkFailure.Http(
+            statusCode = 429,
+            retryAfterSeconds = 60L,
+            cause = IOException("limited"),
+        )
+        playerPositions.emit(HELSINKI)
+        val firstCollector = collect(repo.observeNearbyVehicles(playerPositions))
+        settle()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, departureSeconds = 70_000))
+        settle()
+        assertEquals(1, trips.requests.size)
+
+        // Switch from nearby observation to a single-vehicle collector while 60s cooldown is active.
+        firstCollector.cancel()
+        runCurrent()
+        trips.failure = null
+
+        val secondStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch {
+            repo.observeVehicle(LiveVehicleId(40, 2)).collect(secondStates::add)
+        }
+        runCurrent()
+        feed.connect()
+        feed.report(position(vehicleNumber = 2, departureSeconds = 71_000))
+        advanceTimeBy(25_000L)
+        feed.report(position(vehicleNumber = 2, recordedAt = 2, departureSeconds = 71_000))
+        advanceTimeBy(25_000L)
+        feed.report(position(vehicleNumber = 2, recordedAt = 3, departureSeconds = 71_000))
+        runCurrent()
+
+        assertEquals("second collector must honor shared 429 cooldown", 1, trips.requests.size)
+        assertNull(secondStates.last().vehicles.single().trip)
+
+        advanceTimeBy(15_000L)
+        settle()
+        assertEquals(2, trips.requests.size)
+        assertEquals("trip-71000", secondStates.last().vehicles.single().trip?.id)
     }
 
     @Test
@@ -202,6 +341,110 @@ class DefaultLiveVehicleRepositoryTest {
     }
 
     @Test
+    fun http429AppliesSharedRetryAfterCooldownAcrossQueuedLookups() = runTest {
+        trips.failure = NetworkFailure.Http(statusCode = 429, retryAfterSeconds = 60L, cause = IOException("limited"))
+        collectNearby()
+        feed.connect()
+        // Report more vehicles than MAX_PARALLEL_TRIP_LOOKUPS to verify queued lookups pause too.
+        repeat(6) { index ->
+            feed.report(position(vehicleNumber = index + 1, departureSeconds = 70_000 + index))
+        }
+        settle()
+
+        val initialRequests = trips.requests.size
+        assertTrue(
+            "at most MAX_PARALLEL_TRIP_LOOKUPS hit before cooldown",
+            initialRequests <= MAX_PARALLEL_TRIP_LOOKUPS,
+        )
+
+        trips.failure = null
+        // Refresh vehicle timestamps halfway through the 60s Retry-After window so they do not go stale.
+        advanceTimeBy(25_000L)
+        repeat(6) { index ->
+            feed.report(position(vehicleNumber = index + 1, recordedAt = 2, departureSeconds = 70_000 + index))
+        }
+        advanceTimeBy(25_000L)
+        repeat(6) { index ->
+            feed.report(position(vehicleNumber = index + 1, recordedAt = 3, departureSeconds = 70_000 + index))
+        }
+        runCurrent()
+        assertEquals("no lookups during 60s Retry-After cooldown", initialRequests, trips.requests.size)
+
+        advanceTimeBy(15_000L)
+        settle()
+        assertTrue(states.last().vehicles.all { it.trip != null })
+    }
+
+    @Test
+    fun nonRetryableClientHttpErrorIsNotRetried() = runTest {
+        trips.failure = NetworkFailure.Http(
+            statusCode = 403,
+            retryAfterSeconds = null,
+            cause = IOException("forbidden"),
+        )
+        collectNearby()
+        feed.connect()
+        repeat(4) {
+            feed.report(position(recordedAt = 1L + it))
+            advanceTimeBy(TRIP_RETRY_DELAY_MILLIS / 2)
+        }
+
+        assertEquals(1, trips.requests.size)
+        assertNull(states.last().vehicles.single().trip)
+    }
+
+    @Test
+    fun missingTripIsUnavailableAndNotRetried() = runTest {
+        trips.returnNull = true
+        collectNearby()
+        feed.connect()
+        repeat(4) {
+            feed.report(position(recordedAt = 1L + it))
+            advanceTimeBy(TRIP_RETRY_DELAY_MILLIS / 2)
+        }
+
+        assertEquals(1, trips.requests.size)
+        assertNull(states.last().vehicles.single().trip)
+    }
+
+    @Test
+    fun invalidServiceDateDoesNotCrashOrQueryTripSource() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, serviceDate = "not-a-date", departureSeconds = 70_000))
+        feed.report(position(vehicleNumber = 2, serviceDate = "2026-12-23", departureSeconds = 71_000))
+        settle()
+
+        assertEquals(listOf(71_000), trips.requests.map { it.departureSeconds })
+        val byId = states.last().vehicles.associateBy { it.id.vehicleNumber }
+        assertNull(byId.getValue(1).trip)
+        assertEquals("trip-71000", byId.getValue(2).trip?.id)
+    }
+
+    @Test
+    fun parallelTripLookupsRespectConcurrencyCap() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        trips.gate = gate
+        collectNearby()
+        feed.connect()
+        repeat(10) { index ->
+            feed.report(position(vehicleNumber = index + 1, departureSeconds = 70_000 + index))
+        }
+        advanceTimeBy(SNAPSHOT_INTERVAL_MILLIS)
+        runCurrent()
+
+        assertEquals(MAX_PARALLEL_TRIP_LOOKUPS, trips.inFlight)
+        assertEquals(MAX_PARALLEL_TRIP_LOOKUPS, trips.maxObservedInFlight)
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(MAX_PARALLEL_TRIP_LOOKUPS, trips.maxObservedInFlight)
+        assertEquals(10, trips.requests.size)
+        assertTrue(states.last().vehicles.all { it.trip != null })
+    }
+
+    @Test
     fun missingApiKeyKeepsVehiclesWithoutRetryingTheirTrips() = runTest {
         trips.failure = NetworkFailure.Configuration()
         collectNearby()
@@ -223,7 +466,12 @@ class DefaultLiveVehicleRepositoryTest {
         assertEquals(listOf(NetworkVehicleFilter.Vehicle(NetworkVehicleId(40, 446))), feed.filters)
     }
 
-    private fun TestScope.repository() = DefaultLiveVehicleRepository(feed, trips, clockMillis = { currentTime })
+    private fun TestScope.repository() = DefaultLiveVehicleRepository(
+        vehicleSource = feed,
+        tripSource = trips,
+        clockMillis = { currentTime },
+        dispatcher = StandardTestDispatcher(testScheduler),
+    )
 
     private suspend fun TestScope.collectNearby() {
         playerPositions.emit(HELSINKI)
@@ -243,15 +491,17 @@ class DefaultLiveVehicleRepositoryTest {
     private fun position(
         vehicleNumber: Int = 446,
         latitude: Double = 60.17,
+        longitude: Double = 24.94,
         recordedAt: Long = 1,
+        serviceDate: String = "2026-12-23",
         departureSeconds: Int = 76_800,
     ) = NetworkVehiclePosition(
         vehicleId = NetworkVehicleId(40, vehicleNumber),
         mode = NetworkTransitMode.TRAM,
         routeName = "3",
-        tripKey = NetworkTripKey("HSL:1003", 1, "2026-12-23", departureSeconds),
+        tripKey = NetworkTripKey("HSL:1003", 1, serviceDate, departureSeconds),
         latitude = latitude,
-        longitude = 24.94,
+        longitude = longitude,
         source = NetworkPositionSource.GPS,
         recordedAtEpochMillis = recordedAt,
         currentStopId = null,
@@ -298,25 +548,39 @@ private class FakeLiveVehicleRemoteSource : LiveVehicleRemoteSource {
 private class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
     val requests = mutableListOf<NetworkTripKey>()
     var failure: NetworkFailure? = null
+    var returnNull = false
+    var gate: CompletableDeferred<Unit>? = null
+    var inFlight = 0
+        private set
+    var maxObservedInFlight = 0
+        private set
 
-    override suspend fun findTrip(key: NetworkTripKey): NetworkVehicleTrip {
+    override suspend fun findTrip(key: NetworkTripKey): NetworkVehicleTrip? {
         requests += key
-        failure?.let { throw it }
-        return NetworkVehicleTrip(
-            id = "trip-${key.departureSeconds}",
-            stops = listOf("HSL:1", "HSL:2", "HSL:3").map { id ->
-                NetworkVehicleTripStop(
-                    location = NetworkTransitLocation(
-                        id = id,
-                        name = "Stop $id",
-                        latitude = 60.17,
-                        longitude = 24.94,
-                        kind = NetworkTransitLocationKind.STOP,
-                        modes = setOf(NetworkTransitMode.TRAM),
-                    ),
-                    parentStation = null,
-                )
-            },
-        )
+        inFlight += 1
+        maxObservedInFlight = maxOf(maxObservedInFlight, inFlight)
+        try {
+            gate?.await()
+            failure?.let { throw it }
+            if (returnNull) return null
+            return NetworkVehicleTrip(
+                id = "trip-${key.departureSeconds}",
+                stops = listOf("HSL:1", "HSL:2", "HSL:3").map { id ->
+                    NetworkVehicleTripStop(
+                        location = NetworkTransitLocation(
+                            id = id,
+                            name = "Stop $id",
+                            latitude = 60.17,
+                            longitude = 24.94,
+                            kind = NetworkTransitLocationKind.STOP,
+                            modes = setOf(NetworkTransitMode.TRAM),
+                        ),
+                        parentStation = null,
+                    )
+                },
+            )
+        } finally {
+            inFlight -= 1
+        }
     }
 }

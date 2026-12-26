@@ -2,9 +2,11 @@ package com.proj.hslnav.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.PlayerProgression
+import com.proj.hslnav.core.model.TransitDataFreshness
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -38,13 +40,15 @@ sealed interface ProfileUiState {
 class ProfileViewModel internal constructor(
     progressionRepository: ProgressionRepository,
     private val journeyRepository: JourneyRepository,
+    dataAttributionRepository: DataAttributionRepository,
     computation: CoroutineDispatcher,
 ) : ViewModel() {
     @Inject
     constructor(
         progressionRepository: ProgressionRepository,
         journeyRepository: JourneyRepository,
-    ) : this(progressionRepository, journeyRepository, Dispatchers.Default)
+        dataAttributionRepository: DataAttributionRepository,
+    ) : this(progressionRepository, journeyRepository, dataAttributionRepository, Dispatchers.Default)
 
     private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -61,6 +65,16 @@ class ProfileViewModel internal constructor(
                 }
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), ProfileUiState.Loading)
+
+    val dataFreshness: StateFlow<TransitDataFreshness?> = retryTrigger
+        .onStart { emit(Unit) }
+        .flatMapLatest {
+            dataAttributionRepository.observeTransitDataFreshness()
+                .catch { error ->
+                    logger.log(Level.WARNING, "Could not load transit data freshness", error)
+                }
+        }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), null)
 
     private val _resetFailed = MutableStateFlow(false)
     val resetFailed: StateFlow<Boolean> = _resetFailed.asStateFlow()

@@ -13,6 +13,9 @@ internal interface LocationAccessChecker {
     /** Approximate access is enough. */
     fun hasPermission(): Boolean
 
+    /** True when precise (`ACCESS_FINE_LOCATION`) access is granted. */
+    fun hasPrecisePermission(): Boolean
+
     fun isLocationEnabled(): Boolean
 }
 
@@ -20,7 +23,10 @@ internal class AndroidLocationAccessChecker @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) : LocationAccessChecker {
     override fun hasPermission(): Boolean =
-        isGranted(Manifest.permission.ACCESS_COARSE_LOCATION) || isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
+        hasPrecisePermission() || isGranted(Manifest.permission.ACCESS_COARSE_LOCATION)
+
+    override fun hasPrecisePermission(): Boolean =
+        isGranted(Manifest.permission.ACCESS_FINE_LOCATION)
 
     override fun isLocationEnabled(): Boolean =
         context.getSystemService<LocationManager>()?.isLocationEnabled == true

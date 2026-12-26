@@ -3,6 +3,7 @@ package com.proj.hslnav.core.location.di
 import com.proj.hslnav.core.location.FakeLocationOverride
 import com.proj.hslnav.core.location.internal.FusedLocationClient
 import com.proj.hslnav.core.location.internal.LocationClient
+import com.proj.hslnav.core.location.internal.MockLocationPolicy
 import com.proj.hslnav.core.location.internal.OverridableLocationClient
 import dagger.Module
 import dagger.Provides
@@ -17,4 +18,7 @@ internal object LocationClientModule {
         fusedLocationClient: FusedLocationClient,
         fakeLocation: FakeLocationOverride,
     ): LocationClient = OverridableLocationClient(fusedLocationClient, fakeLocation)
+
+    @Provides
+    fun provideMockLocationPolicy(): MockLocationPolicy = MockLocationPolicy { true }
 }

@@ -94,7 +94,9 @@ class FakeProgressionRepository(
         val snapshot = synchronized(lock) {
             _summarizedJourneys += journey
             RewardDerivationSnapshot(
-                priorJourneys = journeys.filterNot { it.id == journey.id },
+                priorJourneys = journeys.filter { existing ->
+                    existing.id != journey.id && Journey.ChronologicalOrder.compare(existing, journey) < 0
+                },
                 territories = territories,
                 modeStopCatalogs = modeStopCatalogs,
             )

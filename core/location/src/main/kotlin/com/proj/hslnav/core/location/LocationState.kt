@@ -18,10 +18,12 @@ sealed interface LocationState {
      *
      * @property accuracyMeters horizontal accuracy radius; around 2 km with approximate-only access.
      * @property timestampMillis when the fix was taken, in Unix epoch milliseconds.
+     * @property hasPrecisePermission true when precise (`ACCESS_FINE_LOCATION`) access was granted.
      */
     data class Fix(
         val position: GeoPoint,
         val accuracyMeters: Float,
         val timestampMillis: Long,
+        val hasPrecisePermission: Boolean = true,
     ) : LocationState
 }

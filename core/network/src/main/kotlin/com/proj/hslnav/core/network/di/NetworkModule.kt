@@ -31,6 +31,7 @@ abstract class NetworkBindings {
     ): ModeStopCatalogRemoteSource
 
     @Binds
+    @Singleton
     abstract fun bindLiveVehicleRemoteSource(
         implementation: MqttLiveVehicleRemoteSource,
     ): LiveVehicleRemoteSource

@@ -49,27 +49,80 @@ class ApolloVehicleTripRemoteSourceTest {
         source.findTrip(KEY)
     }
 
+    @Test
+    fun nullLocationTypeDefaultsToStop() = runTest {
+        enqueueTrip(stop("HSL:1", locationType = null))
+
+        val trip = source.findTrip(KEY)
+
+        assertEquals(NetworkTransitLocationKind.STOP, trip?.stops?.single()?.location?.kind)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun blankTripIdRejectsTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1"), tripId = "   ")
+
+        source.findTrip(KEY)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun blankStopNameRejectsTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1", name = " "))
+
+        source.findTrip(KEY)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun blankParentStationNameRejectsTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1", parentStationId = "HSL:10", parentStationName = ""))
+
+        source.findTrip(KEY)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun nonFiniteOrOutOfRangeCoordinatesRejectTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1", latitude = Double.NaN))
+
+        source.findTrip(KEY)
+    }
+
+    @Test(expected = NetworkFailure.InvalidPayload::class)
+    fun outOfRangeLongitudeRejectsTheTrip() = runTest {
+        enqueueTrip(stop("HSL:1", longitude = 181.0))
+
+        source.findTrip(KEY)
+    }
+
     @Test(expected = NetworkFailure.Configuration::class)
     fun missingApiKeyFailsBeforeNetworkExecution() = runTest {
         ApolloVehicleTripRemoteSource(client, "").findTrip(KEY)
     }
 
-    private fun enqueueTrip(vararg stops: VehicleTripQuery.Stop) = client.enqueueTestResponse(
-        QUERY,
-        VehicleTripQuery.Data(VehicleTripQuery.FuzzyTrip(gtfsId = "HSL:trip", stops = stops.toList())),
-    )
+    private fun enqueueTrip(vararg stops: VehicleTripQuery.Stop, tripId: String = "HSL:trip") =
+        client.enqueueTestResponse(
+            QUERY,
+            VehicleTripQuery.Data(VehicleTripQuery.FuzzyTrip(gtfsId = tripId, stops = stops.toList())),
+        )
 
-    private fun stop(id: String, latitude: Double? = 60.17, parentStationId: String? = null) = VehicleTripQuery.Stop(
+    private fun stop(
+        id: String,
+        name: String = "Stop $id",
+        latitude: Double? = 60.17,
+        longitude: Double? = 24.94,
+        locationType: LocationType? = LocationType.STOP,
+        parentStationId: String? = null,
+        parentStationName: String? = parentStationId?.let { "Station $it" },
+    ) = VehicleTripQuery.Stop(
         gtfsId = id,
-        name = "Stop $id",
+        name = name,
         lat = latitude,
-        lon = 24.94,
-        locationType = LocationType.STOP,
+        lon = longitude,
+        locationType = locationType,
         routes = listOf(VehicleTripQuery.Route(TransitMode.SUBWAY)),
         parentStation = parentStationId?.let {
             VehicleTripQuery.ParentStation(
                 gtfsId = it,
-                name = "Station $it",
+                name = parentStationName ?: "Station $it",
                 lat = 60.17,
                 lon = 24.94,
                 locationType = LocationType.STATION,

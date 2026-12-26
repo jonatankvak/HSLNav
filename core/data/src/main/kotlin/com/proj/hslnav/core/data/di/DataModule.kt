@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.data.di
 
+import com.proj.hslnav.core.data.attribution.DataAttributionRepository
+import com.proj.hslnav.core.data.attribution.DefaultDataAttributionRepository
 import com.proj.hslnav.core.data.catalog.DefaultModeStopCatalogRepository
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.journey.DefaultJourneyRepository
@@ -56,4 +58,10 @@ abstract class DataModule {
     abstract fun bindLiveVehicleRepository(
         implementation: DefaultLiveVehicleRepository,
     ): LiveVehicleRepository
+
+    @Binds
+    @Singleton
+    abstract fun bindDataAttributionRepository(
+        implementation: DefaultDataAttributionRepository,
+    ): DataAttributionRepository
 }

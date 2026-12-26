@@ -166,14 +166,6 @@ tasks.register("verifyModuleBoundaries") {
                 }
             }
 
-        val forbiddenGroups = setOf(
-            "com.apollographql.apollo",
-            "com.apollographql.cache",
-            "androidx.room",
-        )
-        fun String.isForbiddenImplementationGroup(): Boolean =
-            forbiddenGroups.any { forbidden -> this == forbidden || startsWith("$forbidden.") }
-
         val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
         val encapsulationProjects = subprojects
             .filter { it.path.startsWith(":feature:") } +
@@ -190,30 +182,63 @@ tasks.register("verifyModuleBoundaries") {
                         if (isFeature && ":core:database" in resolvedProjects) add(":core:database")
                         if (":core:testing" in resolvedProjects) add(":core:testing")
                     }
-                    val leakedGroups = compileClasspath.resolvedModuleGroups()
-                        .filter(String::isForbiddenImplementationGroup)
-                        .sorted()
-                    val violations = forbiddenProjects + leakedGroups
-                    check(violations.isEmpty()) {
-                        "${targetProject.path} leaks forbidden implementation details onto ${compileClasspath.name}: " +
-                            violations.joinToString()
+                    check(forbiddenProjects.isEmpty()) {
+                        "${targetProject.path} leaks forbidden implementation projects onto ${compileClasspath.name}: " +
+                            forbiddenProjects.joinToString()
                     }
                 }
         }
 
         val singleOwnerGroups = mapOf(
+            "com.apollographql.apollo" to ":core:network",
+            "com.apollographql.cache" to ":core:network",
+            "androidx.room" to ":core:database",
+            "org.maplibre" to ":core:maps",
             "com.google.android.gms" to ":core:location",
             "org.eclipse.paho" to ":core:network",
         )
+        fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
+            this == ownedGroup || startsWith("$ownedGroup.")
+
         subprojects.forEach { subproject ->
             val forbiddenHere = singleOwnerGroups.filterValues { it != subproject.path }
+
+            // Check resolved production compile classpaths (catches direct implementation/api/compileOnly
+            // and any transitive api leaks across :app, :feature:*, and :core:*).
             subproject.configurations
                 .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
                 .forEach { compileClasspath ->
-                    val exposed = forbiddenHere.keys.intersect(compileClasspath.resolvedModuleGroups())
+                    val exposed = compileClasspath.resolvedModuleGroups()
+                        .mapNotNull { resolvedGroup ->
+                            forbiddenHere.entries
+                                .firstOrNull { (ownedGroup, _) -> resolvedGroup.matchesOwnedGroup(ownedGroup) }
+                                ?.let { (_, owner) -> resolvedGroup to owner }
+                        }
+                        .sortedBy { it.first }
                     check(exposed.isEmpty()) {
-                        "${subproject.path} exposes ${exposed.joinToString()} on ${compileClasspath.name}; " +
-                            "only ${exposed.joinToString { forbiddenHere.getValue(it) }} may use it."
+                        "${subproject.path} exposes ${exposed.joinToString { it.first }} on ${compileClasspath.name}; " +
+                            "only ${exposed.map { it.second }.distinct().joinToString()} may use it."
+                    }
+                }
+
+            // Also check direct production dependency declarations (including runtimeOnly) while
+            // leaving test/androidTest configurations exempt.
+            subproject.configurations
+                .filter { it.name.isProductionDependencyConfiguration() }
+                .forEach { config ->
+                    val directViolations = config.dependencies
+                        .withType(org.gradle.api.artifacts.ExternalModuleDependency::class.java)
+                        .mapNotNull { dependency ->
+                            val group = dependency.group ?: return@mapNotNull null
+                            forbiddenHere.entries
+                                .firstOrNull { (ownedGroup, _) -> group.matchesOwnedGroup(ownedGroup) }
+                                ?.let { (_, owner) -> group to owner }
+                        }
+                        .distinct()
+                        .sortedBy { it.first }
+                    check(directViolations.isEmpty()) {
+                        "${subproject.path} declares ${directViolations.joinToString { it.first }} in ${config.name}; " +
+                            "only ${directViolations.map { it.second }.distinct().joinToString()} may use it."
                     }
                 }
         }

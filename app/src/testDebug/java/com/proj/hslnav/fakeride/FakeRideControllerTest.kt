@@ -156,6 +156,28 @@ class FakeRideControllerTest {
         assertTrue(messages.last().startsWith("Found no matching vehicle"))
     }
 
+    @Test
+    fun targetingVehicleIdObservesOnlyThatVehicleDirectly() = runTest {
+        val targetId = LiveVehicleId(40, 999)
+        vehicles.followed.value = connected(liveVehicle(number = 999, latitude = 60.25, at = 5))
+
+        controller().start(FakeRideRequest(vehicleId = targetId))
+        runCurrent()
+
+        assertEquals(targetId, vehicles.followedId)
+        assertEquals(0, vehicles.nearbySubscriptions)
+        assertEquals(60.25, latitude)
+    }
+
+    @Test
+    fun gettingOffWhenNotOnAVehicleLogsAndLeavesLocationCleared() = runTest {
+        controller().getOff()
+        runCurrent()
+
+        assertNull(fakeLocation.fix.value)
+        assertEquals(listOf("Not on a vehicle."), messages)
+    }
+
     private fun TestScope.startedRide(nextStop: Int? = 1): FakeRideController {
         vehicles.nearby.value = connected(liveVehicle())
         vehicles.followed.value = connected(liveVehicle(latitude = 60.1, at = 1, nextStop = nextStop))
@@ -176,13 +198,18 @@ class FakeRideControllerTest {
     private fun connected(vararg vehicles: LiveVehicle) = LiveVehicles(isConnected = true, vehicles.toList())
 }
 
-private class FakeLiveVehicles : LiveVehicleRepository {
+internal class FakeLiveVehicles : LiveVehicleRepository {
     val nearby = MutableStateFlow(LiveVehicles(isConnected = false, emptyList()))
     val followed = MutableStateFlow(LiveVehicles(isConnected = false, emptyList()))
     var followedId: LiveVehicleId? = null
         private set
+    var nearbySubscriptions = 0
+        private set
 
-    override fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles> = nearby
+    override fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles> {
+        nearbySubscriptions += 1
+        return nearby
+    }
 
     override fun observeVehicle(id: LiveVehicleId): Flow<LiveVehicles> = followed.also { followedId = id }
 }

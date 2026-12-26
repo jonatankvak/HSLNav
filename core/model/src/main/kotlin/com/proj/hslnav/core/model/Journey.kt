@@ -19,8 +19,14 @@ data class JourneyVisitedStop(
     init {
         require(stopId.isNotBlank()) { "Stop ID must not be blank." }
         require(stopName.isNotBlank()) { "Stop name must not be blank." }
-        val hasParentId = !parentStationId.isNullOrBlank()
-        val hasParentName = !parentStationName.isNullOrBlank()
+        require(parentStationId == null || parentStationId.isNotBlank()) {
+            "Parent station ID must be null or not blank."
+        }
+        require(parentStationName == null || parentStationName.isNotBlank()) {
+            "Parent station name must be null or not blank."
+        }
+        val hasParentId = parentStationId != null
+        val hasParentName = parentStationName != null
         val hasParentPosition = parentStationPosition != null
         require((hasParentId == hasParentName) && (hasParentId == hasParentPosition)) {
             "Parent station fields must either all be provided or all be null."
@@ -78,5 +84,10 @@ data class Journey(
         require(finishedAtEpochMillis >= startedAtEpochMillis) {
             "Journey finish time must not precede start time."
         }
+    }
+
+    companion object {
+        val ChronologicalOrder: Comparator<Journey> =
+            compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id)
     }
 }

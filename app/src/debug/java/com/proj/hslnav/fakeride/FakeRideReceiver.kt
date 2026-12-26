@@ -13,30 +13,40 @@ class FakeRideReceiver : BroadcastReceiver() {
     @Inject lateinit var controller: FakeRideController
 
     override fun onReceive(context: Context, intent: Intent) {
-        when (intent.action) {
-            "START" -> start(intent)
-            "GET_OFF" -> controller.getOff()
-            "STOP" -> controller.stop()
-            else -> Log.w(TAG, "Unknown action ${intent.action}. Use START, GET_OFF or STOP.")
-        }
-    }
-
-    private fun start(intent: Intent) {
-        try {
-            controller.start(
-                FakeRideRequest.parse(
-                    vehicle = intent.getStringExtra("vehicle"),
-                    mode = intent.getStringExtra("mode"),
-                    route = intent.getStringExtra("route"),
-                    near = intent.getStringExtra("near"),
-                ),
-            )
-        } catch (invalid: IllegalArgumentException) {
-            Log.w(TAG, "${invalid.message}")
-        }
+        dispatchFakeRideAction(
+            controller = controller,
+            action = intent.action,
+            extra = intent::getStringExtra,
+            warn = { Log.w(TAG, it) },
+        )
     }
 
     private companion object {
         const val TAG = "FakeRide"
+    }
+}
+
+internal fun dispatchFakeRideAction(
+    controller: FakeRideController,
+    action: String?,
+    extra: (String) -> String? = { null },
+    warn: (String) -> Unit = {},
+) {
+    when (action) {
+        "START" -> try {
+            controller.start(
+                FakeRideRequest.parse(
+                    vehicle = extra("vehicle"),
+                    mode = extra("mode"),
+                    route = extra("route"),
+                    near = extra("near"),
+                ),
+            )
+        } catch (invalid: IllegalArgumentException) {
+            warn("${invalid.message}")
+        }
+        "GET_OFF" -> controller.getOff()
+        "STOP" -> controller.stop()
+        else -> warn("Unknown action $action. Use START, GET_OFF or STOP.")
     }
 }

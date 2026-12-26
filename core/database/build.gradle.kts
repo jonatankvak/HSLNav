@@ -26,6 +26,8 @@ android {
     }
 
     testOptions {
+        // Lets JVM tests construct framework exceptions such as android.database.SQLException.
+        unitTests.isReturnDefaultValues = true
         unitTests.all {
             it.systemProperty("room.schemaDir", file("schemas").absolutePath)
         }
@@ -44,4 +46,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
+    androidTestImplementation(libs.androidx.junit)
+    androidTestImplementation(libs.androidx.espresso.core)
+    androidTestImplementation(libs.kotlinx.coroutines.test)
 }

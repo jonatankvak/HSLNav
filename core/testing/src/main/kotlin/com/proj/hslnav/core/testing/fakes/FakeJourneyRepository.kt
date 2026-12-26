@@ -10,7 +10,7 @@ class FakeJourneyRepository(
     initialJourneys: List<Journey> = emptyList(),
 ) : JourneyRepository {
     private val lock = Any()
-    private val journeysFlow = MutableStateFlow(initialJourneys.sortedWith(JourneyOrder))
+    private val journeysFlow = MutableStateFlow(initialJourneys.sortedWith(Journey.ChronologicalOrder))
 
     @Volatile
     var saveFailure: Throwable? = null
@@ -28,7 +28,7 @@ class FakeJourneyRepository(
 
     fun setJourneys(journeys: List<Journey>) {
         synchronized(lock) {
-            journeysFlow.value = journeys.sortedWith(JourneyOrder)
+            journeysFlow.value = journeys.sortedWith(Journey.ChronologicalOrder)
         }
     }
 
@@ -48,7 +48,7 @@ class FakeJourneyRepository(
                 Result.failure(IllegalStateException("Journey ${journey.id} already exists."))
             else -> {
                 _savedJourneys += journey
-                journeysFlow.value = (current + journey).sortedWith(JourneyOrder)
+                journeysFlow.value = (current + journey).sortedWith(Journey.ChronologicalOrder)
                 Result.success(Unit)
             }
         }
@@ -63,10 +63,5 @@ class FakeJourneyRepository(
             journeysFlow.value = emptyList()
             Result.success(Unit)
         }
-    }
-
-    private companion object {
-        val JourneyOrder: Comparator<Journey> =
-            compareBy(Journey::startedAtEpochMillis, Journey::finishedAtEpochMillis, Journey::id)
     }
 }
