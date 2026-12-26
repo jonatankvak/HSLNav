@@ -13,6 +13,9 @@ class FakeLocationRepository(
     private val stateFlow = MutableStateFlow(initialState)
     private val refreshCalls = MutableStateFlow(0)
 
+    @Volatile
+    var precisePermissionGranted: Boolean = true
+
     val refreshCallCount: Int
         get() = refreshCalls.value
 
@@ -23,4 +26,6 @@ class FakeLocationRepository(
     override fun observeLocation(): Flow<LocationState> = stateFlow.asStateFlow()
 
     override fun refresh() = refreshCalls.update { it + 1 }
+
+    override fun hasPrecisePermission(): Boolean = precisePermissionGranted
 }
