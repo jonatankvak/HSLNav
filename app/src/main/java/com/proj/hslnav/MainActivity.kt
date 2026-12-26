@@ -33,7 +33,8 @@ class MainActivity : ComponentActivity() {
             ),
         )
         lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { ongoingJourney.keepRunning() }
+            // Returning from a permission dialog only resumes the activity.
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { ongoingJourney.keepRunning() }
         }
         window.isNavigationBarContrastEnforced = false
         setContent {

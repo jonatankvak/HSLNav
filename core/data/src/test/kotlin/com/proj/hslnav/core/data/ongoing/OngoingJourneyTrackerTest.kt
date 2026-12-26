@@ -10,6 +10,8 @@ import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -90,6 +92,84 @@ class OngoingJourneyTrackerTest {
         val journey = world.journeys.savedJourneys.single()
         assertEquals(listOf("4", "7"), journey.rides.map { it.vehicle?.routeName })
         assertEquals(listOf("S1", "S2", "S3", "S4", "S5", "S6", "S7"), journey.visitedStops.map { it.stopId })
+    }
+
+    @Test
+    fun aLongRideThatIsNotRecognizedDoesNotEndTheJourney() = runTest {
+        // 40 minutes by a vehicle that HSL's feed does not show, and then another tram.
+        val unseen = TestVehicle(
+            stopsEvery(spacing = 1_500, count = 20, prefix = "U", north = 2_000.0),
+            startSecond = tram.arrivesAt(4) + 120,
+        )
+        val next = TestVehicle(
+            stopsEvery(spacing = 400, count = 12, prefix = "N", north = 2_000.0),
+            startSecond = unseen.arrivesAt(16) + 300,
+            route = "9",
+            number = 3,
+        )
+        val onUnseen = unseen.passenger(boarding = 0, exit = 16)
+        val onNext = next.passenger(boarding = 0, exit = 4)
+        val world = world(
+            {
+                when {
+                    it < tram.arrivesAt(4) + 60 -> onTram(it)
+                    it < unseen.arrivesAt(16) + 60 -> onUnseen(it)
+                    else -> onNext(it)
+                }
+            },
+            tram,
+            next,
+        )
+        world.start()
+        world.goTo(unseen.arrivesAt(16) + 200)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+
+        world.goTo(next.arrivesAt(4) + 120)
+        world.finish()
+        assertEquals(listOf("4", "9"), world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName })
+        val rejected = checkNotNull(world.journey).rejected.map { it.reason }
+        assertTrue("$rejected", RideRejectionReason.NO_MATCHING_VEHICLE in rejected)
+    }
+
+    @Test
+    fun finishingIsNotUndoneByLeavingTheScreen() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        val screen = launch(start = CoroutineStart.UNDISPATCHED) { world.repository.finish() }
+        screen.cancel()
+        world.goTo(tram.arrivesAt(4) + 130)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(1, world.journeys.savedJourneys.size)
+    }
+
+    @Test
+    fun finishWorksRightAfterARestart() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 120)
+        world.killApp()
+
+        world.openApp(isTracking = false)
+        world.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.runAgain()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+    }
+
+    @Test
+    fun anAnsweredJourneyThatCannotBeSavedIsTriedAgain() = runTest {
+        val world = undecidedWorld()
+        world.finish()
+        world.journeys.saveFailure = IllegalStateException("disk full")
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+
+        world.journeys.saveFailure = null
+        world.runAgain()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
     }
 
     @Test

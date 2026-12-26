@@ -72,9 +72,9 @@ internal class OngoingJourneyWorld(
         openApp()
     }
 
-    fun openApp() {
+    fun openApp(isTracking: Boolean = true) {
         val dispatcher = StandardTestDispatcher(test.testScheduler)
-        val session = OngoingJourneySession(OngoingJourneySaver(store))
+        val session = OngoingJourneySession(OngoingJourneySaver(store, dispatcher))
         val verifier = OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher)
         repository = DefaultOngoingJourneyRepository(session, verifier, clock)
         tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock)
@@ -87,7 +87,7 @@ internal class OngoingJourneyWorld(
                     delay(5_000)
                 }
             }
-            tracker.run()
+            if (isTracking) tracker.run()
         }
         test.runCurrent()
     }

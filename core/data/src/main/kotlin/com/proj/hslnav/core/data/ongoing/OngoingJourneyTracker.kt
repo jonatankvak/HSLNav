@@ -45,12 +45,21 @@ class OngoingJourneyTracker @Inject internal constructor(
      * internet. In the last case [run] has to be called again later. Returns at once when it is
      * already running.
      */
-    suspend fun run() {
+    suspend fun run() = runOnce {
+        if (session.phase == OngoingJourneyPhase.TRACKING) track()
+        if (session.phase == OngoingJourneyPhase.VERIFYING) verifier.verify()
+    }
+
+    /** Like [run], but never records anything, so it needs no foreground service. */
+    suspend fun verify() = runOnce {
+        if (session.phase == OngoingJourneyPhase.VERIFYING) verifier.verify()
+    }
+
+    private suspend fun runOnce(block: suspend () -> Unit) {
         if (!running.tryLock()) return
         try {
             session.load()
-            if (session.phase == OngoingJourneyPhase.TRACKING) track()
-            if (session.phase == OngoingJourneyPhase.VERIFYING) verifier.verify()
+            block()
         } finally {
             running.unlock()
         }
@@ -77,9 +86,10 @@ class OngoingJourneyTracker @Inject internal constructor(
                 session.state.first { it.journeyOrNull?.phase != OngoingJourneyPhase.TRACKING }
             }
             session.saveSteps(monitor, awaited = followed.value, clock)
-            val matches = verifier.match() ?: break
-            followed.value = matches.vehiclesToFollow
-            onMatches(matches)
+            verifier.match()?.let { matches ->
+                followed.value = matches.vehiclesToFollow
+                onMatches(matches)
+            }
         }
         coroutineContext.cancelChildren()
     }
@@ -124,7 +134,8 @@ internal suspend fun OngoingJourneySession.saveSteps(
     clock: OngoingJourneyClock,
 ) = edit { log ->
     saver.flush(log.id)
-    if (monitor.update(awaited, clock.nowMillis())) saver.saveOfflinePeriods(log)
+    monitor.update(awaited, clock.nowMillis())
+    saver.saveOfflinePeriods(log)
     update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
 }
 

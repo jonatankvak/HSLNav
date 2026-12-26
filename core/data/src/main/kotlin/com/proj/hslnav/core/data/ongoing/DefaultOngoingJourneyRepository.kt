@@ -22,21 +22,28 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     }
 
     override suspend fun finish() {
+        session.load()
         session.edit { finishTracking(atMillis = clock.nowMillis()) }
     }
 
     override suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?) {
-        session.edit { log ->
+        session.load()
+        val isLastAnswer = session.edit { log ->
             val answer = VehicleAnswer(question, vehicleId)
             log.answers += answer
             saver.saveAnswer(log.id, answer)
             update { it.copy(questions = it.questions - question, rides = it.rides.withAnswers(log.answers)) }
+            val isLast = session.phase == OngoingJourneyPhase.ASKING &&
+                state.value.journeyOrNull?.questions.isNullOrEmpty()
+            // If accepting fails now, it is tried again like any other unverified journey.
+            if (isLast) update { it.copy(phase = OngoingJourneyPhase.VERIFYING) }
+            isLast
         }
-        val isWaitingForAnswers = session.phase == OngoingJourneyPhase.ASKING
-        if (isWaitingForAnswers && state.value.journeyOrNull?.questions.isNullOrEmpty()) verifier.acceptRides()
+        if (isLastAnswer == true) verifier.acceptRides()
     }
 
     override suspend fun dismiss() {
+        session.load()
         session.edit { if (session.phase == OngoingJourneyPhase.ENDED) delete() }
     }
 }

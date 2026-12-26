@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import android.util.Log
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.RideMatches
@@ -48,17 +49,33 @@ internal class OngoingJourneyVerifier internal constructor(
     // The location layer already drops fake locations where they are not allowed.
     private val matcher = RideMatcher(acceptsFakeLocations = false)
 
-    /** Matching takes longer the longer the journey is, so new data can still arrive meanwhile. */
+    /**
+     * Matching takes longer the longer the journey is, so new data can still arrive meanwhile.
+     * Returns null when there is nothing to match or matching failed.
+     */
     suspend fun match(): RideMatches? {
         val rideLog = session.edit { log -> log.toRideLog(clock.nowMillis()) } ?: return null
-        return withContext(dispatcher) { matcher.match(rideLog) }
+        return withContext(dispatcher) {
+            try {
+                matcher.match(rideLog)
+            } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
+                // A bug in matching must not stop the recording. The log can be matched again later.
+                Log.e("OngoingJourney", "Matching failed", failure)
+                null
+            }
+        }
     }
 
     /** Leaves the phase at [OngoingJourneyPhase.VERIFYING] while a **Pending Ride** needs the internet. */
     suspend fun verify() {
         val wanted = match()?.let { vehiclesToLookFor(it) }
         if (wanted != null) lookAgain(wanted)
-        val matches = match() ?: return
+        val matches = match()
+        if (matches == null) {
+            // Matching fails for this log every time, and it must not block the next journey forever.
+            if (isHoldOver()) session.edit { end(OngoingJourneyOutcome(null, emptyList())) }
+            return
+        }
         session.edit { publish(matches) }
         val isPending = matches.rides.any { it.status == RideStatus.PENDING }
         if (!isPending || isHoldOver()) acceptRides(matches)

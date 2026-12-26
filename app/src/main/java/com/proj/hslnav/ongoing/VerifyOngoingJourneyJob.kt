@@ -32,7 +32,7 @@ class VerifyOngoingJourneyJob : JobService() {
 
     override fun onStartJob(params: JobParameters): Boolean {
         scope.launch {
-            tracker.run()
+            tracker.verify()
             val isWaiting = repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING
             jobFinished(params, isWaiting)
         }

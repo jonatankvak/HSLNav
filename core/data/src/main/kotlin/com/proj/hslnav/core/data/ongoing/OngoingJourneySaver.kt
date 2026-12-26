@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
 import android.database.SQLException
+import android.util.Log
 import com.proj.hslnav.core.data.rides.OfflinePeriod
 import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
@@ -17,25 +18,46 @@ import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehiclePositionSource
 import com.proj.hslnav.core.model.VehicleTrip
+import java.time.DateTimeException
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 internal data class SavedOngoingJourney(val log: OngoingJourneyLog, val outcome: OngoingJourneyOutcome?)
 
 /**
  * Saves the **Ongoing Journey** in small steps. When saving fails, for example because the phone is
- * full, tracking goes on in memory and the same data is tried again with the next step. Not
- * thread-safe.
+ * full, tracking goes on in memory. Locations, vehicles and offline periods are tried again with the
+ * next step. Not thread-safe.
  */
-internal class OngoingJourneySaver @Inject constructor(private val store: OngoingJourneyStore) {
+internal class OngoingJourneySaver(
+    private val store: OngoingJourneyStore,
+    private val dispatcher: CoroutineDispatcher,
+) {
+    @Inject
+    constructor(store: OngoingJourneyStore) : this(store, Dispatchers.Default)
+
     private val unsavedFixes = mutableListOf<PlayerFix>()
     private val unsavedSightings = mutableListOf<LiveVehicle>()
     private val savedTrips = hashSetOf<Pair<String, LocalDate>>()
+    private var savedOfflinePeriods = emptyList<OfflinePeriod>()
 
-    suspend fun load(): SavedOngoingJourney? = store.load()?.let { stored ->
-        savedTrips.clear()
-        stored.trips.mapTo(savedTrips) { it.tripId to LocalDate.parse(it.serviceDate) }
-        SavedOngoingJourney(stored.toLog(), stored.info.outcome?.let(::decodeOutcome))
+    /** Skips what cannot be read, because failing here would close the app at every start. */
+    suspend fun load(): SavedOngoingJourney? {
+        val stored = try {
+            store.load()
+        } catch (failure: SQLException) {
+            Log.e("OngoingJourney", "The saved journey cannot be read", failure)
+            null
+        } ?: return null
+        return withContext(dispatcher) {
+            val outcome = stored.info.outcome?.let { text ->
+                readOrNull { decodeOutcome(text) } ?: OngoingJourneyOutcome(null, emptyList())
+            }
+            SavedOngoingJourney(stored.toLog(), outcome)
+        }
     }
 
     suspend fun create(log: OngoingJourneyLog) {
@@ -43,6 +65,7 @@ internal class OngoingJourneySaver @Inject constructor(private val store: Ongoin
         unsavedFixes.clear()
         unsavedSightings.clear()
         savedTrips.clear()
+        savedOfflinePeriods = emptyList()
     }
 
     fun add(fix: PlayerFix) {
@@ -72,11 +95,16 @@ internal class OngoingJourneySaver @Inject constructor(private val store: Ongoin
         }
     }
 
-    suspend fun saveOfflinePeriods(log: OngoingJourneyLog): Boolean = trySaving {
-        store.replaceOfflinePeriods(
-            journeyId = log.id,
-            periods = log.offlinePeriods.map { StoredOfflinePeriod(it.startedAtEpochMillis, it.endedAtEpochMillis) },
-        )
+    suspend fun saveOfflinePeriods(log: OngoingJourneyLog): Boolean {
+        val periods = log.offlinePeriods
+        if (periods == savedOfflinePeriods) return true
+        return trySaving {
+            store.replaceOfflinePeriods(
+                journeyId = log.id,
+                periods = periods.map { StoredOfflinePeriod(it.startedAtEpochMillis, it.endedAtEpochMillis) },
+            )
+            savedOfflinePeriods = periods
+        }
     }
 
     suspend fun saveAnswer(journeyId: String, answer: VehicleAnswer): Boolean = trySaving {
@@ -114,8 +142,9 @@ private fun OngoingJourneyLog.toInfo(outcome: OngoingJourneyOutcome?) = StoredOn
 
 private fun StoredOngoingJourney.toLog(): OngoingJourneyLog {
     val tripsByKey = trips.associate { trip ->
-        val serviceDate = LocalDate.parse(trip.serviceDate)
-        (trip.tripId to trip.serviceDate) to VehicleTrip(trip.tripId, serviceDate, decodeTripStops(trip.stops))
+        (trip.tripId to trip.serviceDate) to readOrNull {
+            VehicleTrip(trip.tripId, LocalDate.parse(trip.serviceDate), decodeTripStops(trip.stops))
+        }
     }
     return OngoingJourneyLog(
         id = info.id,
@@ -124,7 +153,9 @@ private fun StoredOngoingJourney.toLog(): OngoingJourneyLog {
         fixes = fixes.map {
             PlayerFix(GeoPoint(it.latitude, it.longitude), it.accuracyMeters, it.atEpochMillis, it.isFake)
         },
-        sightings = sightings.map { it.toLiveVehicle(tripsByKey[it.tripId to it.serviceDate]) },
+        sightings = sightings.mapNotNull { sighting ->
+            readOrNull { sighting.toLiveVehicle(tripsByKey[sighting.tripId to sighting.serviceDate]) }
+        },
         offlinePeriods = offlinePeriods.map { OfflinePeriod(it.startedAtEpochMillis, it.endedAtEpochMillis) },
         answers = answers.map { answer ->
             VehicleAnswer(
@@ -134,6 +165,15 @@ private fun StoredOngoingJourney.toLog(): OngoingJourneyLog {
             )
         },
     )
+}
+
+/** Null when another app version saved something this one does not know. */
+private inline fun <T> readOrNull(read: () -> T): T? = try {
+    read()
+} catch (_: IllegalArgumentException) {
+    null
+} catch (_: DateTimeException) {
+    null
 }
 
 private fun PlayerFix.toStored() = StoredPlayerFix(

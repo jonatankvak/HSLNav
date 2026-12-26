@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.flow.filterNotNull
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -67,11 +68,14 @@ class OngoingJourneyService : Service() {
         val updates = scope.launch {
             repository.state.map { it.journeyOrNull }.filterNotNull().collect(notifications::update)
         }
+        val fallback = scope.launch {
+            repository.state.first { it.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING }
+            // Finishes the job if the app is closed now, or if the phone is offline.
+            VerifyOngoingJourneyJob.schedule(this@OngoingJourneyService)
+        }
         tracker.run()
         updates.cancel()
-        if (repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING) {
-            VerifyOngoingJourneyJob.schedule(this)
-        }
+        fallback.cancel()
         ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
@@ -101,7 +105,7 @@ class OngoingJourneyService : Service() {
 
     companion object {
         internal const val ACTION_FINISH = "com.proj.hslnav.FINISH_JOURNEY"
-        private const val MAX_WAKE_LOCK_MILLIS = 6 * 60 * 60_000L
+        private const val MAX_WAKE_LOCK_MILLIS = 12 * 60 * 60_000L
 
         /** Call it only while the app is on screen and may use the location. */
         fun start(context: Context) {

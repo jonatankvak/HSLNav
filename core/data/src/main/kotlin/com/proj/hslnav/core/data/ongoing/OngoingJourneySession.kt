@@ -4,11 +4,13 @@ import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.RideStatus
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 /**
  * Holds the **Ongoing Journey** and its saved copy. Everything that reads or changes the log goes
@@ -23,24 +25,29 @@ internal class OngoingJourneySession @Inject constructor(private val saver: Ongo
     private val lock = Mutex()
     private var log: OngoingJourneyLog? = null
 
-    suspend fun load() = lock.withLock {
-        if (_state.value != OngoingJourneyState.Loading) return@withLock
+    suspend fun load() = uninterrupted {
+        if (_state.value != OngoingJourneyState.Loading) return@uninterrupted
         val saved = saver.load()
         log = saved?.log
         _state.value = saved?.let { OngoingJourneyState.Active(it.toOngoingJourney()) } ?: OngoingJourneyState.None
     }
 
     /** Fails when it cannot be saved, because then it would be lost with the app. */
-    suspend fun begin(new: OngoingJourneyLog) = lock.withLock {
-        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@withLock
+    suspend fun begin(new: OngoingJourneyLog) = uninterrupted {
+        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@uninterrupted
         saver.create(new)
         log = new
         _state.value = OngoingJourneyState.Active(SavedOngoingJourney(new, outcome = null).toOngoingJourney())
     }
 
     /** Runs [block] with the current log, or returns null when there is no **Ongoing Journey**. */
-    suspend fun <T> edit(block: suspend Editor.(OngoingJourneyLog) -> T): T? = lock.withLock {
+    suspend fun <T> edit(block: suspend Editor.(OngoingJourneyLog) -> T): T? = uninterrupted {
         log?.let { Editor(it).block(it) }
+    }
+
+    /** Leaving the screen must not stop a change halfway, with only a part of it saved. */
+    private suspend fun <T> uninterrupted(block: suspend () -> T): T = lock.withLock {
+        withContext(NonCancellable) { block() }
     }
 
     inner class Editor(private val current: OngoingJourneyLog) {
