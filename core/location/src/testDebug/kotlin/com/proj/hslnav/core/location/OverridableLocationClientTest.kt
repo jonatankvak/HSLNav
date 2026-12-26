@@ -22,13 +22,14 @@ class OverridableLocationClientTest {
 
     @Test
     fun fakeFixesReplaceTheRealLocationUntilCleared() = runTest {
-        val latitudes = mutableListOf<Double>()
+        val readings = mutableListOf<LocationClientEvent.Reading>()
         backgroundScope.launch {
             OverridableLocationClient(realClient, fakeLocation).locationUpdates()
-                .collect { latitudes += (it as LocationClientEvent.Reading).latitude }
+                .collect { readings += it as LocationClientEvent.Reading }
         }
         runCurrent()
-        assertEquals(listOf(REAL_LATITUDE), latitudes)
+        assertEquals(listOf(REAL_LATITUDE), readings.map { it.latitude })
+        assertEquals(listOf(false), readings.map { it.isMock })
 
         fakeLocation.set(fix(60.1))
         runCurrent()
@@ -38,7 +39,8 @@ class OverridableLocationClientTest {
         fakeLocation.clear()
         runCurrent()
 
-        assertEquals(listOf(REAL_LATITUDE, 60.1, 60.2, REAL_LATITUDE), latitudes)
+        assertEquals(listOf(REAL_LATITUDE, 60.1, 60.2, REAL_LATITUDE), readings.map { it.latitude })
+        assertEquals(listOf(false, true, true, false), readings.map { it.isMock })
         assertEquals(1, realClient.activeRequests)
     }
 

@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.location.internal
 
 import android.location.Location
+import android.os.Build
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.google.android.gms.common.ConnectionResult
 import com.google.android.gms.location.FusedLocationProviderClient
@@ -77,24 +78,74 @@ class FusedLocationClientTest {
         assertSame(fused.requestedCallback, fused.removedCallback)
     }
 
+    @Test
+    fun otherSynchronousRequestFailuresBecomeClientExceptions() {
+        fused.onRequest = { throw IllegalStateException("binder failed") }
+
+        assertTrue(availableClient().failure() is LocationClientException)
+    }
+
+    @Test
+    fun batchedLocationResultsAreAllDeliveredUpToBufferCapacity() {
+        fused.registration.setResult(null)
+        val batch = (1..10).map { index ->
+            location(accuracyMeters = 5f, timestampMillis = index * 1_000L)
+        }
+        fused.onRequest = { callback ->
+            callback.onLocationResult(LocationResult.create(batch))
+        }
+
+        val updates = runBlocking {
+            withTimeout(TIMEOUT_MILLIS) { availableClient().locationUpdates().take(11).toList() }
+        }
+        val readings = updates.filterIsInstance<LocationClientEvent.Reading>()
+
+        assertEquals(10, readings.size)
+        assertEquals((1..10).map { it * 1_000L }, readings.map { it.timestampMillis })
+    }
+
+    @Test
+    fun mockLocationSetsIsMockFlagOnReading() {
+        fused.registration.setResult(null)
+        val mockLocation = location(accuracyMeters = 5f).apply {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                isMock = true
+            } else {
+                @Suppress("DEPRECATION")
+                val setMock = Location::class.java.getMethod("setIsFromMockProvider", Boolean::class.javaPrimitiveType)
+                setMock.invoke(this, true)
+            }
+        }
+        fused.onRequest = { callback ->
+            callback.onLocationResult(LocationResult.create(listOf(mockLocation)))
+        }
+
+        val updates = runBlocking {
+            withTimeout(TIMEOUT_MILLIS) { availableClient().locationUpdates().take(2).toList() }
+        }
+
+        assertTrue(reading(accuracyMeters = 5f, isMock = true) in updates)
+    }
+
     private fun availableClient() = FusedLocationClient(fused.client) { ConnectionResult.SUCCESS }
 
     private fun FusedLocationClient.failure(): Throwable? = runCatching {
         runBlocking { withTimeout(TIMEOUT_MILLIS) { locationUpdates().first() } }
     }.exceptionOrNull()
 
-    private fun location(accuracyMeters: Float?) = Location("test").apply {
+    private fun location(accuracyMeters: Float?, timestampMillis: Long = 1_000L) = Location("test").apply {
         latitude = 60.17
         longitude = 24.94
-        time = 1_000L
+        time = timestampMillis
         accuracyMeters?.let { accuracy = it }
     }
 
-    private fun reading(accuracyMeters: Float?) = LocationClientEvent.Reading(
+    private fun reading(accuracyMeters: Float?, isMock: Boolean = false) = LocationClientEvent.Reading(
         latitude = 60.17,
         longitude = 24.94,
         accuracyMeters = accuracyMeters,
         timestampMillis = 1_000L,
+        isMock = isMock,
     )
 
     private companion object {

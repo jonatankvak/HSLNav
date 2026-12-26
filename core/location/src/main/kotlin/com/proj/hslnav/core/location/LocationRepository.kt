@@ -11,9 +11,13 @@ interface LocationRepository {
     fun observeLocation(): Flow<LocationState>
 
     /**
-     * Re-checks location access and restarts updates for active collectors. Call it after a
-     * permission result and on every resume, because access changes are not observed.
+     * Re-checks location access and updates active collectors when permission, precision, or
+     * provider state changed, or after a client failure. An already-healthy stream is left running
+     * undisturbed. Call it after a permission result and on resume.
      * The last fix stays current until a new one arrives or location becomes unavailable.
      */
     fun refresh()
+
+    /** True when precise (`ACCESS_FINE_LOCATION`) access is currently granted. */
+    fun hasPrecisePermission(): Boolean = true
 }

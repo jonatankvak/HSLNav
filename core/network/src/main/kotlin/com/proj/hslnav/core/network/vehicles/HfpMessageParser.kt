@@ -47,7 +47,13 @@ private data class HfpPosition(
 internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePosition? = try {
     val levels = topic.split('/')
     require(levels.size > NEXT_STOP_LEVEL) { "The topic is too short." }
+    val operatorId = levels[OPERATOR_LEVEL].toInt()
+    val vehicleNumber = levels[VEHICLE_LEVEL].toInt()
+    require(operatorId >= 0) { "Operator ID must be non-negative." }
+    require(vehicleNumber >= 0) { "Vehicle number must be non-negative." }
     val message = hfpJson.decodeFromString<HfpMessage>(payload).position
+    require(message.routeName.isNotBlank()) { "Route name must not be blank." }
+    require(message.routeId.isNotBlank()) { "Route ID must not be blank." }
     val source = message.source.toPositionSource()
     val latitude = message.latitude?.takeIf { it in -90.0..90.0 }
     val longitude = message.longitude?.takeIf { it in -180.0..180.0 }
@@ -57,7 +63,7 @@ internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePos
         val recordedAt = Instant.parse(message.recordedAt)
         NetworkVehiclePosition(
             // The payload names the operator running the trip, which can differ from the vehicle's owner.
-            vehicleId = NetworkVehicleId(levels[OPERATOR_LEVEL].toInt(), levels[VEHICLE_LEVEL].toInt()),
+            vehicleId = NetworkVehicleId(operatorId, vehicleNumber),
             mode = levels[MODE_LEVEL].toTransitMode(),
             routeName = message.routeName,
             tripKey = message.toTripKey(recordedAt),
@@ -73,6 +79,8 @@ internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePos
     // Includes SerializationException and NumberFormatException.
     null
 } catch (_: DateTimeException) {
+    null
+} catch (_: ArithmeticException) {
     null
 }
 

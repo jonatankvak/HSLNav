@@ -116,7 +116,12 @@ class HfpMessageParserTest {
         assertNull("unknown source", parse(source = "N/A"))
         assertNull("bad direction", parse(direction = "3"))
         assertNull("bad timestamp", parse(recordedAt = "yesterday"))
+        assertNull("extreme timestamp overflow", parse(recordedAt = "+1000000000-01-01T00:00:00Z"))
         assertNull("bad start", parse(start = "25:99"))
+        assertNull("blank routeId", parse(route = "   "))
+        assertNull("blank routeName", parse(routeName = " "))
+        assertNull("negative operatorId", parse(topicOperator = "-1"))
+        assertNull("negative vehicleNumber", parse(topicVehicle = "-7"))
         assertNull("not JSON", parseHfpPosition(TOPIC_PREFIX, "{"))
         assertNull("other event", parseHfpPosition(TOPIC_PREFIX, """{"DOO":{"desi":"3"}}"""))
     }
@@ -127,8 +132,10 @@ class HfpMessageParserTest {
     private fun parse(
         mode: String = "bus",
         topicOperator: String = "0018",
+        topicVehicle: String = "00007",
         payloadOperator: Int = 18,
         route: String = "2550",
+        routeName: String = "550",
         direction: String = "1",
         nextStop: String = "1130106",
         latitude: String = "60.17",
@@ -136,10 +143,11 @@ class HfpMessageParserTest {
         start: String = "12:00",
         recordedAt: String = "2026-12-23T10:05:00Z",
     ) = parseHfpPosition(
-        topic = "$TOPIC_PREFIX/$mode/$topicOperator/00007/$route/$direction/Malmi/$start/$nextStop/2/60;24/19/73/44",
-        payload = """{"VP":{"desi":"550","dir":"$direction","oper":$payloadOperator,"veh":7,"tst":"$recordedAt",""" +
-            """"lat":$latitude,"long":24.93,"oday":"2026-12-23","start":"$start","loc":"$source",""" +
-            """"stop":null,"route":"$route"}}""",
+        topic = "$TOPIC_PREFIX/$mode/$topicOperator/$topicVehicle/" +
+            "$route/$direction/Malmi/$start/$nextStop/2/60;24/19/73/44",
+        payload = """{"VP":{"desi":"$routeName","dir":"$direction","oper":$payloadOperator,"veh":7,""" +
+            """"tst":"$recordedAt","lat":$latitude,"long":24.93,"oday":"2026-12-23","start":"$start",""" +
+            """"loc":"$source","stop":null,"route":"$route"}}""",
     )
 
     private companion object {
