@@ -112,6 +112,23 @@ class ExploreViewModelLocationTest {
     }
 
     @Test
+    fun firstUserFixNearHelsinkiCenter_isNotDroppedWhileInitialLoadRuns() = runTest(testDispatcher) {
+        val locationRepository = FakeLocationRepository()
+        val repository = SlowNearbyTransitRepository(delayMillis = 8_000)
+        val viewModel = createViewModel(repository, locationRepository)
+        subscribeUiState(viewModel)
+        advanceTimeBy(1_000)
+
+        // About 330 m north of HelsinkiCenter (< 800 m search radius, >= 100 m reload distance).
+        val kamppiFix = HelsinkiCenter.copy(latitude = HelsinkiCenter.latitude + 0.003)
+        locationRepository.setState(fixAt(kamppiFix))
+        advanceUntilIdle()
+
+        assertEquals(kamppiFix.latitude, repository.lastLoadedLatitude, 0.00001)
+        assertEquals(1, repository.finishedLoads)
+    }
+
+    @Test
     fun fixesDuringASlowLoad_letItFinishAndThenReloadForTheNewPosition() = runTest(testDispatcher) {
         val start = HelsinkiCenter
         val locationRepository = FakeLocationRepository(fixAt(start))

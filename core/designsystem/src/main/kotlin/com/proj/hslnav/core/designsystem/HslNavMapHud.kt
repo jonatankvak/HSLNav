@@ -7,15 +7,19 @@ import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.LocalIndication
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.indication
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -24,13 +28,15 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.getValue
+import androidx.compose.runtime.State
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -55,27 +61,75 @@ fun HslNavMapOverlayPill(
     onClick: (() -> Unit)? = null,
     content: @Composable RowScope.() -> Unit,
 ) {
-    val colors = HslNavTheme.colors
     val shape = RoundedCornerShape(HslNavDimens.RadiusPill)
 
-    val clickModifier = if (onClick != null) {
-        Modifier
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
+    if (onClick != null) {
+        val interactionSource = remember { MutableInteractionSource() }
+        Box(
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = HslNavDimens.MinTouchTarget,
+                    minHeight = HslNavDimens.MinTouchTarget,
+                )
+                .clickable(
+                    interactionSource = interactionSource,
+                    indication = null,
+                    role = Role.Button,
+                    onClick = onClick,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            MapOverlayPillSurface(
+                shape = shape,
+                containerColor = containerColor,
+                contentColor = contentColor,
+                borderColor = borderColor,
+                contentPadding = contentPadding,
+                interactionSource = interactionSource,
+                content = content,
+            )
+        }
+    } else {
+        MapOverlayPillSurface(
+            modifier = modifier,
+            shape = shape,
+            containerColor = containerColor,
+            contentColor = contentColor,
+            borderColor = borderColor,
+            contentPadding = contentPadding,
+            content = content,
+        )
+    }
+}
+
+@Composable
+private fun MapOverlayPillSurface(
+    shape: Shape,
+    containerColor: Color,
+    contentColor: Color,
+    borderColor: Color,
+    contentPadding: PaddingValues,
+    modifier: Modifier = Modifier,
+    interactionSource: MutableInteractionSource? = null,
+    content: @Composable RowScope.() -> Unit,
+) {
+    val colors = HslNavTheme.colors
+    val indicationModifier = if (interactionSource != null) {
+        Modifier.indication(
+            interactionSource = interactionSource,
+            indication = LocalIndication.current,
+        )
     } else {
         Modifier
     }
-
     Surface(
         modifier = modifier
-            .then(if (onClick != null) Modifier.minimumInteractiveComponentSize() else Modifier)
             .padding(bottom = HslNavDimens.TactileLip)
             .tactileOffsetShadow(
                 offsetY = HslNavDimens.TactileLip,
                 cornerRadius = HslNavDimens.RadiusPill,
                 color = colors.borderStrong,
-            )
-            .then(clickModifier),
+            ),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
@@ -84,7 +138,9 @@ fun HslNavMapOverlayPill(
         shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(contentPadding),
+            modifier = Modifier
+                .then(indicationModifier)
+                .padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
             content = content,
@@ -190,7 +246,8 @@ fun HslNavRecenterFab(
 }
 
 /**
- * Pulsing Live Coral recording indicator (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion.
+ * Pulsing Live Coral recording indicator (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion and
+ * defers infinite animation reads to `graphicsLayer` so the pill avoids per-frame recomposition.
  */
 @Composable
 fun HslNavLiveRecordingPill(
@@ -201,9 +258,9 @@ fun HslNavLiveRecordingPill(
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
-    val dotAlpha = if (pulsing && !reducedMotion) {
+    val dotAlphaState: State<Float> = if (pulsing && !reducedMotion) {
         val transition = rememberInfiniteTransition(label = "HslNavLiveDotPulse")
-        val animatedAlpha by transition.animateFloat(
+        transition.animateFloat(
             initialValue = 1f,
             targetValue = 0.35f,
             animationSpec = infiniteRepeatable(
@@ -215,9 +272,8 @@ fun HslNavLiveRecordingPill(
             ),
             label = "HslNavLiveDotAlpha",
         )
-        animatedAlpha
     } else {
-        1f
+        remember { mutableFloatStateOf(1f) }
     }
 
     HslNavMapOverlayPill(
@@ -236,14 +292,14 @@ fun HslNavLiveRecordingPill(
             Box(
                 modifier = Modifier
                     .size(16.dp)
-                    .graphicsLayer { alpha = dotAlpha * 0.3f }
+                    .graphicsLayer { alpha = dotAlphaState.value * 0.3f }
                     .clip(CircleShape)
                     .background(colors.live),
             )
             Box(
                 modifier = Modifier
                     .size(HslNavDimens.LiveDotSize)
-                    .graphicsLayer { alpha = dotAlpha }
+                    .graphicsLayer { alpha = dotAlphaState.value }
                     .clip(CircleShape)
                     .background(colors.live),
             )

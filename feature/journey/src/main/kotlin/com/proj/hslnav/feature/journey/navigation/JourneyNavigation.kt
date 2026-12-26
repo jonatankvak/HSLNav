@@ -54,6 +54,7 @@ fun NavGraphBuilder.journeyDestinations(
             onDiscard = { navController.popBackStack<StartJourneyDestination>(inclusive = false) },
             onShowReveal = { journeyId ->
                 navController.navigate(JourneyRevealDestination(journeyId)) {
+                    launchSingleTop = true
                     popUpTo<StartJourneyDestination> { inclusive = true }
                 }
             },

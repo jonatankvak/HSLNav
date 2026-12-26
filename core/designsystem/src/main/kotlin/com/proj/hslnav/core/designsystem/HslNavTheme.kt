@@ -258,7 +258,11 @@ fun HslNavTheme(
     colors: HslNavColors = HelsinkiStreetTactileColors,
     content: @Composable () -> Unit,
 ) {
-    CompositionLocalProvider(LocalHslNavColors provides colors) {
+    val reducedMotionEnabled = observeSystemReducedMotionEnabled()
+    CompositionLocalProvider(
+        LocalHslNavColors provides colors,
+        LocalReducedMotionEnabled provides reducedMotionEnabled,
+    ) {
         MaterialTheme(
             colorScheme = hslNavLightColorScheme(colors),
             typography = HslNavTypography,

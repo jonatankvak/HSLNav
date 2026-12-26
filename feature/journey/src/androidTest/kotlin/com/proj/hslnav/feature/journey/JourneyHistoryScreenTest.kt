@@ -24,6 +24,7 @@ class JourneyHistoryScreenTest {
 
     private var uiState: JourneyHistoryUiState by mutableStateOf(JourneyHistoryUiState.Content(emptyList()))
     private var isStarted = false
+    private var isRetried = false
 
     @Test
     fun emptyHistory_canStartAJourney() {
@@ -66,11 +67,19 @@ class JourneyHistoryScreenTest {
         uiState = JourneyHistoryUiState.Error
         showScreen()
 
-        composeRule.onNodeWithText("Your journeys could not be loaded. Open this tab again to retry.")
+        composeRule.onNodeWithText("Your journeys could not be loaded. Please try again.")
             .assertIsDisplayed()
+        composeRule.onNodeWithText("Retry").assertHeightIsAtLeast(48.dp).performClick()
+        assertTrue(isRetried)
     }
 
     private fun showScreen() = composeRule.setContent {
-        HslNavTheme { JourneyHistoryScreen(uiState, onStartJourney = { isStarted = true }) }
+        HslNavTheme {
+            JourneyHistoryScreen(
+                uiState = uiState,
+                onStartJourney = { isStarted = true },
+                onRetry = { isRetried = true },
+            )
+        }
     }
 }

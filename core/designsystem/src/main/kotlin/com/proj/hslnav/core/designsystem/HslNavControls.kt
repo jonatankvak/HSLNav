@@ -15,12 +15,12 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,17 +28,20 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
@@ -47,7 +50,10 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.constrainHeight
+import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
 
 /**
@@ -74,19 +80,17 @@ fun HslNavPrimaryButton(
     val isPressedActive = pressed && enabled
 
     val palette = resolveButtonPalette(colors = colors, variant = variant)
-    val animatedLipHeight by animateDpAsState(
+    val animatedLipHeightState = animateDpAsState(
         targetValue = if (isPressedActive || !enabled) 0.dp else HslNavDimens.TactileLip,
         animationSpec = buttonLipAnimationSpec(isPressedActive, reducedMotion),
         label = "HslNavPrimaryButtonLip",
     )
-    // The release spring can overshoot, but padding cannot be negative.
-    val lipHeight = animatedLipHeight.coerceIn(0.dp, HslNavDimens.TactileLip)
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (isPressedActive && !reducedMotion) HslNavMotion.PressScale else 1f,
         animationSpec = buttonPressAnimationSpec(isPressedActive),
         label = "HslNavPrimaryButtonScale",
     )
-    val faceColor by animateColorAsState(
+    val faceColorState = animateColorAsState(
         targetValue = palette.resolveFaceColor(
             enabled = enabled,
             pressed = isPressedActive,
@@ -102,10 +106,22 @@ fun HslNavPrimaryButton(
     Box(
         modifier = modifier
             .graphicsLayer {
+                val scale = scaleState.value
                 scaleX = scale
                 scaleY = scale
             }
-            .padding(top = HslNavDimens.TactileLip - lipHeight)
+            .layout { measurable, constraints ->
+                // The release spring can overshoot, so clamp lip height to valid padding bounds.
+                val lipHeight = animatedLipHeightState.value.coerceIn(0.dp, HslNavDimens.TactileLip)
+                val topPx = (HslNavDimens.TactileLip - lipHeight).roundToPx()
+                val placeable = measurable.measure(constraints.offset(vertical = -topPx))
+                layout(
+                    width = placeable.width,
+                    height = constraints.constrainHeight(placeable.height + topPx),
+                ) {
+                    placeable.placeRelative(0, topPx)
+                }
+            }
             .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
             .clip(outerShape)
             .background(if (enabled) palette.lip else colors.surfaceSubtle)
@@ -124,16 +140,27 @@ fun HslNavPrimaryButton(
                     onClick()
                 },
             )
-            .padding(
-                start = HslNavDimens.BorderStrong,
-                end = HslNavDimens.BorderStrong,
-                top = HslNavDimens.BorderStrong,
-                bottom = HslNavDimens.BorderStrong + lipHeight,
-            ),
+            .layout { measurable, constraints ->
+                val lipHeight = animatedLipHeightState.value.coerceIn(0.dp, HslNavDimens.TactileLip)
+                val borderPx = HslNavDimens.BorderStrong.roundToPx()
+                val bottomPx = (HslNavDimens.BorderStrong + lipHeight).roundToPx()
+                val placeable = measurable.measure(
+                    constraints.offset(
+                        horizontal = -borderPx * 2,
+                        vertical = -(borderPx + bottomPx),
+                    ),
+                )
+                layout(
+                    width = constraints.constrainWidth(placeable.width + borderPx * 2),
+                    height = constraints.constrainHeight(placeable.height + borderPx + bottomPx),
+                ) {
+                    placeable.placeRelative(borderPx, borderPx)
+                }
+            },
     ) {
         PrimaryButtonFaceRow(
             text = text,
-            faceColor = faceColor,
+            faceColorProvider = { faceColorState.value },
             contentColor = resolvedContentColor,
             shape = innerShape,
             leadingIcon = leadingIcon,
@@ -145,7 +172,7 @@ fun HslNavPrimaryButton(
 @Composable
 private fun PrimaryButtonFaceRow(
     text: String,
-    faceColor: Color,
+    faceColorProvider: () -> Color,
     contentColor: Color,
     shape: RoundedCornerShape,
     leadingIcon: ImageVector?,
@@ -156,7 +183,7 @@ private fun PrimaryButtonFaceRow(
             .fillMaxWidth()
             .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget - HslNavDimens.TactileLip)
             .clip(shape)
-            .background(faceColor)
+            .drawBehind { drawRect(faceColorProvider()) }
             .padding(horizontal = HslNavDimens.Space20, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
@@ -259,7 +286,7 @@ fun HslNavSecondaryButton(
     val interactionSource = remember { MutableInteractionSource() }
     val pressed by interactionSource.collectIsPressedAsState()
 
-    val scale by animateFloatAsState(
+    val scaleState = animateFloatAsState(
         targetValue = if (pressed && enabled && !reducedMotion) HslNavMotion.PressScale else 1f,
         animationSpec = HslNavMotion.tactilePressSpring(),
         label = "HslNavSecondaryButtonScale",
@@ -274,6 +301,7 @@ fun HslNavSecondaryButton(
         },
         modifier = modifier
             .graphicsLayer {
+                val scale = scaleState.value
                 scaleX = scale
                 scaleY = scale
             }
@@ -346,6 +374,8 @@ fun HslNavXpPill(
 
 /**
  * Checkbox used to keep or drop stops in Journey Review.
+ * When interactive ([onCheckedChange] != null), the full `48.dp × 48.dp` touch target is toggleable
+ * while the centered visual indicator remains `22.dp × 22.dp`.
  */
 @Composable
 fun HslNavCheckbox(
@@ -369,23 +399,51 @@ fun HslNavCheckbox(
         label = "HslNavCheckboxBorder",
     )
 
-    val toggleModifier = if (onCheckedChange != null) {
-        Modifier
-            .minimumInteractiveComponentSize()
-            .toggleable(
-                value = checked,
-                enabled = enabled,
-                role = Role.Checkbox,
-                onValueChange = onCheckedChange,
+    if (onCheckedChange != null) {
+        Box(
+            modifier = modifier
+                .defaultMinSize(
+                    minWidth = HslNavDimens.MinTouchTarget,
+                    minHeight = HslNavDimens.MinTouchTarget,
+                )
+                .clip(CircleShape)
+                .toggleable(
+                    value = checked,
+                    enabled = enabled,
+                    role = Role.Checkbox,
+                    onValueChange = onCheckedChange,
+                ),
+            contentAlignment = Alignment.Center,
+        ) {
+            CheckboxVisualBox(
+                checked = checked,
+                fillColor = fillColor,
+                borderColor = borderColor,
+                checkTint = colors.onAction,
             )
+        }
     } else {
-        Modifier
+        CheckboxVisualBox(
+            checked = checked,
+            fillColor = fillColor,
+            borderColor = borderColor,
+            checkTint = colors.onAction,
+            modifier = modifier,
+        )
     }
-    val boxShape = RoundedCornerShape(HslNavDimens.RadiusCheckbox)
+}
 
+@Composable
+private fun CheckboxVisualBox(
+    checked: Boolean,
+    fillColor: Color,
+    borderColor: Color,
+    checkTint: Color,
+    modifier: Modifier = Modifier,
+) {
+    val boxShape = RoundedCornerShape(HslNavDimens.RadiusCheckbox)
     Box(
         modifier = modifier
-            .then(toggleModifier)
             .size(HslNavDimens.CheckboxVisualSize)
             .clip(boxShape)
             .background(fillColor)
@@ -401,7 +459,7 @@ fun HslNavCheckbox(
                 imageVector = HslNavIcons.Check,
                 contentDescription = null,
                 modifier = Modifier.size(14.dp),
-                tint = colors.onAction,
+                tint = checkTint,
             )
         }
     }
@@ -409,7 +467,8 @@ fun HslNavCheckbox(
 
 /**
  * Tactile progress bar with warm stone track, crisp ink outline, and customizable fill color
- * (`action` Tram Green or `reward` Gold). [progress] is clamped to `0..1`.
+ * (`action` Tram Green or `reward` Gold). [progress] is clamped to `0..1` and animated in the draw
+ * phase to avoid per-frame recomposition.
  */
 @Composable
 fun HslNavProgressBar(
@@ -422,7 +481,7 @@ fun HslNavProgressBar(
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val clampedProgress = progress.coerceIn(0f, 1f)
-    val displayedProgress by animateFloatAsState(
+    val displayedProgressState = animateFloatAsState(
         targetValue = clampedProgress,
         animationSpec = if (animate && !reducedMotion) {
             HslNavMotion.snappyTransitionSpring()
@@ -438,6 +497,17 @@ fun HslNavProgressBar(
             .height(height)
             .clip(CircleShape)
             .background(colors.surfaceSubtle)
+            .drawBehind {
+                val fraction = displayedProgressState.value.coerceIn(0f, 1f)
+                if (fraction > 0f) {
+                    val radius = size.height / 2f
+                    drawRoundRect(
+                        color = fillColor,
+                        size = Size(width = size.width * fraction, height = size.height),
+                        cornerRadius = CornerRadius(x = radius, y = radius),
+                    )
+                }
+            }
             .border(width = HslNavDimens.Hairline, color = colors.borderStrong, shape = CircleShape)
             .semantics {
                 progressBarRangeInfo = ProgressBarRangeInfo(
@@ -445,17 +515,7 @@ fun HslNavProgressBar(
                     range = 0f..1f,
                 )
             },
-    ) {
-        if (displayedProgress > 0f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth(fraction = displayedProgress)
-                    .fillMaxHeight()
-                    .clip(CircleShape)
-                    .background(fillColor),
-            )
-        }
-    }
+    )
 }
 
 /**
@@ -513,7 +573,8 @@ fun HslNavFilterChip(
         modifier = modifier
             .defaultMinSize(minWidth = HslNavDimens.MinTouchTarget, minHeight = HslNavDimens.MinTouchTarget)
             .clip(CircleShape)
-            .clickable(
+            .selectable(
+                selected = selected,
                 role = Role.Button,
                 onClick = {
                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)

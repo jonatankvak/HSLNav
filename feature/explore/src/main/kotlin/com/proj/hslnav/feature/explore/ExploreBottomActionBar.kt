@@ -21,6 +21,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -206,7 +207,8 @@ private fun SelectedStopCard(
                     .size(36.dp)
                     .clip(RoundedCornerShape(10.dp))
                     .background(modeColors.fill)
-                    .border(HslNavDimens.BorderStrong, colors.borderStrong, RoundedCornerShape(10.dp)),
+                    .border(HslNavDimens.BorderStrong, colors.borderStrong, RoundedCornerShape(10.dp))
+                    .clearAndSetSemantics {},
                 contentAlignment = Alignment.Center,
             ) {
                 Text(

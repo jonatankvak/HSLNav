@@ -1,13 +1,14 @@
 package com.proj.hslnav.feature.journey
 
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.geometry.lerp
@@ -40,33 +41,69 @@ internal fun JourneyPathMap(
 ) {
     val colors = HslNavTheme.colors
     val shape = RoundedCornerShape(HslNavDimens.RadiusCard)
-    Canvas(
+
+    Spacer(
         modifier = modifier
             .height(180.dp)
             .background(colors.surface, shape)
             .border(HslNavDimens.BorderStrong, colors.borderStrong, shape)
             .padding(HslNavDimens.Space24)
-            .semantics { contentDescription = "Journey path with ${stops.size} stops" },
-    ) {
-        val toOffset = fitInside(path, size)
-        val points = path.map(toOffset)
-        val tip = drawTrail(points, pathFraction(), colors)
-        stops.forEachIndexed { index, stop ->
-            drawStop(stop, toOffset(stop.position), stopScale(index), colors)
-        }
-        if (showPosition) {
-            drawCircle(colors.surface, radius = 9.dp.toPx(), center = tip)
-            drawCircle(colors.live, radius = 6.dp.toPx(), center = tip)
-        }
-    }
+            .semantics { contentDescription = "Journey path with ${stops.size} stops" }
+            .drawWithCache {
+                val projectionPoints = if (path.isNotEmpty()) path else stops.map(JourneyMapStop::position)
+                if (projectionPoints.isEmpty() || size.width <= 0f || size.height <= 0f) {
+                    return@drawWithCache onDrawBehind {}
+                }
+
+                val toOffset = fitInside(projectionPoints, size)
+                val projectedPoints = path.map(toOffset)
+                val projectedStops = stops.map { toOffset(it.position) }
+                val borderStroke = Stroke(8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val surfaceStroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val actionStroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
+                val trailPath = Path()
+                val positionHaloRadius = 9.dp.toPx()
+                val positionDotRadius = 6.dp.toPx()
+                val stopBaseRadius = 7.dp.toPx()
+                val stopBorderExtra = 1.5.dp.toPx()
+                val stopInnerInset = 2.dp.toPx()
+
+                onDrawBehind {
+                    val tip = drawTrail(
+                        points = projectedPoints,
+                        fraction = pathFraction().coerceIn(0f, 1f),
+                        trailPath = trailPath,
+                        borderStroke = borderStroke,
+                        surfaceStroke = surfaceStroke,
+                        actionStroke = actionStroke,
+                        colors = colors,
+                    )
+                    stops.forEachIndexed { index, stop ->
+                        drawStop(
+                            stop = stop,
+                            center = projectedStops[index],
+                            scale = stopScale(index),
+                            baseRadius = stopBaseRadius,
+                            borderExtra = stopBorderExtra,
+                            innerInset = stopInnerInset,
+                            colors = colors,
+                        )
+                    }
+                    if (showPosition && tip != null) {
+                        drawCircle(colors.surface, radius = positionHaloRadius, center = tip)
+                        drawCircle(colors.live, radius = positionDotRadius, center = tip)
+                    }
+                }
+            },
+    )
 }
 
-/** Returns the projection that centers [path] inside [size], keeping its proportions. */
-private fun fitInside(path: List<GeoPoint>, size: Size): (GeoPoint) -> Offset {
-    val minLatitude = path.minOf(GeoPoint::latitude)
-    val maxLatitude = path.maxOf(GeoPoint::latitude)
-    val minLongitude = path.minOf(GeoPoint::longitude)
-    val maxLongitude = path.maxOf(GeoPoint::longitude)
+/** Returns the projection that centers [points] inside [size], keeping its proportions. */
+private fun fitInside(points: List<GeoPoint>, size: Size): (GeoPoint) -> Offset {
+    val minLatitude = points.minOf(GeoPoint::latitude)
+    val maxLatitude = points.maxOf(GeoPoint::latitude)
+    val minLongitude = points.minOf(GeoPoint::longitude)
+    val maxLongitude = points.maxOf(GeoPoint::longitude)
     // A degree of longitude is shorter than a degree of latitude this far north.
     val longitudeScale = cos(Math.toRadians(minLatitude))
     val width = ((maxLongitude - minLongitude) * longitudeScale).coerceAtLeast(MinSpanDegrees)
@@ -82,36 +119,71 @@ private fun fitInside(path: List<GeoPoint>, size: Size): (GeoPoint) -> Offset {
     }
 }
 
-/** Draws the first [fraction] of the trail and returns where it ends. */
-private fun DrawScope.drawTrail(points: List<Offset>, fraction: Float, colors: HslNavColors): Offset {
-    val end = points.lastIndex * fraction
-    val lastWholePoint = end.toInt()
-    val tip = if (lastWholePoint == points.lastIndex) {
-        points.last()
-    } else {
-        lerp(points[lastWholePoint], points[lastWholePoint + 1], end - lastWholePoint)
+/** Draws the first [fraction] of the trail using the cached [trailPath] and returns its end. */
+private fun DrawScope.drawTrail(
+    points: List<Offset>,
+    fraction: Float,
+    trailPath: Path,
+    borderStroke: Stroke,
+    surfaceStroke: Stroke,
+    actionStroke: Stroke,
+    colors: HslNavColors,
+): Offset? = when (points.size) {
+    0 -> null
+    1 -> {
+        val first = points.first()
+        drawCircle(colors.borderStrong, radius = borderStroke.width / 2f, center = first)
+        drawCircle(colors.surface, radius = surfaceStroke.width / 2f, center = first)
+        drawCircle(colors.action, radius = actionStroke.width / 2f, center = first)
+        first
     }
-    val trail = Path().apply {
-        moveTo(points.first().x, points.first().y)
-        points.take(lastWholePoint + 1).forEach { lineTo(it.x, it.y) }
-        lineTo(tip.x, tip.y)
+    else -> {
+        val first = points.first()
+        val end = points.lastIndex * fraction
+        val lastWholePoint = end.toInt().coerceIn(0, points.lastIndex)
+        val tip = if (lastWholePoint >= points.lastIndex) {
+            points.last()
+        } else {
+            lerp(points[lastWholePoint], points[lastWholePoint + 1], end - lastWholePoint)
+        }
+
+        trailPath.rewind()
+        trailPath.moveTo(first.x, first.y)
+        for (index in 1..lastWholePoint) {
+            val point = points[index]
+            trailPath.lineTo(point.x, point.y)
+        }
+        trailPath.lineTo(tip.x, tip.y)
+
+        drawPath(trailPath, colors.borderStrong, style = borderStroke)
+        drawPath(trailPath, colors.surface, style = surfaceStroke)
+        drawPath(trailPath, colors.action, style = actionStroke)
+        tip
     }
-    listOf(8.dp to colors.borderStrong, 6.dp to colors.surface, 4.dp to colors.action).forEach { (width, color) ->
-        drawPath(trail, color, style = Stroke(width.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round))
-    }
-    return tip
 }
 
-private fun DrawScope.drawStop(stop: JourneyMapStop, center: Offset, scale: Float, colors: HslNavColors) {
+private fun DrawScope.drawStop(
+    stop: JourneyMapStop,
+    center: Offset,
+    scale: Float,
+    baseRadius: Float,
+    borderExtra: Float,
+    innerInset: Float,
+    colors: HslNavColors,
+) {
     if (scale <= 0f) return
-    val radius = 7.dp.toPx() * scale
+    val radius = baseRadius * scale
     if (stop.isNewDiscovery) {
         drawCircle(colors.reward, radius * 2, center, alpha = 0.4f)
     }
-    drawCircle(if (stop.isKept) colors.borderStrong else colors.undiscoveredPin, radius + 1.5.dp.toPx(), center)
+    drawCircle(if (stop.isKept) colors.borderStrong else colors.undiscoveredPin, radius + borderExtra, center)
     drawCircle(colors.surface, radius, center)
     if (stop.isKept) {
-        drawCircle(colors.modeColors(stop.mode.toModeTone()).fill, radius - 2.dp.toPx() * scale, center)
+        drawCircle(
+            color = colors.modeColors(stop.mode.toModeTone()).fill,
+            radius = (radius - innerInset * scale).coerceAtLeast(0f),
+            center = center,
+        )
     }
 }
 

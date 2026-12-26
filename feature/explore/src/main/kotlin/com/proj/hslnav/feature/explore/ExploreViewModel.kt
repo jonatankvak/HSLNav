@@ -13,7 +13,9 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
+import com.proj.hslnav.core.maps.TransitMapItem
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
@@ -27,12 +29,14 @@ import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
@@ -48,21 +52,76 @@ internal data class ExploreDispatchers(
 
 private data class ExploreLocalState(
     val nearbyTransitState: NearbyTransitUiState = NearbyTransitUiState.Loading,
+    val groupedNearbyItems: List<NearbyTransitItem> = emptyList(),
     val selectedModeFilter: TransitMode? = null,
+    val filteredItems: List<NearbyTransitItem> = emptyList(),
     val selectedStopId: String? = null,
     val recenterRequest: Int = 0,
-)
+) {
+    fun withNearbyLoading(): ExploreLocalState = copy(
+        nearbyTransitState = NearbyTransitUiState.Loading,
+        groupedNearbyItems = emptyList(),
+        filteredItems = emptyList(),
+        selectedStopId = null,
+    )
 
-private fun ExploreLocalState.withNearbyLoading() = copy(
-    nearbyTransitState = NearbyTransitUiState.Loading,
-    selectedStopId = null,
-)
+    fun withNearbyTransitState(
+        nextState: NearbyTransitUiState,
+        groupedItems: List<NearbyTransitItem>,
+    ): ExploreLocalState {
+        val filtered = filterNearbyItems(groupedItems, selectedModeFilter)
+        val keepSelection = selectedStopId != null && filtered.any { it.location.id == selectedStopId }
+        return copy(
+            nearbyTransitState = nextState,
+            groupedNearbyItems = groupedItems,
+            filteredItems = filtered,
+            selectedStopId = if (keepSelection) selectedStopId else null,
+        )
+    }
+
+    fun withModeFilter(mode: TransitMode?): ExploreLocalState {
+        val nextFilter = if (mode != null && selectedModeFilter == mode) null else mode
+        val nextFiltered = filterNearbyItems(groupedNearbyItems, nextFilter)
+        val keepSelection = selectedStopId != null && nextFiltered.any { it.location.id == selectedStopId }
+        return copy(
+            selectedModeFilter = nextFilter,
+            filteredItems = nextFiltered,
+            selectedStopId = if (keepSelection) selectedStopId else null,
+        )
+    }
+}
 
 private data class ExploreProgressionState(
     val progression: PlayerProgression,
     val territoryOverlays: List<TerritoryOverlay>,
     val discoveredLocationIds: Set<String>,
 )
+
+private data class ExploreUiInputs(
+    val local: ExploreLocalState,
+    val locationState: LocationState,
+    val progressionState: ExploreProgressionState,
+    val journeyTrails: List<JourneyTrail>,
+)
+
+private data class CachedMapItems(
+    val filteredItems: List<NearbyTransitItem> = emptyList(),
+    val discoveredLocationIds: Set<String> = emptySet(),
+    val mapItems: List<TransitMapItem> = emptyList(),
+) {
+    fun resolve(
+        nextFilteredItems: List<NearbyTransitItem>,
+        nextDiscoveredIds: Set<String>,
+    ): CachedMapItems = if (filteredItems === nextFilteredItems && discoveredLocationIds === nextDiscoveredIds) {
+        this
+    } else {
+        CachedMapItems(
+            filteredItems = nextFilteredItems,
+            discoveredLocationIds = nextDiscoveredIds,
+            mapItems = nextFilteredItems.toGroupedExploreMapItems(discoveredLocationIds = nextDiscoveredIds),
+        )
+    }
+}
 
 private val logger = Logger.getLogger("ExploreViewModel")
 
@@ -105,6 +164,7 @@ class ExploreViewModel internal constructor(
     private val localState = MutableStateFlow(ExploreLocalState())
     private var loadJob: Job? = null
     private var nearbyTransitPosition = HelsinkiCenter
+    private var nearbyTransitHasUserFix = false
     private var loadedStopsPosition = HelsinkiCenter
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
@@ -131,16 +191,20 @@ class ExploreViewModel internal constructor(
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocationState.Locating)
 
     val uiState: StateFlow<ExploreUiState> =
-        combine(localState, locationState, progressionState, journeyTrails, ::buildUiState)
+        combine(localState, locationState, progressionState, journeyTrails, ::ExploreUiInputs)
+            .mapWithMemoizedMapItems(::buildUiState)
             .flowOn(dispatchers.computation)
             .stateIn(
                 scope = viewModelScope,
                 started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
                 initialValue = buildUiState(
-                    local = localState.value,
-                    locationState = locationState.value,
-                    progressionState = progressionState.value,
-                    journeyTrails = journeyTrails.value,
+                    inputs = ExploreUiInputs(
+                        local = localState.value,
+                        locationState = locationState.value,
+                        progressionState = progressionState.value,
+                        journeyTrails = journeyTrails.value,
+                    ),
+                    mapItems = emptyList(),
                 ),
             )
 
@@ -158,22 +222,7 @@ class ExploreViewModel internal constructor(
     }
 
     fun onSelectModeFilter(mode: TransitMode?) {
-        localState.update { current ->
-            val nextFilter = if (mode != null && current.selectedModeFilter == mode) null else mode
-            val groupedItems = (current.nearbyTransitState as? NearbyTransitUiState.Content)
-                ?.items
-                ?.groupNearbyByStation()
-                .orEmpty()
-            val nextFiltered = nextFilter?.let { filter ->
-                groupedItems.filter { filter in it.location.modes }
-            } ?: groupedItems
-            val keepSelection = current.selectedStopId != null &&
-                nextFiltered.any { it.location.id == current.selectedStopId }
-            current.copy(
-                selectedModeFilter = nextFilter,
-                selectedStopId = if (keepSelection) current.selectedStopId else null,
-            )
-        }
+        localState.update { current -> current.withModeFilter(mode) }
     }
 
     fun onSelectStop(stopId: String?) {
@@ -185,23 +234,37 @@ class ExploreViewModel internal constructor(
     }
 
     fun onRetry() {
-        localState.update { it.withNearbyLoading() }
+        localState.update { current ->
+            if (current.nearbyTransitState is NearbyTransitUiState.Content) {
+                current
+            } else {
+                current.withNearbyLoading()
+            }
+        }
         loadNearbyTransit(forceRefresh = true)
     }
 
     private fun hasFix(): Boolean = locationState.value is LocationState.Fix
 
     private fun updateNearbyTransitPosition(locationState: LocationState) {
-        val position = locationResolver.resolve(locationState) ?: HelsinkiCenter
+        val resolvedUserPosition = locationResolver.resolve(locationState)
+        val position = resolvedUserPosition ?: HelsinkiCenter
         val movedMeters = position.distanceMetersTo(nearbyTransitPosition)
-        if (movedMeters < NearbyReloadDistanceMeters) return
+        val isFirstUserFix = resolvedUserPosition != null && !nearbyTransitHasUserFix
+        if (movedMeters < NearbyReloadDistanceMeters) {
+            if (resolvedUserPosition != null) nearbyTransitHasUserFix = true
+            return
+        }
 
-        // Let a running load finish, or a fast ride on a slow network would cancel every one of them.
-        // The next fix, a few seconds later, loads the new position.
-        val isShortMove = locationState is LocationState.Fix && movedMeters < DefaultSearchRadiusMeters
+        // Let a running load finish during a fast ride, except when replacing the initial
+        // HelsinkiCenter fallback with the player's first resolved GPS fix.
+        val isShortMove = !isFirstUserFix &&
+            locationState is LocationState.Fix &&
+            movedMeters < DefaultSearchRadiusMeters
         if (isShortMove && loadJob?.isActive == true) return
 
         nearbyTransitPosition = position
+        nearbyTransitHasUserFix = resolvedUserPosition != null
         // Stops loaded close by are still nearby, so they stay visible while reloading.
         if (position.distanceMetersTo(loadedStopsPosition) >= DefaultSearchRadiusMeters) {
             localState.update { it.withNearbyLoading() }
@@ -221,13 +284,21 @@ class ExploreViewModel internal constructor(
                     forceRefresh = forceRefresh,
                 )
             }
+            val (nextNearbyState, groupedItems) = withContext(dispatchers.computation) {
+                val state = result.toNearbyTransitUiState()
+                val grouped = (state as? NearbyTransitUiState.Content)
+                    ?.items
+                    ?.groupNearbyByStation()
+                    .orEmpty()
+                state to grouped
+            }
             if (result.isSuccess) loadedStopsPosition = position
             localState.update { current ->
                 val hasStops = current.nearbyTransitState is NearbyTransitUiState.Content
                 if (result.isFailure && hasStops) {
                     current
                 } else {
-                    current.copy(nearbyTransitState = result.toNearbyTransitUiState())
+                    current.withNearbyTransitState(nextNearbyState, groupedItems)
                 }
             }
         }
@@ -250,12 +321,10 @@ class ExploreViewModel internal constructor(
     )
 
     private fun buildUiState(
-        local: ExploreLocalState,
-        locationState: LocationState,
-        progressionState: ExploreProgressionState,
-        journeyTrails: List<JourneyTrail>,
+        inputs: ExploreUiInputs,
+        mapItems: List<TransitMapItem>,
     ): ExploreUiState {
-        val userPosition = locationResolver.resolve(locationState)
+        val userPosition = locationResolver.resolve(inputs.locationState)
         val currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter)
         val territoryLabel = currentTerritory?.name
             ?: if (userPosition == null) {
@@ -264,20 +333,22 @@ class ExploreViewModel internal constructor(
                 ExploreUiState.HslServiceAreaFallbackName
             }
         return ExploreUiState(
-            nearbyTransitState = local.nearbyTransitState,
-            selectedModeFilter = local.selectedModeFilter,
+            nearbyTransitState = inputs.local.nearbyTransitState,
+            selectedModeFilter = inputs.local.selectedModeFilter,
             userPosition = userPosition,
-            locationState = locationState,
-            recenterRequest = local.recenterRequest,
-            territories = progressionState.territoryOverlays,
-            journeyTrails = journeyTrails,
+            locationState = inputs.locationState,
+            recenterRequest = inputs.local.recenterRequest,
+            territories = inputs.progressionState.territoryOverlays,
+            journeyTrails = inputs.journeyTrails,
             currentTerritoryName = territoryLabel,
-            progress = progressionState.progression.toExploreProgressUiModel(
+            progress = inputs.progressionState.progression.toExploreProgressUiModel(
                 currentTerritoryId = currentTerritory?.id,
                 currentTerritoryFallbackClaimCount = currentTerritory?.claimDiscoveryCount ?: 0,
             ),
-            discoveredLocationIds = progressionState.discoveredLocationIds,
-            selectedStopId = local.selectedStopId,
+            discoveredLocationIds = inputs.progressionState.discoveredLocationIds,
+            selectedStopId = inputs.local.selectedStopId,
+            filteredItems = inputs.local.filteredItems,
+            mapItems = mapItems,
         )
     }
 
@@ -285,5 +356,18 @@ class ExploreViewModel internal constructor(
         const val DefaultSearchRadiusMeters = 800
         private const val NearbyReloadDistanceMeters = 100
         private const val StopTimeoutMillis = 5_000L
+    }
+}
+
+private fun Flow<ExploreUiInputs>.mapWithMemoizedMapItems(
+    build: (ExploreUiInputs, List<TransitMapItem>) -> ExploreUiState,
+): Flow<ExploreUiState> = flow {
+    var cache = CachedMapItems()
+    collect { inputs ->
+        cache = cache.resolve(
+            nextFilteredItems = inputs.local.filteredItems,
+            nextDiscoveredIds = inputs.progressionState.discoveredLocationIds,
+        )
+        emit(build(inputs, cache.mapItems))
     }
 }

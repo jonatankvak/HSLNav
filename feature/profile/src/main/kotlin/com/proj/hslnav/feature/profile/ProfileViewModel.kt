@@ -11,13 +11,17 @@ import java.util.logging.Logger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -29,6 +33,7 @@ sealed interface ProfileUiState {
     data class Content(val progression: PlayerProgression) : ProfileUiState
 }
 
+@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ProfileViewModel internal constructor(
     progressionRepository: ProgressionRepository,
@@ -41,29 +46,48 @@ class ProfileViewModel internal constructor(
         journeyRepository: JourneyRepository,
     ) : this(progressionRepository, journeyRepository, Dispatchers.Default)
 
-    // Keeps the last progress while the tab is hidden or if loading fails. Opening the tab loads again.
-    val uiState: StateFlow<ProfileUiState> = progressionRepository.observeProgression()
-        .map<_, ProfileUiState>(ProfileUiState::Content)
-        .flowOn(computation)
-        .catch { error ->
-            logger.log(Level.WARNING, "Could not load progress", error)
-            if (!hasContent()) emit(ProfileUiState.Error)
+    private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    // Keeps the last progress while the tab is hidden or if loading fails. Retrying or reopening reloads.
+    val uiState: StateFlow<ProfileUiState> = retryTrigger
+        .onStart { emit(Unit) }
+        .flatMapLatest {
+            progressionRepository.observeProgression()
+                .map<_, ProfileUiState>(ProfileUiState::Content)
+                .flowOn(computation)
+                .catch { error ->
+                    logger.log(Level.WARNING, "Could not load progress", error)
+                    if (!hasContent()) emit(ProfileUiState.Error)
+                }
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), ProfileUiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), ProfileUiState.Loading)
 
     private val _resetFailed = MutableStateFlow(false)
     val resetFailed: StateFlow<Boolean> = _resetFailed.asStateFlow()
 
+    private val _isResetting = MutableStateFlow(false)
+    val isResetting: StateFlow<Boolean> = _isResetting.asStateFlow()
+
+    fun onRetry() {
+        retryTrigger.tryEmit(Unit)
+    }
+
     fun onResetProgress() {
+        if (!_isResetting.compareAndSet(expect = false, update = true)) return
         _resetFailed.value = false
         viewModelScope.launch {
-            _resetFailed.value = journeyRepository.resetAllJourneys().isFailure
+            try {
+                _resetFailed.value = journeyRepository.resetAllJourneys().isFailure
+            } finally {
+                _isResetting.value = false
+            }
         }
     }
 
     private fun hasContent(): Boolean = uiState.value is ProfileUiState.Content
 
     private companion object {
+        const val StopTimeoutMillis = 5_000L
         val logger: Logger = Logger.getLogger("ProfileViewModel")
     }
 }

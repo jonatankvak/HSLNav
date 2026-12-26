@@ -17,10 +17,12 @@ data object ExploreDestination
  */
 fun NavGraphBuilder.exploreDestination(
     onStartJourney: () -> Unit,
+    onOpenProfile: () -> Unit = {},
 ) {
     composable<ExploreDestination> {
         ExploreRoute(
             onStartJourney = onStartJourney,
+            onOpenProfile = onOpenProfile,
         )
     }
 }

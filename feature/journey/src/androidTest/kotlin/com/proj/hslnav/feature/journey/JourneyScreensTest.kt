@@ -96,6 +96,19 @@ class JourneyScreensTest {
     }
 
     @Test
+    fun reveal_skipButtonShowsFullRewardsAndHidesOnceFinished() {
+        showReveal(reducedMotion = false)
+        composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertDoesNotExist()
+
+        composeRule.onNodeWithText("Skip animation").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.mainClock.advanceTimeByFrame()
+        composeRule.mainClock.advanceTimeByFrame()
+
+        composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+        composeRule.onNodeWithText("Skip animation").assertDoesNotExist()
+    }
+
+    @Test
     fun reveal_withReducedMotionShowsTheFullRewardsWithoutATap() {
         showReveal(reducedMotion = true)
 

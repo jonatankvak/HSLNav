@@ -18,6 +18,7 @@ data class JourneyUiState(
     val isSaving: Boolean = false,
     val saveFailed: Boolean = false,
     val acceptedJourneyId: String? = null,
+    val isJourneyUnavailable: Boolean = false,
 ) {
     val elapsedMillis: Long = pathIndex * PathPointIntervalMillis
 

@@ -38,7 +38,7 @@ Compose:
     active: true
   CompositionLocalAllowlist:
     active: true
-    allowedCompositionLocals: 'LocalHslNavColors'
+    allowedCompositionLocals: 'LocalHslNavColors,LocalReducedMotionEnabled'
   ContentEmitterReturningValues:
     active: true
   ContentTrailingLambda:

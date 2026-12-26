@@ -3,6 +3,7 @@ package com.proj.hslnav.feature.journey
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import androidx.navigation.toRoute
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.Journey
@@ -12,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -29,20 +31,33 @@ sealed interface JourneyRevealUiState {
 }
 
 @HiltViewModel
-class JourneyRevealViewModel @Inject constructor(
-    savedStateHandle: SavedStateHandle,
+class JourneyRevealViewModel internal constructor(
+    journeyIdProvider: () -> String,
     journeyRepository: JourneyRepository,
     progressionRepository: ProgressionRepository,
+    computation: CoroutineDispatcher,
 ) : ViewModel() {
+    @Inject
+    constructor(
+        savedStateHandle: SavedStateHandle,
+        journeyRepository: JourneyRepository,
+        progressionRepository: ProgressionRepository,
+    ) : this(
+        journeyIdProvider = { savedStateHandle.toRoute<JourneyRevealDestination>().journeyId },
+        journeyRepository = journeyRepository,
+        progressionRepository = progressionRepository,
+        computation = Dispatchers.Default,
+    )
+
     val uiState: StateFlow<JourneyRevealUiState> = flow<JourneyRevealUiState> {
-        val journeyId: String = checkNotNull(savedStateHandle[JourneyRevealDestination::journeyId.name])
+        val journeyId = journeyIdProvider()
         val journey = checkNotNull(journeyRepository.getJourneyById(journeyId)) { "Journey is not saved." }
         emit(JourneyRevealUiState.Content(journey, progressionRepository.summarizeJourneyRewards(journey)))
     }.catch { error ->
         logger.log(Level.WARNING, "Could not load journey rewards", error)
         emit(JourneyRevealUiState.Error)
     }
-        .flowOn(Dispatchers.Default)
+        .flowOn(computation)
         .stateIn(viewModelScope, SharingStarted.Lazily, JourneyRevealUiState.Loading)
 
     private companion object {

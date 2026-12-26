@@ -6,10 +6,13 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
@@ -205,6 +208,8 @@ class ExploreScreenTest {
         composeRule.onNodeWithText("6 / 106 stops").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
         composeRule.onNodeWithText("Discovered").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+            .assert(isSelected() and hasClickAction())
     }
 
     @Test
@@ -389,6 +394,8 @@ class ExploreScreenTest {
     @Test
     fun cityPreviewState_displaysSubtleCityPreviewIndicatorAndNearbyRowSelection() {
         var selectedStopId: String? = null
+        var retried = false
+        var openedProfile = false
         val stop = sampleStop()
 
         composeRule.setContent {
@@ -403,8 +410,9 @@ class ExploreScreenTest {
                     onSelectModeFilter = {},
                     onSelectStop = { selectedStopId = it },
                     onRecenterMap = {},
-                    onRetry = {},
+                    onRetry = { retried = true },
                     onStartJourney = {},
+                    onOpenProfile = { openedProfile = true },
                 ) {
                     Box(modifier = Modifier.fillMaxSize())
                 }
@@ -412,6 +420,14 @@ class ExploreScreenTest {
         }
 
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.OfflineFallbackBanner)
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(retried)
+        composeRule.onNodeWithTag(ExploreTestTags.LevelPill)
+            .assertIsDisplayed()
+            .performClick()
+        assertTrue(openedProfile)
         composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
             .assertIsDisplayed()
             .performClick()

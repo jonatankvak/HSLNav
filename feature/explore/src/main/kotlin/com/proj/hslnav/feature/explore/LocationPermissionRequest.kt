@@ -1,6 +1,8 @@
 package com.proj.hslnav.feature.explore
 
 import android.Manifest
+import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -14,6 +16,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
 import com.proj.hslnav.core.location.LocationState
 
 /**
@@ -25,18 +28,24 @@ internal fun rememberLocationPermissionRequest(
     locationState: LocationState,
     onResult: () -> Unit,
 ): () -> Unit {
-    val activity = checkNotNull(LocalActivity.current)
+    val activity = LocalActivity.current
+    val context = LocalContext.current
     var hasAsked by rememberSaveable { mutableStateOf(false) }
     var openSettingsIfDenied by rememberSaveable { mutableStateOf(false) }
 
-    // True only after the first denial. After a second one Android denies without showing the dialog.
-    fun wasDeniedOnce() = activity.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION)
+    // True after a single denial while Android still allows re-prompting.
+    fun wasDeniedOnce(): Boolean = activity?.let { host ->
+        host.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_COARSE_LOCATION) ||
+            host.shouldShowRequestPermissionRationale(Manifest.permission.ACCESS_FINE_LOCATION)
+    } ?: false
 
     val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
         onResult()
         // The result is empty when the request was cancelled.
         val denied = grants.isNotEmpty() && grants.values.none { it }
-        if (denied && openSettingsIfDenied && !wasDeniedOnce()) activity.openAppSettings()
+        if (denied && openSettingsIfDenied && !wasDeniedOnce()) {
+            context.openAppSettings()
+        }
     }
 
     LaunchedEffect(locationState) {
@@ -53,9 +62,19 @@ internal fun rememberLocationPermissionRequest(
 }
 
 private fun Context.openAppSettings() {
-    startActivity(
-        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),
-    )
+    val intent = Intent(
+        Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        Uri.fromParts("package", packageName, null),
+    ).apply {
+        if (this@openAppSettings !is Activity) {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+    }
+    try {
+        startActivity(intent)
+    } catch (_: ActivityNotFoundException) {
+        // Minimal Android environments may omit the app details settings activity.
+    }
 }
 
 private val LocationPermissions = arrayOf(

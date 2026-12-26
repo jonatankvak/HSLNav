@@ -9,12 +9,18 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.defaultMinSize
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
@@ -22,13 +28,14 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
@@ -71,7 +78,10 @@ internal fun ExploreNearbySheetContent(
         topStart = HslNavDimens.RadiusSheet,
         topEnd = HslNavDimens.RadiusSheet,
     )
-    val undiscoveredCount = items.count { it.location.id !in discoveredLocationIds }
+    val undiscoveredCount = remember(items, discoveredLocationIds) {
+        items.count { it.location.id !in discoveredLocationIds }
+    }
+    val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
     Column(
         modifier = modifier
@@ -80,6 +90,7 @@ internal fun ExploreNearbySheetContent(
             .clip(sheetShape)
             .background(colors.surface)
             .border(BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong), sheetShape)
+            .windowInsetsPadding(horizontalCutoutInsets)
             .testTag(ExploreTestTags.NearbySheet),
     ) {
         Box(
@@ -171,7 +182,10 @@ private fun NearbySheetHeader(
         if (stopCount > 1) {
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
+                    .defaultMinSize(
+                        minWidth = HslNavDimens.MinTouchTarget,
+                        minHeight = HslNavDimens.MinTouchTarget,
+                    )
                     .clip(RoundedCornerShape(HslNavDimens.RadiusPill))
                     .clickable(role = Role.Button, onClick = onToggleExpand)
                     .padding(horizontal = HslNavDimens.Space12, vertical = HslNavDimens.Space8)
@@ -258,6 +272,7 @@ private fun NearbyStopListRow(
     HslNavListRow(
         title = item.location.name,
         subtitle = subtitle,
+        selected = selected,
         showBottomDivider = showBottomDivider,
         dividerStartIndent = HslNavDimens.Space16,
         contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = 10.dp),
@@ -298,7 +313,8 @@ private fun ModeBadgeSquare(
             .size(34.dp)
             .clip(shape)
             .background(fill)
-            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, shape),
+            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, shape)
+            .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(

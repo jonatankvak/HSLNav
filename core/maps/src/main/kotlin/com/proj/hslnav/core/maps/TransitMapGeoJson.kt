@@ -3,14 +3,17 @@ package com.proj.hslnav.core.maps
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.model.TransitModePrecedenceOrder
 import com.proj.hslnav.core.model.dominantTransitMode
+import kotlin.math.cos
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.contentOrNull
+import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.Geometry
 import org.maplibre.spatialk.geojson.LineString
 import org.maplibre.spatialk.geojson.Point
 import org.maplibre.spatialk.geojson.Polygon
@@ -32,10 +35,6 @@ internal data class TransitMapItemBuckets(
     val undiscoveredNearbyGlint: FeatureCollection<Point, JsonObject>,
     val discoveredStops: FeatureCollection<Point, JsonObject>,
     val discoveredStations: FeatureCollection<Point, JsonObject>,
-    val discoveredStopsByMode: Map<TransitMode, FeatureCollection<Point, JsonObject>>,
-    val discoveredStationsByMode: Map<TransitMode, FeatureCollection<Point, JsonObject>>,
-    val newlyDiscoveredStops: FeatureCollection<Point, JsonObject>,
-    val newlyDiscoveredStations: FeatureCollection<Point, JsonObject>,
 )
 
 internal data class TerritoryOverlayBuckets(
@@ -46,15 +45,38 @@ internal data class TerritoryOverlayBuckets(
 
 internal fun GeoPoint.toPosition(): Position = Position(longitude = longitude, latitude = latitude)
 
+/**
+ * Selects the feature ID nearest to [tapPosition] across queried stop/station layers, falling back
+ * to the front-most feature if [tapPosition] is unavailable or features lack point geometry.
+ */
+internal fun pickNearestFeatureId(
+    features: List<Feature<Geometry, JsonObject?>>,
+    tapPosition: Position?,
+): String? {
+    val withIds = features.mapNotNull { feature ->
+        val id = feature.properties?.get(PropertyId)?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
+        feature to id
+    }
+    return when {
+        withIds.isEmpty() -> null
+        tapPosition == null -> withIds.first().second
+        else -> {
+            val longitudeScale = cos(Math.toRadians(tapPosition.latitude))
+            withIds.minByOrNull { (feature, _) ->
+                val point = feature.geometry as? Point ?: return@minByOrNull Double.POSITIVE_INFINITY
+                val dLat = point.coordinates.latitude - tapPosition.latitude
+                val dLon = (point.coordinates.longitude - tapPosition.longitude) * longitudeScale
+                dLat * dLat + dLon * dLon
+            }?.second
+        }
+    }
+}
+
 internal fun List<TransitMapItem>.partitionToFeatureCollections(): TransitMapItemBuckets {
     val undiscovered = mutableListOf<Feature<Point, JsonObject>>()
     val undiscoveredGlint = mutableListOf<Feature<Point, JsonObject>>()
     val discoveredStops = mutableListOf<Feature<Point, JsonObject>>()
     val discoveredStations = mutableListOf<Feature<Point, JsonObject>>()
-    val stopsByMode = TransitModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
-    val stationsByMode = TransitModePrecedenceOrder.associateWith { mutableListOf<Feature<Point, JsonObject>>() }
-    val newlyDiscoveredStops = mutableListOf<Feature<Point, JsonObject>>()
-    val newlyDiscoveredStations = mutableListOf<Feature<Point, JsonObject>>()
 
     forEach { item ->
         val primaryMode = item.modes.dominantTransitMode()
@@ -66,17 +88,8 @@ internal fun List<TransitMapItem>.partitionToFeatureCollections(): TransitMapIte
             }
         } else {
             when (item.kind) {
-                TransitLocationKind.STOP -> {
-                    discoveredStops += feature
-                    stopsByMode.getValue(primaryMode) += feature
-                    if (item.newlyDiscovered) newlyDiscoveredStops += feature
-                }
-
-                TransitLocationKind.STATION -> {
-                    discoveredStations += feature
-                    stationsByMode.getValue(primaryMode) += feature
-                    if (item.newlyDiscovered) newlyDiscoveredStations += feature
-                }
+                TransitLocationKind.STOP -> discoveredStops += feature
+                TransitLocationKind.STATION -> discoveredStations += feature
             }
         }
     }
@@ -86,10 +99,6 @@ internal fun List<TransitMapItem>.partitionToFeatureCollections(): TransitMapIte
         undiscoveredNearbyGlint = FeatureCollection(undiscoveredGlint),
         discoveredStops = FeatureCollection(discoveredStops),
         discoveredStations = FeatureCollection(discoveredStations),
-        discoveredStopsByMode = stopsByMode.mapValues { (_, list) -> FeatureCollection(list) },
-        discoveredStationsByMode = stationsByMode.mapValues { (_, list) -> FeatureCollection(list) },
-        newlyDiscoveredStops = FeatureCollection(newlyDiscoveredStops),
-        newlyDiscoveredStations = FeatureCollection(newlyDiscoveredStations),
     )
 }
 
@@ -149,7 +158,7 @@ private fun TransitMapItem.toFeature(primaryMode: TransitMode): Feature<Point, J
         put(PropertyKind, kind.name)
         put(PropertyPrimaryMode, primaryMode.name)
         put(PropertyDiscovered, discovered)
-        put(PropertyNewlyDiscovered, newlyDiscovered)
+        put(PropertyNewlyDiscovered, discovered && newlyDiscovered)
     },
     id = JsonPrimitive(id),
 )
