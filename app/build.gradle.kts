@@ -1,3 +1,4 @@
+import java.io.StringReader
 import java.util.Properties
 
 plugins {
@@ -8,16 +9,24 @@ plugins {
 }
 
 val localProperties = Properties().apply {
-    val file = rootProject.file("local.properties")
-    if (file.isFile) file.inputStream().use(::load)
+    val text = providers
+        .fileContents(rootProject.layout.projectDirectory.file("local.properties"))
+        .asText
+        .orNull
+    if (text != null) {
+        StringReader(text).use(::load)
+    }
 }
 val digitransitApiKey = providers.environmentVariable("DIGITRANSIT_API_KEY")
     .orNull
+    ?.trim()
     ?.takeUnless(String::isBlank)
-    ?: localProperties.getProperty("DIGITRANSIT_API_KEY", "")
+    ?: localProperties.getProperty("DIGITRANSIT_API_KEY", "").trim()
 val escapedDigitransitApiKey = digitransitApiKey
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
+    .replace("\r", "\\r")
+    .replace("\n", "\\n")
 
 android {
     namespace = "com.proj.hslnav"

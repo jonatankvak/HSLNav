@@ -40,4 +40,49 @@ class JourneyModelTest {
         assertEquals("HSL:1000201", stop.transitLocationId)
         assertEquals(TransitLocationKind.STOP, stop.toTransitLocation().kind)
     }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsBlankParentStationIdWhenOtherParentFieldsAreBlankOrNull() {
+        JourneyVisitedStop(
+            stopId = "HSL:1020601",
+            stopName = "Kamppi platform 1",
+            stopPosition = GeoPoint(60.1689, 24.9317),
+            stopKind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.METRO),
+            visitedAtEpochMillis = 1_000L,
+            parentStationId = "",
+            parentStationName = "   ",
+            parentStationPosition = null,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsBlankParentStationName() {
+        JourneyVisitedStop(
+            stopId = "HSL:1020601",
+            stopName = "Kamppi platform 1",
+            stopPosition = GeoPoint(60.1689, 24.9317),
+            stopKind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.METRO),
+            visitedAtEpochMillis = 1_000L,
+            parentStationId = null,
+            parentStationName = "",
+            parentStationPosition = null,
+        )
+    }
+
+    @Test(expected = IllegalArgumentException::class)
+    fun rejectsPartialParentStationFields() {
+        JourneyVisitedStop(
+            stopId = "HSL:1020601",
+            stopName = "Kamppi platform 1",
+            stopPosition = GeoPoint(60.1689, 24.9317),
+            stopKind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.METRO),
+            visitedAtEpochMillis = 1_000L,
+            parentStationId = "HSL:1000002",
+            parentStationName = "Kamppi",
+            parentStationPosition = null,
+        )
+    }
 }

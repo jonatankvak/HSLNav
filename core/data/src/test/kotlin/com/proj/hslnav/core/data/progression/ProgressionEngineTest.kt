@@ -351,6 +351,123 @@ class ProgressionEngineTest {
         assertEquals(3, progression.trackedNetworkTotalCount)
         assertTrue(progression.trackedNetworkDiscoveredCount <= progression.trackedNetworkTotalCount)
     }
+
+    @Test
+    fun singlePassJourneyHistoryMatchesPrefixReplayAcrossAchievementsAndChallenges() {
+        val journeys = listOf(
+            // Journey 1: 3 stops in Central Helsinki -> First Ride, Explore Central, Challenges 1..3
+            journey(
+                id = "j-1",
+                startedAt = 1_000L,
+                finishedAt = 2_000L,
+                stops = listOf(
+                    metroStationStop("HSL:c1", "HSL:s-c1", "Central 1", 60.1689, 24.9317, 1_100L),
+                    metroStationStop("HSL:c2", "HSL:s-c2", "Central 2", 60.1712, 24.9414, 1_200L),
+                    metroStationStop("HSL:c3", "HSL:s-c3", "Central 3", 60.1632, 24.9154, 1_300L),
+                ),
+            ),
+            // Journey 2: Repeat of Central 1 -> Repeat XP only
+            journey(
+                id = "j-2",
+                startedAt = 3_000L,
+                finishedAt = 4_000L,
+                stops = listOf(
+                    metroStationStop("HSL:c1b", "HSL:s-c1", "Central 1", 60.1689, 24.9317, 3_100L),
+                ),
+            ),
+            // Journey 3: 3 stops in Suomenlinna -> milestone + claim + Challenge 4 & 7
+            journey(
+                id = "j-3",
+                startedAt = 5_000L,
+                finishedAt = 6_000L,
+                stops = listOf(
+                    standaloneStop("HSL:i1", "Island 1", 60.1489, 24.9841, TransitMode.FERRY, 5_100L),
+                    standaloneStop("HSL:i2", "Island 2", 60.1465, 24.9912, TransitMode.FERRY, 5_200L),
+                    standaloneStop("HSL:i3", "Island 3", 60.1665, 25.0125, TransitMode.FERRY, 5_300L),
+                ),
+            ),
+            // Journey 4: 4 stops spanning Kallio + East Helsinki -> crosses 10 discoveries, 3 & 4 territories
+            journey(
+                id = "j-4",
+                startedAt = 7_000L,
+                finishedAt = 8_000L,
+                stops = listOf(
+                    standaloneStop("HSL:k1", "Kallio 1", 60.1800, 24.9500, TransitMode.TRAM, 7_100L),
+                    standaloneStop("HSL:k2", "Kallio 2", 60.1870, 24.9600, TransitMode.TRAM, 7_200L),
+                    standaloneStop("HSL:e1", "East 1", 60.2098, 25.0777, TransitMode.METRO, 7_300L),
+                    standaloneStop("HSL:e2", "East 2", 60.2150, 25.0900, TransitMode.METRO, 7_400L),
+                ),
+            ),
+            // Journey 5: 16 stops outside territories (Tampere) -> crosses 25 discoveries (Network Explorer)
+            journey(
+                id = "j-5",
+                startedAt = 9_000L,
+                finishedAt = 10_000L,
+                stops = (1..16).map { idx ->
+                    standaloneStop(
+                        "HSL:out-$idx",
+                        "Out $idx",
+                        61.50 + idx * 0.001,
+                        23.76,
+                        TransitMode.BUS,
+                        9_000L + idx,
+                    )
+                },
+            ),
+        )
+
+        // Feed in shuffled order to verify sorting
+        val shuffled = listOf(journeys[3], journeys[0], journeys[4], journeys[1], journeys[2])
+        val actual = deriveJourneyHistory(shuffled, territories)
+
+        var previousPrefixXp = 0
+        val expected = journeys.mapIndexed { index, j ->
+            val prefixXp = ProgressionEngine.derive(
+                journeys = journeys.take(index + 1),
+                territories = territories,
+                modeStopCatalogs = emptyList(),
+            ).totalXp
+            JourneyHistoryEntry(j, xpEarned = prefixXp - previousPrefixXp).also { previousPrefixXp = prefixXp }
+        }.asReversed()
+
+        assertEquals(expected, actual)
+        assertEquals(
+            ProgressionEngine.derive(journeys, territories, emptyList()).totalXp,
+            actual.sumOf(JourneyHistoryEntry::xpEarned),
+        )
+    }
+
+    @Test
+    fun deriveJourneyHistoryHandlesLargeJourneyCountInSinglePass() {
+        val journeys = (1..500).map { index ->
+            val stopId = if (index % 5 == 0) "HSL:repeat-hub" else "HSL:stop-$index"
+            journey(
+                id = "j-$index",
+                startedAt = index * 10_000L,
+                finishedAt = index * 10_000L + 5_000L,
+                stops = listOf(
+                    standaloneStop(
+                        stopId = stopId,
+                        name = "Stop $stopId",
+                        lat = 60.1689,
+                        lon = 24.9317,
+                        mode = TransitMode.TRAM,
+                        visitedAt = index * 10_000L + 1_000L,
+                    ),
+                ),
+            )
+        }
+
+        val history = deriveJourneyHistory(journeys.asReversed(), territories)
+
+        assertEquals(500, history.size)
+        assertEquals("j-500", history.first().journey.id)
+        assertEquals("j-1", history.last().journey.id)
+        assertEquals(
+            ProgressionEngine.derive(journeys, territories, emptyList()).totalXp,
+            history.sumOf(JourneyHistoryEntry::xpEarned),
+        )
+    }
 }
 
 private fun metroStationStop(
