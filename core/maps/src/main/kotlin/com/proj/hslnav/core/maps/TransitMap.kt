@@ -96,16 +96,17 @@ fun TransitMap(
         }
     }
 
-    // Auto-center once when the player is first located; transient GPS drops keep the current camera.
+    // Move to the player when they are located, and back to central Helsinki when location is lost, because
+    // the stops shown then are the ones there. A weak signal keeps the last fix, so it never moves the camera.
     val isLocated = userPosition != null
-    var hasAutoCenteredOnUser by rememberSaveable { mutableStateOf(isLocated) }
+    var wasLocated by rememberSaveable { mutableStateOf(isLocated) }
     LaunchedEffect(isLocated) {
-        val currentPosition = userPosition ?: return@LaunchedEffect
-        if (hasAutoCenteredOnUser) return@LaunchedEffect
-        hasAutoCenteredOnUser = true
+        // Rotating or returning to the map keeps the restored camera.
+        if (isLocated == wasLocated) return@LaunchedEffect
+        wasLocated = isLocated
         mapState.animateCamera(
             update = CameraUpdate(
-                center = currentPosition.toPosition(),
+                center = (userPosition ?: HelsinkiCenter).toPosition(),
                 zoom = DefaultMapZoom,
             ),
             animation = cameraAnimation,

@@ -77,7 +77,10 @@ class ProfileViewModel internal constructor(
         _resetFailed.value = false
         viewModelScope.launch {
             try {
-                _resetFailed.value = journeyRepository.resetAllJourneys().isFailure
+                val result = journeyRepository.resetAllJourneys()
+                _resetFailed.value = result.isFailure
+                // Loading may have failed earlier and left old progress on screen, so load it again.
+                if (result.isSuccess) onRetry()
             } finally {
                 _isResetting.value = false
             }
