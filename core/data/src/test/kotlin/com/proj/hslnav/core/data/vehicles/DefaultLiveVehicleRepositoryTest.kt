@@ -28,6 +28,7 @@ import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.onCompletion
 import kotlinx.coroutines.launch
@@ -92,6 +93,24 @@ class DefaultLiveVehicleRepositoryTest {
 
         assertEquals(1, feed.connectionCount)
         assertEquals(listOf(60.17, 60.20), feed.filters.map { (it as NetworkVehicleFilter.Around).latitude })
+    }
+
+    @Test
+    fun followedVehiclesAreKeptWhereverTheyAreOnTheSameConnection() = runTest {
+        val followed = MutableStateFlow(emptySet<LiveVehicleId>())
+        playerPositions.emit(HELSINKI)
+        collect(repository().observeNearbyVehicles(playerPositions, followed))
+        feed.connect()
+        followed.value = setOf(LiveVehicleId(40, 446))
+        settle()
+
+        feed.report(position(latitude = 60.25))
+        feed.report(position(vehicleNumber = 1, latitude = 60.25))
+        feed.report(position(vehicleNumber = 2))
+        settle()
+
+        assertEquals(1, feed.connectionCount)
+        assertEquals(setOf(446, 2), states.last().vehicles.map { it.id.vehicleNumber }.toSet())
     }
 
     @Test

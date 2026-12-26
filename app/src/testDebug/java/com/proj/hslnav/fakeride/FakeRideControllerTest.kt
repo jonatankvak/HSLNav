@@ -206,7 +206,10 @@ internal class FakeLiveVehicles : LiveVehicleRepository {
     var nearbySubscriptions = 0
         private set
 
-    override fun observeNearbyVehicles(playerPositions: Flow<GeoPoint>): Flow<LiveVehicles> {
+    override fun observeNearbyVehicles(
+        playerPositions: Flow<GeoPoint>,
+        followedVehicles: Flow<Set<LiveVehicleId>>,
+    ): Flow<LiveVehicles> {
         nearbySubscriptions += 1
         return nearby
     }

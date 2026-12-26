@@ -8,6 +8,8 @@ import com.proj.hslnav.core.data.journey.DefaultJourneyRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.DefaultNearbyTransitRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
+import com.proj.hslnav.core.data.ongoing.DefaultOngoingJourneyRepository
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
@@ -58,6 +60,12 @@ abstract class DataModule {
     abstract fun bindLiveVehicleRepository(
         implementation: DefaultLiveVehicleRepository,
     ): LiveVehicleRepository
+
+    @Binds
+    @Singleton
+    internal abstract fun bindOngoingJourneyRepository(
+        implementation: DefaultOngoingJourneyRepository,
+    ): OngoingJourneyRepository
 
     @Binds
     @Singleton

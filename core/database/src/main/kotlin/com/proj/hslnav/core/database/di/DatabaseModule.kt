@@ -8,6 +8,8 @@ import com.proj.hslnav.core.database.cache.RoomModeStopCatalogApiCache
 import com.proj.hslnav.core.database.cache.RoomNearbyTransitApiCache
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.journey.RoomJourneyDurableStore
+import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
+import com.proj.hslnav.core.database.ongoing.RoomOngoingJourneyStore
 import dagger.Binds
 import dagger.Module
 import dagger.hilt.InstallIn
@@ -22,6 +24,12 @@ abstract class DatabaseModule {
     abstract fun bindJourneyDurableStore(
         implementation: RoomJourneyDurableStore,
     ): JourneyDurableStore
+
+    @Binds
+    @Singleton
+    abstract fun bindOngoingJourneyStore(
+        implementation: RoomOngoingJourneyStore,
+    ): OngoingJourneyStore
 
     @Binds
     @Singleton

@@ -1,3 +1,8 @@
 <resources>
     <string name="app_name">HSLNav</string>
+    <string name="ongoing_journey">Journey in progress</string>
+    <string name="checking_rides">Checking your rides</string>
+    <string name="finish_journey">Finish</string>
+    <string name="journey_paused">Your journey is paused</string>
+    <string name="journey_paused_hint">Open HSLNav to continue it.</string>
 </resources>

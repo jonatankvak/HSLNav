@@ -135,6 +135,12 @@ internal fun TestVehicle.passenger(boarding: Int, exit: Int): (Int) -> Spot = { 
     }
 }
 
+internal fun TestVehicle.withPositionsOf(other: TestVehicle, seconds: IntRange): List<LiveVehicle> =
+    sightings(seconds).map { sighting ->
+        val second = ((sighting.positionAtEpochMillis - 0.toMillis()) / 1_000).toInt()
+        sighting.copy(position = other.spotAt(second).toGeoPoint())
+    }
+
 internal fun rideLog(
     fixes: List<PlayerFix>,
     sightings: List<LiveVehicle>,

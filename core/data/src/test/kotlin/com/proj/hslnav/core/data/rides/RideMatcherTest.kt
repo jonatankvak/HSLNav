@@ -454,9 +454,3 @@ private fun List<LiveVehicle>.without(seconds: IntRange) =
     filter { it.positionAtEpochMillis !in seconds.first.toMillis()..seconds.last.toMillis() }
 
 private fun PlayerFix.second(): Int = ((atEpochMillis - 0.toMillis()) / 1_000).toInt()
-
-private fun TestVehicle.withPositionsOf(other: TestVehicle, seconds: IntRange): List<LiveVehicle> =
-    sightings(seconds).map { sighting ->
-        val second = ((sighting.positionAtEpochMillis - 0.toMillis()) / 1_000).toInt()
-        sighting.copy(position = other.spotAt(second).toGeoPoint())
-    }

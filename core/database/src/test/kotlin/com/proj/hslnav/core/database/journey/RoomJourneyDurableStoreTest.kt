@@ -3,6 +3,7 @@ package com.proj.hslnav.core.database.journey
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
 import com.proj.hslnav.core.database.journey.internal.JourneyEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyPathPointEntity
+import com.proj.hslnav.core.database.journey.internal.JourneyRideEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyVisitedStopEntity
 import com.proj.hslnav.core.database.journey.internal.JourneyWithDetails
 import kotlinx.coroutines.flow.Flow
@@ -53,6 +54,32 @@ class RoomJourneyDurableStoreTest {
                 StoredJourneyPathPoint(60.1689, 24.9317, 1_000L),
                 StoredJourneyPathPoint(60.1712, 24.9414, 2_000L),
             ),
+            rides = listOf(
+                StoredJourneyRide(
+                    mode = "METRO",
+                    routeId = "HSL:31M1",
+                    routeName = "M1",
+                    directionId = 0,
+                    tripId = "HSL:31M1_1",
+                    serviceDate = "2026-12-27",
+                    boardingStopId = "HSL:1020601",
+                    boardedAtEpochMillis = 1_100L,
+                    exitStopId = "HSL:1000001",
+                    exitedAtEpochMillis = 1_500L,
+                ),
+                StoredJourneyRide(
+                    mode = null,
+                    routeId = null,
+                    routeName = null,
+                    directionId = null,
+                    tripId = null,
+                    serviceDate = null,
+                    boardingStopId = "HSL:1000001",
+                    boardedAtEpochMillis = 1_600L,
+                    exitStopId = "HSL:1020601",
+                    exitedAtEpochMillis = 1_900L,
+                ),
+            ),
         )
 
         store.saveAcceptedJourney(journey)
@@ -79,7 +106,7 @@ private class FakeJourneyDao : JourneyDao {
 
     override suspend fun insertJourney(journey: JourneyEntity) {
         check(rows.value.none { it.journey.id == journey.id }) { "Duplicate journey ID ${journey.id}" }
-        rows.value = (rows.value + JourneyWithDetails(journey, emptyList(), emptyList()))
+        rows.value = (rows.value + JourneyWithDetails(journey, emptyList(), emptyList(), emptyList()))
             .sortedWith(
                 compareBy(
                     { it.journey.startedAtEpochMillis },
@@ -100,6 +127,13 @@ private class FakeJourneyDao : JourneyDao {
         val journeyId = points.first().journeyId
         rows.value = rows.value.map { row ->
             if (row.journey.id == journeyId) row.copy(pathPoints = row.pathPoints + points) else row
+        }
+    }
+
+    override suspend fun insertRides(rides: List<JourneyRideEntity>) {
+        val journeyId = rides.first().journeyId
+        rows.value = rows.value.map { row ->
+            if (row.journey.id == journeyId) row.copy(rides = row.rides + rides) else row
         }
     }
 

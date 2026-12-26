@@ -1,0 +1,99 @@
+package com.proj.hslnav.core.database
+
+import android.content.Context
+import android.database.sqlite.SQLiteDatabase
+import androidx.room.Room
+import androidx.test.core.app.ApplicationProvider
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.platform.app.InstrumentationRegistry
+import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
+import com.proj.hslnav.core.database.internal.applyHslNavMigrationPolicy
+import com.proj.hslnav.core.database.journey.RoomJourneyDurableStore
+import com.proj.hslnav.core.database.journey.StoredJourneyRide
+import com.proj.hslnav.core.database.ongoing.RoomOngoingJourneyStore
+import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
+import kotlinx.coroutines.test.runTest
+import org.json.JSONObject
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+
+private const val DATABASE_NAME = "migration-test.db"
+
+@RunWith(AndroidJUnit4::class)
+class HslNavDatabaseMigrationTest {
+    private val context: Context = ApplicationProvider.getApplicationContext()
+
+    @Before
+    @After
+    fun deleteDatabase() {
+        context.deleteDatabase(DATABASE_NAME)
+    }
+
+    @Test
+    fun version3KeepsItsJourneysAndCanStoreRidesAndAnOngoingJourney() = runTest {
+        createVersion3 { db ->
+            db.execSQL("INSERT INTO journeys VALUES ('old', 'Before rides', 'SIMULATED', 1000, 2000)")
+            db.execSQL(
+                "INSERT INTO journey_visited_stops VALUES " +
+                    "(1, 'old', 0, 'HSL:1', 'Kamppi', 60.16, 24.93, 'STOP', 'METRO', 1500, NULL, NULL, NULL, NULL)",
+            )
+            db.execSQL("INSERT INTO journey_path_points VALUES (1, 'old', 0, 60.16, 24.93, 1000)")
+        }
+
+        // The release policy fails on a missing or wrong migration instead of dropping the tables.
+        val database = Room.databaseBuilder(context, HslNavRoomDatabase::class.java, DATABASE_NAME)
+            .applyHslNavMigrationPolicy(allowDestructiveMigration = false)
+            .build()
+        try {
+            val journeys = RoomJourneyDurableStore(database.journeyDao())
+            val old = checkNotNull(journeys.getJourneyById("old"))
+            assertEquals("Before rides", old.title)
+            assertEquals(listOf("HSL:1"), old.visitedStops.map { it.stopId })
+            assertEquals(1, old.pathPoints.size)
+            assertEquals(emptyList<StoredJourneyRide>(), old.rides)
+
+            val ride = StoredJourneyRide(
+                "TRAM", "HSL:1004", "4", 1, "HSL:1004_1", "2026-12-27", "HSL:1", 3_000L, "HSL:2", 4_000L,
+            )
+            val new = old.copy(id = "new", rides = listOf(ride))
+            journeys.saveAcceptedJourney(new)
+            assertEquals(new, journeys.getJourneyById("new"))
+
+            val ongoing = RoomOngoingJourneyStore(database.ongoingJourneyDao(), database.ongoingJourneyLogDao())
+            assertNull(ongoing.load())
+            val info = StoredOngoingJourneyInfo("live", 5_000L, null, null)
+            ongoing.create(info)
+            assertEquals(info, ongoing.load()?.info)
+        } finally {
+            database.close()
+        }
+    }
+
+    private fun createVersion3(fill: (SQLiteDatabase) -> Unit) {
+        val path = "${HslNavRoomDatabase::class.java.name}/3.json"
+        val testContext = InstrumentationRegistry.getInstrumentation().context
+        val schema = JSONObject(testContext.assets.open(path).bufferedReader().use { it.readText() })
+            .getJSONObject("database")
+        context.openOrCreateDatabase(DATABASE_NAME, Context.MODE_PRIVATE, null).use { db ->
+            val entities = schema.getJSONArray("entities")
+            repeat(entities.length()) { index ->
+                val table = entities.getJSONObject(index)
+                val name = table.getString("tableName")
+                db.execSQL(table.getString("createSql").replace("\${TABLE_NAME}", name))
+                val indices = table.optJSONArray("indices")
+                repeat(indices?.length() ?: 0) { i ->
+                    val sql = checkNotNull(indices).getJSONObject(i).getString("createSql")
+                    db.execSQL(sql.replace("\${TABLE_NAME}", name))
+                }
+            }
+            val setup = schema.getJSONArray("setupQueries")
+            repeat(setup.length()) { db.execSQL(setup.getString(it)) }
+            db.version = 3
+            fill(db)
+        }
+    }
+}

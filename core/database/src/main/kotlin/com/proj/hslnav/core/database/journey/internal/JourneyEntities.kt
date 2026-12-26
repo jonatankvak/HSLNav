@@ -78,4 +78,9 @@ internal data class JourneyWithDetails(
         entityColumn = "journeyId",
     )
     val pathPoints: List<JourneyPathPointEntity>,
+    @Relation(
+        parentColumn = "id",
+        entityColumn = "journeyId",
+    )
+    val rides: List<JourneyRideEntity>,
 )
