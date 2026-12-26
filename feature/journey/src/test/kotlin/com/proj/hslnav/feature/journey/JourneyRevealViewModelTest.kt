@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.journey
 
-import androidx.lifecycle.SavedStateHandle
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
@@ -20,10 +19,10 @@ import org.junit.Test
 class JourneyRevealViewModelTest {
 
     private val journey = sampleSimulatedMetroJourney()
-    private val savedStateHandle = SavedStateHandle(mapOf("journeyId" to journey.id))
+    private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
-    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
+    fun setUp() = Dispatchers.setMain(dispatcher)
 
     @After
     fun tearDown() = Dispatchers.resetMain()
@@ -32,9 +31,10 @@ class JourneyRevealViewModelTest {
     fun showsTheRewardsOfTheSavedJourney() = runTest {
         val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
         val viewModel = JourneyRevealViewModel(
-            savedStateHandle,
-            FakeJourneyRepository(listOf(journey)),
-            progressionRepository,
+            journeyIdProvider = { journey.id },
+            journeyRepository = FakeJourneyRepository(listOf(journey)),
+            progressionRepository = progressionRepository,
+            computation = dispatcher,
         )
 
         assertEquals(
@@ -45,7 +45,24 @@ class JourneyRevealViewModelTest {
 
     @Test
     fun showsAnErrorWhenTheJourneyIsNotStored() = runTest {
-        val viewModel = JourneyRevealViewModel(savedStateHandle, FakeJourneyRepository(), FakeProgressionRepository())
+        val viewModel = JourneyRevealViewModel(
+            journeyIdProvider = { journey.id },
+            journeyRepository = FakeJourneyRepository(),
+            progressionRepository = FakeProgressionRepository(),
+            computation = dispatcher,
+        )
+
+        assertEquals(JourneyRevealUiState.Error, viewModel.loadedState())
+    }
+
+    @Test
+    fun showsAnErrorWhenJourneyIdArgumentIsMissing() = runTest {
+        val viewModel = JourneyRevealViewModel(
+            journeyIdProvider = { error("Missing journeyId argument") },
+            journeyRepository = FakeJourneyRepository(listOf(journey)),
+            progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey)),
+            computation = dispatcher,
+        )
 
         assertEquals(JourneyRevealUiState.Error, viewModel.loadedState())
     }

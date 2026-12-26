@@ -1,6 +1,7 @@
 package com.proj.hslnav.feature.explore
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -11,8 +12,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
@@ -47,6 +48,7 @@ internal fun ExploreTopHud(
     onRetry: () -> Unit,
     onAllowLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
+    onOpenProfile: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -64,6 +66,7 @@ internal fun ExploreTopHud(
                 level = uiState.progress.playerLevel,
                 totalXp = uiState.progress.totalXp,
                 levelProgressFraction = uiState.progress.levelProgressFraction,
+                onClick = onOpenProfile,
                 modifier = Modifier.testTag(ExploreTestTags.LevelPill),
             )
             Spacer(modifier = Modifier.size(HslNavDimens.Space8))
@@ -93,6 +96,7 @@ internal fun ExploreTopHud(
         MapStatusOverlay(
             nearbyTransitState = uiState.nearbyTransitState,
             isFilteredEmpty = uiState.isFilteredEmpty,
+            isOfflineFallback = uiState.isOfflineFallback,
             selectedMode = uiState.selectedModeFilter,
             onRetry = onRetry,
             onClearFilter = { onSelectModeFilter(null) },
@@ -214,24 +218,24 @@ private fun ModeFilterRow(
     onSelectMode: (TransitMode?) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    LazyRow(
+    Row(
         modifier = modifier
             .fillMaxWidth()
+            .horizontalScroll(rememberScrollState())
+            .padding(horizontal = HslNavDimens.Space16)
+            .selectableGroup()
             .testTag(ExploreTestTags.ModeFilterRow),
-        contentPadding = PaddingValues(horizontal = HslNavDimens.Space16),
         horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        item(key = "ALL") {
-            HslNavFilterChip(
-                label = "All",
-                selected = selectedMode == null,
-                onClick = { onSelectMode(null) },
-                modeTone = null,
-                modifier = Modifier.testTag(ExploreTestTags.modeChip(null)),
-            )
-        }
-        items(items = modes, key = { it.name }) { mode ->
+        HslNavFilterChip(
+            label = "All",
+            selected = selectedMode == null,
+            onClick = { onSelectMode(null) },
+            modeTone = null,
+            modifier = Modifier.testTag(ExploreTestTags.modeChip(null)),
+        )
+        modes.forEach { mode ->
             HslNavFilterChip(
                 label = mode.displayLabel(),
                 selected = selectedMode == mode,
@@ -247,6 +251,7 @@ private fun ModeFilterRow(
 private fun MapStatusOverlay(
     nearbyTransitState: NearbyTransitUiState,
     isFilteredEmpty: Boolean,
+    isOfflineFallback: Boolean,
     selectedMode: TransitMode?,
     onRetry: () -> Unit,
     onClearFilter: () -> Unit,
@@ -309,6 +314,27 @@ private fun MapStatusOverlay(
                 actionTag = ExploreTestTags.ClearFilterButton,
                 modifier = modifier.testTag(ExploreTestTags.FilteredEmptyCard),
             )
+        }
+
+        isOfflineFallback -> {
+            Box(modifier = modifier) {
+                HslNavMapOverlayPill(
+                    containerColor = colors.surfaceSubtle,
+                    contentColor = colors.inkPrimary,
+                    contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
+                    onClick = onRetry,
+                    modifier = Modifier
+                        .testTag(ExploreTestTags.OfflineFallbackBanner)
+                        .semantics { liveRegion = LiveRegionMode.Polite },
+                ) {
+                    Text(
+                        text = "Offline stops · Tap to refresh",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = colors.inkSecondary,
+                        maxLines = 1,
+                    )
+                }
+            }
         }
     }
 }

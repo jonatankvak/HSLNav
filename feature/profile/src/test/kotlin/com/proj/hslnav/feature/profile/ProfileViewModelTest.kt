@@ -1,5 +1,6 @@
 package com.proj.hslnav.feature.profile
 
+import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.PlayerProgression
@@ -7,6 +8,7 @@ import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.samplePlayerProgression
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
 import kotlinx.coroutines.CompletableDeferred
@@ -18,7 +20,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -96,7 +100,96 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun returningToTheTab_showsTheLastProgressWhileLoadingAgain() = runTest {
+    fun concurrentReset_ignoresSecondCallWhileResetIsInProgress() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        var resetCalls = 0
+        val slowJourneyRepository = object : JourneyRepository by FakeJourneyRepository() {
+            override suspend fun resetAllJourneys(): Result<Unit> {
+                resetCalls++
+                gate.await()
+                return Result.success(Unit)
+            }
+        }
+        val viewModel = ProfileViewModel(FakeProgressionRepository(), slowJourneyRepository, dispatcher)
+
+        viewModel.onResetProgress()
+        assertTrue(viewModel.isResetting.value)
+        viewModel.onResetProgress()
+        assertEquals(1, resetCalls)
+
+        gate.complete(Unit)
+        assertFalse(viewModel.isResetting.value)
+        assertFalse(viewModel.resetFailed.value)
+    }
+
+    @Test
+    fun reset_reloadsProgressWhenTheStreamHadStopped() = runTest {
+        val populated = samplePopulatedPlayerProgression()
+        val empty = samplePlayerProgression()
+        val failure = CompletableDeferred<Unit>()
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) {
+                    emit(populated)
+                    failure.await()
+                    error("database unavailable")
+                }
+                emit(empty)
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        failure.complete(Unit)
+        assertEquals(ProfileUiState.Content(populated), viewModel.uiState.value)
+
+        viewModel.onResetProgress()
+        assertEquals(ProfileUiState.Content(empty), viewModel.uiState.value)
+    }
+
+    @Test
+    fun retry_recoversFromStreamError() = runTest {
+        val progression = samplePopulatedPlayerProgression()
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) error("database unavailable")
+                emit(progression)
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(ProfileUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+    }
+
+    @Test
+    fun error_leavingAndReturningWithinFiveSeconds_keepsErrorUntilExplicitRetry() = runTest(dispatcher) {
+        val progression = samplePopulatedPlayerProgression()
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) error("database unavailable")
+                emit(progression)
+            },
+        )
+        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(ProfileUiState.Error, viewModel.uiState.value)
+        firstCollector.cancel()
+
+        advanceTimeBy(2_000)
+        runCurrent()
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(1, attempts)
+        assertEquals(ProfileUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        assertEquals(2, attempts)
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+    }
+
+    @Test
+    fun returningToTheTab_showsTheLastProgressWhileLoadingAgain() = runTest(dispatcher) {
         val progression = samplePopulatedPlayerProgression()
         var subscriptions = 0
         val viewModel = createViewModel(
@@ -105,9 +198,16 @@ class ProfileViewModelTest {
                 awaitCancellation()
             },
         )
-        viewModel.awaitProgression { true }
+        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
+        firstCollector.cancel()
 
-        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.first())
+        advanceTimeBy(6_000)
+        runCurrent()
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+
+        assertEquals(2, subscriptions)
+        assertEquals(ProfileUiState.Content(progression), viewModel.uiState.value)
     }
 
     private suspend fun ProfileViewModel.awaitProgression(

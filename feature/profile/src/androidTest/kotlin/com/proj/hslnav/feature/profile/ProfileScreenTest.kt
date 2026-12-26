@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
@@ -28,7 +29,9 @@ class ProfileScreenTest {
 
     private var uiState: ProfileUiState by mutableStateOf(ProfileUiState.Content(samplePlayerProgression()))
     private var resetFailed by mutableStateOf(false)
+    private var isResetting by mutableStateOf(false)
     private var resetCount = 0
+    private var retryCount = 0
 
     @Test
     fun emptyProfile_showsLevelOneAndNothingToReset() {
@@ -85,12 +88,28 @@ class ProfileScreenTest {
     }
 
     @Test
-    fun failedProfile_explainsHowToRetry() {
+    fun resettingInProgress_disablesResetButton() {
+        uiState = ProfileUiState.Content(samplePopulatedPlayerProgression())
+        isResetting = true
+        showScreen()
+
+        composeRule.onNodeWithText("Resetting…")
+            .performScrollTo()
+            .assertIsDisplayed()
+            .assertIsNotEnabled()
+    }
+
+    @Test
+    fun failedProfile_showsRetryAction() {
         uiState = ProfileUiState.Error
         showScreen()
 
-        composeRule.onNodeWithText("Your progress could not be loaded. Open this tab again to retry.")
+        composeRule.onNodeWithText("Your progress could not be loaded. Please try again.")
             .assertIsDisplayed()
+        composeRule.onNodeWithText("Retry")
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, retryCount)
     }
 
     private fun showScreen() = composeRule.setContent {
@@ -98,6 +117,8 @@ class ProfileScreenTest {
             ProfileScreen(
                 uiState = uiState,
                 resetFailed = resetFailed,
+                isResetting = isResetting,
+                onRetry = { retryCount++ },
                 onResetProgress = {
                     resetCount++
                     uiState = ProfileUiState.Content(samplePlayerProgression())

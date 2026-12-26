@@ -4,12 +4,20 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.spatialk.geojson.Feature
+import org.maplibre.spatialk.geojson.Geometry
+import org.maplibre.spatialk.geojson.Point
+import org.maplibre.spatialk.geojson.Position
 
 class TransitMapGeoJsonTest {
 
@@ -79,10 +87,6 @@ class TransitMapGeoJsonTest {
         assertEquals(1, buckets.undiscoveredNearbyGlint.features.size)
         assertEquals(1, buckets.discoveredStops.features.size)
         assertEquals(1, buckets.discoveredStations.features.size)
-        assertEquals(1, buckets.discoveredStopsByMode[TransitMode.BUS]?.features?.size)
-        assertEquals(1, buckets.discoveredStationsByMode[TransitMode.METRO]?.features?.size)
-        assertEquals(0, buckets.newlyDiscoveredStops.features.size)
-        assertEquals(1, buckets.newlyDiscoveredStations.features.size)
 
         val stationFeature = buckets.discoveredStations.features.single()
         assertEquals(24.9414, stationFeature.geometry.longitude, 0.00001)
@@ -93,6 +97,14 @@ class TransitMapGeoJsonTest {
         assertEquals("METRO", stationFeature.properties[PropertyPrimaryMode]?.jsonPrimitive?.contentOrNull)
         assertEquals(true, stationFeature.properties[PropertyDiscovered]?.jsonPrimitive?.booleanOrNull)
         assertEquals(true, stationFeature.properties[PropertyNewlyDiscovered]?.jsonPrimitive?.booleanOrNull)
+
+        val stopFeature = buckets.discoveredStops.features.single()
+        assertEquals("BUS", stopFeature.properties[PropertyPrimaryMode]?.jsonPrimitive?.contentOrNull)
+        assertEquals(false, stopFeature.properties[PropertyNewlyDiscovered]?.jsonPrimitive?.booleanOrNull)
+
+        val undiscoveredFeature = buckets.undiscovered.features.single()
+        assertEquals(false, undiscoveredFeature.properties[PropertyDiscovered]?.jsonPrimitive?.booleanOrNull)
+        assertEquals(false, undiscoveredFeature.properties[PropertyNewlyDiscovered]?.jsonPrimitive?.booleanOrNull)
     }
 
     @Test
@@ -171,6 +183,36 @@ class TransitMapGeoJsonTest {
         assertEquals(3, feature.geometry.coordinates.size)
         assertEquals(24.9384, feature.geometry.coordinates.first().longitude, 0.00001)
         assertEquals(60.1750, feature.geometry.coordinates.last().latitude, 0.00001)
+    }
+
+    @Test
+    fun pickNearestFeatureId_prefersClosestStopOverFrontMostRenderOrder() {
+        val discoveredFrontMost = Feature<Geometry, JsonObject?>(
+            geometry = Point(Position(longitude = 24.9414, latitude = 60.1712)),
+            properties = buildJsonObject { put(PropertyId, "HSL:discovered") },
+        )
+        val undiscoveredUnderTap = Feature<Geometry, JsonObject?>(
+            geometry = Point(Position(longitude = 24.9400, latitude = 60.1700)),
+            properties = buildJsonObject { put(PropertyId, "HSL:undiscovered") },
+        )
+
+        val picked = pickNearestFeatureId(
+            features = listOf(discoveredFrontMost, undiscoveredUnderTap),
+            tapPosition = Position(longitude = 24.9401, latitude = 60.1701),
+        )
+
+        assertEquals("HSL:undiscovered", picked)
+    }
+
+    @Test
+    fun pickNearestFeatureId_fallsBackToFirstWhenTapPositionIsNullAndReturnsNullWhenEmpty() {
+        val first = Feature<Geometry, JsonObject?>(
+            geometry = Point(Position(longitude = 24.9414, latitude = 60.1712)),
+            properties = buildJsonObject { put(PropertyId, "HSL:first") },
+        )
+
+        assertEquals("HSL:first", pickNearestFeatureId(listOf(first), tapPosition = null))
+        assertNull(pickNearestFeatureId(emptyList(), tapPosition = Position(24.94, 60.17)))
     }
 
     @Test

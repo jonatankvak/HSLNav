@@ -100,7 +100,12 @@ internal fun Territories(territories: List<TerritoryProgressDelta>, modifier: Mo
                         color = HslNavTheme.colors.inkSecondary,
                     )
                 }
-                HslNavProgressBar(progress = discoveredCount.toFloat() / claimCount)
+                val progressFraction = if (claimCount > 0) {
+                    (discoveredCount.toFloat() / claimCount).coerceIn(0f, 1f)
+                } else {
+                    0f
+                }
+                HslNavProgressBar(progress = progressFraction)
             }
         }
     }

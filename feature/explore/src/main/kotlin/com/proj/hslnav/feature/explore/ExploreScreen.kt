@@ -1,16 +1,21 @@
 package com.proj.hslnav.feature.explore
 
+import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -19,13 +24,20 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -35,12 +47,14 @@ import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
 import com.proj.hslnav.core.model.TransitMode
+import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun ExploreRoute(
     onStartJourney: () -> Unit,
     modifier: Modifier = Modifier,
+    onOpenProfile: () -> Unit = {},
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -62,8 +76,15 @@ internal fun ExploreRoute(
         onRecenterMap = viewModel::onRecenterMap,
         onRetry = viewModel::onRetry,
         onAllowLocation = requestLocationPermission,
-        onTurnOnLocation = { context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS)) },
+        onTurnOnLocation = {
+            try {
+                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+            } catch (_: ActivityNotFoundException) {
+                // Minimal Android environments may omit the location settings activity.
+            }
+        },
         onStartJourney = onStartJourney,
+        onOpenProfile = onOpenProfile,
         modifier = modifier,
     )
 }
@@ -80,6 +101,7 @@ fun ExploreScreen(
     modifier: Modifier = Modifier,
     onAllowLocation: () -> Unit = {},
     onTurnOnLocation: () -> Unit = {},
+    onOpenProfile: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
             items = state.mapItems,
@@ -103,19 +125,29 @@ fun ExploreScreen(
         topStart = HslNavDimens.RadiusSheet,
         topEnd = HslNavDimens.RadiusSheet,
     )
+    val density = LocalDensity.current
+    val windowHeightPx = LocalWindowInfo.current.containerSize.height
+    var containerHeightPx by remember(windowHeightPx) { mutableIntStateOf(windowHeightPx) }
+    val peekHeightPx = with(density) { NearbySheetPeekHeight.toPx() }
+    val maxSheetHeight = remember(containerHeightPx, density) {
+        with(density) { (containerHeightPx.toDp() - 136.dp).coerceAtLeast(320.dp) }
+    }
+    val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
+    val isSheetExpanded by remember(sheetState) {
+        derivedStateOf { sheetState.targetValue == SheetValue.Expanded }
+    }
 
-    BoxWithConstraints(
+    Box(
         modifier = modifier
             .fillMaxSize()
+            .onSizeChanged { size ->
+                if (size.height > 0 && size.height != containerHeightPx) {
+                    containerHeightPx = size.height
+                }
+            }
             .background(colors.canvas)
             .testTag(ExploreTestTags.Root),
     ) {
-        val density = LocalDensity.current
-        val containerHeightPx = with(density) { maxHeight.toPx() }
-        val peekHeightPx = with(density) { NearbySheetPeekHeight.toPx() }
-        val maxSheetHeight = (maxHeight - 136.dp).coerceAtLeast(320.dp)
-        val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
-
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
             sheetPeekHeight = NearbySheetPeekHeight,
@@ -132,7 +164,7 @@ fun ExploreScreen(
                     discoveredLocationIds = uiState.discoveredLocationIds,
                     selectedStopId = uiState.selectedStopId,
                     progress = uiState.progress,
-                    expanded = sheetState.targetValue == SheetValue.Expanded,
+                    expanded = isSheetExpanded,
                     maxSheetHeight = maxSheetHeight,
                     onToggleExpand = {
                         scope.launch { sheetState.toggleExpand() }
@@ -149,7 +181,7 @@ fun ExploreScreen(
             ExploreMapStage(
                 uiState = uiState,
                 sheetState = sheetState,
-                containerHeightPx = containerHeightPx,
+                containerHeightPx = containerHeightPx.toFloat(),
                 peekHeightPx = peekHeightPx,
                 expandedHeightPx = expandedHeightPx,
                 onSelectModeFilter = onSelectModeFilter,
@@ -159,6 +191,7 @@ fun ExploreScreen(
                 onAllowLocation = onAllowLocation,
                 onTurnOnLocation = onTurnOnLocation,
                 onStartJourney = onStartJourney,
+                onOpenProfile = onOpenProfile,
                 onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
                 mapContent = mapContent,
             )
@@ -181,13 +214,20 @@ private fun ExploreMapStage(
     onAllowLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
+    onOpenProfile: () -> Unit,
     onRestoreSheet: () -> Unit,
     modifier: Modifier = Modifier,
     mapContent: @Composable (ExploreUiState) -> Unit,
 ) {
-    val visibleSheetPx = sheetState.visibleHeightPx(containerHeightPx, peekHeightPx)
-    val expansionSpan = (expandedHeightPx - peekHeightPx).coerceAtLeast(1f)
-    val expansionFraction = ((visibleSheetPx - peekHeightPx) / expansionSpan).coerceIn(0f, 1f)
+    val showBottomActionBar by remember(sheetState, containerHeightPx, peekHeightPx, expandedHeightPx) {
+        derivedStateOf {
+            sheetState.expansionFraction(containerHeightPx, peekHeightPx, expandedHeightPx) < 0.85f
+        }
+    }
+    val showRestoreSheetPill by remember(sheetState) {
+        derivedStateOf { sheetState.currentValue == SheetValue.Hidden }
+    }
+    val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
     Box(modifier = modifier.fillMaxSize()) {
         Box(
@@ -199,8 +239,25 @@ private fun ExploreMapStage(
         }
 
         Column(
-            modifier = Modifier.fillMaxSize()
-                .padding(bottom = with(LocalDensity.current) { visibleSheetPx.coerceAtLeast(0f).toDp() }),
+            modifier = Modifier
+                .fillMaxSize()
+                .layout { measurable, constraints ->
+                    // Defer sheet offset reads to the layout phase so dragging does not recompose Explore.
+                    val stageHeightPx = constraints.maxHeight.toFloat()
+                    val visibleSheetPx = sheetState.visibleHeightPx(stageHeightPx, peekHeightPx)
+                        .roundToInt()
+                        .coerceIn(0, constraints.maxHeight)
+                    val availableHeight = (constraints.maxHeight - visibleSheetPx).coerceAtLeast(0)
+                    val placeable = measurable.measure(
+                        constraints.copy(
+                            minHeight = availableHeight,
+                            maxHeight = availableHeight,
+                        ),
+                    )
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        placeable.placeRelative(0, 0)
+                    }
+                },
             verticalArrangement = Arrangement.SpaceBetween,
         ) {
             ExploreTopHud(
@@ -209,18 +266,20 @@ private fun ExploreMapStage(
                 onRetry = onRetry,
                 onAllowLocation = onAllowLocation,
                 onTurnOnLocation = onTurnOnLocation,
+                onOpenProfile = onOpenProfile,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
+                    .windowInsetsPadding(horizontalCutoutInsets)
                     .padding(top = HslNavDimens.Space12),
             )
 
-            if (expansionFraction < 0.85f) {
+            if (showBottomActionBar) {
                 ExploreBottomActionBar(
                     progress = uiState.progress,
                     selectedItem = uiState.selectedItem,
                     isSelectedItemDiscovered = uiState.isSelectedItemDiscovered,
-                    showRestoreSheetPill = sheetState.currentValue == SheetValue.Hidden,
+                    showRestoreSheetPill = showRestoreSheetPill,
                     nearbyCount = uiState.filteredItems.size,
                     onRestoreSheet = onRestoreSheet,
                     onDismissSelectedStop = { onSelectStop(null) },
@@ -228,7 +287,15 @@ private fun ExploreMapStage(
                     onRecenterMap = onRecenterMap,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .graphicsLayer { alpha = (1f - expansionFraction * 1.4f).coerceIn(0f, 1f) },
+                        .windowInsetsPadding(horizontalCutoutInsets)
+                        .graphicsLayer {
+                            val fraction = sheetState.expansionFraction(
+                                containerHeightPx = containerHeightPx,
+                                peekHeightPx = peekHeightPx,
+                                expandedHeightPx = expandedHeightPx,
+                            )
+                            alpha = (1f - fraction * 1.4f).coerceIn(0f, 1f)
+                        },
                 )
             }
         }
@@ -242,6 +309,17 @@ private suspend fun SheetState.toggleExpand() {
     } else {
         expand()
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+private fun SheetState.expansionFraction(
+    containerHeightPx: Float,
+    peekHeightPx: Float,
+    expandedHeightPx: Float,
+): Float {
+    val visibleSheetPx = visibleHeightPx(containerHeightPx, peekHeightPx)
+    val expansionSpan = (expandedHeightPx - peekHeightPx).coerceAtLeast(1f)
+    return ((visibleSheetPx - peekHeightPx) / expansionSpan).coerceIn(0f, 1f)
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

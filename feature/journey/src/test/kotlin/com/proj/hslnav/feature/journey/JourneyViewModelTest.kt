@@ -189,9 +189,10 @@ class JourneyViewModelTest {
 
         // Not run yet, so the lookup at startup has not found the saved journey.
         val restored = JourneyViewModel(
-            savedStateHandle.restoredAfterProcessDeath(),
-            simulatedJourneySource,
-            journeyRepository,
+            savedStateHandle = savedStateHandle.restoredAfterProcessDeath(),
+            simulatedJourneyId = metroJourney.id,
+            simulatedJourneySource = simulatedJourneySource,
+            journeyRepository = journeyRepository,
         )
         restored.onAccept()
         runCurrent()
@@ -201,8 +202,30 @@ class JourneyViewModelTest {
         assertEquals(1, journeyRepository.savedJourneys.size)
     }
 
-    private fun TestScope.createViewModel(handle: SavedStateHandle = savedStateHandle): JourneyViewModel {
-        val viewModel = JourneyViewModel(handle, simulatedJourneySource, journeyRepository)
+    @Test
+    fun missingSimulatedJourneyId_setsUnavailableStateWithoutCrashing() = runTest {
+        val viewModel = createViewModel(
+            handle = SavedStateHandle(),
+            simulatedJourneyId = "unknown-route",
+        )
+
+        assertTrue(viewModel.uiState.value.isJourneyUnavailable)
+        viewModel.onFinishNow()
+        viewModel.onAccept()
+        runCurrent()
+        assertTrue(journeyRepository.savedJourneys.isEmpty())
+    }
+
+    private fun TestScope.createViewModel(
+        handle: SavedStateHandle = savedStateHandle,
+        simulatedJourneyId: String? = metroJourney.id,
+    ): JourneyViewModel {
+        val viewModel = JourneyViewModel(
+            savedStateHandle = handle,
+            simulatedJourneyId = simulatedJourneyId,
+            simulatedJourneySource = simulatedJourneySource,
+            journeyRepository = journeyRepository,
+        )
         runCurrent()
         return viewModel
     }

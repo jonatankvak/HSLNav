@@ -11,7 +11,6 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
 import androidx.compose.runtime.Composable
@@ -35,6 +34,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavChallengeCard
 import com.proj.hslnav.core.designsystem.HslNavMotion
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
+import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.core.model.Journey
@@ -97,12 +97,15 @@ internal fun JourneyRevealScreen(
     reducedMotion: Boolean = rememberReducedMotionEnabled(),
 ) {
     val haptic = LocalHapticFeedback.current
-    var beat by remember { mutableStateOf(RevealBeat.Path) }
+    var beat by remember(journey.id) { mutableStateOf(RevealBeat.Path) }
     // Set by a tap, by the last beat, or right away with reduced motion. Saved so that rotating the
     // device does not replay the reveal.
-    var isFinished by rememberSaveable { mutableStateOf(reducedMotion) }
+    var isFinished by rememberSaveable(journey.id) { mutableStateOf(reducedMotion) }
+    val newLocationIds = remember(rewards.newlyDiscoveredLocations) {
+        rewards.newlyDiscoveredLocations.mapTo(mutableSetOf(), TransitLocation::id)
+    }
 
-    LaunchedEffect(isFinished) {
+    LaunchedEffect(journey.id, isFinished) {
         if (isFinished) return@LaunchedEffect
         playBeats(rewards, haptic) { beat = it }
         isFinished = true
@@ -111,15 +114,24 @@ internal fun JourneyRevealScreen(
     fun isRevealed(revealBeat: RevealBeat) = isFinished || beat >= revealBeat
 
     JourneyScreenLayout(
-        modifier = modifier.pointerInput(Unit) { detectTapGestures { isFinished = true } },
-        footer = { BackToMapButton(onBackToMap) },
+        modifier = modifier.pointerInput(journey.id) { detectTapGestures { isFinished = true } },
+        footer = {
+            if (!isFinished) {
+                HslNavSecondaryButton(
+                    text = "Skip animation",
+                    onClick = { isFinished = true },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            BackToMapButton(onBackToMap)
+        },
     ) {
         JourneyScreenHeader(title = "Journey complete!", subtitle = journey.title)
         // A new key drops unfinished animations, so everything is in its final state after a skip.
         key(isFinished) {
             RevealMap(
                 journey = journey,
-                newLocationIds = rewards.newlyDiscoveredLocations.map(TransitLocation::id).toSet(),
+                newLocationIds = newLocationIds,
                 areStopsRevealed = isRevealed(RevealBeat.Stops),
                 isFinished = isFinished,
             )
@@ -201,9 +213,9 @@ private fun RevealSection(
     animationSpec: FiniteAnimationSpec<Float> = HslNavMotion.snappyTransitionSpring(),
     content: @Composable BoxScope.() -> Unit,
 ) {
-    val animated by animateFloatAsState(if (isRevealed) 1f else 0f, animationSpec, label = "RevealSection")
+    val animatedState = animateFloatAsState(if (isRevealed) 1f else 0f, animationSpec, label = "RevealSection")
     val bringIntoViewRequester = remember { BringIntoViewRequester() }
-    LaunchedEffect(isRevealed) {
+    LaunchedEffect(isRevealed, isFinished) {
         if (isRevealed && !isFinished) bringIntoViewRequester.bringIntoView()
     }
     Box(
@@ -211,6 +223,7 @@ private fun RevealSection(
             .bringIntoViewRequester(bringIntoViewRequester)
             .fillMaxWidth()
             .graphicsLayer {
+                val animated = animatedState.value
                 val scale = initialScale + (1f - initialScale) * animated
                 alpha = animated.coerceIn(0f, 1f)
                 scaleX = scale
@@ -229,11 +242,26 @@ private fun RevealMap(
     modifier: Modifier = Modifier,
 ) {
     val initialProgress = if (isFinished) 1f else 0f
-    val pathFraction = remember { Animatable(initialProgress) }
-    val stopScales = remember { journey.visitedStops.map { Animatable(initialProgress) } }
-    LaunchedEffect(Unit) { pathFraction.animateTo(1f, tween(durationMillis = 550)) }
-    LaunchedEffect(areStopsRevealed) {
-        if (areStopsRevealed) {
+    val pathFraction = remember(journey.id) { Animatable(initialProgress) }
+    val stopScales = remember(journey.id) { journey.visitedStops.map { Animatable(initialProgress) } }
+    val pathPositions = remember(journey.id, journey.path) { journey.path.map { it.position } }
+    val mapStops = remember(journey.id, journey.visitedStops, newLocationIds) {
+        journey.visitedStops.map { stop ->
+            JourneyMapStop(
+                position = stop.stopPosition,
+                mode = stop.modes.dominantTransitMode(),
+                isNewDiscovery = stop.transitLocationId in newLocationIds,
+            )
+        }
+    }
+
+    LaunchedEffect(journey.id, isFinished) {
+        if (!isFinished) {
+            pathFraction.animateTo(1f, tween(durationMillis = 550))
+        }
+    }
+    LaunchedEffect(journey.id, areStopsRevealed, isFinished) {
+        if (areStopsRevealed && !isFinished) {
             stopScales.forEachIndexed { index, scale ->
                 launch {
                     delay(index * 80L)
@@ -243,16 +271,10 @@ private fun RevealMap(
         }
     }
     JourneyPathMap(
-        path = journey.path.map { it.position },
-        stops = journey.visitedStops.map { stop ->
-            JourneyMapStop(
-                position = stop.stopPosition,
-                mode = stop.modes.dominantTransitMode(),
-                isNewDiscovery = stop.transitLocationId in newLocationIds,
-            )
-        },
+        path = pathPositions,
+        stops = mapStops,
         pathFraction = { pathFraction.value },
-        stopScale = { index -> stopScales[index].value },
+        stopScale = { index -> stopScales.getOrNull(index)?.value ?: 1f },
         modifier = modifier.fillMaxWidth(),
     )
 }
@@ -260,14 +282,16 @@ private fun RevealMap(
 @Composable
 private fun ConfettiBurst(modifier: Modifier = Modifier) {
     val colors = HslNavTheme.colors
-    val confettiColors = listOf(
-        colors.reward,
-        colors.modeMetro,
-        colors.modeTram,
-        colors.modeBus,
-        colors.modeRail,
-        colors.modeFerry,
-    )
+    val confettiColors = remember(colors) {
+        listOf(
+            colors.reward,
+            colors.modeMetro,
+            colors.modeTram,
+            colors.modeBus,
+            colors.modeRail,
+            colors.modeFerry,
+        )
+    }
     val progress = remember { Animatable(0f) }
     LaunchedEffect(Unit) { progress.animateTo(1f, tween(durationMillis = 800, easing = LinearOutSlowInEasing)) }
     Canvas(modifier = modifier) {

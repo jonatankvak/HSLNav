@@ -35,7 +35,12 @@ fun HslNavAppRoot(
     HslNavAppShell(
         navController = navController,
         graphBuilder = {
-            exploreDestination(onStartJourney = navController::navigateToStartJourney)
+            exploreDestination(
+                onStartJourney = navController::navigateToStartJourney,
+                onOpenProfile = {
+                    navController.navigateToTopLevelDestination(TopLevelDestination.Profile)
+                },
+            )
             journeyHistoryDestination(onStartJourney = navController::navigateToStartJourney)
             profileDestination()
             journeyDestinations(

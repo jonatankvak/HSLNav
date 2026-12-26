@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -61,19 +62,44 @@ internal fun JourneyRoute(
         uiState.acceptedJourneyId?.let { currentOnShowReveal(it) }
     }
 
-    if (uiState.isFinished) {
-        JourneyReviewScreen(
+    when {
+        uiState.isJourneyUnavailable -> JourneyUnavailableScreen(
+            onBack = onDiscard,
+            modifier = modifier,
+        )
+        uiState.isFinished -> JourneyReviewScreen(
             uiState = uiState,
             onStopKeptChange = viewModel::onStopKeptChange,
             onAccept = viewModel::onAccept,
             onDiscard = onDiscard,
             modifier = modifier,
         )
-    } else {
-        JourneyInProgressScreen(
+        else -> JourneyInProgressScreen(
             uiState = uiState,
             onFinishNow = viewModel::onFinishNow,
             modifier = modifier,
+        )
+    }
+}
+
+@Composable
+private fun JourneyUnavailableScreen(
+    onBack: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    JourneyScreenLayout(
+        modifier = modifier,
+        footer = {
+            HslNavPrimaryButton(
+                text = "Choose another journey",
+                onClick = onBack,
+                modifier = Modifier.fillMaxWidth(),
+            )
+        },
+    ) {
+        JourneyScreenHeader(
+            title = "Journey unavailable",
+            subtitle = "This simulated journey could not be found. Pick another route to continue.",
         )
     }
 }
@@ -86,11 +112,19 @@ internal fun JourneyInProgressScreen(
 ) {
     val reducedMotion = rememberReducedMotionEnabled()
     val journey = uiState.simulatedJourney
-    val pathFraction by animateFloatAsState(
-        targetValue = uiState.pathIndex.toFloat() / journey.path.lastIndex,
+    val targetFraction = if (journey.path.size > 1) {
+        (uiState.pathIndex.toFloat() / journey.path.lastIndex).coerceIn(0f, 1f)
+    } else {
+        1f
+    }
+    val pathFractionState = animateFloatAsState(
+        targetValue = targetFraction,
         animationSpec = if (reducedMotion) snap() else tween(PathPointIntervalMillis.toInt(), easing = LinearEasing),
         label = "JourneyPathFraction",
     )
+    val mapStops = remember(uiState.detectedStops, journey.mode) {
+        uiState.detectedStops.map { JourneyMapStop(it.location.position, journey.mode) }
+    }
 
     JourneyScreenLayout(
         modifier = modifier,
@@ -122,15 +156,15 @@ internal fun JourneyInProgressScreen(
             )
             Spacer(modifier = Modifier.height(HslNavDimens.Space16))
             LatestStop(
-                stopName = uiState.detectedStops.last().location.name,
+                stopName = uiState.detectedStops.lastOrNull()?.location?.name ?: "Starting journey…",
                 stopCount = uiState.detectedStops.size,
                 reducedMotion = reducedMotion,
             )
         }
         JourneyPathMap(
             path = journey.path,
-            stops = uiState.detectedStops.map { JourneyMapStop(it.location.position, journey.mode) },
-            pathFraction = { pathFraction },
+            stops = mapStops,
+            pathFraction = { pathFractionState.value },
             showPosition = true,
             modifier = Modifier.fillMaxWidth(),
         )
@@ -195,6 +229,18 @@ internal fun JourneyReviewScreen(
             onDismiss = { isConfirmingDiscard = false },
         )
     }
+    val recordedPath = remember(journey.path, uiState.pathIndex) {
+        journey.path.take(uiState.pathIndex + 1)
+    }
+    val reviewStops = remember(uiState.detectedStops, journey.mode, uiState.deselectedStopIds) {
+        uiState.detectedStops.map { stop ->
+            JourneyMapStop(
+                position = stop.location.position,
+                mode = journey.mode,
+                isKept = stop.location.id !in uiState.deselectedStopIds,
+            )
+        }
+    }
 
     JourneyScreenLayout(
         modifier = modifier,
@@ -231,14 +277,8 @@ internal fun JourneyReviewScreen(
             subtitle = "Untick any stop you did not visit. You cannot change a journey after accepting it.",
         )
         JourneyPathMap(
-            path = journey.path.take(uiState.pathIndex + 1),
-            stops = uiState.detectedStops.map { stop ->
-                JourneyMapStop(
-                    position = stop.location.position,
-                    mode = journey.mode,
-                    isKept = stop.location.id !in uiState.deselectedStopIds,
-                )
-            },
+            path = recordedPath,
+            stops = reviewStops,
             modifier = Modifier.fillMaxWidth(),
         )
         Column {

@@ -40,9 +40,12 @@ internal fun ProfileRoute(
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
+    val isResetting by viewModel.isResetting.collectAsStateWithLifecycle()
     ProfileScreen(
         uiState = uiState,
         resetFailed = resetFailed,
+        isResetting = isResetting,
+        onRetry = viewModel::onRetry,
         onResetProgress = viewModel::onResetProgress,
         modifier = modifier,
     )
@@ -54,6 +57,8 @@ internal fun ProfileScreen(
     resetFailed: Boolean,
     onResetProgress: () -> Unit,
     modifier: Modifier = Modifier,
+    isResetting: Boolean = false,
+    onRetry: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -73,14 +78,33 @@ internal fun ProfileScreen(
         )
         when (uiState) {
             ProfileUiState.Loading -> Message("Loading your progress…")
-            ProfileUiState.Error -> Message("Your progress could not be loaded. Open this tab again to retry.")
+            ProfileUiState.Error -> ProfileError(onRetry = onRetry)
             is ProfileUiState.Content -> {
                 ProgressSections(uiState.progression)
                 if (uiState.progression.journeysCount > 0) {
-                    ResetProgress(resetFailed = resetFailed, onResetProgress = onResetProgress)
+                    ResetProgress(
+                        resetFailed = resetFailed,
+                        isResetting = isResetting,
+                        onResetProgress = onResetProgress,
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun ProfileError(
+    onRetry: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12)) {
+        Message("Your progress could not be loaded. Please try again.")
+        HslNavSecondaryButton(
+            text = "Retry",
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth(),
+        )
     }
 }
 
@@ -101,6 +125,7 @@ private fun ProgressSections(progression: PlayerProgression, modifier: Modifier 
 @Composable
 private fun ResetProgress(
     resetFailed: Boolean,
+    isResetting: Boolean,
     onResetProgress: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -128,8 +153,9 @@ private fun ResetProgress(
             )
         }
         HslNavSecondaryButton(
-            text = "Reset all progress",
+            text = if (isResetting) "Resetting…" else "Reset all progress",
             onClick = { isConfirming = true },
+            enabled = !isResetting,
             modifier = Modifier.fillMaxWidth(),
         )
     }

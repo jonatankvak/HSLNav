@@ -472,6 +472,29 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun retryFromOfflineFallback_keepsVisibleStopsWhileRefreshing() = runTest(testDispatcher) {
+        val repository = FakeNearbyTransitRepository(
+            queuedResponses = listOf(
+                Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems(), isOfflineFallback = true)),
+                Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems(), isOfflineFallback = false)),
+            ),
+        )
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
+        val states = mutableListOf<ExploreUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect(states::add) }
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.isOfflineFallback)
+        states.clear()
+
+        viewModel.onRetry()
+        advanceUntilIdle()
+
+        assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
+        assertFalse(viewModel.uiState.value.isOfflineFallback)
+        assertEquals(listOf(false, true), repository.forceRefreshCalls)
+    }
+
+    @Test
     fun retry_forcesRefreshAndRecoversFromError() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
             queuedResponses = listOf(
@@ -504,6 +527,26 @@ class ExploreViewModelTest {
         advanceUntilIdle()
 
         assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
+    }
+
+    @Test
+    fun selectionAndRecenterUpdates_reusePrecomputedFilteredAndMapItemLists() = runTest(testDispatcher) {
+        val repository = FakeNearbyTransitRepository(
+            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
+        )
+        val viewModel = createViewModel(repository, FakeTerritoryRepository())
+        subscribeUiState(viewModel)
+        advanceUntilIdle()
+
+        val initialState = viewModel.uiState.value
+        viewModel.onSelectStop("HSL:1000103")
+        viewModel.onRecenterMap()
+        advanceUntilIdle()
+
+        val updatedState = viewModel.uiState.value
+        assertEquals("HSL:1000103", updatedState.selectedStopId)
+        assertTrue(initialState.filteredItems === updatedState.filteredItems)
+        assertTrue(initialState.mapItems === updatedState.mapItems)
     }
 
     @Test

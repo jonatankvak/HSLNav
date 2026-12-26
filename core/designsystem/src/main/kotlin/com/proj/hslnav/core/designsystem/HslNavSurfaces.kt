@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -32,6 +33,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
@@ -237,6 +240,7 @@ fun HslNavListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    selected: Boolean? = null,
     muted: Boolean = false,
     showTopDivider: Boolean = false,
     showBottomDivider: Boolean = false,
@@ -247,16 +251,28 @@ fun HslNavListRow(
     onClick: (() -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
-    val clickModifier = if (onClick != null) Modifier.clickable(onClick = onClick) else Modifier
+    val interactionModifier = when {
+        onClick != null && selected != null -> Modifier.selectable(
+            selected = selected,
+            onClick = onClick,
+            role = Role.Button,
+        )
+        onClick != null -> Modifier.clickable(onClick = onClick)
+        selected != null -> Modifier.semantics { this.selected = selected }
+        else -> Modifier
+    }
 
-    Column(modifier = modifier.fillMaxWidth()) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .then(interactionModifier),
+    ) {
         if (showTopDivider) {
             HslNavHairlineDivider(startIndent = dividerStartIndent)
         }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .then(clickModifier)
                 .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
                 .padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,

@@ -9,6 +9,7 @@ object ExploreTestTags {
     const val LevelPill = "explore_level_pill"
     const val ModeFilterRow = "explore_mode_filter_row"
     const val CityPreviewBanner = "explore_city_preview_banner"
+    const val OfflineFallbackBanner = "explore_offline_fallback_banner"
     const val LoadingBanner = "explore_loading_banner"
     const val EmptyCard = "explore_empty_card"
     const val FilteredEmptyCard = "explore_filtered_empty_card"

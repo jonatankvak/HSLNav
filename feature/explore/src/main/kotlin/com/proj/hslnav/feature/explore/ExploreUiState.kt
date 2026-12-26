@@ -64,28 +64,21 @@ data class ExploreUiState(
     val progress: ExploreProgressUiModel = ExploreProgressUiModel(),
     val discoveredLocationIds: Set<String> = emptySet(),
     val selectedStopId: String? = null,
+    val filteredItems: List<NearbyTransitItem> = computeFilteredNearbyItems(
+        nearbyTransitState = nearbyTransitState,
+        selectedModeFilter = selectedModeFilter,
+    ),
+    val mapItems: List<TransitMapItem> = filteredItems.toGroupedExploreMapItems(
+        discoveredLocationIds = discoveredLocationIds,
+    ),
 ) {
     val isCityPreview: Boolean = userPosition == null
-
-    private val nearbyLocations: List<NearbyTransitItem> =
-        (nearbyTransitState as? NearbyTransitUiState.Content)
-            ?.items
-            ?.groupNearbyByStation()
-            .orEmpty()
-
-    val filteredItems: List<NearbyTransitItem> =
-        selectedModeFilter?.let { filter ->
-            nearbyLocations.filter { filter in it.location.modes }
-        } ?: nearbyLocations
 
     val isFilteredEmpty: Boolean =
         nearbyTransitState is NearbyTransitUiState.Content && filteredItems.isEmpty()
 
     val isOfflineFallback: Boolean =
         (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
-
-    val mapItems: List<TransitMapItem> =
-        filteredItems.toGroupedExploreMapItems(discoveredLocationIds = discoveredLocationIds)
 
     val selectedItem: NearbyTransitItem? =
         selectedStopId?.let { id -> filteredItems.firstOrNull { it.location.id == id } }
@@ -111,3 +104,21 @@ data class ExploreUiState(
         )
     }
 }
+
+internal fun computeFilteredNearbyItems(
+    nearbyTransitState: NearbyTransitUiState,
+    selectedModeFilter: TransitMode?,
+): List<NearbyTransitItem> {
+    val grouped = (nearbyTransitState as? NearbyTransitUiState.Content)
+        ?.items
+        ?.groupNearbyByStation()
+        .orEmpty()
+    return filterNearbyItems(grouped, selectedModeFilter)
+}
+
+internal fun filterNearbyItems(
+    groupedNearbyItems: List<NearbyTransitItem>,
+    selectedModeFilter: TransitMode?,
+): List<NearbyTransitItem> = selectedModeFilter?.let { filter ->
+    groupedNearbyItems.filter { filter in it.location.modes }
+} ?: groupedNearbyItems

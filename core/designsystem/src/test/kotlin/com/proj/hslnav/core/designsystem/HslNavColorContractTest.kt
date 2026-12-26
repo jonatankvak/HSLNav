@@ -142,6 +142,27 @@ class HslNavColorContractTest {
     }
 
     @Test
+    fun modeColors_resolvesEveryModeToneWithValidWcagContrast() {
+        val c = HelsinkiStreetTactileColors
+        val expectedSpecs = mapOf(
+            HslNavModeTone.Metro to HslModeColorSpec(c.modeMetro, c.onModeMetro, c.modeMetroSoft, c.modeMetroOnSoft),
+            HslNavModeTone.Tram to HslModeColorSpec(c.modeTram, c.onModeTram, c.modeTramSoft, c.modeTramOnSoft),
+            HslNavModeTone.Bus to HslModeColorSpec(c.modeBus, c.onModeBus, c.modeBusSoft, c.modeBusOnSoft),
+            HslNavModeTone.Rail to HslModeColorSpec(c.modeRail, c.onModeRail, c.modeRailSoft, c.modeRailOnSoft),
+            HslNavModeTone.Ferry to HslModeColorSpec(c.modeFerry, c.onModeFerry, c.modeFerrySoft, c.modeFerryOnSoft),
+            HslNavModeTone.Default to HslModeColorSpec(c.action, c.onAction, c.actionSoft, c.actionOnSoft),
+        )
+
+        assertEquals(HslNavModeTone.entries.toSet(), expectedSpecs.keys)
+        HslNavModeTone.entries.forEach { tone ->
+            val actual = c.modeColors(tone)
+            assertEquals("modeColors($tone) must match expected token triplet", expectedSpecs[tone], actual)
+            assertContrastAtLeast("${tone.name} onFill on fill", actual.onFill, actual.fill, 4.5)
+            assertContrastAtLeast("${tone.name} onSoft on soft", actual.onSoft, actual.soft, 4.5)
+        }
+    }
+
+    @Test
     fun typography_usesBundledFontsTabularNumsAndClearScaleHierarchy() {
         assertEquals(SpaceGroteskFontFamily, HslNavTypography.displaySmall.fontFamily)
         assertEquals(SpaceGroteskFontFamily, HslNavTypography.headlineSmall.fontFamily)

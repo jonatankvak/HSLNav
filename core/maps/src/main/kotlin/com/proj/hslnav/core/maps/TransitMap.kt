@@ -5,24 +5,36 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavColors
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TransitMode
+import kotlin.time.Duration
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.contentOrNull
-import kotlinx.serialization.json.jsonPrimitive
+import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
+import org.maplibre.compose.expressions.ast.Expression
+import org.maplibre.compose.expressions.dsl.asBoolean
+import org.maplibre.compose.expressions.dsl.case
 import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.feature
+import org.maplibre.compose.expressions.dsl.switch
+import org.maplibre.compose.expressions.value.ColorValue
 import org.maplibre.compose.expressions.value.LineCap
 import org.maplibre.compose.expressions.value.LineJoin
 import org.maplibre.compose.interaction.ClickResult
+import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
@@ -32,9 +44,7 @@ import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
-import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.FeatureCollection
-import org.maplibre.spatialk.geojson.Geometry
 import org.maplibre.spatialk.geojson.LineString
 import org.maplibre.spatialk.geojson.Point
 
@@ -56,6 +66,9 @@ fun TransitMap(
     onItemClick: ((String) -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
+    val reducedMotion = rememberReducedMotionEnabled()
+    val scope = rememberCoroutineScope()
+    val currentOnItemClick by rememberUpdatedState(onItemClick)
     val initialCenter = remember { userPosition ?: HelsinkiCenter }
     val itemBuckets = remember(items) { items.partitionToFeatureCollections() }
     val territoryBuckets = remember(territories) { territories.partitionToFeatureCollections() }
@@ -71,22 +84,32 @@ fun TransitMap(
     ) {
         TerritoryLayers(territoryBuckets, colors)
         JourneyTrailLayers(trailCollection, colors)
-        TransitLocationLayers(itemBuckets, colors, onItemClick)
+        TransitLocationLayers(itemBuckets, colors)
         UserLocationPuckLayers(userCollection, colors)
     }
 
-    // Move to the player when they are first located, and back to central Helsinki when that is lost.
+    val cameraAnimation = remember(reducedMotion) {
+        if (reducedMotion) {
+            CameraAnimation.Ease { duration = Duration.ZERO }
+        } else {
+            CameraAnimation.Ease.Standard
+        }
+    }
+
+    // Move to the player when they are located, and back to central Helsinki when location is lost, because
+    // the stops shown then are the ones there. A weak signal keeps the last fix, so it never moves the camera.
     val isLocated = userPosition != null
-    var wasLocated by rememberSaveable { mutableStateOf(false) }
+    var wasLocated by rememberSaveable { mutableStateOf(isLocated) }
     LaunchedEffect(isLocated) {
         // Rotating or returning to the map keeps the restored camera.
         if (isLocated == wasLocated) return@LaunchedEffect
         wasLocated = isLocated
         mapState.animateCamera(
-            CameraUpdate(
+            update = CameraUpdate(
                 center = (userPosition ?: HelsinkiCenter).toPosition(),
                 zoom = DefaultMapZoom,
             ),
+            animation = cameraAnimation,
         )
     }
     val initialRecenterRequest = remember { recenterRequest }
@@ -94,11 +117,43 @@ fun TransitMap(
         if (recenterRequest != initialRecenterRequest) {
             val target = userPosition ?: HelsinkiCenter
             mapState.animateCamera(
-                CameraUpdate(
+                update = CameraUpdate(
                     center = target.toPosition(),
                     zoom = DefaultMapZoom,
                 ),
+                animation = cameraAnimation,
             )
+        }
+    }
+
+    var clickQueryJob by remember { mutableStateOf<Job?>(null) }
+    val interactions = remember(mapState, scope) {
+        MapInteractions {
+            callbacks {
+                click {
+                    onEvent { event ->
+                        val handler = currentOnItemClick ?: return@onEvent ClickResult.Pass
+                        val hitRect = DpRect(
+                            left = event.screenOffset.x - TapHitRadius,
+                            top = event.screenOffset.y - TapHitRadius,
+                            right = event.screenOffset.x + TapHitRadius,
+                            bottom = event.screenOffset.y + TapHitRadius,
+                        )
+                        clickQueryJob?.cancel()
+                        clickQueryJob = scope.launch {
+                            val features = mapState.queryRenderedFeatures(
+                                rect = hitRect,
+                                layerIds = ClickableStopLayerIds,
+                            )
+                            val clickedId = pickNearestFeatureId(features, event.position)
+                            if (clickedId != null) {
+                                handler(clickedId)
+                            }
+                        }
+                        ClickResult.Pass
+                    }
+                }
+            }
         }
     }
 
@@ -111,6 +166,7 @@ fun TransitMap(
     MaplibreMap(
         modifier = modifier,
         state = mapState,
+        interactions = interactions,
         uiOptions = uiOptions,
     )
 }
@@ -207,23 +263,14 @@ private fun JourneyTrailLayers(
 private fun TransitLocationLayers(
     buckets: TransitMapItemBuckets,
     colors: HslNavColors,
-    onItemClick: ((String) -> Unit)?,
 ) {
     val undiscoveredGlintSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscoveredNearbyGlint))
     val undiscoveredSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscovered))
-    val newlyDiscoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStops))
-    val newlyDiscoveredStationsSource =
-        rememberGeoJsonSource(data = GeoJsonData.Features(buckets.newlyDiscoveredStations))
+    val discoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStops))
+    val discoveredStationsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStations))
 
-    val clickHandler: (List<Feature<Geometry, JsonObject?>>) -> ClickResult = { features ->
-        val clickedId = features.firstOrNull()?.properties?.get(PropertyId)?.jsonPrimitive?.contentOrNull
-        if (onItemClick != null && clickedId != null) {
-            onItemClick(clickedId)
-            ClickResult.Consume
-        } else {
-            ClickResult.Pass
-        }
-    }
+    val primaryModeColor = remember(colors) { colors.primaryModeColorExpression() }
+    val newlyDiscoveredFilter = remember { feature[PropertyNewlyDiscovered].asBoolean(const(false)) }
 
     // Subtle Reward Gold glint beacon behind up to 4 nearby undiscovered targets
     CircleLayer(
@@ -244,81 +291,65 @@ private fun TransitLocationLayers(
         color = const(colors.surface),
         strokeColor = const(colors.undiscoveredPin),
         strokeWidth = const(2.dp),
-        hitPadding = 16.dp,
-        onClick = { features -> clickHandler(features) },
     )
 
     // Gold celebration ripple halos for newly discovered stops/stations
     CircleLayer(
         id = NewlyDiscoveredStopsHaloLayer,
-        source = newlyDiscoveredStopsSource,
+        source = discoveredStopsSource,
+        filter = newlyDiscoveredFilter,
         radius = const(12.dp),
         color = const(colors.reward),
         opacity = const(0.26f),
     )
     CircleLayer(
         id = NewlyDiscoveredStationsHaloLayer,
-        source = newlyDiscoveredStationsSource,
+        source = discoveredStationsSource,
+        filter = newlyDiscoveredFilter,
         radius = const(15.dp),
         color = const(colors.reward),
         opacity = const(0.26f),
     )
 
-    // Discovered stops per authentic HSL transport mode (white inner halo + dark ink outer ring)
-    TransitMode.entries.forEach { mode ->
-        val stopFeatures = buckets.discoveredStopsByMode[mode] ?: FeatureCollection(emptyList())
-        val stopSource = rememberGeoJsonSource(data = GeoJsonData.Features(stopFeatures))
-        val modeColor = colors.pinColorFor(mode)
+    // Discovered stops: single source styled by PropertyPrimaryMode (white inner halo + dark ink ring)
+    CircleLayer(
+        id = DiscoveredStopsRingLayer,
+        source = discoveredStopsSource,
+        radius = const(7.5.dp),
+        color = const(colors.surface),
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(1.5.dp),
+    )
+    CircleLayer(
+        id = DiscoveredStopsLayer,
+        source = discoveredStopsSource,
+        radius = const(5.dp),
+        color = primaryModeColor,
+    )
 
-        CircleLayer(
-            id = "${DiscoveredStopsRingPrefix}${mode.name.lowercase()}",
-            source = stopSource,
-            radius = const(7.5.dp),
-            color = const(colors.surface),
-            strokeColor = const(colors.borderStrong),
-            strokeWidth = const(1.5.dp),
-        )
-        CircleLayer(
-            id = "${DiscoveredStopsLayerPrefix}${mode.name.lowercase()}",
-            source = stopSource,
-            radius = const(5.dp),
-            color = const(modeColor),
-            hitPadding = 16.dp,
-            onClick = { features -> clickHandler(features) },
-        )
-    }
-
-    // Multi-mode hubs & stations: 25%+ larger double-ring hub halo using mode precedence
-    TransitMode.entries.forEach { mode ->
-        val stationFeatures = buckets.discoveredStationsByMode[mode] ?: FeatureCollection(emptyList())
-        val stationSource = rememberGeoJsonSource(data = GeoJsonData.Features(stationFeatures))
-        val modeColor = colors.pinColorFor(mode)
-
-        CircleLayer(
-            id = "${DiscoveredStationsOuterRingPrefix}${mode.name.lowercase()}",
-            source = stationSource,
-            radius = const(10.5.dp),
-            color = const(colors.surface),
-            strokeColor = const(colors.borderStrong),
-            strokeWidth = const(1.5.dp),
-        )
-        CircleLayer(
-            id = "${DiscoveredStationsLayerPrefix}${mode.name.lowercase()}",
-            source = stationSource,
-            radius = const(7.5.dp),
-            color = const(modeColor),
-            strokeColor = const(colors.borderStrong),
-            strokeWidth = const(1.5.dp),
-            hitPadding = 16.dp,
-            onClick = { features -> clickHandler(features) },
-        )
-        CircleLayer(
-            id = "${DiscoveredStationsCenterPipPrefix}${mode.name.lowercase()}",
-            source = stationSource,
-            radius = const(2.2.dp),
-            color = const(colors.surface),
-        )
-    }
+    // Multi-mode hubs & stations: 25%+ larger double-ring hub halo styled by PropertyPrimaryMode
+    CircleLayer(
+        id = DiscoveredStationsOuterRingLayer,
+        source = discoveredStationsSource,
+        radius = const(10.5.dp),
+        color = const(colors.surface),
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(1.5.dp),
+    )
+    CircleLayer(
+        id = DiscoveredStationsLayer,
+        source = discoveredStationsSource,
+        radius = const(7.5.dp),
+        color = primaryModeColor,
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(1.5.dp),
+    )
+    CircleLayer(
+        id = DiscoveredStationsCenterPipLayer,
+        source = discoveredStationsSource,
+        radius = const(2.2.dp),
+        color = const(colors.surface),
+    )
 }
 
 @Composable
@@ -353,14 +384,18 @@ private fun UserLocationPuckLayers(
     )
 }
 
-private fun HslNavColors.pinColorFor(mode: TransitMode): Color = when (mode) {
-    TransitMode.METRO -> modeMetro
-    TransitMode.TRAM -> modeTram
-    TransitMode.BUS -> modeBus
-    TransitMode.COMMUTER_RAIL -> modeRail
-    TransitMode.FERRY -> modeFerry
-    TransitMode.OTHER -> action
-}
+private fun HslNavColors.primaryModeColorExpression(): Expression<ColorValue> = switch(
+    input = feature[PropertyPrimaryMode],
+    case(label = TransitMode.METRO.name, output = const(modeMetro)),
+    case(label = TransitMode.TRAM.name, output = const(modeTram)),
+    case(label = TransitMode.BUS.name, output = const(modeBus)),
+    case(label = TransitMode.COMMUTER_RAIL.name, output = const(modeRail)),
+    case(label = TransitMode.FERRY.name, output = const(modeFerry)),
+    fallback = const(action),
+)
+
+// 24dp radius -> 48dp x 48dp minimum touch query box centered on each tap across all stop layers.
+private val TapHitRadius = 24.dp
 
 private const val TerritoriesUnclaimedFillLayer = "hslnav-territories-unclaimed-fill"
 private const val TerritoriesUnclaimedBorderLayer = "hslnav-territories-unclaimed-border"
@@ -375,11 +410,17 @@ private const val UndiscoveredGlintLayer = "hslnav-undiscovered-glint"
 private const val UndiscoveredLayer = "hslnav-undiscovered-stops"
 private const val NewlyDiscoveredStopsHaloLayer = "hslnav-newly-discovered-stops-halo"
 private const val NewlyDiscoveredStationsHaloLayer = "hslnav-newly-discovered-stations-halo"
-private const val DiscoveredStopsRingPrefix = "hslnav-discovered-stops-ring-"
-private const val DiscoveredStopsLayerPrefix = "hslnav-discovered-stops-"
-private const val DiscoveredStationsOuterRingPrefix = "hslnav-discovered-stations-outer-"
-private const val DiscoveredStationsLayerPrefix = "hslnav-discovered-stations-"
-private const val DiscoveredStationsCenterPipPrefix = "hslnav-discovered-stations-pip-"
+private const val DiscoveredStopsRingLayer = "hslnav-discovered-stops-ring"
+private const val DiscoveredStopsLayer = "hslnav-discovered-stops"
+private const val DiscoveredStationsOuterRingLayer = "hslnav-discovered-stations-outer"
+private const val DiscoveredStationsLayer = "hslnav-discovered-stations"
+private const val DiscoveredStationsCenterPipLayer = "hslnav-discovered-stations-pip"
 private const val UserHaloLayer = "hslnav-user-location-halo"
 private const val UserRingLayer = "hslnav-user-location-ring"
 private const val UserPuckLayer = "hslnav-user-location-puck"
+
+private val ClickableStopLayerIds = setOf(
+    UndiscoveredLayer,
+    DiscoveredStopsLayer,
+    DiscoveredStationsLayer,
+)

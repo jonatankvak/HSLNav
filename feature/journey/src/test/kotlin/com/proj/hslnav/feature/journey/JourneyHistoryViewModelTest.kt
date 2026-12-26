@@ -13,7 +13,9 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -75,7 +77,49 @@ class JourneyHistoryViewModelTest {
     }
 
     @Test
-    fun returningToTheTab_showsTheLastHistoryWhileLoadingAgain() = runTest {
+    fun retry_recoversFromStreamError() = runTest {
+        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) error("database unavailable")
+                emit(entries)
+            },
+        )
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
+    }
+
+    @Test
+    fun error_leavingAndReturningWithinFiveSeconds_keepsErrorUntilExplicitRetry() = runTest(dispatcher) {
+        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
+        var attempts = 0
+        val viewModel = createViewModel(
+            flow {
+                if (attempts++ == 0) error("database unavailable")
+                emit(entries)
+            },
+        )
+        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
+        firstCollector.cancel()
+
+        advanceTimeBy(2_000)
+        runCurrent()
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(1, attempts)
+        assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+        assertEquals(2, attempts)
+        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
+    }
+
+    @Test
+    fun returningToTheTab_showsTheLastHistoryWhileLoadingAgain() = runTest(dispatcher) {
         val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
         var subscriptions = 0
         val viewModel = createViewModel(
@@ -84,9 +128,16 @@ class JourneyHistoryViewModelTest {
                 awaitCancellation()
             },
         )
-        viewModel.awaitEntries { it.isNotEmpty() }
+        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
+        firstCollector.cancel()
 
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.first())
+        advanceTimeBy(6_000)
+        runCurrent()
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+
+        assertEquals(2, subscriptions)
+        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
     }
 
     private suspend fun JourneyHistoryViewModel.awaitEntries(
