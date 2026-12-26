@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.distanceMetersTo
 
 /** The last **Stop** the vehicle had reached when the player was last seen next to it. */
@@ -9,8 +11,32 @@ internal fun VehicleTrack.stopReachedBy(run: SharedRun): Int = reachedStopAt(run
 internal fun VehicleTrack.exitStopNear(run: SharedRun): Int? {
     val reached = stopReachedBy(run)
     return listOf(reached, reached + 1)
-        .filter { it in stops.indices && run.last.isNear(stops[it].location.position, RideLimits.EXIT_RADIUS_METERS) }
+        .filter { it in stops.indices && lastFixAt(stops[it].location.position, run) != null }
         .minByOrNull { run.last.position.distanceMetersTo(stops[it].location.position) }
+}
+
+/** A long train is still next to the player for a while after they left the platform. */
+internal fun VehicleTrack.lastFixAt(place: GeoPoint, run: SharedRun): PlayerFix? {
+    val lookBack = when (vehicle.mode) {
+        TransitMode.METRO, TransitMode.COMMUTER_RAIL -> RideLimits.ON_FOOT_WINDOW_MILLIS
+        else -> 0L
+    }
+    return run.fixes.lastOrNull {
+        it.isNear(place, RideLimits.EXIT_RADIUS_METERS) && run.last.atEpochMillis - it.atEpochMillis <= lookBack
+    }
+}
+
+/** The player stood at a **Stop** and later at another one, each time while the vehicle was there. */
+internal fun VehicleTrack.stoodAtTwoStops(run: SharedRun, fixes: List<PlayerFix>): Boolean = run.fixes
+    .filter { fix -> isAtStopAt(fix.atEpochMillis) && fixes.standStillAround(fix) }
+    .mapNotNull { fix -> reachedStopAt(fix.atEpochMillis)?.takeIf { isAtStop(fix, it) } }
+    .distinct()
+    .size > 1
+
+private fun List<PlayerFix>.standStillAround(fix: PlayerFix): Boolean {
+    val before = lastOrNull { fix.atEpochMillis - it.atEpochMillis >= RideLimits.STANDING_MILLIS }
+    val after = firstOrNull { it.atEpochMillis - fix.atEpochMillis >= RideLimits.STANDING_MILLIS }
+    return listOfNotNull(before, after).any { speedBetween(fix, it) <= RideLimits.MAX_SPEED_WHILE_HALTED }
 }
 
 /** Nobody can get off between stops, so a vehicle seen moving on still had the player on board. */

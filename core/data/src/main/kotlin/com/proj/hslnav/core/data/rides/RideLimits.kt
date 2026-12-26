@@ -18,25 +18,33 @@ internal object RideLimits {
     /** One stray fix must not end a ride. */
     const val FIXES_TO_SEPARATE = 2
     const val MAX_SEEN_SEPARATION_MILLIS = 45_000L
-    const val MIN_SHARED_MOVEMENT_METERS = 150
+
+    /** Some city stops are only 150 meters apart. */
+    const val MIN_SHARED_MOVEMENT_METERS = 100
 
     /** Two parts next to the same vehicle this close in time are one ride with a few bad fixes. */
     const val MAX_STRAY_MILLIS = 30_000L
 
-    /** Faster than running. Vehicles reach this between any two stops. */
+    /** Faster than running. Over a longer time, a red light would hide the speed of a short ride. */
     const val MIN_RIDE_SPEED = 4.4
-    const val RIDE_SPEED_MILLIS = 30_000L
+    const val RIDE_SPEED_MILLIS = 20_000L
 
     /** How long an unseen vehicle can still be the current one. */
     const val ONGOING_TIMEOUT_MILLIS = 120_000L
 
     const val VEHICLE_AT_STOP_METERS = 50
+
+    /** Trains report the stop they are at from hundreds of meters away. */
+    const val MAX_REPORTED_STOP_METERS = 150
     const val STOP_RADIUS_METERS = 75
     const val EXIT_RADIUS_METERS = 150
 
-    /** While the vehicle halts, someone on board or at the stop moves less than this in [STANDING_MILLIS]. */
+    /** While the vehicle halts, someone on board or at the stop walks at most. */
     const val VEHICLE_HALTS_METERS = 10
-    const val MAX_MOVEMENT_WHILE_HALTED_METERS = 20
+    const val MAX_SPEED_WHILE_HALTED = 2.0
+
+    /** One comparison can be off because of noise. */
+    const val MIN_HALTS_TO_JUDGE = 2
 
     /** Without vehicle reports, a player still on the trip's way is on board for this long. */
     const val UNSEEN_ONGOING_MILLIS = 5 * 60_000L
@@ -90,9 +98,16 @@ internal object RideLimits {
     const val MAX_TRAVEL_PAUSE_MILLIS = 120_000L
     const val MIN_TRAVEL_METERS = 500
 
+    /** Platforms are longer than tram and bus stops. */
+    fun stopRadiusMeters(mode: TransitMode): Int = when (mode) {
+        TransitMode.METRO, TransitMode.COMMUTER_RAIL -> EXIT_RADIUS_METERS
+        else -> STOP_RADIUS_METERS
+    }
+
     /** Trains are longer than trams and buses, and only their front reports a position. */
     fun togetherMeters(mode: TransitMode): Int = when (mode) {
-        TransitMode.METRO, TransitMode.COMMUTER_RAIL -> 150
+        TransitMode.METRO -> 150
+        TransitMode.COMMUTER_RAIL -> 200
         else -> 60
     }
 }

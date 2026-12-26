@@ -57,14 +57,14 @@ internal fun VehicleTrack.followStops(fromStop: Int, fixes: List<PlayerFix>, isB
 }
 
 internal fun VehicleTrack.isAtStop(fix: PlayerFix, stop: Int): Boolean =
-    stop in stops.indices && fix.isNear(stops[stop].location.position, RideLimits.STOP_RADIUS_METERS)
+    stop in stops.indices && fix.isNear(stops[stop].location.position, RideLimits.stopRadiusMeters(vehicle.mode))
 
 /** The phone had no usable location for a while, such as underground or indoors. */
 internal fun isSignalGap(one: PlayerFix, other: PlayerFix): Boolean =
     abs(one.atEpochMillis - other.atEpochMillis) >= RideLimits.MIN_GAP_MILLIS
 
 private fun VehicleTrack.nextStopNear(fix: PlayerFix, stop: Int, isBackward: Boolean, isGap: Boolean): Int? {
-    val radius = if (isGap) stationRadius() else RideLimits.STOP_RADIUS_METERS
+    val radius = if (isGap) stationRadius() else RideLimits.stopRadiusMeters(vehicle.mode)
     // Without a gap the phone sees most stops. During one it sees none.
     val reach = if (isGap) stops.size else RideLimits.MAX_UNSEEN_STOPS
     val inReach = if (isBackward) stop downTo stop - reach else stop..stop + reach
@@ -108,7 +108,7 @@ internal fun VehicleTrack.unseenBefore(run: SharedRun, fixes: List<PlayerFix>): 
 }
 
 /** False when a sighting proves the vehicle was not at the **Stop** around that time. */
-private fun VehicleTrack.couldBeAt(stop: Int, atMillis: Long): Boolean = points.none {
+internal fun VehicleTrack.couldBeAt(stop: Int, atMillis: Long): Boolean = points.none {
     val isLateArrival = it.atMillis > atMillis + RideLimits.EARLY_TOLERANCE_MILLIS && !it.reached(stop)
     val isEarlyDeparture = it.atMillis < atMillis - RideLimits.LATE_TOLERANCE_MILLIS && it.reached(stop + 1)
     it.reachedStop != null && (isLateArrival || isEarlyDeparture)

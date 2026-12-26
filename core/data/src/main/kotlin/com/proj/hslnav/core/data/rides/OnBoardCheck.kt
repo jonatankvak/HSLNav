@@ -28,7 +28,12 @@ internal class OnBoardCheck(
 
     fun unseenEndOf(run: SharedRun): UnseenPart {
         val after = fixes.filter { it.atEpochMillis >= run.last.atEpochMillis }
-        return track.followStops(track.stopReachedBy(run), after, isBackward = false)
+        val reached = track.stopReachedBy(run)
+        // The reports can end just before the vehicle arrives where the player gets off.
+        val isAtNext = !track.isAtStop(run.last, reached) &&
+            track.isAtStop(run.last, reached + 1) &&
+            track.couldBeAt(reached + 1, run.last.atEpochMillis)
+        return track.followStops(if (isAtNext) reached + 1 else reached, after, isBackward = false)
     }
 
     fun isTooEarlyToTell(fix: PlayerFix): Boolean = !log.isFinished &&

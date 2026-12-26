@@ -14,7 +14,7 @@ internal class ExitDuringGap(val stop: Int, val isInWalkingRange: Boolean)
 /** True when the player could have got on or off between the two fixes without being seen. */
 internal fun VehicleTrack.wasPlayerLostBetween(one: PlayerFix, other: PlayerFix): Boolean {
     val lostMillis = other.atEpochMillis - one.atEpochMillis
-    val knowsVehicle = isReportedAround(other.atEpochMillis) || endedBefore(other.atEpochMillis)
+    val knowsVehicle = isReportedAround(other.atEpochMillis) || hasReachedEndBy(other.atEpochMillis)
     return lostMillis >= RideLimits.SHORT_GAP_MILLIS && knowsVehicle
 }
 
@@ -65,25 +65,33 @@ internal fun VehicleTrack.boardingDuringGap(last: PlayerFix, next: PlayerFix): I
         .filter { last.isNear(stops[it].location.position, stationRadius()) && leavesAfter(it, last) }
         .minByOrNull { stops[it].location.position.distanceMetersTo(last.position) }
     val walkedTo = (0..lastPossible).lastOrNull { stop ->
-        val left = leftAtMillis(stop) ?: reachedAtMillis(stop)
+        val left = lastTimeAt(stop)
         left != null && isInWalkingRange(stop, last, left - last.atEpochMillis)
     }
-    val waited = waitedAt?.let { (leftAtMillis(it) ?: reachedAtMillis(it) ?: 0L) - last.atEpochMillis }
-    val isShortWait = waited != null && waited <= RideLimits.MAX_STREET_WALK_OUT_MILLIS
-    return if (isShortWait || vehicle.mode == TransitMode.METRO) waitedAt else walkedTo ?: waitedAt
+    return if (vehicle.mode == TransitMode.METRO || (waitedAt != null && isShortWait(waitedAt, last))) {
+        waitedAt
+    } else {
+        walkedTo ?: waitedAt
+    }
+}
+
+private fun VehicleTrack.isShortWait(stop: Int, last: PlayerFix): Boolean {
+    val left = lastTimeAt(stop)
+    return left != null &&
+        isAtStop(last, stop) &&
+        left - last.atEpochMillis <= RideLimits.MAX_STREET_WALK_OUT_MILLIS
 }
 
 private fun VehicleTrack.leavesAfter(stop: Int, fix: PlayerFix): Boolean {
-    val left = leftAtMillis(stop) ?: reachedAtMillis(stop)
+    val left = lastTimeAt(stop)
     return left != null && left >= fix.atEpochMillis - RideLimits.EARLY_TOLERANCE_MILLIS
 }
 
+/** Vehicles can pass a **Stop** without halting. */
+private fun VehicleTrack.lastTimeAt(stop: Int): Long? = leftAtMillis(stop) ?: reachedAtMillis(stop)
+
 private fun VehicleTrack.isInWalkingRange(stop: Int, fix: PlayerFix, walkedMillis: Long): Boolean {
-    val margin = when (vehicle.mode) {
-        // Stations have entrances some way from the platform.
-        TransitMode.METRO, TransitMode.COMMUTER_RAIL -> RideLimits.EXIT_RADIUS_METERS
-        else -> RideLimits.STOP_RADIUS_METERS
-    }
+    val margin = RideLimits.stopRadiusMeters(vehicle.mode)
     val walkedMeters = walkedMillis.coerceAtLeast(0L) / 1_000.0 * RideLimits.WALKING_SPEED
     return stops[stop].location.position.distanceMetersTo(fix.position) <=
         walkedMeters + margin + fix.accuracyAllowance()

@@ -52,7 +52,12 @@ internal class RideCandidateFinder(
                 covered.none { passage.entry.atEpochMillis in it && passage.exit.atEpochMillis in it }
             }
             .map(candidates::underground)
-        return seen + underground
+        // Joggers pass the vehicle's stops too, but they do not stand there.
+        val tooSlowToTell = runs
+            .filter { it.mayHaveMovedTogether && (log.isFinished || it.separatedAt != null) }
+            .filter { track.stoodAtTwoStops(it, fixes) }
+            .map { candidates.rejected(it, RideRejectionReason.NOT_CLEARLY_ON_BOARD) }
+        return seen + underground + tooSlowToTell
     }
 
     /** True when this vehicle's next positions can still change the result. */
@@ -65,7 +70,8 @@ internal class RideCandidateFinder(
     }
 
     /** True when the player left the place in [need] with this vehicle, even if that **Ride** does not count. */
-    fun tookPlayerOn(need: OnwardNeed): Boolean = track.tookPlayerOn(need, runs, fixes)
+    fun tookPlayerOn(need: OnwardNeed, after: Ride): Boolean =
+        after.vehicle != track.vehicle && track.tookPlayerOn(need, runs, fixes)
 
     private fun check(run: SharedRun): RideCandidate {
         val isOnBoard = !log.isFinished && onBoardCheck.isStillOnBoard(run)
@@ -87,7 +93,7 @@ internal class RideCandidateFinder(
         val proof = exit?.let { exitCheck.whenSeen(run, it) } ?: ExitProof.NONE
         return when {
             exit != null && proof != ExitProof.NONE -> acceptExit(run, exit, proof, seenAgain = run.last)
-            onBoardCheck.isTooEarlyToTell(run.last) -> candidates.unsettled(run, log)
+            onBoardCheck.isTooEarlyToTell(run.last) -> settling(run)
             else -> candidates.rejected(run, RideRejectionReason.NOT_LEFT_AT_STOP)
         }
     }
@@ -95,11 +101,15 @@ internal class RideCandidateFinder(
     private fun checkExitDuringGap(run: SharedRun, last: PlayerFix, next: PlayerFix): RideCandidate {
         val exit = track.exitDuringGap(last, next, isOnFoot = exitCheck.continuesOnFoot(next))
         return when {
-            onBoardCheck.isTooEarlyToTell(next) -> candidates.unsettled(run, log)
+            onBoardCheck.isTooEarlyToTell(next) -> settling(run)
             exit != null -> acceptExit(run, exit.stop, exitCheck.afterGap(last, exit, next), seenAgain = next)
             else -> candidates.rejected(run, RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED)
         }
     }
+
+    /** The **Ride** stays visible until its exit is certain. */
+    private fun settling(run: SharedRun): RideCandidate =
+        accept(run, track.stopReachedBy(run), RideStatus.ONGOING) ?: candidates.unsettled(run, log)
 
     /** The **Ongoing Journey** ended, or the signal was lost for good, next to the vehicle. */
     private fun checkLastFix(run: SharedRun): RideCandidate {
@@ -130,9 +140,11 @@ internal class RideCandidateFinder(
 
     /** @param seenAgain the first fix that can belong to the next vehicle. */
     private fun acceptExit(run: SharedRun, exit: Int, proof: ExitProof, seenAgain: PlayerFix): RideCandidate {
+        val place = track.stops[exit].location.position
+        val lastThere = track.lastFixAt(place, run) ?: run.last
         val need = OnwardNeed(
-            place = track.stops[exit].location.position,
-            window = run.last.atEpochMillis..seenAgain.atEpochMillis + RideLimits.ON_FOOT_WINDOW_MILLIS,
+            place = place,
+            window = lastThere.atEpochMillis..seenAgain.atEpochMillis + RideLimits.ON_FOOT_WINDOW_MILLIS,
             isTooEarlyToTell = onBoardCheck.isTooEarlyToTell(seenAgain),
         )
         return accept(run, exit)?.copy(onwardNeed = need.takeIf { proof == ExitProof.NEEDS_ONWARD_RIDE })

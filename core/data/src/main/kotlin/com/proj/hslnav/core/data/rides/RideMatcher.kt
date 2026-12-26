@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.rides
 
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
 
 /**
  * Finds the **Rides** in an **Ongoing Journey** by comparing where the player was with where the
@@ -22,11 +23,13 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
         val finders = log.vehicleSightings.toTracks()
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
         val candidates = finders.flatMap { (_, finder) -> finder.find() }
-        val (accepted, notContinued) = candidates.filterIsInstance<RideCandidate.Accepted>().partition { candidate ->
-            candidate.onwardNeed == null || finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed) }
+        val (left, notContinued) = candidates.filterIsInstance<RideCandidate.Accepted>().partition { candidate ->
+            candidate.onwardNeed == null ||
+                finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed, after = candidate.ride) }
         }
         val (undecided, notLeft) = notContinued.partition { it.onwardNeed?.isTooEarlyToTell == true }
-        val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>() + undecided
+        val accepted = left + undecided.map { it.copy(status = RideStatus.ONGOING) }
+        val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>()
         val onVehicles = (accepted + unsettled).map(RideCandidate::window)
         val rejectedVehicles = candidates.filterIsInstance<RideCandidate.Rejected>()
             .map(RideCandidate.Rejected::ride)

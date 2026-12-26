@@ -42,6 +42,8 @@ internal class TestVehicle(
     number: Int = 1,
     private val knowsTrip: Boolean = true,
     private val reportsStops: Boolean = true,
+    /** How far along the way to the next stop it is after a share of the time. */
+    private val pace: (Double) -> Double = { it },
 ) {
     val id = LiveVehicleId(operatorId = 40, vehicleNumber = number)
 
@@ -78,7 +80,7 @@ internal class TestVehicle(
             last == stops.lastIndex || second <= leaves(last) -> stops[last].spot
             else -> {
                 val share = (second - leaves(last)).toDouble() / (arrivals[last + 1] - leaves(last))
-                between(stops[last].spot, stops[last + 1].spot, share)
+                between(stops[last].spot, stops[last + 1].spot, pace(share))
             }
         }
     }
@@ -105,9 +107,24 @@ internal class TestVehicle(
         }
 }
 
+/** Waits at a red light halfway between two stops. */
+internal val withRedLight: (Double) -> Double = { share ->
+    when {
+        share < 0.35 -> share / 0.35 * 0.5
+        share < 0.65 -> 0.5
+        else -> 0.5 + (share - 0.65) / 0.35 * 0.5
+    }
+}
+
 /** Fixes every five seconds, like the app asks for. */
-internal fun fixes(seconds: IntRange, accuracy: Float = 10f, isFake: Boolean = false, at: (Int) -> Spot) =
-    (seconds step 5).map { PlayerFix(at(it).toGeoPoint(), accuracy, it.toMillis(), isFake) }
+internal fun fixes(
+    seconds: IntRange,
+    accuracy: Float = 10f,
+    isFake: Boolean = false,
+    every: Int = 5,
+    at: (Int) -> Spot,
+) =
+    (seconds step every).map { PlayerFix(at(it).toGeoPoint(), accuracy, it.toMillis(), isFake) }
 
 /** Waits at the boarding stop, rides, and stays at the exit stop. */
 internal fun TestVehicle.passenger(boarding: Int, exit: Int): (Int) -> Spot = { second ->

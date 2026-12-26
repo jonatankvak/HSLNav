@@ -3,6 +3,7 @@ package com.proj.hslnav.core.data.rides
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
+import com.proj.hslnav.core.model.distanceMetersTo
 
 /**
  * Turns candidates from all vehicles into the rides the player took. Candidates that were on board
@@ -17,6 +18,7 @@ internal fun List<RideCandidate.Accepted>.toMatchedRides(): List<MatchedRide> {
             when {
                 previous == null || previous.none { it.overlaps(candidate) } -> groups += mutableListOf(candidate)
                 candidate.isAlternativeTo(previous.first()) -> previous += candidate
+                previous.any { candidate.arrivesWhereItEnded(it) } -> Unit
                 else -> candidate.after(previous.maxOf { it.onBoard.last })?.let { groups += mutableListOf(it) }
             }
         }
@@ -43,7 +45,14 @@ private fun RideCandidate.Accepted.hasStopsBefore(other: RideCandidate.Accepted)
     ride.stops.drop(1).any { it.visitedAtEpochMillis < other.onBoard.first - RideLimits.SAME_TIME_MILLIS }
 
 private fun RideCandidate.Accepted.hasStopsAfter(other: RideCandidate.Accepted): Boolean =
-    ride.stops.any { it.visitedAtEpochMillis > other.onBoard.last + RideLimits.SAME_TIME_MILLIS }
+    !arrivesWhereItEnded(other) &&
+        ride.stops.any { it.visitedAtEpochMillis > other.onBoard.last + RideLimits.SAME_TIME_MILLIS }
+
+/** The next vehicle on a line reaches the **Stop** where the player just got off the one before it. */
+private fun RideCandidate.Accepted.arrivesWhereItEnded(other: RideCandidate.Accepted): Boolean {
+    val distance = ride.exitStop.stop.location.position.distanceMetersTo(other.ride.exitStop.stop.location.position)
+    return onBoard.first < other.onBoard.last && distance <= RideLimits.STOP_RADIUS_METERS
+}
 
 /** The part of a ride that comes after an earlier one, or null when nothing is left of it. */
 private fun RideCandidate.Accepted.after(previousEndMillis: Long): RideCandidate.Accepted? {

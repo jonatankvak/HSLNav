@@ -37,7 +37,7 @@ data class Ride(
 }
 
 enum class RideStatus {
-    /** The player is still on board, so more **Stops** can follow. */
+    /** The player is still on board, or got off so recently that the **Exit Stop** is not certain yet. */
     ONGOING,
 
     /** A **Pending Ride**: offline parts can only be checked once the phone is online. */
@@ -97,6 +97,9 @@ enum class RideRejectionReason {
 
     /** The player and the vehicle separated between **Stops**, or the player drove on past the **Stop**. */
     NOT_LEFT_AT_STOP,
+
+    /** The player stayed near the vehicle, but too slowly to tell riding from walking or running. */
+    NOT_CLEARLY_ON_BOARD,
 
     /** The player moved with the vehicle but not from one **Stop** to a later one. */
     NO_LATER_STOP,

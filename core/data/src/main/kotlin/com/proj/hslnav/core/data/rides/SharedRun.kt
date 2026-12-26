@@ -1,8 +1,6 @@
 package com.proj.hslnav.core.data.rides
 
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.distanceMetersTo
-import kotlin.math.abs
 
 internal enum class Contact { TOGETHER, APART, UNKNOWN }
 
@@ -21,12 +19,15 @@ internal class SharedRun(
     val first: PlayerFix get() = fixes.first()
     val last: PlayerFix get() = fixes.last()
 
-    /** Buses that pass a waiting player are close for a while too, and joggers keep up with slow trams. */
-    val movedTogether: Boolean by lazy {
-        fixes.any { it.position.distanceMetersTo(first.position) >= RideLimits.MIN_SHARED_MOVEMENT_METERS } &&
-            fixes.reachRideSpeed() &&
-            haltedTogether(fixes)
+    /** Buses that pass a waiting player are close for a while too, and so are cyclists. */
+    private val staysWithVehicle: Boolean by lazy {
+        fixes.any { first.leastMetersTo(it) >= RideLimits.MIN_SHARED_MOVEMENT_METERS } && haltedTogether(fixes)
     }
+
+    val movedTogether: Boolean by lazy { staysWithVehicle && fixes.reachRideSpeed() }
+
+    /** Slow enough to be a jogger, or a short ride in heavy traffic. */
+    val mayHaveMovedTogether: Boolean by lazy { staysWithVehicle && !fixes.reachRideSpeed() }
 
     fun joinedWith(next: SharedRun) = SharedRun(fixes + next.fixes, next.separatedAt, haltedTogether)
 
@@ -64,14 +65,14 @@ private fun VehicleTrack.haltedWith(fixes: List<PlayerFix>): Boolean {
     val stoodStill = fixes.mapNotNull { from ->
         while (next < fixes.size && fixes[next].atEpochMillis - from.atEpochMillis < RideLimits.STANDING_MILLIS) next++
         fixes.getOrNull(next)?.takeIf { hasHalted(from.atEpochMillis, it.atEpochMillis) }?.let { to ->
-            val noise = maxOf(from.accuracyMeters, to.accuracyMeters)
-            from.position.distanceMetersTo(to.position) - noise <= RideLimits.MAX_MOVEMENT_WHILE_HALTED_METERS
+            from.leastSpeedTo(to) <= RideLimits.MAX_SPEED_WHILE_HALTED
         }
     }
     // The player may arrive on another vehicle while this one already waits.
     val sinceFirstStop = stoodStill.dropWhile { !it }
-    return stoodStill.isEmpty() ||
-        (sinceFirstStop.isNotEmpty() && sinceFirstStop.count { !it } * 2 <= sinceFirstStop.size)
+    val moved = sinceFirstStop.count { !it }
+    return stoodStill.size < RideLimits.MIN_HALTS_TO_JUDGE ||
+        (sinceFirstStop.isNotEmpty() && moved * 2 <= sinceFirstStop.size)
 }
 
 private fun VehicleTrack.hasHalted(fromMillis: Long, toMillis: Long): Boolean {
@@ -88,22 +89,6 @@ private fun List<SharedRun>.joinAcrossStrayFixes(): List<SharedRun> = fold(empty
         joined.dropLast(1) + previous.joinedWith(run)
     } else {
         joined + run
-    }
-}
-
-/** Inaccurate fixes of someone standing still jump around, so their accuracy is taken off. */
-internal fun List<PlayerFix>.reachRideSpeed(): Boolean {
-    var next = 0
-    return indices.any { index ->
-        val from = this[index]
-        while (next < size && this[next].atEpochMillis - from.atEpochMillis < RideLimits.RIDE_SPEED_MILLIS) next++
-        val to = getOrNull(next)
-        to != null &&
-            run {
-                val noise = maxOf(from.accuracyMeters, to.accuracyMeters)
-                val seconds = (to.atEpochMillis - from.atEpochMillis) / 1_000.0
-                (from.position.distanceMetersTo(to.position) - noise) / seconds >= RideLimits.MIN_RIDE_SPEED
-            }
     }
 }
 
@@ -125,16 +110,3 @@ internal fun VehicleTrack.averageDistance(fixes: List<PlayerFix>): Double = fixe
     .takeIf { it.isNotEmpty() }
     ?.average()
     ?: Double.MAX_VALUE
-
-internal fun PlayerFix.accuracyAllowance(): Int =
-    accuracyMeters.toInt().coerceAtMost(RideLimits.MAX_ACCURACY_ALLOWANCE_METERS)
-
-internal fun PlayerFix.isNear(place: GeoPoint, radiusMeters: Int): Boolean =
-    position.distanceMetersTo(place) <= radiusMeters + accuracyAllowance()
-
-/** In meters per second. */
-internal fun speedBetween(from: PlayerFix, to: PlayerFix): Double {
-    val seconds = abs(to.atEpochMillis - from.atEpochMillis) / 1_000.0
-    val meters = from.position.distanceMetersTo(to.position)
-    return if (seconds == 0.0) 0.0 else meters / seconds
-}

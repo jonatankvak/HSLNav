@@ -34,7 +34,7 @@ private fun List<PlayerFix>.fastSteps(): List<Pair<PlayerFix, PlayerFix>> {
     return mapIndexedNotNull { index, from ->
         while (next < size && this[next].atEpochMillis - from.atEpochMillis < RideLimits.TRAVEL_WINDOW_MILLIS) next++
         getOrNull(next)
-            ?.takeIf { next > index && speedBetween(from, it) >= RideLimits.MIN_TRAVEL_SPEED }
+            ?.takeIf { next > index && from.leastSpeedTo(it) >= RideLimits.MIN_TRAVEL_SPEED }
             ?.let { from to it }
     }
 }

@@ -90,11 +90,12 @@ internal class VehicleTrack(sightings: List<LiveVehicle>, trip: VehicleTrip?) {
     fun leftAtMillis(stop: Int): Long? = points.lastOrNull { it.isAtStop && it.reachedStop == stop }?.atMillis
 
     /** The feed stops reporting a trip soon after its last **Stop**. */
-    fun endedBefore(atMillis: Long): Boolean {
+    fun endedBefore(atMillis: Long): Boolean = hasReachedEndBy(atMillis - RideLimits.EARLY_TOLERANCE_MILLIS)
+
+    /** True when the vehicle was last seen at the end of its trip, before the given time. */
+    fun hasReachedEndBy(atMillis: Long): Boolean {
         val last = points.last()
-        return stops.isNotEmpty() &&
-            last.reachedStop == stops.lastIndex &&
-            atMillis - last.atMillis > RideLimits.EARLY_TOLERANCE_MILLIS
+        return stops.isNotEmpty() && last.reachedStop == stops.lastIndex && atMillis > last.atMillis
     }
 
     private fun indexAfter(atMillis: Long): Int {

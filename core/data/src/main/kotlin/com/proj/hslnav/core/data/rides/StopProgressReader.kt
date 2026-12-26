@@ -21,6 +21,10 @@ internal class StopProgressReader(private val stops: List<VehicleTripStop>, sigh
 
     fun read(sighting: LiveVehicle): TrackPoint {
         val stopByFeed = sighting.currentStopId?.let(::indexOf)
+            ?.takeIf {
+                stops[it].location.position.distanceMetersTo(sighting.position) <=
+                    RideLimits.MAX_REPORTED_STOP_METERS
+            }
         val nextStop = sighting.nextStopId?.let(::indexOf)
         val stop = stopByFeed ?: stopByPosition(sighting, nextStop)
         val reached = stop ?: nextStop?.minus(1) ?: reachedStop
