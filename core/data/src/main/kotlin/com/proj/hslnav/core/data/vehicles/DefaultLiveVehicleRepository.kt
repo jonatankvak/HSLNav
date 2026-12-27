@@ -55,6 +55,7 @@ internal const val RECONNECT_DELAY_MILLIS = 30_000L
 internal const val SNAPSHOT_INTERVAL_MILLIS = 1_000L
 internal const val NEARBY_RADIUS_METERS = 300
 internal const val MAX_PARALLEL_TRIP_LOOKUPS = 4
+internal const val MAX_FOUND_TRIPS = 200
 internal const val MAX_RATE_LIMIT_COOLDOWN_MILLIS = 300_000L
 private const val HTTP_TOO_MANY_REQUESTS = 429
 private const val MILLIS_PER_SECOND = 1_000L
@@ -85,6 +86,12 @@ class DefaultLiveVehicleRepository internal constructor(
     private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
     private val rateLimitedUntil = AtomicLong(0L)
 
+    /** Shared for the same reason, and because vehicles often leave the area and come back later. */
+    private val foundTrips = FoundTripCache(MAX_FOUND_TRIPS)
+
+    /** Another collector may already be asking for the same trip. If it finds the trip, one request is enough. */
+    private val lookups = OneAtATime<NetworkTripKey>()
+
     override fun observeNearbyVehicles(
         playerPositions: Flow<GeoPoint>,
         followedVehicles: Flow<Set<LiveVehicleId>>,
@@ -107,6 +114,9 @@ class DefaultLiveVehicleRepository internal constructor(
         var inFlightLookups = 0
 
         fun launchPendingLookups(now: Long) {
+            tracker.useKnownTrips(now, foundTrips::get).forEach { (key, trip) ->
+                recordTripLookup(key, TripLookup.Found(trip, isReused = true))
+            }
             val availableSlots = MAX_PARALLEL_TRIP_LOOKUPS - inFlightLookups
             if (availableSlots <= 0) return
             tracker.takeTripsToLookUp(
@@ -116,7 +126,10 @@ class DefaultLiveVehicleRepository internal constructor(
             ).forEach { key ->
                 inFlightLookups += 1
                 launch {
-                    val result = lookupLimit.withPermit { lookUpTrip(key) }
+                    val result = lookups.run(key) {
+                        foundTrips[key]?.let { TripLookup.Found(it, isReused = true) }
+                            ?: lookupLimit.withPermit { lookUpTrip(key) }
+                    }
                     tripResults.send(Input.TripLookedUp(key, result))
                 }
             }
@@ -220,7 +233,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
                 serviceDate = key.serviceDate,
-                outcome = "found",
+                outcome = if (result.isReused) "reused" else "found",
                 tripId = result.trip.id,
                 stops = result.trip.toRecordedStops(),
             )
@@ -275,7 +288,9 @@ class DefaultLiveVehicleRepository internal constructor(
         key: NetworkTripKey,
         serviceDate: LocalDate,
     ): TripLookup = try {
-        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(serviceDate)) }
+        tripSource.findTrip(key)?.toDomain(serviceDate)
+            ?.also { foundTrips[key] = it }
+            ?.let { TripLookup.Found(it) }
             ?: TripLookup.Unavailable("not_found")
     } catch (failure: NetworkFailure) {
         mapTripLookupFailure(failure)

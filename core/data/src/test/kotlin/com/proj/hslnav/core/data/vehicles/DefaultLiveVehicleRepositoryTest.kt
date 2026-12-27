@@ -1,5 +1,8 @@
 package com.proj.hslnav.core.data.vehicles
 
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecordingEvent
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
@@ -50,6 +53,7 @@ class DefaultLiveVehicleRepositoryTest {
     private val trips = FakeVehicleTripRemoteSource()
     private val playerPositions = MutableSharedFlow<GeoPoint>(replay = 1)
     private val states = mutableListOf<LiveVehicles>()
+    private val recorder = EventRecorder()
 
     @Test
     fun nearbyVehiclesCarryTheirTripAndOrderedStops() = runTest {
@@ -231,6 +235,197 @@ class DefaultLiveVehicleRepositoryTest {
         settle()
         assertEquals(1, trips.requests.size)
         assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun vehicleReturningMuchLaterReusesTheFoundTrip() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, recordedAt = 1))
+        settle()
+        assertEquals(1, trips.requests.size)
+
+        advanceTimeBy(VEHICLE_STALE_AFTER_MILLIS + 2 * TRIP_CACHE_GRACE_MILLIS)
+        settle()
+        assertTrue(states.last().vehicles.isEmpty())
+
+        feed.report(position(vehicleNumber = 1, recordedAt = 2))
+        settle()
+        assertEquals(1, trips.requests.size)
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun anotherCollectorReusesTheFoundTrip() = runTest {
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        val nearby = collect(repo.observeNearbyVehicles(playerPositions))
+        settle()
+        feed.connect()
+        feed.report(position())
+        settle()
+        nearby.cancel()
+        runCurrent()
+
+        val laterStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch { repo.observeVehicle(LiveVehicleId(40, 446)).collect(laterStates::add) }
+        runCurrent()
+        feed.connect()
+        feed.report(position(recordedAt = 2))
+        settle()
+
+        assertEquals("trip-76800", laterStates.last().vehicles.single().trip?.id)
+        assertEquals(1, trips.requests.size)
+    }
+
+    @Test
+    fun foundTripsAreShownDuringARateLimit() = runTest {
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        val nearby = collect(repo.observeNearbyVehicles(playerPositions))
+        settle()
+        feed.connect()
+        feed.report(position())
+        settle()
+        trips.failure = NetworkFailure.Http(statusCode = 429, retryAfterSeconds = 60L, cause = IOException("limited"))
+        feed.report(position(vehicleNumber = 2, departureSeconds = 80_000))
+        settle()
+        assertEquals(2, trips.requests.size)
+        nearby.cancel()
+        runCurrent()
+
+        val laterStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch { repo.observeVehicle(LiveVehicleId(40, 446)).collect(laterStates::add) }
+        runCurrent()
+        feed.connect()
+        feed.report(position(recordedAt = 2))
+        settle()
+
+        assertEquals("trip-76800", laterStates.last().vehicles.single().trip?.id)
+        assertEquals(2, trips.requests.size)
+    }
+
+    @Test
+    fun foundTripsDoNotWaitForSlowRequests() = runTest {
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        collect(repo.observeNearbyVehicles(playerPositions))
+        settle()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1))
+        settle()
+        advanceTimeBy(VEHICLE_STALE_AFTER_MILLIS + 2 * TRIP_CACHE_GRACE_MILLIS)
+        trips.gate = CompletableDeferred()
+        repeat(MAX_PARALLEL_TRIP_LOOKUPS) {
+            feed.report(position(vehicleNumber = 10 + it, departureSeconds = 80_000 + it))
+        }
+        settle()
+
+        feed.report(position(vehicleNumber = 1, recordedAt = 2))
+        settle()
+
+        val returned = states.last().vehicles.single { it.id == LiveVehicleId(40, 1) }
+        assertEquals("trip-76800", returned.trip?.id)
+    }
+
+    @Test
+    fun twoCollectorsAskForTheSameTripOnlyOnce() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        trips.gate = gate
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        collect(repo.observeNearbyVehicles(playerPositions))
+        feed.connect()
+        feed.report(position())
+        settle()
+        val otherStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch { repo.observeVehicle(LiveVehicleId(40, 446)).collect(otherStates::add) }
+        runCurrent()
+        feed.connect()
+        feed.report(position())
+        settle()
+
+        gate.complete(Unit)
+        settle()
+
+        assertEquals(1, trips.requests.size)
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+        assertEquals("trip-76800", otherStates.last().vehicles.single().trip?.id)
+        val outcomes = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>().map { it.outcome }
+        assertEquals(listOf("found", "reused"), outcomes.sorted())
+    }
+
+    @Test
+    fun whenOneCollectorStopsTheOtherAsksForTheTripItself() = runTest {
+        trips.gate = CompletableDeferred()
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        val first = collect(repo.observeNearbyVehicles(playerPositions))
+        feed.connect()
+        feed.report(position())
+        settle()
+        val otherStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch { repo.observeVehicle(LiveVehicleId(40, 446)).collect(otherStates::add) }
+        runCurrent()
+        feed.connect()
+        feed.report(position())
+        settle()
+
+        trips.gate = null
+        first.cancel()
+        settle()
+
+        assertEquals("trip-76800", otherStates.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun recordingsTellReusedTripsFromRequests() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1))
+        settle()
+        advanceTimeBy(VEHICLE_STALE_AFTER_MILLIS + 2 * TRIP_CACHE_GRACE_MILLIS)
+        feed.report(position(vehicleNumber = 1, recordedAt = 2))
+        settle()
+
+        val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
+        assertEquals(listOf("found", "reused"), lookups.map { it.outcome })
+        assertTrue("a replay needs the stops", lookups.all { it.stops.orEmpty().isNotEmpty() })
+    }
+
+    @Test
+    fun eachRequestIsRecordedOnceWhenSeveralEndTogether() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        trips.gate = gate
+        collectNearby()
+        feed.connect()
+        repeat(3) { feed.report(position(vehicleNumber = it, departureSeconds = 80_000 + it)) }
+        settle()
+
+        gate.complete(Unit)
+        settle()
+
+        val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
+        assertEquals(3, trips.requests.size)
+        assertEquals(listOf("found", "found", "found"), lookups.map { it.outcome })
+        assertEquals(3, lookups.distinctBy { it.startTime }.size)
+    }
+
+    @Test
+    fun aTripInUseIsNotForgottenWhenManyOthersPass() {
+        val cache = FoundTripCache(maxSize = 2)
+        val tracker = LiveVehicleTracker()
+        val ridden = position()
+        fun trip(id: String) = VehicleTrip(id, LocalDate.of(2026, 12, 23), stops = emptyList())
+        cache[ridden.tripKey] = trip("ridden")
+        tracker.onPosition(ridden, nowMillis = 0L)
+
+        repeat(5) { index ->
+            tracker.useKnownTrips(nowMillis = index * 1_000L, cache::get)
+            cache[ridden.tripKey.copy(departureSeconds = index)] = trip("other-$index")
+        }
+
+        assertEquals("ridden", cache[ridden.tripKey]?.id)
     }
 
     @Test
@@ -490,6 +685,7 @@ class DefaultLiveVehicleRepositoryTest {
         tripSource = trips,
         clockMillis = { currentTime },
         dispatcher = StandardTestDispatcher(testScheduler),
+        fieldRecorder = recorder,
     )
 
     private suspend fun TestScope.collectNearby() {
@@ -601,5 +797,13 @@ private class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
         } finally {
             inFlight -= 1
         }
+    }
+}
+
+private class EventRecorder : FieldRecorder by NoOpFieldRecorder {
+    val events = mutableListOf<FieldRecordingEvent>()
+
+    override fun record(event: FieldRecordingEvent, flushImmediately: Boolean) {
+        events += event
     }
 }
