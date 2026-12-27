@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideLimits
 import com.proj.hslnav.core.data.rides.VehicleTrack
 import com.proj.hslnav.core.data.rides.accuracyAllowance
@@ -41,12 +42,14 @@ internal fun OngoingJourneyLog.toPath(
     rides: List<MatchedRide>,
     untilMillis: Long = finishedAtEpochMillis ?: Long.MAX_VALUE,
 ): List<JourneyPathPoint> {
-    val onVehicles = rides.flatMap { vehiclePath(it, untilMillis) }
+    val ridePaths = rides.map { RidePath(vehiclePath(it, untilMillis), it.status == RideStatus.ONGOING) }
+    val onVehicles = ridePaths.flatMap(RidePath::stretches)
     val onOwn = fixes
         .filter { fix ->
             fix.atEpochMillis <= untilMillis &&
                 fix.accuracyMeters <= MAX_PATH_ACCURACY_METERS &&
-                onVehicles.none { fix.atEpochMillis in it.window }
+                onVehicles.none { fix.atEpochMillis in it.window } &&
+                ridePaths.none { it.hasPassed(fix) }
         }
         .map { PathStep(it.position, it.atEpochMillis, it.accuracyMeters) }
     return (onOwn + onVehicles.flatMap(VehiclePath::steps))
@@ -67,6 +70,20 @@ private class VehiclePath(steps: List<PathStep>, leftAtMillis: Long?) {
         steps.last().atEpochMillis + VEHICLE_DELAY_MILLIS,
         leftAtMillis ?: Long.MAX_VALUE,
     )
+}
+
+/** The [stretches] of one **Ride**, with silences of the vehicle between them. */
+private class RidePath(val stretches: List<VehiclePath>, private val isOngoing: Boolean) {
+    /** During a silence, the phone can keep reporting a station that the vehicle already left. */
+    fun hasPassed(fix: PlayerFix): Boolean {
+        val before = stretches.takeWhile { it.window.last < fix.atEpochMillis }
+        val isOnBoard = before.isNotEmpty() && (isOngoing || before.size < stretches.size)
+        if (!isOnBoard) return false
+        val metersToLast = before.last().steps.last().position.distanceMetersTo(fix.position)
+        return before.any { stretch ->
+            stretch.steps.any { it.position.distanceMetersTo(fix.position) + fix.accuracyMeters < metersToLast }
+        }
+    }
 }
 
 /** Empty while it is not certain which vehicle it was. */

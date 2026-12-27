@@ -12,7 +12,10 @@ private const val MAX_DETOUR_SPEED = 20.0
 
 /** After this long somewhere else, the player really was there. */
 private const val MAX_DETOUR_MILLIS = 60_000L
-private const val MAX_DETOUR_STEPS = 20
+private const val MAX_DETOUR_STEPS = 30
+
+/** Of two detours that are about as impossible, the one with fewer steps is wrong. */
+private const val EXTRA_STEP_METERS = 10.0
 
 /** Leaving out a step has to avoid at least this much impossible distance. */
 private const val STEP_COST_METERS = 100.0
@@ -54,40 +57,40 @@ private fun PathStep.placeFrom(origin: GeoPoint) = Place(
     north = (position.latitude - origin.latitude) * METERS_PER_DEGREE,
 )
 
-/** The shortest detours go first, because one old location also makes the steps before it look like a detour. */
+private class Detour(val steps: IntRange, val meters: Double)
+
+/** The most impossible detours go first, because they also make right places next to them look wrong. */
 private fun List<Place>.withoutDetours(): List<Place> {
     var places = this
-    for (count in 1..minOf(MAX_DETOUR_STEPS, size - 2)) {
-        do {
-            val before = places.size
-            places = places.withoutDetoursOf(count)
-        } while (places.size < before)
-    }
+    do {
+        val before = places.size
+        places = places.withoutWorstDetours()
+    } while (places.size < before)
     return places
 }
 
-private fun List<Place>.withoutDetoursOf(count: Int): List<Place> {
-    val worstFirst = (1..size - 1 - count)
-        .map { it to detourMeters(it, count) }
-        .filter { (_, meters) -> meters > 0 }
-        .sortedByDescending { (_, meters) -> meters }
+private fun List<Place>.withoutWorstDetours(): List<Place> {
+    val worstFirst = (1 until lastIndex)
+        .flatMap { start -> (start..minOf(start + MAX_DETOUR_STEPS, size - 1) - 1).map { start..it } }
+        .map { Detour(it, detourMeters(it.first, it.last)) }
+        .filter { it.meters > 0 }
+        .sortedByDescending { it.meters - it.steps.count() * EXTRA_STEP_METERS }
     if (worstFirst.isEmpty()) return this
     val isUsed = BooleanArray(size)
     val isStray = BooleanArray(size)
-    worstFirst.forEach { (start, _) ->
+    worstFirst.forEach { detour ->
         // The places around a detour must stay, because they show that it is one.
-        val around = start - 1..start + count
+        val around = detour.steps.first - 1..detour.steps.last + 1
         if (around.none { isUsed[it] }) {
             around.forEach { isUsed[it] = true }
-            for (index in start until start + count) isStray[index] = true
+            detour.steps.forEach { isStray[it] = true }
         }
     }
     return filterIndexed { index, _ -> !isStray[index] }
 }
 
-/** The impossible part of going to [count] places from [start] and back on the way, or 0 when it is possible. */
-private fun List<Place>.detourMeters(start: Int, count: Int): Double {
-    val last = start + count - 1
+/** The impossible part of going to the places from [start] to [last] and back on the way, or 0 when it is possible. */
+private fun List<Place>.detourMeters(start: Int, last: Int): Double {
     val isShort = this[last].step.atEpochMillis - this[start].step.atEpochMillis <= MAX_DETOUR_MILLIS
     if (!isShort || (start..last).any { this[it].step.isCertain }) return 0.0
     val from = this[start - 1]

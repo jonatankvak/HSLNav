@@ -12,6 +12,7 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -444,5 +445,63 @@ class JourneyPathTest {
 
         assertEquals(2, steps(isCertain = true).withoutStrayPlaces().count(PathStep::isCertain))
         assertEquals(19, steps(isCertain = false).withoutStrayPlaces().size)
+    }
+
+    @Test
+    fun repeatedOldLocationsDoNotDeleteTheWayBeforeThem() {
+        for (speed in listOf(11.0, 14.0, 18.0, 22.0, 33.0)) {
+            for (every in listOf(3, 5)) {
+                for (count in 1..6) {
+                    val repeats = 90 until 90 + count * every
+                    val fixes = fixes(0..300, every = every) { Spot((if (it in repeats) 60 else it) * speed) }
+
+                    val path = log(fixes, emptyList()).toPath(emptyList())
+
+                    val name = "$count at $speed m/s every $every s"
+                    assertNeverGoesBack(path)
+                    assertTrue(name, path.count { it.recordedAtEpochMillis < 90.toMillis() } >= 90 / every - 1)
+                    assertTrue(name, path.size >= fixes.size - count - 1)
+                }
+            }
+        }
+    }
+
+    @Test
+    fun aStationTheSilentTrainLeftIsNotDrawnAgain() {
+        val slow = TestVehicle(line, startSecond = 100, metersPerSecond = 8.0, mode = TransitMode.METRO, route = "M1")
+        val finish = slow.leaves(5) + 100
+        val silent = slow.leaves(2) + 30..slow.arrivesAt(3) - 10
+        val old = slow.leaves(2) + 15..slow.arrivesAt(3) - 20
+        val onBoard = slow.passenger(1, 4)
+        val fixes = fixes(0..finish, accuracy = 30f) { if (it in old) line[2].spot else onBoard(it) }
+        val sightings = slow.sightings(0..finish).filter {
+            it.positionAtEpochMillis !in silent.first.toMillis()..silent.last.toMillis()
+        }
+        val log = OngoingJourneyLog("live", 0.toMillis(), finish.toMillis(), fixes, sightings)
+        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(finish.toMillis())).rides
+        val live = OngoingJourneyLog(
+            id = "live",
+            startedAtEpochMillis = 0.toMillis(),
+            finishedAtEpochMillis = null,
+            fixes = fixes.filter { it.atEpochMillis <= (silent.last - 15).toMillis() },
+            sightings = sightings.filter { it.positionAtEpochMillis <= silent.last.toMillis() },
+        )
+
+        assertTrue(old.last - old.first > 60)
+        assertEquals(4, rides.single().options.single().stops.size)
+        assertNeverGoesBack(log.toPath(rides))
+        assertNeverGoesBack(live.toPath(rides.map { it.copy(status = RideStatus.ONGOING) }))
+    }
+
+    @Test
+    fun walkingBackAlongTheLineAfterTheRideIsDrawn() {
+        val exit = train.leaves(4)
+        val fixes = fixes(0..exit, at = train.passenger(1, 4)) +
+            fixes(exit + 5..exit + 150) { line[4].spot.copy(east = line[4].spot.east - (it - exit) * 1.4) }
+        val log = log(fixes, train.sightings(0..exit + 150))
+
+        val path = log.toPath(matchedRides(log))
+
+        assertEquals(fixes.last().position.longitude, path.last().position.longitude, 0.0005)
     }
 }
