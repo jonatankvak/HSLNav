@@ -110,10 +110,13 @@ private fun List<SharedRun>.joinWhereStillOnTrain(track: VehicleTrack, fixes: Li
 }
 
 private fun VehicleTrack.keptPlayerBetween(run: SharedRun, next: SharedRun, fixes: List<PlayerFix>): Boolean {
-    // One stray fix can land on the next station while the train is there.
+    // Stray fixes can land on the next station while the train is there. Then the player is
+    // suddenly somewhere else, instead of leaving that station or riding on.
     val isSeenAgain = next.last.atEpochMillis - next.first.atEpochMillis >= RideLimits.STANDING_MILLIS
-    val cameBack = next.separatedAt?.isNear(run.last.position, RideLimits.EXIT_RADIUS_METERS) == true
-    return isSeenAgain && !cameBack && !wasLeftBetween(run.last.atEpochMillis, next.first.atEpochMillis, fixes)
+    val endsThere = next.separatedAt?.isNear(next.last.position, RideLimits.EXIT_RADIUS_METERS) != false
+    return isSeenAgain &&
+        (next.movedTogether || endsThere) &&
+        !wasLeftBetween(run.last.atEpochMillis, next.first.atEpochMillis, fixes)
 }
 
 /** In a tunnel, only the train's next positions can tell whether an apparent exit was one. */
@@ -129,11 +132,20 @@ internal fun VehicleTrack.mayStillCarryAfter(
         !wasLeftBetween(lastMillis, nowMillis, fixes)
 }
 
-/** Only accurate fixes away from the train show that the player left it. */
+/** Only accurate fixes away from the train, or from its line while it is not seen, show that the player left it. */
 internal fun VehicleTrack.wasLeftBetween(startMillis: Long, endMillis: Long, fixes: List<PlayerFix>): Boolean = fixes
     .filter { it.atEpochMillis in startMillis..endMillis }
-    .count { it.accuracyMeters <= RideLimits.MAX_TRUSTED_ACCURACY_METERS && contactAt(it) == Contact.APART } >=
-    RideLimits.FIXES_TO_SEPARATE
+    .count { fix ->
+        fix.accuracyMeters <= RideLimits.MAX_TRUSTED_ACCURACY_METERS &&
+            (contactAt(fix) == Contact.APART || (!isReportedAround(fix.atEpochMillis) && isAwayFromLine(fix)))
+    } >= RideLimits.FIXES_TO_SEPARATE
+
+/** The way between two **Stops** is not known, so it can be some way from the straight line. */
+private fun VehicleTrack.isAwayFromLine(fix: PlayerFix): Boolean = stops.size > 1 &&
+    stops.zipWithNext().none { (from, to) ->
+        fix.metersToLine(from.location.position, to.location.position) <=
+            RideLimits.SAME_LINE_METERS + fix.accuracyAllowance()
+    }
 
 internal fun VehicleTrack.contactAt(fix: PlayerFix): Contact {
     val vehiclePosition = positionAt(fix.atEpochMillis) ?: return Contact.UNKNOWN

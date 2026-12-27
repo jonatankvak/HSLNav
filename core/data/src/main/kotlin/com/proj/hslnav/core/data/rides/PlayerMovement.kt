@@ -3,6 +3,8 @@ package com.proj.hslnav.core.data.rides
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.distanceMetersTo
 import kotlin.math.abs
+import kotlin.math.cos
+import kotlin.math.hypot
 
 internal fun List<PlayerFix>.reachRideSpeed(): Boolean {
     var next = 0
@@ -34,3 +36,21 @@ internal fun PlayerFix.leastMetersTo(other: PlayerFix): Float =
 /** In meters per second. */
 internal fun PlayerFix.leastSpeedTo(later: PlayerFix): Double =
     leastMetersTo(later) / ((later.atEpochMillis - atEpochMillis) / 1_000.0)
+
+/** Distance to the straight line between two places. Exact enough for the distance between two **Stops**. */
+internal fun PlayerFix.metersToLine(from: GeoPoint, to: GeoPoint): Double {
+    val metersPerLongitude = METERS_PER_DEGREE * cos(Math.toRadians(position.latitude))
+    fun east(place: GeoPoint) = (place.longitude - position.longitude) * metersPerLongitude
+    fun north(place: GeoPoint) = (place.latitude - position.latitude) * METERS_PER_DEGREE
+    val alongEast = east(to) - east(from)
+    val alongNorth = north(to) - north(from)
+    val lengthSquared = alongEast * alongEast + alongNorth * alongNorth
+    val share = if (lengthSquared == 0.0) {
+        0.0
+    } else {
+        (-(east(from) * alongEast + north(from) * alongNorth) / lengthSquared).coerceIn(0.0, 1.0)
+    }
+    return hypot(east(from) + share * alongEast, north(from) + share * alongNorth)
+}
+
+private const val METERS_PER_DEGREE = 111_195.0
