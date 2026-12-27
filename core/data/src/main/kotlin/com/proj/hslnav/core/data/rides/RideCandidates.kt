@@ -15,6 +15,7 @@ internal sealed interface RideCandidate {
      * player can only be on board one vehicle at a time, but can stand beside several.
      * @property onwardNeed what has to be true for the exit to count, or null when it is proven.
      * @property mismatch lower is better, to choose between vehicles that count the same **Stops**.
+     * @property otherwise what the parts of a joined run give when its [onwardNeed] is not met.
      */
     data class Accepted(
         val ride: Ride,
@@ -23,6 +24,7 @@ internal sealed interface RideCandidate {
         val onBoard: LongRange,
         val mismatch: Double,
         val onwardNeed: OnwardNeed? = null,
+        val otherwise: List<RideCandidate> = emptyList(),
     ) : RideCandidate
 
     data class Rejected(val ride: RejectedRide) : RideCandidate {
@@ -31,6 +33,18 @@ internal sealed interface RideCandidate {
 
     /** It is too early to tell. */
     data class Unsettled(override val window: LongRange) : RideCandidate
+}
+
+/** Joining runs never gives less than leaving them apart. */
+private fun SharedRun.candidates(check: (SharedRun) -> RideCandidate): List<RideCandidate> {
+    val whole = check(this)
+    val apart = parts.filter(SharedRun::movedTogether).map(check)
+    return when {
+        apart.none { it is RideCandidate.Accepted } -> listOf(whole)
+        whole is RideCandidate.Rejected -> apart
+        whole is RideCandidate.Accepted -> listOf(whole.copy(otherwise = apart))
+        else -> listOf(whole)
+    }
 }
 
 /** Checks one vehicle's track against the player's usable [fixes], which are in time order. */
@@ -45,7 +59,7 @@ internal class RideCandidateFinder(
     private val onBoardCheck = OnBoardCheck(track, fixes, log)
 
     fun find(): List<RideCandidate> {
-        val seen = runs.filter { it.movedTogether }.map(::check)
+        val seen = runs.filter { it.movedTogether }.flatMap { it.candidates(::check) }
         val covered = seen.filterIsInstance<RideCandidate.Accepted>().map { it.window }
         val underground = track.metroPassages(fixes)
             .filter { passage ->
@@ -66,7 +80,8 @@ internal class RideCandidateFinder(
         val isPending = lastRun != null && onBoardCheck.isWaitingToBeOnline(lastRun)
         val isOnBoard = lastRun != null && onBoardCheck.isStillOnBoard(lastRun)
         val isUnderground = fixes.lastOrNull()?.let(track::mayCarryUnderground) == true
-        return isPending || (!log.isFinished && (isOnBoard || isUnderground))
+        val mayBeOnTrain = track.mayStillCarryAfter(runs, fixes, log.nowEpochMillis)
+        return isPending || (!log.isFinished && (isOnBoard || isUnderground || mayBeOnTrain))
     }
 
     /** True when the player left the place in [need] with this vehicle, even if that **Ride** does not count. */
