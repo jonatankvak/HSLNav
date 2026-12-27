@@ -26,7 +26,6 @@ internal const val PropertyPrimaryMode = "primaryMode"
 internal const val PropertyDiscovered = "discovered"
 internal const val PropertyNewlyDiscovered = "newlyDiscovered"
 internal const val PropertyStatus = "status"
-internal const val PropertyIsActive = "isActive"
 
 private const val MaxNearbyGlintPins = 4
 
@@ -130,7 +129,6 @@ internal fun List<JourneyTrail>.toTrailFeatureCollection(): FeatureCollection<Li
             geometry = LineString(trail.points.map(GeoPoint::toPosition)),
             properties = buildJsonObject {
                 put(PropertyId, trail.id)
-                put(PropertyIsActive, trail.isActive)
             },
             id = JsonPrimitive(trail.id),
         )

@@ -10,6 +10,7 @@ import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpRect
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavColors
@@ -61,7 +62,6 @@ fun TransitMap(
     recenterRequest: Int,
     modifier: Modifier = Modifier,
     territories: List<TerritoryOverlay> = emptyList(),
-    journeyTrails: List<JourneyTrail> = emptyList(),
     activeJourneyTrail: JourneyTrail? = null,
     styleUri: String = OpenFreeMapLibertyStyleUri,
     onItemClick: ((String) -> Unit)? = null,
@@ -73,7 +73,6 @@ fun TransitMap(
     val initialCenter = remember { userPosition ?: HelsinkiCenter }
     val itemBuckets = remember(items) { items.partitionToFeatureCollections() }
     val territoryBuckets = remember(territories) { territories.partitionToFeatureCollections() }
-    val trailCollection = remember(journeyTrails) { journeyTrails.toTrailFeatureCollection() }
     val activeTrailCollection = remember(activeJourneyTrail) {
         listOfNotNull(activeJourneyTrail).toTrailFeatureCollection()
     }
@@ -87,8 +86,7 @@ fun TransitMap(
         ),
     ) {
         TerritoryLayers(territoryBuckets, colors)
-        JourneyTrailLayers(trailCollection, colors)
-        ActiveJourneyTrailLayers(activeTrailCollection, colors)
+        JourneyTrailLayers(activeTrailCollection, lineColor = colors.live, colors = colors)
         TransitLocationLayers(itemBuckets, colors)
         UserLocationPuckLayers(userCollection, colors)
     }
@@ -232,11 +230,12 @@ private fun TerritoryLayers(
 }
 
 @Composable
-private fun JourneyTrailLayers(
-    trails: FeatureCollection<LineString, JsonObject>,
+internal fun JourneyTrailLayers(
+    trail: FeatureCollection<LineString, JsonObject>,
+    lineColor: Color,
     colors: HslNavColors,
 ) {
-    val trailSource = rememberGeoJsonSource(data = GeoJsonData.Features(trails))
+    val trailSource = rememberGeoJsonSource(data = GeoJsonData.Features(trail))
 
     LineLayer(
         id = JourneyTrailInkCasingLayer,
@@ -257,7 +256,7 @@ private fun JourneyTrailLayers(
     LineLayer(
         id = JourneyTrailLayer,
         source = trailSource,
-        color = const(colors.action),
+        color = const(lineColor),
         width = const(4.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
@@ -265,40 +264,7 @@ private fun JourneyTrailLayers(
 }
 
 @Composable
-private fun ActiveJourneyTrailLayers(
-    activeTrail: FeatureCollection<LineString, JsonObject>,
-    colors: HslNavColors,
-) {
-    val activeTrailSource = rememberGeoJsonSource(data = GeoJsonData.Features(activeTrail))
-
-    LineLayer(
-        id = ActiveJourneyTrailInkCasingLayer,
-        source = activeTrailSource,
-        color = const(colors.borderStrong),
-        width = const(8.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round),
-    )
-    LineLayer(
-        id = ActiveJourneyTrailCasingLayer,
-        source = activeTrailSource,
-        color = const(colors.surface),
-        width = const(6.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round),
-    )
-    LineLayer(
-        id = ActiveJourneyTrailLayer,
-        source = activeTrailSource,
-        color = const(colors.live),
-        width = const(4.dp),
-        cap = const(LineCap.Round),
-        join = const(LineJoin.Round),
-    )
-}
-
-@Composable
-private fun TransitLocationLayers(
+internal fun TransitLocationLayers(
     buckets: TransitMapItemBuckets,
     colors: HslNavColors,
 ) {
@@ -444,9 +410,6 @@ private const val TerritoriesClaimedBorderLayer = "hslnav-territories-claimed-bo
 private const val JourneyTrailInkCasingLayer = "hslnav-journey-trail-ink-casing"
 private const val JourneyTrailCasingLayer = "hslnav-journey-trail-casing"
 private const val JourneyTrailLayer = "hslnav-journey-trail"
-private const val ActiveJourneyTrailInkCasingLayer = "hslnav-active-journey-trail-ink-casing"
-private const val ActiveJourneyTrailCasingLayer = "hslnav-active-journey-trail-casing"
-private const val ActiveJourneyTrailLayer = "hslnav-active-journey-trail"
 private const val UndiscoveredGlintLayer = "hslnav-undiscovered-glint"
 private const val UndiscoveredLayer = "hslnav-undiscovered-stops"
 private const val NewlyDiscoveredStopsHaloLayer = "hslnav-newly-discovered-stops-halo"

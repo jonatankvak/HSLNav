@@ -1,7 +1,6 @@
 package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
@@ -25,7 +24,6 @@ import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -362,61 +360,6 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun journeyUpdates_mapPersistedTrailsAndSkipShortPaths() = runTest(testDispatcher) {
-        val journeyRepo = FakeJourneyRepository()
-        val repository = FakeNearbyTransitRepository(
-            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
-        )
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = FakeTerritoryRepository(),
-            journeyRepository = journeyRepo,
-        )
-        subscribeUiState(viewModel)
-        advanceUntilIdle()
-
-        assertTrue(viewModel.uiState.value.journeyTrails.isEmpty())
-
-        val validPath = listOf(
-            JourneyPathPoint(GeoPoint(60.1689, 24.9317), 1_000L),
-            JourneyPathPoint(GeoPoint(60.1712, 24.9414), 2_000L),
-        )
-        journeyRepo.setJourneys(
-            listOf(
-                Journey(
-                    id = "j-single",
-                    title = "Single point",
-                    source = JourneySource.SIMULATED,
-                    startedAtEpochMillis = 1_000L,
-                    finishedAtEpochMillis = 1_500L,
-                    visitedStops = emptyList(),
-                    path = listOf(JourneyPathPoint(GeoPoint(60.1689, 24.9317), 1_000L)),
-                ),
-                Journey(
-                    id = "j-valid",
-                    title = "Kamppi to Central",
-                    source = JourneySource.LIVE_GPS,
-                    startedAtEpochMillis = 2_000L,
-                    finishedAtEpochMillis = 3_000L,
-                    visitedStops = emptyList(),
-                    path = validPath,
-                ),
-            ),
-        )
-        advanceUntilIdle()
-
-        val trails = viewModel.uiState.value.journeyTrails
-        assertEquals(1, trails.size)
-        assertEquals("j-valid", trails.single().id)
-        assertEquals(validPath.map(JourneyPathPoint::position), trails.single().points)
-
-        // Resetting journeys clears persisted trails immediately.
-        journeyRepo.setJourneys(emptyList())
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.journeyTrails.isEmpty())
-    }
-
-    @Test
     fun modeStopCatalogRefreshFailure_doesNotSurfaceErrorInUiState() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
@@ -664,14 +607,12 @@ class ExploreViewModelTest {
                 modeStopCatalogs = emptyList(),
             ),
         ),
-        journeyRepository: JourneyRepository = FakeJourneyRepository(),
         modeStopCatalogRepository: ModeStopCatalogRepository = FakeModeStopCatalogRepository(),
         locationRepository: LocationRepository = FakeLocationRepository(),
     ): ExploreViewModel = ExploreViewModel(
         nearbyTransitRepository = repository,
         territoryRepository = territories,
         progressionRepository = progressionRepository,
-        journeyRepository = journeyRepository,
         modeStopCatalogRepository = modeStopCatalogRepository,
         locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(territories),

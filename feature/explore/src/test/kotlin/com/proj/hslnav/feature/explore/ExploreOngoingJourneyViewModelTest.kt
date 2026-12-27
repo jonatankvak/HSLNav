@@ -18,7 +18,6 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehicleTripStop
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -146,7 +145,7 @@ class ExploreOngoingJourneyViewModelTest {
         assertNotNull(litStop)
         assertTrue(checkNotNull(litStop).discovered)
         assertTrue(litStop.newlyDiscovered)
-        assertTrue(state.activeJourneyTrail?.isActive == true)
+        assertNotNull(state.activeJourneyTrail)
         // XP waits for the reveal.
         assertEquals(0, state.progress.totalXp)
     }
@@ -224,7 +223,6 @@ class ExploreOngoingJourneyViewModelTest {
             ),
             territoryRepository = territories,
             progressionRepository = FakeProgressionRepository(),
-            journeyRepository = FakeJourneyRepository(),
             modeStopCatalogRepository = FakeModeStopCatalogRepository(),
             locationRepository = locationRepo,
             locationResolver = ExploreLocationResolver(territories),

@@ -34,5 +34,4 @@ data class TerritoryOverlay(
 data class JourneyTrail(
     val id: String,
     val points: List<GeoPoint>,
-    val isActive: Boolean = false,
 )

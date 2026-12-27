@@ -13,6 +13,7 @@ import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -25,6 +26,7 @@ class JourneyHistoryScreenTest {
     private var uiState: JourneyHistoryUiState by mutableStateOf(JourneyHistoryUiState.Content(emptyList()))
     private var isStarted = false
     private var isRetried = false
+    private var openedJourneyId: String? = null
 
     @Test
     fun emptyHistory_canStartAJourney() {
@@ -44,7 +46,8 @@ class JourneyHistoryScreenTest {
         composeRule.onNodeWithText("1 accepted journey").assertIsDisplayed()
         composeRule.onNode(
             hasText(journey.title) and hasText("2 stops", substring = true) and hasText("+65 XP"),
-        ).assertIsDisplayed()
+        ).assertIsDisplayed().assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(journey.id, openedJourneyId)
 
         uiState = JourneyHistoryUiState.Content(emptyList())
         composeRule.onNodeWithText(journey.title).assertDoesNotExist()
@@ -78,6 +81,7 @@ class JourneyHistoryScreenTest {
             JourneyHistoryScreen(
                 uiState = uiState,
                 onStartJourney = { isStarted = true },
+                onOpenJourney = { openedJourneyId = it },
                 onRetry = { isRetried = true },
             )
         }

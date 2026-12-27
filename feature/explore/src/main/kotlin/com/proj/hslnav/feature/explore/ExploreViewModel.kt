@@ -3,7 +3,6 @@ package com.proj.hslnav.feature.explore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
@@ -19,10 +18,8 @@ import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
-import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TransitMapItem
-import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -140,7 +137,6 @@ private data class ExploreUiInputs(
     val local: ExploreLocalState,
     val locationState: LocationState,
     val progressionState: ExploreProgressionState,
-    val journeyTrails: List<JourneyTrail>,
     val ongoingJourney: OngoingJourney?,
     val fieldRecorder: ExploreFieldRecorderState = ExploreFieldRecorderState(),
 )
@@ -188,7 +184,6 @@ class ExploreViewModel internal constructor(
     private val nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
     private val progressionRepository: ProgressionRepository,
-    private val journeyRepository: JourneyRepository,
     private val modeStopCatalogRepository: ModeStopCatalogRepository,
     private val locationRepository: LocationRepository,
     private val locationResolver: ExploreLocationResolver,
@@ -202,7 +197,6 @@ class ExploreViewModel internal constructor(
         nearbyTransitRepository: NearbyTransitRepository,
         territoryRepository: TerritoryRepository,
         progressionRepository: ProgressionRepository,
-        journeyRepository: JourneyRepository,
         modeStopCatalogRepository: ModeStopCatalogRepository,
         locationRepository: LocationRepository,
         locationResolver: ExploreLocationResolver,
@@ -212,7 +206,6 @@ class ExploreViewModel internal constructor(
         nearbyTransitRepository = nearbyTransitRepository,
         territoryRepository = territoryRepository,
         progressionRepository = progressionRepository,
-        journeyRepository = journeyRepository,
         modeStopCatalogRepository = modeStopCatalogRepository,
         locationRepository = locationRepository,
         locationResolver = locationResolver,
@@ -240,13 +233,6 @@ class ExploreViewModel internal constructor(
                 initialProgressionState(territoryRepository),
             )
 
-    private val journeyTrails: StateFlow<List<JourneyTrail>> =
-        journeyRepository.observeJourneys()
-            .map(List<Journey>::toExploreJourneyTrails)
-            .catch { error -> logStreamFailure("journeys", error) }
-            .flowOn(dispatchers.computation)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), emptyList())
-
     // Collecting again starts with Locating, so keep the last fix until a new one arrives.
     private val locationState: StateFlow<LocationState> =
         locationRepository.observeLocation()
@@ -272,10 +258,9 @@ class ExploreViewModel internal constructor(
             combine(localState, fieldRecorderState, ::Pair),
             locationState,
             progressionState,
-            journeyTrails,
             ongoingJourney,
-        ) { (local, recorder), location, progression, trails, ongoing ->
-            ExploreUiInputs(local, location, progression, trails, ongoing, recorder)
+        ) { (local, recorder), location, progression, ongoing ->
+            ExploreUiInputs(local, location, progression, ongoing, recorder)
         }
             .mapWithMemoizedMapItems { inputs, mapItems ->
                 buildExploreUiState(inputs, mapItems, locationResolver, territoryRepository)
@@ -289,7 +274,6 @@ class ExploreViewModel internal constructor(
                         local = localState.value,
                         locationState = locationState.value,
                         progressionState = progressionState.value,
-                        journeyTrails = journeyTrails.value,
                         ongoingJourney = ongoingJourney.value,
                         fieldRecorder = fieldRecorder.status.value.toExploreState(),
                     ),
@@ -494,7 +478,6 @@ private fun buildExploreUiState(
         locationState = inputs.locationState,
         recenterRequest = inputs.local.recenterRequest,
         territories = inputs.progressionState.territoryOverlays,
-        journeyTrails = inputs.journeyTrails,
         activeJourneyTrail = activeTrail,
         currentTerritoryName = territoryLabel,
         progress = inputs.progressionState.progression.toExploreProgressUiModel(

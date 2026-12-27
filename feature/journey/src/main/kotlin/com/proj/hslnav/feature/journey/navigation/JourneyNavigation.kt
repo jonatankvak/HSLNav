@@ -3,6 +3,7 @@ package com.proj.hslnav.feature.journey.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import com.proj.hslnav.feature.journey.JourneyDetailRoute
 import com.proj.hslnav.feature.journey.JourneyHistoryRoute
 import com.proj.hslnav.feature.journey.JourneyRevealRoute
 import com.proj.hslnav.feature.journey.JourneyRoute
@@ -12,6 +13,10 @@ import kotlinx.serialization.Serializable
 /** The Journeys tab. */
 @Serializable
 data object JourneyHistoryDestination
+
+/** One accepted **Journey**, opened from the Journeys tab. */
+@Serializable
+internal data class JourneyDetailDestination(val journeyId: String)
 
 @Serializable
 data object StartJourneyDestination
@@ -30,6 +35,10 @@ fun NavController.navigateToStartJourney() {
     navigate(StartJourneyDestination) { launchSingleTop = true }
 }
 
+fun NavController.navigateToJourneyDetail(journeyId: String) {
+    navigate(JourneyDetailDestination(journeyId)) { launchSingleTop = true }
+}
+
 /** Opens the Reward Reveal directly for an accepted live **Journey**. */
 fun NavController.navigateToJourneyReveal(
     journeyId: String,
@@ -40,20 +49,26 @@ fun NavController.navigateToJourneyReveal(
     }
 }
 
-fun NavGraphBuilder.journeyHistoryDestination(onStartJourney: () -> Unit) {
+fun NavGraphBuilder.journeyHistoryDestination(
+    onStartJourney: () -> Unit,
+    onOpenJourney: (String) -> Unit,
+) {
     composable<JourneyHistoryDestination> {
-        JourneyHistoryRoute(onStartJourney = onStartJourney)
+        JourneyHistoryRoute(onStartJourney = onStartJourney, onOpenJourney = onOpenJourney)
     }
 }
 
 /**
- * Registers the Start -> Playback and Review -> Reveal flow. Pops name their destination so that a
+ * Registers Journey detail and the Start -> Playback and Review -> Reveal flow. Pops name their destination so that a
  * double tap cannot leave more than one screen.
  */
 fun NavGraphBuilder.journeyDestinations(
     navController: NavController,
     onBackToMap: () -> Unit,
 ) {
+    composable<JourneyDetailDestination> {
+        JourneyDetailRoute(onClose = { navController.popBackStack<JourneyDetailDestination>(inclusive = true) })
+    }
     composable<StartJourneyDestination> {
         StartJourneyRoute(
             onClose = { navController.popBackStack<StartJourneyDestination>(inclusive = true) },
