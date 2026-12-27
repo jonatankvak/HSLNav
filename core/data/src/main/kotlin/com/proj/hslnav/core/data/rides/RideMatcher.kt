@@ -22,11 +22,16 @@ class RideMatcher(private val acceptsFakeLocations: Boolean) {
             .let { (fake, real) -> fake.oneForEachTime() to real.oneForEachTime() }
         val finders = log.vehicleSightings.toTracks()
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
-        val candidates = finders.flatMap { (_, finder) -> finder.find() }
-        val (left, notContinued) = candidates.filterIsInstance<RideCandidate.Accepted>().partition { candidate ->
-            candidate.onwardNeed == null ||
-                finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed, after = candidate.ride) }
+        fun hasLeft(candidate: RideCandidate.Accepted) = candidate.onwardNeed == null ||
+            finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed, after = candidate.ride) }
+        val candidates = finders.flatMap { (_, finder) -> finder.find() }.flatMap { candidate ->
+            val isLost = candidate is RideCandidate.Accepted &&
+                candidate.otherwise.isNotEmpty() &&
+                candidate.onwardNeed?.isTooEarlyToTell != true &&
+                !hasLeft(candidate)
+            if (isLost) candidate.otherwise else listOf(candidate)
         }
+        val (left, notContinued) = candidates.filterIsInstance<RideCandidate.Accepted>().partition(::hasLeft)
         val (undecided, notLeft) = notContinued.partition { it.onwardNeed?.isTooEarlyToTell == true }
         val accepted = left + undecided.map { it.copy(status = RideStatus.ONGOING) }
         val unsettled = candidates.filterIsInstance<RideCandidate.Unsettled>()

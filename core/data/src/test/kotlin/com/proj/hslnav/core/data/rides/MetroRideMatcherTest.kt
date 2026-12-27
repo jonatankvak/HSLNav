@@ -1,9 +1,12 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetroRideMatcherTest {
@@ -344,5 +347,155 @@ class MetroRideMatcherTest {
         val result = matcher.match(rideLog(fixes, sightings, end))
 
         assertEquals(emptyList<Any>(), result.rides.filter { "M2" in it.stopIds() || "M3" in it.stopIds() })
+    }
+
+    @Test
+    fun aJumpToTheLastStationDoesNotMoveTheExit() = listOf(10f, 40f).forEach { accuracy ->
+        val exit = train.arrivesAt(4)
+        val jump = train.arrivesAt(5) + 2
+        val fixes = onBoard(0..exit) +
+            stuckAt(4, exit + 5..jump - 5) +
+            stuckAt(5, jump..jump + 15, accuracy = 40f) +
+            stuckAt(4, jump + 20..end, accuracy)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals("accuracy $accuracy", (0..4).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun aJumpWhileWaitingIsNotARide() = listOf(1, 4).forEach { station ->
+        val jump = train.arrivesAt(station + 1) + 2
+        val fixes = stuckAt(station, 0..jump - 5) +
+            stuckAt(station + 1, jump..jump + 15, accuracy = 40f) +
+            stuckAt(station, jump + 20..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals("waiting at $station", emptyList<Any>(), result.rides)
+    }
+
+    @Test
+    fun aJumpJustBeforeTheReportsStopDoesNotMoveTheExit() {
+        val exit = train.arrivesAt(2)
+        val jump = train.arrivesAt(3) + 2
+        val fixes = onBoard(0..exit) +
+            stuckAt(2, exit + 5..jump - 5) +
+            stuckAt(3, jump..jump + 15, accuracy = 40f) +
+            stuckAt(2, jump + 20..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..jump + 16), end))
+
+        assertEquals(listOf("M0", "M1", "M2"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun scatteredLocationsAtTheNextStationDoNotLoseTheRide() {
+        val exit = train.arrivesAt(2)
+        val jump = train.arrivesAt(3) - 8
+        val fixes = onBoard(0..exit) +
+            stuckAt(2, exit + 5..jump - 5) +
+            fixes(jump..jump + 30, accuracy = 40f) { second ->
+                line[3].spot.let { it.copy(east = it.east + if ((second - jump) / 5 % 2 == 0) -110 else 110) }
+            } +
+            stuckAt(2, jump + 35..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(listOf("M0", "M1", "M2"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun oldLocationsAroundTheExitDoNotLoseTheWholeRide() = listOf(10, 30, 60).forEach { seconds ->
+        val leaves = train.leaves(1)
+        val exit = train.arrivesAt(3)
+        val fixes = onBoard(0..leaves + 4) +
+            stuckAt(1, leaves + 20..exit - 30) +
+            fixes(exit - 25..exit + 15, accuracy = 40f, at = train.passenger(0, 3)) +
+            stuckAt(1, exit + 20..exit + 20 + seconds) +
+            fixes(exit + 25 + seconds..end) { entrance(3) }
+
+        val rides = matcher.match(rideLog(fixes, train.sightings(0..end), end)).rides
+
+        assertEquals("$seconds s", listOf("M0", "M1"), rides.first().stopIds().take(2))
+    }
+
+    @Test
+    fun anOldLocationAfterRidingOnDoesNotSplitTheRide() {
+        val between = train.leaves(2) + 40
+        val fixes = onBoard(0..train.leaves(1) + 4) +
+            stuckAt(1, train.leaves(1) + 30..train.leaves(1) + 60) +
+            onBoard(train.arrivesAt(2)..between) +
+            stuckAt(1, between + 5..between + 35) +
+            onBoard(between + 40..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..5).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun whatShowsThatThePlayerLeftTheTrain() {
+        val leaves = train.leaves(1)
+        fun isLeft(fixes: List<PlayerFix>, sightings: List<LiveVehicle>) =
+            sightings.toTracks().single().wasLeftBetween(leaves.toMillis(), end.toMillis(), fixes)
+        fun beside(north: Double, seconds: IntRange) = fixes(seconds) { train.spotAt(it).copy(north = north) }
+        val seen = train.sightings(0..end)
+        val notSeen = train.sightings(0..leaves)
+        val later = leaves + 30..leaves + 60
+
+        assertTrue("away from the train", isLeft(beside(900.0, later), seen))
+        assertFalse("one stray location", isLeft(beside(900.0, later.first..later.first), seen))
+        assertTrue("away from the line, train not seen", isLeft(beside(900.0, later), notSeen))
+        assertFalse("near the line, train not seen", isLeft(beside(300.0, later), notSeen))
+
+        // Between stations the tunnel can be far from the straight line.
+        val inCurve = seen.map {
+            it.copy(position = it.position.copy(latitude = Spot(0.0, 700.0).toGeoPoint().latitude))
+        }
+        assertFalse("near the train in a curve", isLeft(beside(950.0, later), inCurve))
+    }
+
+    @Test
+    fun anOldLocationAfterGettingOffDoesNotSplitTheRide() {
+        val exit = train.arrivesAt(4)
+        val fixes = onBoard(0..train.leaves(1) + 4) +
+            stuckAt(1, train.leaves(1) + 30..train.leaves(1) + 60) +
+            onBoard(train.arrivesAt(2)..exit + 5) +
+            stuckAt(1, exit + 10..exit + 40) +
+            fixes(exit + 45..end) { entrance(4) }
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..4).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun losingTheTrainBetweenStationsKeepsTheEarlierRide() {
+        val between = train.leaves(2) + 20..train.leaves(2) + 50
+        val fixes = onBoard(0..train.leaves(1) + 4) +
+            stuckAt(1, train.leaves(1) + 20..between.first - 5) +
+            onBoard(between) +
+            stuckAt(1, between.last + 5..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(listOf("M0", "M1"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun theWholeRideIsShownUntilItsExitIsCertain() {
+        val leaves = train.leaves(1)
+        val exit = train.arrivesAt(3)
+        val now = exit + 40
+        val fixes = onBoard(0..leaves + 4) +
+            stuckAt(1, leaves + 20..exit - 30) +
+            onBoard(exit - 25..exit + 15) +
+            stuckAt(1, exit + 20..now)
+
+        val ride = matcher.match(rideLog(fixes, train.sightings(0..now), now, isFinished = false)).singleRide()
+
+        assertEquals(RideStatus.ONGOING, ride.status)
+        assertEquals("M3", ride.stopIds().last())
     }
 }
