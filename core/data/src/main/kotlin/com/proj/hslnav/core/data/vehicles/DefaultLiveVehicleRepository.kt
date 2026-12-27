@@ -89,7 +89,7 @@ class DefaultLiveVehicleRepository internal constructor(
     /** Shared for the same reason, and because vehicles often leave the area and come back later. */
     private val foundTrips = FoundTripCache(MAX_FOUND_TRIPS)
 
-    /** Another collector may already be asking for the same trip. Then its answer can be used. */
+    /** Another collector may already be asking for the same trip. If it finds the trip, one request is enough. */
     private val lookups = OneAtATime<NetworkTripKey>()
 
     override fun observeNearbyVehicles(
@@ -126,7 +126,10 @@ class DefaultLiveVehicleRepository internal constructor(
             ).forEach { key ->
                 inFlightLookups += 1
                 launch {
-                    val result = lookups.run(key) { lookupLimit.withPermit { lookUpTrip(key) } }
+                    val result = lookups.run(key) {
+                        foundTrips[key]?.let { TripLookup.Found(it, isReused = true) }
+                            ?: lookupLimit.withPermit { lookUpTrip(key) }
+                    }
                     tripResults.send(Input.TripLookedUp(key, result))
                 }
             }
@@ -266,7 +269,6 @@ class DefaultLiveVehicleRepository internal constructor(
     }
 
     private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup {
-        foundTrips[key]?.let { return TripLookup.Found(it, isReused = true) }
         val serviceDate = parseServiceDateOrNull(key.serviceDate)
         val blockedUntil = rateLimitedUntil.get()
         return when {

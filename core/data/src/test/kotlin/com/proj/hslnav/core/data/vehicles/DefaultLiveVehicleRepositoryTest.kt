@@ -392,6 +392,24 @@ class DefaultLiveVehicleRepositoryTest {
     }
 
     @Test
+    fun eachRequestIsRecordedOnceWhenSeveralEndTogether() = runTest {
+        val gate = CompletableDeferred<Unit>()
+        trips.gate = gate
+        collectNearby()
+        feed.connect()
+        repeat(3) { feed.report(position(vehicleNumber = it, departureSeconds = 80_000 + it)) }
+        settle()
+
+        gate.complete(Unit)
+        settle()
+
+        val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
+        assertEquals(3, trips.requests.size)
+        assertEquals(listOf("found", "found", "found"), lookups.map { it.outcome })
+        assertEquals(3, lookups.distinctBy { it.startTime }.size)
+    }
+
+    @Test
     fun aTripInUseIsNotForgottenWhenManyOthersPass() {
         val cache = FoundTripCache(maxSize = 2)
         val tracker = LiveVehicleTracker()

@@ -97,12 +97,16 @@ internal class LiveVehicleTracker {
     /**
      * Fills in trips that are already known, because they need neither a request nor its limits.
      * [findKnown] is asked about every current trip, so those in use stay known. Returns the new ones.
+     * Trips being looked up are left alone, because their own answer is on its way.
      */
     fun useKnownTrips(nowMillis: Long, findKnown: (NetworkTripKey) -> VehicleTrip?): Map<NetworkTripKey, VehicleTrip> {
         val known = vehicles.values.map { it.latest.tripKey }.distinct().mapNotNull { key ->
             findKnown(key)?.let { key to it }
         }
-        return known.filter { (key, _) -> trips[key]?.lookup !is TripLookup.Found }.toMap().onEach { (key, trip) ->
+        return known.filter { (key, _) ->
+            val lookup = trips[key]?.lookup
+            lookup !is TripLookup.Found && lookup !is TripLookup.Pending
+        }.toMap().onEach { (key, trip) ->
             trips[key] = CachedTripLookup(TripLookup.Found(trip, isReused = true), nowMillis)
         }
     }
