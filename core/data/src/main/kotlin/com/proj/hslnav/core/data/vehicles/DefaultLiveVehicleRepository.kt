@@ -55,6 +55,7 @@ internal const val RECONNECT_DELAY_MILLIS = 30_000L
 internal const val SNAPSHOT_INTERVAL_MILLIS = 1_000L
 internal const val NEARBY_RADIUS_METERS = 300
 internal const val MAX_PARALLEL_TRIP_LOOKUPS = 4
+internal const val MAX_FOUND_TRIPS = 200
 internal const val MAX_RATE_LIMIT_COOLDOWN_MILLIS = 300_000L
 private const val HTTP_TOO_MANY_REQUESTS = 429
 private const val MILLIS_PER_SECOND = 1_000L
@@ -84,6 +85,9 @@ class DefaultLiveVehicleRepository internal constructor(
     /** Shared across all collectors so switching nearby <-> single vehicle honors rate limits and caps. */
     private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
     private val rateLimitedUntil = AtomicLong(0L)
+
+    /** Shared for the same reason, and because vehicles often leave the area and come back later. */
+    private val foundTrips = FoundTripCache(MAX_FOUND_TRIPS)
 
     override fun observeNearbyVehicles(
         playerPositions: Flow<GeoPoint>,
@@ -256,6 +260,7 @@ class DefaultLiveVehicleRepository internal constructor(
     }
 
     private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup {
+        foundTrips[key]?.let { return TripLookup.Found(it) }
         val serviceDate = parseServiceDateOrNull(key.serviceDate)
         val blockedUntil = rateLimitedUntil.get()
         return when {
@@ -275,7 +280,9 @@ class DefaultLiveVehicleRepository internal constructor(
         key: NetworkTripKey,
         serviceDate: LocalDate,
     ): TripLookup = try {
-        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(serviceDate)) }
+        tripSource.findTrip(key)?.toDomain(serviceDate)
+            ?.also { foundTrips[key] = it }
+            ?.let(TripLookup::Found)
             ?: TripLookup.Unavailable("not_found")
     } catch (failure: NetworkFailure) {
         mapTripLookupFailure(failure)

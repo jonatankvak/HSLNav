@@ -234,6 +234,47 @@ class DefaultLiveVehicleRepositoryTest {
     }
 
     @Test
+    fun vehicleReturningMuchLaterReusesTheFoundTrip() = runTest {
+        collectNearby()
+        feed.connect()
+        feed.report(position(vehicleNumber = 1, recordedAt = 1))
+        settle()
+        assertEquals(1, trips.requests.size)
+
+        advanceTimeBy(VEHICLE_STALE_AFTER_MILLIS + 2 * TRIP_CACHE_GRACE_MILLIS)
+        settle()
+        assertTrue(states.last().vehicles.isEmpty())
+
+        feed.report(position(vehicleNumber = 1, recordedAt = 2))
+        settle()
+        assertEquals(1, trips.requests.size)
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+    }
+
+    @Test
+    fun anotherCollectorReusesTheFoundTrip() = runTest {
+        val repo = repository()
+        playerPositions.emit(HELSINKI)
+        val nearby = collect(repo.observeNearbyVehicles(playerPositions))
+        settle()
+        feed.connect()
+        feed.report(position())
+        settle()
+        nearby.cancel()
+        runCurrent()
+
+        val laterStates = mutableListOf<LiveVehicles>()
+        backgroundScope.launch { repo.observeVehicle(LiveVehicleId(40, 446)).collect(laterStates::add) }
+        runCurrent()
+        feed.connect()
+        feed.report(position(recordedAt = 2))
+        settle()
+
+        assertEquals("trip-76800", laterStates.last().vehicles.single().trip?.id)
+        assertEquals(1, trips.requests.size)
+    }
+
+    @Test
     fun lateFailureOrUnavailableDoesNotOverwriteAlreadyFoundTrip() {
         val tracker = LiveVehicleTracker()
         val vehiclePosition = position(vehicleNumber = 1, latitude = 60.17, recordedAt = 1)
