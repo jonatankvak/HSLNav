@@ -334,6 +334,19 @@ class FieldRecorderTest {
                 precise = true,
                 accepted = true,
             ),
+            FieldRecordingEvent.VehiclePosition(
+                ts = 2_100L,
+                op = 40,
+                veh = 1,
+                mode = "TRAM",
+                routeId = "HSL:4",
+                routeName = "4",
+                dir = 0,
+                lat = 60.17,
+                lon = 24.94,
+                src = "GPS",
+                posAtMs = 2_100L,
+            ),
             FieldRecordingEvent.OfflinePeriod(
                 ts = 2_500L,
                 journeyId = "j1",
@@ -376,6 +389,7 @@ class FieldRecorderTest {
         assertTrue(unknownLog.fixes.isEmpty())
         assertTrue(unknownLog.vehicleSightings.isEmpty())
         assertTrue(unknownLog.offlinePeriods.isEmpty())
+        assertEquals(0L, unknownLog.nowEpochMillis)
     }
 
     @Test

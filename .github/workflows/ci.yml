@@ -80,7 +80,9 @@ jobs:
           shopt -s nullglob
           shell_scripts=(scripts/*.sh .github/scripts/*.sh)
           if (( ${#shell_scripts[@]} > 0 )); then
-            bash -n "${shell_scripts[@]}"
+            for script in "${shell_scripts[@]}"; do
+              bash -n "$script"
+            done
             shellcheck "${shell_scripts[@]}"
           fi
           python_scripts=(scripts/*.py)

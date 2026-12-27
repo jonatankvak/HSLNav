@@ -2,11 +2,11 @@
 name: push
 description: >-
   Standard workflow for committing changes, running required local verification
-  checks (verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
-  assembleDebug), capturing before/after UI screenshots when applicable,
-  pushing the branch, opening a compliant PR/MR on HSLNav, and running an
-  independent post-push code review on major updates. This is the only way an
-  agent may commit changes in this repository.
+  checks (verifyLocal: verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
+  assembleDebug, and :app:assembleRelease), capturing before/after UI
+  screenshots when applicable, pushing the branch, opening a compliant PR/MR on
+  HSLNav, and running an independent post-push code review on major updates.
+  This is the only way an agent may commit changes in this repository.
 ---
 
 # Push

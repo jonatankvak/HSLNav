@@ -70,7 +70,17 @@ BASE_CONTENT="$(git -C "$MAIN_ROOT" show origin/main:app/version.properties)"
 CURRENT_CODE="$(read_prop "$BASE_CONTENT" "VERSION_CODE")"
 CURRENT_NAME="$(read_prop "$BASE_CONTENT" "VERSION_NAME")"
 
+if [[ ! "$CURRENT_CODE" =~ ^[1-9][0-9]*$ ]]; then
+  echo "Invalid base VERSION_CODE '${CURRENT_CODE}' on origin/main." >&2
+  exit 1
+fi
+
 NEXT_NAME="${VERSION_NAME_ARG:-$CURRENT_NAME}"
+if [[ ! "$NEXT_NAME" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+  echo "Invalid --version-name '${NEXT_NAME}'; expected strict X.Y.Z semver format." >&2
+  exit 1
+fi
+
 NEXT_CODE=$((CURRENT_CODE + 1))
 
 EXISTING_MAIN_TAGS="$(git -C "$MAIN_ROOT" tag --points-at origin/main 'v*')"
@@ -83,12 +93,27 @@ fi
 BRANCH="release/${NEXT_NAME}-${NEXT_CODE}"
 TAG="v${NEXT_NAME}-${NEXT_CODE}"
 
+if git -C "$MAIN_ROOT" rev-parse -q --verify "refs/tags/${TAG}" >/dev/null; then
+  echo "Release tag '${TAG}' already exists." >&2
+  exit 1
+fi
+
+if git -C "$MAIN_ROOT" show-ref --verify --quiet "refs/heads/${BRANCH}"; then
+  echo "Local branch '${BRANCH}' already exists. Remove or rename it first." >&2
+  exit 1
+fi
+
 if [[ -z "$WORKTREE_DIR" ]]; then
   PARENT_DIR="$(dirname "$MAIN_ROOT")"
   WORKTREE_DIR="${PARENT_DIR}/HSLNav-${NEXT_NAME}-${NEXT_CODE}"
 fi
 
-git -C "$MAIN_ROOT" worktree add -B "$BRANCH" "$WORKTREE_DIR" origin/main
+if [[ -e "$WORKTREE_DIR" ]]; then
+  echo "Target worktree path already exists: ${WORKTREE_DIR}" >&2
+  exit 1
+fi
+
+git -C "$MAIN_ROOT" worktree add -b "$BRANCH" "$WORKTREE_DIR" origin/main
 printf 'VERSION_CODE=%s\nVERSION_NAME=%s\n' "$NEXT_CODE" "$NEXT_NAME" > "$WORKTREE_DIR/app/version.properties"
 
 git -C "$WORKTREE_DIR" add app/version.properties
