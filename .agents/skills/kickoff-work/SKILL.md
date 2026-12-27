@@ -52,6 +52,12 @@ Follow these four steps in order when invoked with a Linear issue link or
     to start exploring).
   - Outside T3 Code: fetch `origin/main` and create the worktree with
     `git worktree add -b <branch> <path> origin/main`.
+- For `release/*` version-bump PRs, prefer `bash scripts/cut_release.sh`
+  (supports `--version-name <X.Y.Z>` and checks whether `origin/main` is
+  already tagged).
+- Right after entering a new worktree, run `bash scripts/bootstrap_worktree.sh`
+  so git-ignored `local.properties` (`DIGITRANSIT_API_KEY`) is copied from the
+  main checkout without printing any secrets.
 
 #### Branch naming rules
 

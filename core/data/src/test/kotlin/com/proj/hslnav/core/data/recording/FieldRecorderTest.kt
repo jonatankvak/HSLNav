@@ -334,6 +334,19 @@ class FieldRecorderTest {
                 precise = true,
                 accepted = true,
             ),
+            FieldRecordingEvent.VehiclePosition(
+                ts = 2_100L,
+                op = 40,
+                veh = 1,
+                mode = "TRAM",
+                routeId = "HSL:4",
+                routeName = "4",
+                dir = 0,
+                lat = 60.17,
+                lon = 24.94,
+                src = "GPS",
+                posAtMs = 2_100L,
+            ),
             FieldRecordingEvent.OfflinePeriod(
                 ts = 2_500L,
                 journeyId = "j1",
@@ -371,6 +384,12 @@ class FieldRecorderTest {
         assertEquals(2_500L, j1Log.offlinePeriods.single().startedAtEpochMillis)
         assertEquals(4_000L, j1Log.offlinePeriods.single().endedAtEpochMillis)
         assertFalse(j1Log.isOfflineNow)
+
+        val unknownLog = FieldRecordingReplay.parseRideLog(lines.asSequence(), journeyId = "does-not-exist")
+        assertTrue(unknownLog.fixes.isEmpty())
+        assertTrue(unknownLog.vehicleSightings.isEmpty())
+        assertTrue(unknownLog.offlinePeriods.isEmpty())
+        assertEquals(0L, unknownLog.nowEpochMillis)
     }
 
     @Test
