@@ -351,6 +351,8 @@ class DefaultLiveVehicleRepositoryTest {
         assertEquals(1, trips.requests.size)
         assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
         assertEquals("trip-76800", otherStates.last().vehicles.single().trip?.id)
+        val outcomes = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>().map { it.outcome }
+        assertEquals(listOf("found", "reused"), outcomes.sorted())
     }
 
     @Test
