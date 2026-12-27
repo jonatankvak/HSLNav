@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -24,6 +25,7 @@ import com.proj.hslnav.feature.explore.navigation.ExploreDestination
 import com.proj.hslnav.feature.explore.navigation.exploreDestination
 import com.proj.hslnav.feature.journey.navigation.journeyDestinations
 import com.proj.hslnav.feature.journey.navigation.journeyHistoryDestination
+import com.proj.hslnav.feature.journey.navigation.navigateToJourneyReveal
 import com.proj.hslnav.feature.journey.navigation.navigateToStartJourney
 import com.proj.hslnav.feature.profile.navigation.profileDestination
 
@@ -31,12 +33,23 @@ import com.proj.hslnav.feature.profile.navigation.profileDestination
 fun HslNavAppRoot(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
+    openOngoingResultRequest: Int = 0,
 ) {
+    LaunchedEffect(openOngoingResultRequest) {
+        if (openOngoingResultRequest > 0) {
+            navController.navigateToTopLevelDestination(TopLevelDestination.Explore)
+        }
+    }
     HslNavAppShell(
         navController = navController,
         graphBuilder = {
             exploreDestination(
-                onStartJourney = navController::navigateToStartJourney,
+                onOpenReveal = { journeyId, droppedRideNotes ->
+                    navController.navigateToJourneyReveal(
+                        journeyId = journeyId,
+                        droppedRideNotes = droppedRideNotes,
+                    )
+                },
                 onOpenProfile = {
                     navController.navigateToTopLevelDestination(TopLevelDestination.Profile)
                 },

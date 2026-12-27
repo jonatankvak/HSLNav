@@ -1,12 +1,15 @@
 package com.proj.hslnav
 
+import android.content.Intent
 import android.graphics.Color
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
 import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
 import com.proj.hslnav.core.designsystem.HslNavTheme
@@ -14,14 +17,21 @@ import com.proj.hslnav.navigation.HslNavAppRoot
 import com.proj.hslnav.ongoing.OngoingJourneyResumer
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
     @Inject lateinit var ongoingJourney: OngoingJourneyResumer
 
+    private val openOngoingResultRequests = MutableStateFlow(0)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ONGOING_RESULT, false) == true) {
+            openOngoingResultRequests.update { it + 1 }
+        }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
                 scrim = Color.TRANSPARENT,
@@ -38,9 +48,22 @@ class MainActivity : ComponentActivity() {
         }
         window.isNavigationBarContrastEnforced = false
         setContent {
+            val openOngoingRequest by openOngoingResultRequests.collectAsStateWithLifecycle()
             HslNavTheme {
-                HslNavAppRoot()
+                HslNavAppRoot(openOngoingResultRequest = openOngoingRequest)
             }
         }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_OPEN_ONGOING_RESULT, false)) {
+            openOngoingResultRequests.update { it + 1 }
+        }
+    }
+
+    companion object {
+        const val EXTRA_OPEN_ONGOING_RESULT = "com.proj.hslnav.OPEN_ONGOING_RESULT"
     }
 }

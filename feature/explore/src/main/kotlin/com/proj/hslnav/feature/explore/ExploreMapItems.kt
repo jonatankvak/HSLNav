@@ -1,5 +1,7 @@
 package com.proj.hslnav.feature.explore
 
+import com.proj.hslnav.core.data.ongoing.OngoingJourney
+import com.proj.hslnav.core.data.ongoing.passedStops
 import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
@@ -17,16 +19,52 @@ internal fun List<NearbyTransitItem>.toExploreMapItems(
 
 internal fun List<NearbyTransitItem>.toGroupedExploreMapItems(
     discoveredLocationIds: Set<String>,
-): List<TransitMapItem> = map { item ->
-    TransitMapItem(
-        id = item.location.id,
-        name = item.location.name,
-        position = item.location.position,
-        kind = item.location.kind,
-        modes = item.location.modes,
-        discovered = item.location.id in discoveredLocationIds,
-    )
+    ongoingJourney: OngoingJourney? = null,
+): List<TransitMapItem> {
+    val passedStops = ongoingJourney?.passedStops().orEmpty()
+    val passedIds = passedStops.mapTo(hashSetOf()) { stop -> stop.parentStation?.id ?: stop.location.id }
+    val baseItems = map { item ->
+        val isPassed = item.location.id in passedIds
+        val wasDiscovered = item.location.id in discoveredLocationIds
+        TransitMapItem(
+            id = item.location.id,
+            name = item.location.name,
+            position = item.location.position,
+            kind = item.location.kind,
+            modes = item.location.modes,
+            discovered = wasDiscovered || isPassed,
+            newlyDiscovered = isPassed,
+        )
+    }
+    if (passedStops.isEmpty()) return baseItems
+    val existingIds = baseItems.mapTo(hashSetOf(), TransitMapItem::id)
+    val extraPassedItems = passedStops.mapNotNull { tripStop ->
+        val location = tripStop.parentStation ?: tripStop.location
+        if (location.id in existingIds) {
+            null
+        } else {
+            TransitMapItem(
+                id = location.id,
+                name = location.name,
+                position = location.position,
+                kind = location.kind,
+                modes = location.modes,
+                discovered = true,
+                newlyDiscovered = true,
+            )
+        }
+    }
+    return baseItems + extraPassedItems
 }
+
+internal fun OngoingJourney?.toActiveJourneyTrail(): JourneyTrail? =
+    this?.takeIf { it.path.size >= 2 }?.let { journey ->
+        JourneyTrail(
+            id = "ongoing-${journey.id}",
+            points = journey.path.map(JourneyPathPoint::position),
+            isActive = true,
+        )
+    }
 
 internal fun List<Journey>.toExploreJourneyTrails(): List<JourneyTrail> = mapNotNull { journey ->
     if (journey.path.size < 2) {

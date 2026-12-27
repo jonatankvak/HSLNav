@@ -122,7 +122,7 @@ class JourneyLoopTest {
     }
 
     @Test
-    fun systemBack_leavesPlaybackForThePickerAndThenExplore() {
+    fun systemBack_leavesPlaybackForThePickerAndThenJourneys() {
         startSimulatedJourney("Kamppi to Kalasatama")
 
         Espresso.pressBack()
@@ -131,7 +131,7 @@ class JourneyLoopTest {
         assertTrue(runBlocking { journeyRepository.getJourneys() }.isEmpty())
 
         Espresso.pressBack()
-        waitForText("Take your first journey")
+        waitForText("Journey history")
     }
 
     @Test
@@ -158,6 +158,7 @@ class JourneyLoopTest {
     }
 
     private fun startSimulatedJourney(title: String) {
+        openTab("Journeys")
         waitForText("Start journey")
         composeRule.onNodeWithText("Start journey").performClick()
         waitForText(title)

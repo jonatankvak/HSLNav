@@ -22,31 +22,47 @@ class OngoingJourneyResumer @Inject constructor(
     private val tracker: OngoingJourneyTracker,
     private val repository: OngoingJourneyRepository,
     private val notifications: OngoingJourneyNotifications,
+    private val foregroundState: AppForegroundState,
 ) {
     /** Collect only while the app is on screen: Android refuses to start the service otherwise. */
-    suspend fun keepRunning() = coroutineScope {
-        tracker.load()
-        var verifyJob: Job? = null
-        repository.state
-            .map { state -> state.journeyOrNull?.let { it.phase to it.finishedAtEpochMillis } }
-            .distinctUntilChanged()
-            .collect { state ->
-                notifications.clearPaused()
-                verifyJob?.cancel()
-                verifyJob = null
-                when (state?.first) {
-                    OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) {
-                        OngoingJourneyService.start(context)
+    suspend fun keepRunning() {
+        foregroundState.setInForeground(true)
+        notifications.clearPaused()
+        notifications.clearAlerts()
+        try {
+            coroutineScope {
+                tracker.load()
+                var verifyJob: Job? = null
+                repository.state
+                    .map { state -> state.journeyOrNull?.let { it.phase to it.finishedAtEpochMillis } }
+                    .distinctUntilChanged()
+                    .collect { state ->
+                        notifications.clearPaused()
+                        notifications.clearAlerts()
+                        verifyJob?.cancel()
+                        verifyJob = null
+                        when (state?.first) {
+                            OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) {
+                                OngoingJourneyService.start(context)
+                            }
+                            OngoingJourneyPhase.VERIFYING -> {
+                                VerifyOngoingJourneyJob.schedule(
+                                    context = context,
+                                    finishedAtEpochMillis = state.second,
+                                    delayMillis = VerifyOngoingJourneyJob.FALLBACK_DELAY_MILLIS,
+                                )
+                                verifyJob = launch { tracker.verify() }
+                            }
+                            OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> {
+                                VerifyOngoingJourneyJob.cancel(context)
+                            }
+                        }
                     }
-                    OngoingJourneyPhase.VERIFYING -> {
-                        VerifyOngoingJourneyJob.schedule(context, finishedAtEpochMillis = state.second)
-                        verifyJob = launch { tracker.verify() }
-                    }
-                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> {
-                        VerifyOngoingJourneyJob.cancel(context)
-                    }
-                }
             }
+        } finally {
+            foregroundState.setInForeground(false)
+            notifications.syncAlerts(repository.state.value.journeyOrNull, isInForeground = false)
+        }
     }
 
     private fun hasLocationAccess(): Boolean =

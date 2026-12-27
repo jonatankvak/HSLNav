@@ -77,43 +77,45 @@ internal fun ExploreTopHud(
             )
         }
 
-        ModeFilterRow(
-            modes = uiState.availableModeFilters,
-            selectedMode = uiState.selectedModeFilter,
-            onSelectMode = onSelectModeFilter,
-        )
-
-        if (uiState.isCityPreview) {
-            CityPreviewPill(
-                locationState = uiState.locationState,
-                onAllowLocation = onAllowLocation,
-                onTurnOnLocation = onTurnOnLocation,
-                modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
+        if (!uiState.isOngoingJourneyActive) {
+            ModeFilterRow(
+                modes = uiState.availableModeFilters,
+                selectedMode = uiState.selectedModeFilter,
+                onSelectMode = onSelectModeFilter,
             )
-        }
 
-        // The Nearby sheet explains missing stops itself. The map only does it while the sheet is hidden.
-        if (isNearbySheetHidden && uiState.filteredItems.isEmpty()) {
-            HslNavSurfaceCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = HslNavDimens.Space16)
-                    .testTag(ExploreTestTags.NearbyStatusCard),
-                floatingOverMap = true,
-                contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space12),
-            ) {
-                NearbyStatus(
-                    nearbyTransitState = uiState.nearbyTransitState,
-                    selectedMode = uiState.selectedModeFilter,
-                    onRetry = onRetry,
-                    onClearFilter = { onSelectModeFilter(null) },
+            if (uiState.isCityPreview) {
+                CityPreviewPill(
+                    locationState = uiState.locationState,
+                    onAllowLocation = onAllowLocation,
+                    onTurnOnLocation = onTurnOnLocation,
+                    modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
                 )
             }
-        } else if (uiState.isOfflineFallback) {
-            OfflineStopsPill(
-                onRetry = onRetry,
-                modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
-            )
+
+            // The Nearby sheet explains missing stops itself. The map only does it while the sheet is hidden.
+            if (isNearbySheetHidden && uiState.filteredItems.isEmpty()) {
+                HslNavSurfaceCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = HslNavDimens.Space16)
+                        .testTag(ExploreTestTags.NearbyStatusCard),
+                    floatingOverMap = true,
+                    contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = HslNavDimens.Space12),
+                ) {
+                    NearbyStatus(
+                        nearbyTransitState = uiState.nearbyTransitState,
+                        selectedMode = uiState.selectedModeFilter,
+                        onRetry = onRetry,
+                        onClearFilter = { onSelectModeFilter(null) },
+                    )
+                }
+            } else if (uiState.isOfflineFallback) {
+                OfflineStopsPill(
+                    onRetry = onRetry,
+                    modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
+                )
+            }
         }
     }
 }

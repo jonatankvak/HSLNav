@@ -32,6 +32,7 @@ import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavModeTone
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavRecenterFab
+import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
@@ -53,6 +54,10 @@ internal fun ExploreBottomActionBar(
     onStartJourney: () -> Unit,
     onRecenterMap: () -> Unit,
     modifier: Modifier = Modifier,
+    preciseLocationNeededForStart: Boolean = false,
+    startJourneyError: Boolean = false,
+    onAllowPreciseLocation: () -> Unit = {},
+    onDismissStartNotice: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -131,6 +136,30 @@ internal fun ExploreBottomActionBar(
             }
         }
 
+        if (preciseLocationNeededForStart) {
+            StartNoticeCard(
+                title = "Precise location needed",
+                body = "Allow precise location to start a live journey and match your ride.",
+                actionLabel = "Allow precise location",
+                onAction = onAllowPreciseLocation,
+                onDismiss = onDismissStartNotice,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ExploreTestTags.PreciseLocationPromptBanner),
+            )
+        } else if (startJourneyError) {
+            StartNoticeCard(
+                title = "Could not start journey",
+                body = "Check available storage on your phone and try again.",
+                actionLabel = null,
+                onAction = null,
+                onDismiss = onDismissStartNotice,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ExploreTestTags.StartJourneyErrorBanner),
+            )
+        }
+
         HslNavPrimaryButton(
             text = "Start journey",
             onClick = onStartJourney,
@@ -139,6 +168,66 @@ internal fun ExploreBottomActionBar(
                 .fillMaxWidth()
                 .testTag(ExploreTestTags.StartJourneyButton),
         )
+    }
+}
+
+@Composable
+private fun StartNoticeCard(
+    title: String,
+    body: String,
+    actionLabel: String?,
+    onAction: (() -> Unit)?,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    HslNavSurfaceCard(
+        modifier = modifier,
+        floatingOverMap = true,
+        contentPadding = PaddingValues(
+            start = HslNavDimens.Space16,
+            end = HslNavDimens.Space8,
+            top = HslNavDimens.Space12,
+            bottom = HslNavDimens.Space12,
+        ),
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text(
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.inkPrimary,
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        imageVector = HslNavIcons.Close,
+                        contentDescription = "Dismiss notice",
+                        tint = colors.inkSecondary,
+                        modifier = Modifier.size(18.dp),
+                    )
+                }
+            }
+            Text(
+                text = body,
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkSecondary,
+                modifier = Modifier.padding(end = HslNavDimens.Space8),
+            )
+            if (actionLabel != null && onAction != null) {
+                HslNavSecondaryButton(
+                    text = actionLabel,
+                    onClick = onAction,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(end = HslNavDimens.Space8),
+                )
+            }
+        }
     }
 }
 

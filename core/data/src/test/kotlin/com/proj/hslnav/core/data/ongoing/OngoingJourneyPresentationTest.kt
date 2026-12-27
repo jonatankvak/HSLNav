@@ -1,0 +1,161 @@
+package com.proj.hslnav.core.data.ongoing
+
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.RejectedRide
+import com.proj.hslnav.core.model.Ride
+import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
+import com.proj.hslnav.core.model.RideStop
+import com.proj.hslnav.core.model.RideVehicle
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehiclePositionSource
+import com.proj.hslnav.core.model.VehicleTrip
+import com.proj.hslnav.core.model.VehicleTripStop
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class OngoingJourneyPresentationTest {
+
+    private val stopA = tripStop("HSL:1", "Lasipalatsi")
+    private val stopB = tripStop("HSL:2", "Kauppatori")
+    private val stopC = tripStop("HSL:3", "Katajanokka")
+
+    @Test
+    fun trackingWithCurrentVehicleShowsVehicleAndNextStop() {
+        val vehicle = LiveVehicle(
+            id = LiveVehicleId(1, 401),
+            mode = TransitMode.TRAM,
+            routeId = "HSL:1004",
+            routeName = "4",
+            directionId = 0,
+            position = GeoPoint(60.17, 24.94),
+            positionSource = VehiclePositionSource.GPS,
+            positionAtEpochMillis = 10_000L,
+            currentStopId = stopA.location.id,
+            nextStopId = stopB.location.id,
+            trip = VehicleTrip("trip-4", LocalDate.of(2026, 12, 27), listOf(stopA, stopB, stopC)),
+        )
+        val journey = baseJourney(currentVehicle = vehicle)
+
+        assertEquals("Tram 4, next stop Kauppatori", journey.statusCopy().title)
+    }
+
+    @Test
+    fun locationProblemsTakePriorityOverLookingState() {
+        assertEquals(
+            "Location permission needed",
+            baseJourney(location = PlayerLocationStatus.PERMISSION_REQUIRED).statusCopy().title,
+        )
+        assertEquals(
+            "Precise location needed",
+            baseJourney(location = PlayerLocationStatus.APPROXIMATE_ONLY).statusCopy().title,
+        )
+        assertEquals(
+            "Location is turned off",
+            baseJourney(location = PlayerLocationStatus.TURNED_OFF).statusCopy().title,
+        )
+    }
+
+    @Test
+    fun offlineTrackingAndPendingVerificationExplainOfflineHold() {
+        val offlineTracking = baseJourney(isOffline = true)
+        assertTrue(offlineTracking.statusCopy().title.contains("No internet"))
+
+        val pendingVerifying = baseJourney(
+            phase = OngoingJourneyPhase.VERIFYING,
+            isOffline = true,
+            finishedAtEpochMillis = 60_000L,
+        )
+        assertEquals("Waiting to verify your journey", pendingVerifying.statusCopy().title)
+        assertTrue(pendingVerifying.statusCopy().subtitle.orEmpty().contains("24 hours"))
+    }
+
+    @Test
+    fun vehicleQuestionFormatsNaturalTwoVehiclePromptAndDisambiguatesSameRoute() {
+        val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
+        val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
+        val question = VehicleQuestion(1L, listOf(tram4, tram10))
+
+        assertEquals("Tram 4 or tram 10?", question.promptTitle())
+        assertEquals("Tram 4", tram4.optionLabel(question.options))
+        assertEquals("Tram 10", tram10.optionLabel(question.options))
+
+        val tram4Alt = Ride(rideVehicle(TransitMode.TRAM, "4", 3), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
+        val sameRoute = listOf(tram4, tram4Alt)
+        assertEquals("Tram 4 · to Kauppatori", tram4.optionLabel(sameRoute))
+        assertEquals("Tram 4 · to Katajanokka", tram4Alt.optionLabel(sameRoute))
+    }
+
+    @Test
+    fun passedStopsKeepsOnlySharedStopsForUndecidedRides() {
+        val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
+        val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
+        val journey = baseJourney(rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10))))
+
+        assertEquals(listOf("HSL:1"), journey.passedStops().map { it.location.id })
+    }
+
+    @Test
+    fun everyRejectionReasonProducesReadableExplanation() {
+        val vehicle = rideVehicle(TransitMode.BUS, "550", 9)
+        RideRejectionReason.entries.forEach { reason ->
+            val withVehicle = RejectedRide(vehicle, reason, 1L, 2L).explanationText()
+            assertTrue("Expected vehicle prefix for $reason", withVehicle.startsWith("Bus 550 · "))
+            val withoutVehicle = RejectedRide(null, reason, 1L, 2L).explanationText()
+            assertTrue("Expected non-blank text for $reason", withoutVehicle.isNotBlank())
+        }
+    }
+
+    @Test
+    fun elapsedFormattingSupportsMinutesAndHours() {
+        assertEquals("0:00", formatOngoingElapsed(0L))
+        assertEquals("12:48", formatOngoingElapsed((12 * 60 + 48) * 1_000L))
+        assertEquals("1:05:09", formatOngoingElapsed((3_600 + 5 * 60 + 9) * 1_000L))
+    }
+
+    private fun baseJourney(
+        phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING,
+        location: PlayerLocationStatus = PlayerLocationStatus.AVAILABLE,
+        isOffline: Boolean = false,
+        currentVehicle: LiveVehicle? = null,
+        rides: List<MatchedRide> = emptyList(),
+        finishedAtEpochMillis: Long? = null,
+    ) = OngoingJourney(
+        id = "ongoing-1",
+        startedAtEpochMillis = 1_000L,
+        finishedAtEpochMillis = finishedAtEpochMillis,
+        phase = phase,
+        rides = rides,
+        currentVehicle = currentVehicle,
+        isOffline = isOffline,
+        location = location,
+    )
+
+    private fun rideVehicle(mode: TransitMode, routeName: String, number: Int) = RideVehicle(
+        id = LiveVehicleId(1, number),
+        mode = mode,
+        routeId = "HSL:$routeName",
+        routeName = routeName,
+        directionId = 0,
+        tripId = "trip-$number",
+        serviceDate = LocalDate.of(2026, 12, 27),
+    )
+
+    private fun tripStop(id: String, name: String) = VehicleTripStop(
+        location = TransitLocation(
+            id = id,
+            name = name,
+            position = GeoPoint(60.17, 24.94),
+            kind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.TRAM),
+        ),
+        parentStation = null,
+    )
+}

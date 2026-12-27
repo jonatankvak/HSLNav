@@ -44,6 +44,28 @@ class JourneyRevealViewModelTest {
     }
 
     @Test
+    fun surfacesDroppedRideNotesWhenProvided() = runTest {
+        val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
+        val notes = listOf("Bus 550 · Offline stretch could not be confirmed")
+        val viewModel = JourneyRevealViewModel(
+            journeyIdProvider = { journey.id },
+            droppedRideNotesProvider = { notes },
+            journeyRepository = FakeJourneyRepository(listOf(journey)),
+            progressionRepository = progressionRepository,
+            computation = dispatcher,
+        )
+
+        assertEquals(
+            JourneyRevealUiState.Content(
+                journey = journey,
+                rewards = progressionRepository.summarizeJourneyRewards(journey),
+                droppedRideNotes = notes,
+            ),
+            viewModel.loadedState(),
+        )
+    }
+
+    @Test
     fun showsAnErrorWhenTheJourneyIsNotStored() = runTest {
         val viewModel = JourneyRevealViewModel(
             journeyIdProvider = { journey.id },

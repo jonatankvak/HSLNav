@@ -5,4 +5,7 @@
     <string name="finish_journey">Finish</string>
     <string name="journey_paused">Your journey is paused</string>
     <string name="journey_paused_hint">Open HSLNav to continue it.</string>
+    <string name="journey_alerts_channel">Journey alerts</string>
+    <string name="vehicle_question_hint">Choose your ride so the right stops count.</string>
+    <string name="vehicle_question_not_sure">Not sure</string>
 </resources>

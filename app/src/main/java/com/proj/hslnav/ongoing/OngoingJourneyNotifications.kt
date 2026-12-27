@@ -12,43 +12,96 @@ import com.proj.hslnav.MainActivity
 import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.VehicleQuestion
+import com.proj.hslnav.core.data.ongoing.optionLabel
+import com.proj.hslnav.core.data.ongoing.promptTitle
+import com.proj.hslnav.core.data.ongoing.statusCopy
+import com.proj.hslnav.core.model.LiveVehicleId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
+import javax.inject.Singleton
 
 /** The notifications of the **Ongoing Journey**. They never contain coordinates. */
+@Singleton
 class OngoingJourneyNotifications @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val manager = NotificationManagerCompat.from(context)
-    private var shown: Pair<Int, Long?>? = null
+    private var shownOngoing: OngoingSnapshot? = null
+    private var shownQuestionKey: Long? = null
+    private var shownRevealKey: String? = null
 
     fun create(journey: OngoingJourney?): Notification {
-        createChannel()
-        val builder = builder()
-            .setContentTitle(context.getString(journey.titleId()))
+        manager.ensureOngoingChannels(context)
+        val status = journey?.statusCopy()
+        val title = status?.title ?: context.getString(R.string.ongoing_journey)
+        val builder = context.ongoingNotificationBuilder()
+            .setContentTitle(title)
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
+        status?.subtitle?.let { builder.setContentText(it) }
         if (journey?.phase == OngoingJourneyPhase.TRACKING) {
             builder.setWhen(journey.startedAtEpochMillis)
                 .setUsesChronometer(true)
-                .addAction(0, context.getString(R.string.finish_journey), finishIntent())
+                .addAction(0, context.getString(R.string.finish_journey), context.finishJourneyIntent())
         }
         return builder.build()
     }
 
     fun update(journey: OngoingJourney) {
-        val content = journey.titleId() to journey.startedAtEpochMillis
-        if (content == shown) return
-        shown = content
+        val status = journey.statusCopy()
+        val snapshot = OngoingSnapshot(
+            title = status.title,
+            subtitle = status.subtitle,
+            phase = journey.phase,
+            startedAtEpochMillis = journey.startedAtEpochMillis,
+        )
+        if (snapshot == shownOngoing) return
+        shownOngoing = snapshot
         show(ONGOING_ID, create(journey))
+    }
+
+    /**
+     * Posts or clears background question and reveal notifications. Always silent while the app
+     * UI is on screen, because Explore shows the banner or opens the reveal directly.
+     */
+    fun syncAlerts(journey: OngoingJourney?, isInForeground: Boolean) {
+        if (journey == null || isInForeground) {
+            clearAlerts()
+            return
+        }
+        val activeQuestion = journey.questions.firstOrNull()?.takeIf { journey.phase != OngoingJourneyPhase.ENDED }
+        if (activeQuestion != null) {
+            showQuestion(activeQuestion)
+        } else if (shownQuestionKey != null) {
+            shownQuestionKey = null
+            manager.cancel(QUESTION_ID)
+        }
+        if (journey.phase == OngoingJourneyPhase.ENDED) {
+            showEnded(journey)
+        } else if (shownRevealKey != null) {
+            shownRevealKey = null
+            manager.cancel(REVEAL_ID)
+        }
+    }
+
+    fun clearAlerts() {
+        if (shownQuestionKey != null) {
+            shownQuestionKey = null
+            manager.cancel(QUESTION_ID)
+        }
+        if (shownRevealKey != null) {
+            shownRevealKey = null
+            manager.cancel(REVEAL_ID)
+        }
     }
 
     /** Tells the player that opening the app continues the **Ongoing Journey**. */
     fun showPaused() {
-        createChannel()
+        manager.ensureOngoingChannels(context)
         show(
             PAUSED_ID,
-            builder()
+            context.ongoingNotificationBuilder()
                 .setContentTitle(context.getString(R.string.journey_paused))
                 .setContentText(context.getString(R.string.journey_paused_hint))
                 .setAutoCancel(true)
@@ -58,41 +111,132 @@ class OngoingJourneyNotifications @Inject constructor(
 
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
+    private fun showQuestion(question: VehicleQuestion) {
+        if (shownQuestionKey == question.rideStartedAtEpochMillis) return
+        shownQuestionKey = question.rideStartedAtEpochMillis
+        manager.ensureOngoingChannels(context)
+        val builder = context.alertNotificationBuilder()
+            .setContentTitle(question.promptTitle())
+            .setContentText(context.getString(R.string.vehicle_question_hint))
+            .setOnlyAlertOnce(true)
+        // Android displays up to three action buttons: two top vehicles plus "Not sure".
+        question.options.take(MAX_VEHICLE_ACTIONS).forEachIndexed { index, option ->
+            val vehicle = option.vehicle ?: return@forEachIndexed
+            builder.addAction(
+                0,
+                option.optionLabel(question.options),
+                context.answerQuestionIntent(
+                    requestCode = QUESTION_ACTION_REQUEST_BASE + index,
+                    rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
+                    vehicleId = vehicle.id,
+                ),
+            )
+        }
+        builder.addAction(
+            0,
+            context.getString(R.string.vehicle_question_not_sure),
+            context.answerQuestionIntent(
+                requestCode = QUESTION_ACTION_NOT_SURE_REQUEST,
+                rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
+                vehicleId = null,
+            ),
+        )
+        show(QUESTION_ID, builder.build())
+    }
+
+    private fun showEnded(journey: OngoingJourney) {
+        val key = "${journey.id}:${journey.acceptedJourneyId}"
+        if (shownRevealKey == key) return
+        shownRevealKey = key
+        manager.ensureOngoingChannels(context)
+        val status = journey.statusCopy()
+        val builder = context.alertNotificationBuilder()
+            .setContentTitle(status.title)
+            .setAutoCancel(true)
+        status.subtitle?.let { builder.setContentText(it) }
+        show(REVEAL_ID, builder.build())
+    }
+
     // Without the permission Android drops the notification, which is fine.
     @SuppressLint("MissingPermission")
     private fun show(id: Int, notification: Notification) = manager.notify(id, notification)
 
-    private fun builder() = NotificationCompat.Builder(context, CHANNEL_ID)
-        .setSmallIcon(R.drawable.ic_notification)
-        .setContentIntent(openAppIntent())
-        .setSilent(true)
-
-    private fun createChannel() = manager.createNotificationChannel(
-        NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
-            .setName(context.getString(R.string.ongoing_journey))
-            .build(),
-    )
-
-    private fun openAppIntent() = PendingIntent.getActivity(
-        context,
-        0,
-        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
-        PendingIntent.FLAG_IMMUTABLE,
-    )
-
-    private fun finishIntent() = PendingIntent.getService(
-        context,
-        0,
-        Intent(context, OngoingJourneyService::class.java).setAction(OngoingJourneyService.ACTION_FINISH),
-        PendingIntent.FLAG_IMMUTABLE,
+    private data class OngoingSnapshot(
+        val title: String,
+        val subtitle: String?,
+        val phase: OngoingJourneyPhase,
+        val startedAtEpochMillis: Long,
     )
 
     companion object {
         const val ONGOING_ID = 1
         const val PAUSED_ID = 2
-        private const val CHANNEL_ID = "ongoing_journey"
+        const val QUESTION_ID = 3
+        const val REVEAL_ID = 4
     }
 }
 
-private fun OngoingJourney?.titleId(): Int =
-    if (this == null || phase == OngoingJourneyPhase.TRACKING) R.string.ongoing_journey else R.string.checking_rides
+private const val CHANNEL_ID = "ongoing_journey"
+private const val ALERT_CHANNEL_ID = "ongoing_journey_alerts"
+private const val MAX_VEHICLE_ACTIONS = 2
+private const val OPEN_APP_REQUEST = 0
+private const val FINISH_REQUEST = 1
+private const val OPEN_RESULT_REQUEST = 2
+private const val QUESTION_ACTION_REQUEST_BASE = 10
+private const val QUESTION_ACTION_NOT_SURE_REQUEST = 20
+
+private fun NotificationManagerCompat.ensureOngoingChannels(context: Context) {
+    createNotificationChannel(
+        NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
+            .setName(context.getString(R.string.ongoing_journey))
+            .build(),
+    )
+    createNotificationChannel(
+        NotificationChannelCompat.Builder(ALERT_CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_DEFAULT)
+            .setName(context.getString(R.string.journey_alerts_channel))
+            .build(),
+    )
+}
+
+private fun Context.ongoingNotificationBuilder() = NotificationCompat.Builder(this, CHANNEL_ID)
+    .setSmallIcon(R.drawable.ic_notification)
+    .setContentIntent(openAppIntent())
+    .setSilent(true)
+
+private fun Context.alertNotificationBuilder() = NotificationCompat.Builder(this, ALERT_CHANNEL_ID)
+    .setSmallIcon(R.drawable.ic_notification)
+    .setContentIntent(openOngoingResultIntent())
+
+private fun Context.openAppIntent() = PendingIntent.getActivity(
+    this,
+    OPEN_APP_REQUEST,
+    Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+    PendingIntent.FLAG_IMMUTABLE,
+)
+
+private fun Context.openOngoingResultIntent() = PendingIntent.getActivity(
+    this,
+    OPEN_RESULT_REQUEST,
+    Intent(this, MainActivity::class.java)
+        .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+        .putExtra(MainActivity.EXTRA_OPEN_ONGOING_RESULT, true),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)
+
+private fun Context.finishJourneyIntent() = PendingIntent.getService(
+    this,
+    FINISH_REQUEST,
+    Intent(this, OngoingJourneyService::class.java).setAction(OngoingJourneyService.ACTION_FINISH),
+    PendingIntent.FLAG_IMMUTABLE,
+)
+
+private fun Context.answerQuestionIntent(
+    requestCode: Int,
+    rideStartedAtEpochMillis: Long,
+    vehicleId: LiveVehicleId?,
+) = PendingIntent.getBroadcast(
+    this,
+    requestCode,
+    OngoingJourneyAnswerReceiver.intent(this, rideStartedAtEpochMillis, vehicleId),
+    PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+)

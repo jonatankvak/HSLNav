@@ -29,6 +29,10 @@ class VerifyOngoingJourneyJob : JobService() {
 
     @Inject lateinit var repository: OngoingJourneyRepository
 
+    @Inject lateinit var notifications: OngoingJourneyNotifications
+
+    @Inject lateinit var foregroundState: AppForegroundState
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var work: Job? = null
 
@@ -36,7 +40,9 @@ class VerifyOngoingJourneyJob : JobService() {
         work?.cancel()
         work = scope.launch {
             tracker.verify()
-            val isWaiting = repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING
+            val journey = repository.state.value.journeyOrNull
+            notifications.syncAlerts(journey, foregroundState.isInForeground)
+            val isWaiting = journey?.phase == OngoingJourneyPhase.VERIFYING
             jobFinished(params, isWaiting)
         }
         return true
@@ -56,6 +62,7 @@ class VerifyOngoingJourneyJob : JobService() {
     companion object {
         private const val JOB_ID = 1
         internal const val MAX_WAIT_MILLIS = 24 * 60 * 60_000L
+        internal const val FALLBACK_DELAY_MILLIS = 60_000L
         private const val RETRY_MILLIS = 60_000L
 
         internal fun remainingWaitMillis(

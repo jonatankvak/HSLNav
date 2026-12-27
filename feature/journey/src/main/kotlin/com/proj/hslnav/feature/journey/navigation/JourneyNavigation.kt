@@ -21,10 +21,23 @@ data object StartJourneyDestination
 internal data class JourneyDestination(val simulatedJourneyId: String)
 
 @Serializable
-internal data class JourneyRevealDestination(val journeyId: String)
+internal data class JourneyRevealDestination(
+    val journeyId: String,
+    val droppedRideNotes: List<String> = emptyList(),
+)
 
 fun NavController.navigateToStartJourney() {
     navigate(StartJourneyDestination) { launchSingleTop = true }
+}
+
+/** Opens the Reward Reveal directly for an accepted live **Journey**. */
+fun NavController.navigateToJourneyReveal(
+    journeyId: String,
+    droppedRideNotes: List<String> = emptyList(),
+) {
+    navigate(JourneyRevealDestination(journeyId = journeyId, droppedRideNotes = droppedRideNotes)) {
+        launchSingleTop = true
+    }
 }
 
 fun NavGraphBuilder.journeyHistoryDestination(onStartJourney: () -> Unit) {

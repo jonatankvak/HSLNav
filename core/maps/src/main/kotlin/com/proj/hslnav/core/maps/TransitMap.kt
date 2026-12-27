@@ -249,10 +249,20 @@ private fun JourneyTrailLayers(
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
+    val activeTrailFilter = remember { feature[PropertyIsActive].asBoolean(const(false)) }
     LineLayer(
         id = JourneyTrailLayer,
         source = trailSource,
         color = const(colors.action),
+        width = const(4.dp),
+        cap = const(LineCap.Round),
+        join = const(LineJoin.Round),
+    )
+    LineLayer(
+        id = ActiveJourneyTrailLayer,
+        source = trailSource,
+        filter = activeTrailFilter,
+        color = const(colors.live),
         width = const(4.dp),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
@@ -406,6 +416,7 @@ private const val TerritoriesClaimedBorderLayer = "hslnav-territories-claimed-bo
 private const val JourneyTrailInkCasingLayer = "hslnav-journey-trail-ink-casing"
 private const val JourneyTrailCasingLayer = "hslnav-journey-trail-casing"
 private const val JourneyTrailLayer = "hslnav-journey-trail"
+private const val ActiveJourneyTrailLayer = "hslnav-active-journey-trail"
 private const val UndiscoveredGlintLayer = "hslnav-undiscovered-glint"
 private const val UndiscoveredLayer = "hslnav-undiscovered-stops"
 private const val NewlyDiscoveredStopsHaloLayer = "hslnav-newly-discovered-stops-halo"

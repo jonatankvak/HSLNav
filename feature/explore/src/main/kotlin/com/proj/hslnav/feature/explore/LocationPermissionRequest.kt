@@ -5,7 +5,9 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.provider.Settings
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -17,6 +19,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
+import androidx.core.content.ContextCompat
 import com.proj.hslnav.core.location.LocationState
 
 /**
@@ -60,6 +63,76 @@ internal fun rememberLocationPermissionRequest(
         launcher.launch(LocationPermissions)
     }
 }
+
+/**
+ * Ensures precise (`ACCESS_FINE_LOCATION`) permission before starting an **Ongoing Journey**.
+ * Also asks for notifications once on Android 13+ so the ongoing status and vehicle questions show,
+ * without ever blocking Start if notifications are declined.
+ */
+@Composable
+internal fun rememberStartJourneyPermissionRequest(
+    hasPrecisePermission: () -> Boolean,
+    onRefreshLocation: () -> Unit,
+    onReadyToStart: () -> Unit,
+    onRequirePreciseLocation: () -> Unit,
+): () -> Unit {
+    val activity = LocalActivity.current
+    val context = LocalContext.current
+    var openSettingsIfDenied by rememberSaveable { mutableStateOf(false) }
+    var askedNotifications by rememberSaveable { mutableStateOf(false) }
+
+    val launcher = rememberLauncherForActivityResult(RequestMultiplePermissions()) { grants ->
+        onRefreshLocation()
+        val fineGranted = grants[Manifest.permission.ACCESS_FINE_LOCATION] == true || hasPrecisePermission()
+        val canShowFineRationale = activity?.shouldShowRequestPermissionRationale(
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) ?: false
+        when {
+            fineGranted -> onReadyToStart()
+            grants.isEmpty() -> Unit
+            openSettingsIfDenied && !canShowFineRationale -> context.openAppSettings()
+            else -> onRequirePreciseLocation()
+        }
+    }
+
+    return {
+        val needsNotifications = !askedNotifications && context.needsNotificationPermission()
+        val permissions = permissionsToRequestForStart(
+            hasPrecise = hasPrecisePermission(),
+            needsNotifications = needsNotifications,
+        )
+        if (permissions.isEmpty()) {
+            onReadyToStart()
+        } else {
+            if (needsNotifications) askedNotifications = true
+            if (!hasPrecisePermission()) {
+                val canShowFineRationale = activity?.shouldShowRequestPermissionRationale(
+                    Manifest.permission.ACCESS_FINE_LOCATION,
+                ) ?: false
+                openSettingsIfDenied = !canShowFineRationale
+            }
+            launcher.launch(permissions)
+        }
+    }
+}
+
+private fun Context.needsNotificationPermission(): Boolean =
+    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+        ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) !=
+        PackageManager.PERMISSION_GRANTED
+
+private fun permissionsToRequestForStart(
+    hasPrecise: Boolean,
+    needsNotifications: Boolean,
+): Array<String> = buildList {
+    if (!hasPrecise) {
+        add(Manifest.permission.ACCESS_FINE_LOCATION)
+        add(Manifest.permission.ACCESS_COARSE_LOCATION)
+    }
+    if (needsNotifications) {
+        add(Manifest.permission.POST_NOTIFICATIONS)
+    }
+}.toTypedArray()
 
 private fun Context.openAppSettings() {
     val intent = Intent(

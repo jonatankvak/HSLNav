@@ -49,7 +49,7 @@ class JourneyScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Live GPS: not available yet").performScrollTo().assertHasNoClickAction()
+        composeRule.onNodeWithText("Real transit journeys start on Explore").performScrollTo().assertHasNoClickAction()
         composeRule.onNodeWithText(ferryJourney.title).performScrollTo().performClick()
         assertEquals(ferryJourney.id, startedId)
     }

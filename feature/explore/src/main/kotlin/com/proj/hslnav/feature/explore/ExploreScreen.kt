@@ -24,11 +24,13 @@ import androidx.compose.material3.SheetValue
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -43,30 +45,51 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.VehicleQuestion
+import com.proj.hslnav.core.data.ongoing.explanationText
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
+import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.TransitMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
 @Composable
 internal fun ExploreRoute(
-    onStartJourney: () -> Unit,
+    onOpenReveal: (journeyId: String, droppedRideNotes: List<String>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenProfile: () -> Unit = {},
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
+    val currentOnOpenReveal by rememberUpdatedState(onOpenReveal)
     val requestLocationPermission = rememberLocationPermissionRequest(
         locationState = uiState.locationState,
         onResult = viewModel::onRefreshLocation,
+    )
+    val requestStartJourney = rememberStartJourneyPermissionRequest(
+        hasPrecisePermission = viewModel::hasPreciseLocationPermission,
+        onRefreshLocation = viewModel::onRefreshLocation,
+        onReadyToStart = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start) },
+        onRequirePreciseLocation = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.RequirePreciseLocation) },
     )
     // Permission and location settings can change while the app is in the background.
     LifecycleResumeEffect(viewModel) {
         viewModel.onRefreshLocation()
         onPauseOrDispose {}
+    }
+
+    val endedJourney = uiState.ongoingJourney?.takeIf {
+        it.phase == OngoingJourneyPhase.ENDED && it.acceptedJourneyId != null
+    }
+    LaunchedEffect(endedJourney?.id, endedJourney?.acceptedJourneyId) {
+        val journeyId = endedJourney?.acceptedJourneyId ?: return@LaunchedEffect
+        val droppedNotes = endedJourney.rejected.map { it.explanationText() }.distinct()
+        currentOnOpenReveal(journeyId, droppedNotes)
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
     }
 
     ExploreScreen(
@@ -76,6 +99,7 @@ internal fun ExploreRoute(
         onRecenterMap = viewModel::onRecenterMap,
         onRetry = viewModel::onRetry,
         onAllowLocation = requestLocationPermission,
+        onAllowPreciseLocation = requestStartJourney,
         onTurnOnLocation = {
             try {
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
@@ -83,7 +107,13 @@ internal fun ExploreRoute(
                 // Minimal Android environments may omit the location settings activity.
             }
         },
-        onStartJourney = onStartJourney,
+        onStartJourney = requestStartJourney,
+        onFinishJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish) },
+        onAnswerVehicleQuestion = { question, vehicleId ->
+            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, vehicleId))
+        },
+        onDismissEndedJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded) },
+        onDismissStartNotice = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice) },
         onOpenProfile = onOpenProfile,
         modifier = modifier,
     )
@@ -100,7 +130,12 @@ fun ExploreScreen(
     onStartJourney: () -> Unit,
     modifier: Modifier = Modifier,
     onAllowLocation: () -> Unit = {},
+    onAllowPreciseLocation: () -> Unit = onAllowLocation,
     onTurnOnLocation: () -> Unit = {},
+    onFinishJourney: () -> Unit = {},
+    onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit = { _, _ -> },
+    onDismissEndedJourney: () -> Unit = {},
+    onDismissStartNotice: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
@@ -117,7 +152,7 @@ fun ExploreScreen(
     val colors = HslNavTheme.colors
     val scope = rememberCoroutineScope()
     val sheetState = rememberStandardBottomSheetState(
-        initialValue = SheetValue.PartiallyExpanded,
+        initialValue = if (uiState.isOngoingJourneyActive) SheetValue.Hidden else SheetValue.PartiallyExpanded,
         skipHiddenState = false,
     )
     val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
@@ -128,13 +163,21 @@ fun ExploreScreen(
     val density = LocalDensity.current
     val windowHeightPx = LocalWindowInfo.current.containerSize.height
     var containerHeightPx by remember(windowHeightPx) { mutableIntStateOf(windowHeightPx) }
-    val peekHeightPx = with(density) { NearbySheetPeekHeight.toPx() }
+    val activePeekHeight = if (uiState.isOngoingJourneyActive) 0.dp else NearbySheetPeekHeight
+    val peekHeightPx = with(density) { activePeekHeight.toPx() }
     val maxSheetHeight = remember(containerHeightPx, density) {
         with(density) { (containerHeightPx.toDp() - 136.dp).coerceAtLeast(320.dp) }
     }
     val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
     val isSheetExpanded by remember(sheetState) {
         derivedStateOf { sheetState.targetValue == SheetValue.Expanded }
+    }
+    LaunchedEffect(uiState.isOngoingJourneyActive) {
+        if (uiState.isOngoingJourneyActive) {
+            sheetState.hide()
+        } else if (sheetState.currentValue == SheetValue.Hidden) {
+            sheetState.partialExpand()
+        }
     }
 
     Box(
@@ -150,7 +193,8 @@ fun ExploreScreen(
     ) {
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
-            sheetPeekHeight = NearbySheetPeekHeight,
+            sheetPeekHeight = activePeekHeight,
+            sheetSwipeEnabled = !uiState.isOngoingJourneyActive,
             sheetShape = sheetShape,
             sheetContainerColor = Color.Transparent,
             sheetContentColor = colors.inkPrimary,
@@ -159,31 +203,33 @@ fun ExploreScreen(
             sheetDragHandle = null,
             containerColor = colors.canvas,
             sheetContent = {
-                ExploreNearbySheetContent(
-                    items = uiState.filteredItems,
-                    discoveredLocationIds = uiState.discoveredLocationIds,
-                    selectedStopId = uiState.selectedStopId,
-                    progress = uiState.progress,
-                    expanded = isSheetExpanded,
-                    maxSheetHeight = maxSheetHeight,
-                    onToggleExpand = {
-                        scope.launch { sheetState.toggleExpand() }
-                    },
-                    onSelectStop = { stopId ->
-                        onSelectStop(stopId)
-                        if (sheetState.currentValue == SheetValue.Expanded) {
-                            scope.launch { sheetState.partialExpand() }
-                        }
-                    },
-                    emptyContent = {
-                        NearbyStatus(
-                            nearbyTransitState = uiState.nearbyTransitState,
-                            selectedMode = uiState.selectedModeFilter,
-                            onRetry = onRetry,
-                            onClearFilter = { onSelectModeFilter(null) },
-                        )
-                    },
-                )
+                if (!uiState.isOngoingJourneyActive) {
+                    ExploreNearbySheetContent(
+                        items = uiState.filteredItems,
+                        discoveredLocationIds = uiState.discoveredLocationIds,
+                        selectedStopId = uiState.selectedStopId,
+                        progress = uiState.progress,
+                        expanded = isSheetExpanded,
+                        maxSheetHeight = maxSheetHeight,
+                        onToggleExpand = {
+                            scope.launch { sheetState.toggleExpand() }
+                        },
+                        onSelectStop = { stopId ->
+                            onSelectStop(stopId)
+                            if (sheetState.currentValue == SheetValue.Expanded) {
+                                scope.launch { sheetState.partialExpand() }
+                            }
+                        },
+                        emptyContent = {
+                            NearbyStatus(
+                                nearbyTransitState = uiState.nearbyTransitState,
+                                selectedMode = uiState.selectedModeFilter,
+                                onRetry = onRetry,
+                                onClearFilter = { onSelectModeFilter(null) },
+                            )
+                        },
+                    )
+                }
             },
         ) {
             ExploreMapStage(
@@ -197,8 +243,13 @@ fun ExploreScreen(
                 onRecenterMap = onRecenterMap,
                 onRetry = onRetry,
                 onAllowLocation = onAllowLocation,
+                onAllowPreciseLocation = onAllowPreciseLocation,
                 onTurnOnLocation = onTurnOnLocation,
                 onStartJourney = onStartJourney,
+                onFinishJourney = onFinishJourney,
+                onAnswerVehicleQuestion = onAnswerVehicleQuestion,
+                onDismissEndedJourney = onDismissEndedJourney,
+                onDismissStartNotice = onDismissStartNotice,
                 onOpenProfile = onOpenProfile,
                 onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
                 mapContent = mapContent,
@@ -220,8 +271,13 @@ private fun ExploreMapStage(
     onRecenterMap: () -> Unit,
     onRetry: () -> Unit,
     onAllowLocation: () -> Unit,
+    onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
+    onFinishJourney: () -> Unit,
+    onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit,
+    onDismissEndedJourney: () -> Unit,
+    onDismissStartNotice: () -> Unit,
     onOpenProfile: () -> Unit,
     onRestoreSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -252,9 +308,13 @@ private fun ExploreMapStage(
                 .layout { measurable, constraints ->
                     // Defer sheet offset reads to the layout phase so dragging does not recompose Explore.
                     val stageHeightPx = constraints.maxHeight.toFloat()
-                    val visibleSheetPx = sheetState.visibleHeightPx(stageHeightPx, peekHeightPx)
-                        .roundToInt()
-                        .coerceIn(0, constraints.maxHeight)
+                    val visibleSheetPx = if (uiState.isOngoingJourneyActive) {
+                        0
+                    } else {
+                        sheetState.visibleHeightPx(stageHeightPx, peekHeightPx)
+                            .roundToInt()
+                            .coerceIn(0, constraints.maxHeight)
+                    }
                     val availableHeight = (constraints.maxHeight - visibleSheetPx).coerceAtLeast(0)
                     val placeable = measurable.measure(
                         constraints.copy(
@@ -283,7 +343,21 @@ private fun ExploreMapStage(
                     .padding(top = HslNavDimens.Space12),
             )
 
-            if (showBottomActionBar) {
+            val ongoing = uiState.ongoingJourney
+            if (ongoing != null) {
+                ExploreOngoingJourneyOverlay(
+                    journey = ongoing,
+                    onRecenterMap = onRecenterMap,
+                    onFinishJourney = onFinishJourney,
+                    onAnswerQuestion = onAnswerVehicleQuestion,
+                    onDismissEndedJourney = onDismissEndedJourney,
+                    onAllowPreciseLocation = onAllowPreciseLocation,
+                    onTurnOnLocation = onTurnOnLocation,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(horizontalCutoutInsets),
+                )
+            } else if (showBottomActionBar) {
                 ExploreBottomActionBar(
                     progress = uiState.progress,
                     selectedItem = uiState.selectedItem,
@@ -294,6 +368,10 @@ private fun ExploreMapStage(
                     onDismissSelectedStop = { onSelectStop(null) },
                     onStartJourney = onStartJourney,
                     onRecenterMap = onRecenterMap,
+                    preciseLocationNeededForStart = uiState.preciseLocationNeededForStart,
+                    startJourneyError = uiState.startJourneyError,
+                    onAllowPreciseLocation = onAllowPreciseLocation,
+                    onDismissStartNotice = onDismissStartNotice,
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(horizontalCutoutInsets)
