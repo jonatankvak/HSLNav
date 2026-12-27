@@ -39,7 +39,17 @@ object FieldRecordingReplay {
             }
             .toList()
 
-        val window = journeyId?.let { id -> resolveJourneyWindow(events, id) }
+        val window = if (journeyId != null) {
+            resolveJourneyWindow(events, journeyId) ?: return RideLog(
+                fixes = emptyList(),
+                vehicleSightings = emptyList(),
+                offlinePeriods = emptyList(),
+                nowEpochMillis = 0L,
+                isFinished = isFinished,
+            )
+        } else {
+            null
+        }
         val tripsById = hashMapOf<Pair<String, String>, VehicleTrip>()
         val tripsByKey = hashMapOf<TripLookupKey, VehicleTrip>()
         events.filterIsInstance<FieldRecordingEvent.TripLookup>().forEach { lookup ->

@@ -74,6 +74,20 @@ jobs:
         with:
           validate-wrappers: true
 
+      - name: Validate shell and Python scripts
+        run: |
+          set -euo pipefail
+          shopt -s nullglob
+          shell_scripts=(scripts/*.sh .github/scripts/*.sh)
+          if (( ${#shell_scripts[@]} > 0 )); then
+            bash -n "${shell_scripts[@]}"
+            shellcheck "${shell_scripts[@]}"
+          fi
+          python_scripts=(scripts/*.py)
+          if (( ${#python_scripts[@]} > 0 )); then
+            python3 -m py_compile "${python_scripts[@]}"
+          fi
+
       - name: Run compile-free checks (module boundaries & ktlint)
         run: ./gradlew verifyModuleBoundaries ktlintCheck --stacktrace
 
@@ -83,7 +97,7 @@ jobs:
           {
             echo "### Fast Checks Summary"
             echo "- Outcome: **${{ job.status }}**"
-            echo "- Checks: \`verifyModuleBoundaries\`, \`ktlintCheck\` (including \`build-logic\`), and \`app/version.properties\` PR guard"
+            echo "- Checks: \`verifyModuleBoundaries\`, \`ktlintCheck\` (including \`build-logic\`), script validation (\`bash -n\`, \`shellcheck\`, \`py_compile\`), and \`app/version.properties\` PR guard"
           } >> "$GITHUB_STEP_SUMMARY"
 
   verify-android:

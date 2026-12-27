@@ -35,16 +35,22 @@ Follow these steps in order:
 
 ### 2. Run required local verification checks
 
-Run all required checks before committing:
+Run the full local verification suite (which matches CI: module boundaries,
+ktlint, detekt, unit tests, Android Lint, debug APK, and unsigned R8 release
+APK) before committing:
 
 ```bash
-./gradlew verifyModuleBoundaries ktlintCheck
-./gradlew detekt test lint assembleDebug
+./gradlew verifyLocal
 ```
 
 - All checks must pass before committing and pushing.
 - If a check fails, fix the issue and re-run; do not bypass checks or push
   known failures unless the user explicitly asks.
+- When running `connectedDebugAndroidTest` locally alongside T3 Code's
+  `device_open` / `agent-device` session, avoid running tests that use
+  `GrantPermissionRule` on an emulator with an active `agent-device` session
+  (both claim Android's single `UiAutomation` slot); run instrumentation tests
+  before `device_open` or on a separate emulator.
 
 ### 3. Capture UI screenshots (when applicable)
 
@@ -101,8 +107,7 @@ Keep the PR description short and easy to understand:
 - `JON-<id>` (<Linear issue URL>)
 
 ## Verification
-- `./gradlew verifyModuleBoundaries ktlintCheck`
-- `./gradlew detekt test lint assembleDebug`
+- `./gradlew verifyLocal`
 
 ## Screenshots
 <!-- Include Before/After table only for UI changes; omit this section otherwise -->
@@ -134,3 +139,9 @@ When triggered:
    PR link.
 3. If the review returns **Must Fix** findings, do not push silently — offer to
    fix them in a follow-up commit and re-run `/push` (or let the user decide).
+
+### 7. Post-merge cleanup
+
+Once a PR is merged and its worktree is clean (`git status --porcelain` is
+empty), remove the temporary worktree (`git worktree remove <path>` and
+`git worktree prune`) so Gradle does not keep watching stale checkouts.

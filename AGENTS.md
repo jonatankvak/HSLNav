@@ -126,6 +126,7 @@ Keep networking and persistence outside Composables. Prefer responsibility-based
 Common verification commands:
 
 ```bash
+./gradlew verifyLocal          # boundaries, ktlint, detekt, test, lint, assembleDebug, :app:assembleRelease
 ./gradlew verifyModuleBoundaries
 ./gradlew ktlintCheck
 ./gradlew ktlintFormat
@@ -135,7 +136,7 @@ Common verification commands:
 ./gradlew assembleDebug
 ```
 
-Instrumented tests require a connected device or emulator:
+Instrumented tests require a connected device or emulator (run before opening an `agent-device` session on the same emulator, since `agent-device` and `GrantPermissionRule` both claim Android's single `UiAutomation` slot):
 
 ```bash
 ./gradlew connectedAndroidTest

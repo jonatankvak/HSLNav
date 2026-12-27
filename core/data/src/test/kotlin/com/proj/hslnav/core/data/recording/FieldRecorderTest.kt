@@ -371,6 +371,11 @@ class FieldRecorderTest {
         assertEquals(2_500L, j1Log.offlinePeriods.single().startedAtEpochMillis)
         assertEquals(4_000L, j1Log.offlinePeriods.single().endedAtEpochMillis)
         assertFalse(j1Log.isOfflineNow)
+
+        val unknownLog = FieldRecordingReplay.parseRideLog(lines.asSequence(), journeyId = "does-not-exist")
+        assertTrue(unknownLog.fixes.isEmpty())
+        assertTrue(unknownLog.vehicleSightings.isEmpty())
+        assertTrue(unknownLog.offlinePeriods.isEmpty())
     }
 
     @Test

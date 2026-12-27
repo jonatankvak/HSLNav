@@ -36,6 +36,25 @@ tasks.register("detektBaseline") {
     dependsOn(gradle.includedBuild("build-logic").task(":convention:detektBaseline"))
 }
 
+val localVerificationTaskNames = setOf(
+    "ktlintCheck",
+    "detekt",
+    "test",
+    "lint",
+    "assembleDebug",
+)
+
+tasks.register("verifyLocal") {
+    group = "verification"
+    description = "Runs the full local verification suite matching CI (boundaries, ktlint, detekt, tests, lint, debug + unsigned release APKs)."
+    dependsOn("verifyModuleBoundaries", "ktlintCheck", "detekt", ":app:assembleRelease")
+    dependsOn(
+        subprojects.map { subproject ->
+            subproject.tasks.matching { task -> task.name in localVerificationTaskNames }
+        },
+    )
+}
+
 val allowedProjectDependencies = mapOf(
     ":app" to setOf(
         ":feature:explore",

@@ -22,11 +22,20 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
   - Prefer `_uiState.update { current -> ... }` over
     `_uiState.value = _uiState.value.copy(...)` to prevent lost updates under
     concurrent emissions.
-- **Unstructured / leaking scopes**:
+- **Unstructured / leaking scopes & testability**:
   - No `GlobalScope`, uncancelled `CoroutineScope(...)`, or fire-and-forget jobs
     without lifecycle ownership.
+  - Any repository/recorder launching long-lived coroutines should accept an
+    injectable `scope: CoroutineScope` in its internal constructor so unit
+    tests pass `backgroundScope` (never spinning unconditional `while (true)
+    { delay(...) }` loops on `TestScope`). Prefer event/signal-driven loops
+    over unconditional polling.
   - Check `SharingStarted`: prefer `WhileSubscribed(5_000)` over `Eagerly` in
     ViewModels when upstream flows hold sensors/DB listeners.
+- **Single-MQTT-connection invariant**:
+  - Any foreground vehicle collector (such as `FieldRecordingRunner`) must yield
+    whenever `OngoingJourneyState` is `Loading`, `TRACKING`, or `VERIFYING` so
+    the app never opens two simultaneous MQTT connections to HSL.
 - **Wrong dispatcher**:
   - Blocking I/O, Room calls (if non-suspend), file/asset reads, or heavy
     GeoJSON/JSON parsing must not block `Dispatchers.Main`.
@@ -76,6 +85,11 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
   - Missing/null GraphQL fields, unknown enum values (e.g., new HSL transport
     mode strings), malformed coordinates (`NaN`, `Infinity`, out-of-range
     lat/lon), empty strings, or duplicate IDs from remote responses.
+  - `kotlinx.serialization` throws `SerializationException` on non-finite
+    `Float`/`Double` (`NaN`, `Infinity`) by default: sanitize raw sensor values
+    before encoding, prefer explicit `T.serializer()` calls in crash/hot paths,
+    and catch `SerializationException` per diagnostic event so one bad sample
+    cannot crash the app.
 - **Logic & boundary conditions**:
   - Empty collections (`first()`, `maxOf()`, division by zero when catalog count
     or territory threshold is `0`).

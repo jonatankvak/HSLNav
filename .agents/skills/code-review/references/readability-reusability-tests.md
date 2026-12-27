@@ -88,6 +88,9 @@ Check whether the changed code has focused tests covering the relevant flows:
   - Check that `testTag` values remain unique across simultaneously composed
     subtrees (including offscreen sheet content) and that tests live in the
     module that owns the component under test.
+  - For map overlays, floating HUD bars, and bottom action stacks, include a
+    compact-phone (`360.dp × 640.dp`) Compose UI test verifying primary CTAs
+    and recenter/action buttons stay visible and clickable (`>= 48.dp`).
 
 ### 2. Test Quality Checks
 - **Behavior over implementation**: Tests assert observable outputs/states
