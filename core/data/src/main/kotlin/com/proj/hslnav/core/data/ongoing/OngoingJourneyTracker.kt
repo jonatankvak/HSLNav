@@ -1,5 +1,8 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecordingEvent
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -35,7 +38,15 @@ class OngoingJourneyTracker @Inject internal constructor(
     private val locations: LocationRepository,
     private val liveVehicles: LiveVehicleRepository,
     private val clock: OngoingJourneyClock,
+    private val fieldRecorder: FieldRecorder,
 ) {
+    internal constructor(
+        session: OngoingJourneySession,
+        verifier: OngoingJourneyVerifier,
+        locations: LocationRepository,
+        liveVehicles: LiveVehicleRepository,
+        clock: OngoingJourneyClock,
+    ) : this(session, verifier, locations, liveVehicles, clock, NoOpFieldRecorder)
     private val running = Mutex()
 
     /** Reads the saved **Ongoing Journey**. Call it when the app starts. */
@@ -62,8 +73,10 @@ class OngoingJourneyTracker @Inject internal constructor(
      */
     suspend fun refreshLocalQuestions() {
         session.load()
+        if (session.phase == null || session.phase == OngoingJourneyPhase.ENDED) return
         val matches = verifier.match() ?: return
         session.edit {
+            if (session.phase == OngoingJourneyPhase.ENDED) return@edit
             publish(matches)
             val isPending = matches.rides.any { it.status == RideStatus.PENDING }
             if (session.phase == OngoingJourneyPhase.VERIFYING && !isPending) {
@@ -108,7 +121,7 @@ class OngoingJourneyTracker @Inject internal constructor(
             withTimeoutOrNull(MATCH_INTERVAL_MILLIS) {
                 session.state.first { it.journeyOrNull?.phase != OngoingJourneyPhase.TRACKING }
             }
-            session.saveSteps(monitor, awaited = followed.value, clock)
+            session.saveSteps(monitor, awaited = followed.value, clock, fieldRecorder)
             if (session.phase != OngoingJourneyPhase.TRACKING) break
             verifier.match()?.let { matches ->
                 followed.value = matches.vehiclesToFollow
@@ -135,7 +148,18 @@ class OngoingJourneyTracker @Inject internal constructor(
         log.forgetVehicles(needed, now)
         publish(matches)
         if (log.toRideLog(now).endsByItself(matches, log.startedAtEpochMillis)) {
-            finishTracking(atMillis = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now)
+            val endAt = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now
+            fieldRecorder.record(
+                FieldRecordingEvent.OngoingEvent(
+                    ts = now,
+                    journeyId = log.id,
+                    action = "auto_end",
+                    phase = OngoingJourneyPhase.VERIFYING.name,
+                    detail = "endAt=$endAt,rides=${matches.rides.size}",
+                ),
+                flushImmediately = true,
+            )
+            finishTracking(atMillis = endAt)
         }
     }
 }
@@ -156,11 +180,29 @@ internal suspend fun OngoingJourneySession.saveSteps(
     monitor: FeedMonitor,
     awaited: Set<LiveVehicleId>,
     clock: OngoingJourneyClock,
+    fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) = edit { log ->
+    val previousPeriods = log.offlinePeriods
+    val previousOffline = log.isOffline
     saver.flush(log.id)
     monitor.update(awaited, clock.nowMillis())
     saver.saveOfflinePeriods(log)
-    update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
+    val nowOffline = log.isOffline && !monitor.isConnected
+    if (log.offlinePeriods != previousPeriods || log.isOffline != previousOffline) {
+        val latest = log.offlinePeriods.lastOrNull()
+        fieldRecorder.record(
+            FieldRecordingEvent.OfflinePeriod(
+                ts = clock.nowMillis(),
+                journeyId = log.id,
+                isOffline = nowOffline,
+                startedAtMs = latest?.startedAtEpochMillis,
+                endedAtMs = latest?.endedAtEpochMillis,
+                periodCount = log.offlinePeriods.size,
+            ),
+            flushImmediately = true,
+        )
+    }
+    update { it.copy(isOffline = nowOffline) }
 }
 
 private fun LocationState.toStatus(): PlayerLocationStatus = when (this) {

@@ -27,6 +27,7 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proj.hslnav.core.data.recording.FieldRecorderStatus
 import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
@@ -43,6 +44,9 @@ internal fun ProfileRoute(
     val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
     val isResetting by viewModel.isResetting.collectAsStateWithLifecycle()
     val dataFreshness by viewModel.dataFreshness.collectAsStateWithLifecycle()
+    val fieldRecorderStatus by viewModel.fieldRecorderStatus.collectAsStateWithLifecycle()
+    val isDeletingRecordings by viewModel.isDeletingRecordings.collectAsStateWithLifecycle()
+    val deleteRecordingsFailed by viewModel.deleteRecordingsFailed.collectAsStateWithLifecycle()
     ProfileScreen(
         uiState = uiState,
         resetFailed = resetFailed,
@@ -51,6 +55,11 @@ internal fun ProfileRoute(
         onResetProgress = viewModel::onResetProgress,
         modifier = modifier,
         dataFreshness = dataFreshness,
+        fieldRecorderStatus = fieldRecorderStatus,
+        isDeletingRecordings = isDeletingRecordings,
+        deleteRecordingsFailed = deleteRecordingsFailed,
+        onToggleFieldRecording = viewModel::onToggleFieldRecording,
+        onDeleteRecordings = viewModel::onDeleteRecordings,
     )
 }
 
@@ -64,6 +73,11 @@ internal fun ProfileScreen(
     onRetry: () -> Unit = {},
     dataFreshness: TransitDataFreshness? = null,
     onOpenUrl: ((String) -> Boolean)? = null,
+    fieldRecorderStatus: FieldRecorderStatus? = null,
+    isDeletingRecordings: Boolean = false,
+    deleteRecordingsFailed: Boolean = false,
+    onToggleFieldRecording: (Boolean) -> Unit = {},
+    onDeleteRecordings: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -90,6 +104,15 @@ internal fun ProfileScreen(
             dataFreshness = dataFreshness,
             onOpenUrl = onOpenUrl,
         )
+        if (fieldRecorderStatus != null) {
+            FieldRecordingSection(
+                status = fieldRecorderStatus,
+                isDeleting = isDeletingRecordings,
+                deleteFailed = deleteRecordingsFailed,
+                onToggle = onToggleFieldRecording,
+                onDeleteRecordings = onDeleteRecordings,
+            )
+        }
         if (uiState is ProfileUiState.Content && uiState.progression.journeysCount > 0) {
             ResetProgress(
                 resetFailed = resetFailed,

@@ -253,4 +253,65 @@ class ExploreOngoingJourneyScreenTest {
             .performClick()
         assertTrue(finished)
     }
+
+    @Test
+    fun fieldRecordingActive_marksProblemIdleAndDuringOngoingJourney() {
+        var markCount = 0
+        composeRule.setContent {
+            HslNavTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
+                    ExploreScreen(
+                        uiState = ExploreUiState(
+                            isFieldRecordingActive = true,
+                            ongoingJourney = OngoingJourney(
+                                id = "live-1",
+                                startedAtEpochMillis = System.currentTimeMillis() - 15_000L,
+                                finishedAtEpochMillis = null,
+                                phase = OngoingJourneyPhase.TRACKING,
+                                location = PlayerLocationStatus.AVAILABLE,
+                            ),
+                        ),
+                        onSelectModeFilter = {},
+                        onSelectStop = {},
+                        onRecenterMap = {},
+                        onRetry = {},
+                        onStartJourney = {},
+                        onMarkProblem = { markCount++ },
+                        mapContent = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithTag(ExploreTestTags.MarkProblemButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).assertIsDisplayed()
+        assertEquals(1, markCount)
+    }
+
+    @Test
+    fun fieldRecordingStopped_showsStoppedBannerWithoutMarkButton() {
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        isFieldRecordingActive = false,
+                        fieldRecordingStoppedReason = "Storage full",
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(ExploreTestTags.FieldRecordingStoppedBanner).assertIsDisplayed()
+        composeRule.onNodeWithText("Field recording stopped · Storage full").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MarkProblemButton).assertDoesNotExist()
+    }
 }

@@ -9,10 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -34,6 +37,7 @@ fun HslNavAppRoot(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     openOngoingResultRequest: Int = 0,
+    onScreenChange: (String) -> Unit = {},
 ) {
     LaunchedEffect(openOngoingResultRequest) {
         if (openOngoingResultRequest > 0) {
@@ -42,6 +46,7 @@ fun HslNavAppRoot(
     }
     HslNavAppShell(
         navController = navController,
+        onScreenChange = onScreenChange,
         graphBuilder = {
             exploreDestination(
                 onOpenReveal = { journeyId, droppedRideNotes ->
@@ -71,9 +76,20 @@ internal fun HslNavAppShell(
     graphBuilder: NavGraphBuilder.() -> Unit,
     modifier: Modifier = Modifier,
     startDestination: Any = ExploreDestination,
+    onScreenChange: (String) -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val currentOnScreenChange by rememberUpdatedState(onScreenChange)
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            destination.route
+                ?.takeIf(String::isNotBlank)
+                ?.let { route -> currentOnScreenChange(route.substringAfterLast('.')) }
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
+    }
     val currentTopLevel = TopLevelDestination.fromDestination(currentDestination)
     val showBottomBar = HslNavBottomBarPolicy.shouldShowBottomBar(currentDestination)
     val reducedMotion = rememberReducedMotionEnabled()

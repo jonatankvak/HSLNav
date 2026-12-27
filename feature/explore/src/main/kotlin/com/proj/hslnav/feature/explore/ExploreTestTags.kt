@@ -31,6 +31,8 @@ object ExploreTestTags {
     const val DismissEndedJourneyButton = "explore_dismiss_ended_journey_button"
     const val PreciseLocationPromptBanner = "explore_precise_location_prompt_banner"
     const val StartJourneyErrorBanner = "explore_start_journey_error_banner"
+    const val MarkProblemButton = "explore_mark_problem_button"
+    const val FieldRecordingStoppedBanner = "explore_field_recording_stopped_banner"
 
     fun modeChip(mode: TransitMode?): String = "explore_mode_chip_${mode?.name ?: "ALL"}"
 

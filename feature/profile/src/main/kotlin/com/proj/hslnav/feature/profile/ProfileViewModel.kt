@@ -5,6 +5,9 @@ import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecorderStatus
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -42,13 +45,21 @@ class ProfileViewModel internal constructor(
     private val journeyRepository: JourneyRepository,
     dataAttributionRepository: DataAttributionRepository,
     computation: CoroutineDispatcher,
+    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : ViewModel() {
     @Inject
     constructor(
         progressionRepository: ProgressionRepository,
         journeyRepository: JourneyRepository,
         dataAttributionRepository: DataAttributionRepository,
-    ) : this(progressionRepository, journeyRepository, dataAttributionRepository, Dispatchers.Default)
+        fieldRecorder: FieldRecorder,
+    ) : this(
+        progressionRepository = progressionRepository,
+        journeyRepository = journeyRepository,
+        dataAttributionRepository = dataAttributionRepository,
+        computation = Dispatchers.Default,
+        fieldRecorder = fieldRecorder,
+    )
 
     private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -82,8 +93,33 @@ class ProfileViewModel internal constructor(
     private val _isResetting = MutableStateFlow(false)
     val isResetting: StateFlow<Boolean> = _isResetting.asStateFlow()
 
+    val fieldRecorderStatus: StateFlow<FieldRecorderStatus> = fieldRecorder.status
+
+    private val _isDeletingRecordings = MutableStateFlow(false)
+    val isDeletingRecordings: StateFlow<Boolean> = _isDeletingRecordings.asStateFlow()
+
+    private val _deleteRecordingsFailed = MutableStateFlow(false)
+    val deleteRecordingsFailed: StateFlow<Boolean> = _deleteRecordingsFailed.asStateFlow()
+
     fun onRetry() {
         retryTrigger.tryEmit(Unit)
+    }
+
+    fun onToggleFieldRecording(enabled: Boolean) {
+        fieldRecorder.setEnabled(enabled)
+    }
+
+    fun onDeleteRecordings() {
+        if (!_isDeletingRecordings.compareAndSet(expect = false, update = true)) return
+        _deleteRecordingsFailed.value = false
+        viewModelScope.launch {
+            try {
+                val result = fieldRecorder.deleteAllRecordings()
+                _deleteRecordingsFailed.value = result.isFailure
+            } finally {
+                _isDeletingRecordings.value = false
+            }
+        }
     }
 
     fun onResetProgress() {
