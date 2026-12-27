@@ -498,4 +498,82 @@ class MetroRideMatcherTest {
         assertEquals(RideStatus.ONGOING, ride.status)
         assertEquals("M3", ride.stopIds().last())
     }
+
+    /** Waiting at M3, while the phone reports [station] for some [seconds] around the train's stop there. */
+    private fun waitingWithJumpTo(station: Int, seconds: IntRange, until: Int, isWrongFromTheStart: Boolean = false) =
+        (if (isWrongFromTheStart) emptyList() else stuckAt(3, 0..train.arrivesAt(station) + seconds.first - 5)) +
+            stuckAt(station, train.arrivesAt(station) + seconds.first..train.arrivesAt(station) + seconds.last, 40f) +
+            stuckAt(3, train.arrivesAt(station) + seconds.last + 5..until)
+
+    /** The wrong station, when it is reported, and whether that is what the journey starts with. */
+    private val jumps = listOf(1, 2).flatMap { station ->
+        listOf(2..2, 2..7, 2..17, -40..17).flatMap { seconds ->
+            listOf(false, true).map { isFirst -> Triple(station, seconds, isFirst) }
+        }
+    }
+
+    @Test
+    fun aJumpToAnEarlierStationWhileWaitingIsNotARide() = jumps.forEach { (station, seconds, isFirst) ->
+        val fixes = waitingWithJumpTo(station, seconds, until = end, isFirst)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals("M$station $seconds $isFirst", emptyList<Any>(), result.rides)
+    }
+
+    @Test
+    fun aJumpToAnEarlierStationDoesNotMoveTheStart() = jumps.forEach { (station, seconds, isFirst) ->
+        val boards = train.arrivesAt(3) + 5
+        val fixes = waitingWithJumpTo(station, seconds, until = boards - 5, isFirst) + onBoard(boards..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals("M$station $seconds $isFirst", listOf("M3", "M4", "M5"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun oldLocationsRightAfterBoardingDoNotMoveTheStart() {
+        val fixes = stuckAt(0, 0..train.arrivesAt(2) - 5) + onBoard(train.arrivesAt(2)..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..5).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun theRideIsWholeWhenTheNextLocationIsAtADistantEntrance() {
+        val exit = train.arrivesAt(3)
+        val fixes = onBoard(0..train.leaves(1) + 4) +
+            stuckAt(1, train.leaves(1) + 20..exit - 5) +
+            onBoard(exit..exit + 15) +
+            fixes(exit + 80..end, accuracy = 15f) { line[3].spot.copy(north = 190.0) }
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..3).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun aJumpThatLastsUntilTheTrainComesDoesNotMoveTheStart() {
+        val boards = train.arrivesAt(3) + 5
+        val fixes = stuckAt(3, 0..train.arrivesAt(2) - 5) +
+            stuckAt(2, train.arrivesAt(2)..boards - 5, accuracy = 40f) +
+            onBoard(boards..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(listOf("M3", "M4", "M5"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun aWrongLocationBeforeBoardingDoesNotCutTheRide() {
+        val fixes = stuckAt(4, 0..train.arrivesAt(0)) +
+            onBoard(train.arrivesAt(0) + 5..train.leaves(1) + 4) +
+            stuckAt(1, train.leaves(1) + 20..train.arrivesAt(3) - 5) +
+            onBoard(train.arrivesAt(3)..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..5).map { "M$it" }, result.singleRide().stopIds())
+    }
 }

@@ -94,6 +94,9 @@ internal object RideLimits {
     const val PASSING_MILLIS = 60_000L
     const val PASSING_METERS = 50
 
+    /** Faster than any Metro train, so the phone was wrong about one of the two places. */
+    const val MAX_METRO_SPEED = 25.0
+
     const val SAME_TIME_MILLIS = 30_000L
 
     const val TRAVEL_WINDOW_MILLIS = 30_000L
