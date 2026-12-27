@@ -20,13 +20,17 @@ internal fun List<SharedRun>.joinWhereStillOnTrain(track: VehicleTrack, fixes: L
 
 /** Before a **Ride**, the phone can briefly report an earlier station, just when the train is there. */
 private fun VehicleTrack.withoutWrongStart(joined: SharedRun, fixes: List<PlayerFix>): SharedRun {
-    val parts = joined.parts.dropLast(1).dropWhile { !it.movedTogether && isWrongPlace(it, fixes) } +
-        joined.parts.takeLast(1)
-    return if (parts.size == joined.parts.size) joined else parts.reduceRight(SharedRun::joinedKeepingParts)
+    val wrong = joined.parts.zipWithNext()
+        .takeWhile { (run, next) -> !run.movedTogether && isWrongPlace(run, next, fixes) }
+        .size
+    return if (wrong == 0) joined else joined.parts.drop(wrong).reduceRight(SharedRun::joinedKeepingParts)
 }
 
-/** True when the phone jumped to the station of this [run], or from there to a place without the train. */
-private fun VehicleTrack.isWrongPlace(run: SharedRun, fixes: List<PlayerFix>): Boolean {
+/**
+ * True when the phone jumped to the station of this [run], or from there to a place without the
+ * train, or when the player already was where the [next] run starts.
+ */
+private fun VehicleTrack.isWrongPlace(run: SharedRun, next: SharedRun, fixes: List<PlayerFix>): Boolean {
     fun isElsewhere(fix: PlayerFix) = !fix.isNear(run.first.position, RideLimits.METRO_STATION_RADIUS_METERS)
     val before = fixes.lastOrNull { it.atEpochMillis < run.first.atEpochMillis && isElsewhere(it) }
     val arrival = before?.let { from -> fixes.first { it.atEpochMillis > from.atEpochMillis } }
@@ -34,7 +38,8 @@ private fun VehicleTrack.isWrongPlace(run: SharedRun, fixes: List<PlayerFix>): B
     val departure = after?.let { to -> fixes.last { it.atEpochMillis < to.atEpochMillis } }
     val jumpedThere = before != null && arrival != null && before.leastSpeedTo(arrival) > RideLimits.MAX_METRO_SPEED
     val jumpedAway = departure != null && after != null && departure.leastSpeedTo(after) > RideLimits.MAX_METRO_SPEED
-    return jumpedThere || (jumpedAway && after?.let(::contactAt) == Contact.APART)
+    val wasAtNext = before?.isNear(next.first.position, RideLimits.METRO_STATION_RADIUS_METERS) == true
+    return wasAtNext || jumpedThere || (jumpedAway && after?.let(::contactAt) == Contact.APART)
 }
 
 private fun VehicleTrack.keptPlayerBetween(run: SharedRun, next: SharedRun, fixes: List<PlayerFix>): Boolean {
@@ -42,7 +47,12 @@ private fun VehicleTrack.keptPlayerBetween(run: SharedRun, next: SharedRun, fixe
     // suddenly somewhere else, instead of leaving that station or riding on.
     val isSeenAgain = next.last.atEpochMillis - next.first.atEpochMillis >= RideLimits.STANDING_MILLIS
     val afterwards = fixes.firstOrNull { it.atEpochMillis > next.last.atEpochMillis }
-    val endsThere = afterwards?.isNear(next.last.position, RideLimits.METRO_STATION_RADIUS_METERS) != false
+    // Stations can be so close that a place between them is near both.
+    val endsThere = afterwards == null ||
+        (
+            afterwards.isNear(next.last.position, RideLimits.METRO_STATION_RADIUS_METERS) &&
+                afterwards.leastMetersTo(next.last) <= afterwards.leastMetersTo(run.last)
+            )
     return isSeenAgain &&
         (next.movedTogether || endsThere) &&
         !wasLeftBetween(run.last.atEpochMillis, next.first.atEpochMillis, fixes)

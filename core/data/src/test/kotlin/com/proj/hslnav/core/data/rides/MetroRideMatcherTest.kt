@@ -576,4 +576,40 @@ class MetroRideMatcherTest {
 
         assertEquals((0..5).map { "M$it" }, result.singleRide().stopIds())
     }
+
+    @Test
+    fun aJumpToACloseStationDoesNotMoveTheExitWhenThePlayerWalksTowardsIt() = listOf(15, 45, 75, 120).forEach { pause ->
+        val close = stopsEvery(spacing = 476, count = 6, prefix = "M")
+        val metro = metroOn(close)
+        val exit = metro.arrivesAt(2)
+        val jump = metro.arrivesAt(3) + 12
+        val afterExit = fixes(exit + 5..jump - 5, accuracy = 50f) { close[2].spot } +
+            fixes(jump..jump + 10, accuracy = 40f) { close[3].spot } +
+            fixes(jump + pause..end, accuracy = 40f) { close[2].spot.copy(east = close[2].spot.east + 206) }
+        fun ridesWith(before: List<PlayerFix>) =
+            matcher.match(rideLog(before + afterExit, metro.sightings(0..end), end)).rides.map { it.stopIds() }
+
+        val riding = fixes(0..exit, accuracy = 40f, at = metro.passenger(0, 5))
+        val waiting = fixes(0..exit, accuracy = 50f) { close[2].spot }
+
+        assertEquals("$pause s", listOf(listOf("M0", "M1", "M2")), ridesWith(riding))
+        assertEquals("$pause s", emptyList<Any>(), ridesWith(waiting))
+    }
+
+    private fun metroOn(stops: List<TestStop>) =
+        TestVehicle(stops, startSecond = 100, metersPerSecond = 15.0, mode = TransitMode.METRO, route = "M1")
+
+    @Test
+    fun aWrongStationAfterAQuietPeriodIsNotTheStart() {
+        val near = stopsEvery(spacing = 862, count = 6, prefix = "M")
+        val metro = metroOn(near)
+        val jump = metro.arrivesAt(2)
+        val fixes = fixes(0..jump - 45, accuracy = 40f) { near[3].spot } +
+            fixes(jump..metro.arrivesAt(3) - 5, accuracy = 40f) { near[2].spot } +
+            fixes(metro.arrivesAt(3)..end, accuracy = 40f) { near[3].spot }
+
+        val result = matcher.match(rideLog(fixes, metro.sightings(0..end), end))
+
+        assertEquals(emptyList<Any>(), result.rides)
+    }
 }
