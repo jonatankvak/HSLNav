@@ -22,7 +22,20 @@ class OngoingJourneyResumer @Inject constructor(
     private val tracker: OngoingJourneyTracker,
     private val repository: OngoingJourneyRepository,
     private val notifications: OngoingJourneyNotifications,
+    private val foregroundState: AppForegroundState,
 ) {
+    fun onForegroundStarted() {
+        foregroundState.setInForeground(true)
+        notifications.clearPaused()
+        notifications.clearAlerts()
+    }
+
+    fun onForegroundStopped(isChangingConfigurations: Boolean) {
+        if (isChangingConfigurations) return
+        foregroundState.setInForeground(false)
+        notifications.syncAlerts(repository.state.value.journeyOrNull, isInForeground = false)
+    }
+
     /** Collect only while the app is on screen: Android refuses to start the service otherwise. */
     suspend fun keepRunning() = coroutineScope {
         tracker.load()
@@ -32,6 +45,7 @@ class OngoingJourneyResumer @Inject constructor(
             .distinctUntilChanged()
             .collect { state ->
                 notifications.clearPaused()
+                notifications.clearAlerts()
                 verifyJob?.cancel()
                 verifyJob = null
                 when (state?.first) {
@@ -39,7 +53,11 @@ class OngoingJourneyResumer @Inject constructor(
                         OngoingJourneyService.start(context)
                     }
                     OngoingJourneyPhase.VERIFYING -> {
-                        VerifyOngoingJourneyJob.schedule(context, finishedAtEpochMillis = state.second)
+                        VerifyOngoingJourneyJob.schedule(
+                            context = context,
+                            finishedAtEpochMillis = state.second,
+                            delayMillis = VerifyOngoingJourneyJob.FALLBACK_DELAY_MILLIS,
+                        )
                         verifyJob = launch { tracker.verify() }
                     }
                     OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> {

@@ -1,6 +1,7 @@
 package com.proj.hslnav.feature.explore
 
 import androidx.compose.runtime.Immutable
+import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
@@ -60,6 +61,7 @@ data class ExploreUiState(
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
     val journeyTrails: List<JourneyTrail> = emptyList(),
+    val activeJourneyTrail: JourneyTrail? = null,
     val currentTerritoryName: String = DefaultTerritoryName,
     val progress: ExploreProgressUiModel = ExploreProgressUiModel(),
     val discoveredLocationIds: Set<String> = emptySet(),
@@ -68,10 +70,16 @@ data class ExploreUiState(
         nearbyTransitState = nearbyTransitState,
         selectedModeFilter = selectedModeFilter,
     ),
+    val ongoingJourney: OngoingJourney? = null,
+    val startJourneyError: Boolean = false,
+    val preciseLocationNeededForStart: Boolean = false,
     val mapItems: List<TransitMapItem> = filteredItems.toGroupedExploreMapItems(
         discoveredLocationIds = discoveredLocationIds,
+        ongoingJourney = ongoingJourney,
     ),
 ) {
+    val isOngoingJourneyActive: Boolean = ongoingJourney != null
+
     val isCityPreview: Boolean = userPosition == null
 
     val isOfflineFallback: Boolean =

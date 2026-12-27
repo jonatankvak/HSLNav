@@ -95,7 +95,7 @@ private fun HslNavMapHudPreview() {
                 xpRewardLabel = "+50 XP",
                 modeTone = HslNavModeTone.Tram,
             )
-            HslNavLiveRecordingPill(elapsedText = "12:48")
+            HslNavLivePill(elapsedText = "12:48")
         }
     }
 }

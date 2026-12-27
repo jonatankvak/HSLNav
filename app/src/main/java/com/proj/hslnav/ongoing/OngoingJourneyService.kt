@@ -39,6 +39,8 @@ class OngoingJourneyService : Service() {
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
 
+    @Inject lateinit var foregroundState: AppForegroundState
+
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tracking: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -71,7 +73,10 @@ class OngoingJourneyService : Service() {
         try {
             holdWakeLock()
             updates = scope.launch {
-                repository.state.map { it.journeyOrNull }.filterNotNull().collect(notifications::update)
+                repository.state.map { it.journeyOrNull }.filterNotNull().collect { journey ->
+                    notifications.update(journey)
+                    notifications.syncAlerts(journey, foregroundState.isInForeground)
+                }
             }
             fallback = scope.launch {
                 val journey = repository.state
@@ -81,7 +86,7 @@ class OngoingJourneyService : Service() {
                 VerifyOngoingJourneyJob.schedule(
                     context = this@OngoingJourneyService,
                     finishedAtEpochMillis = journey?.finishedAtEpochMillis,
-                    delayMillis = FALLBACK_VERIFY_DELAY_MILLIS,
+                    delayMillis = VerifyOngoingJourneyJob.FALLBACK_DELAY_MILLIS,
                 )
             }
             tracker.run()
@@ -91,7 +96,9 @@ class OngoingJourneyService : Service() {
             releaseWakeLock()
             tracking = null
         }
-        val phase = repository.state.value.journeyOrNull?.phase
+        val journey = repository.state.value.journeyOrNull
+        notifications.syncAlerts(journey, foregroundState.isInForeground)
+        val phase = journey?.phase
         if (phase != OngoingJourneyPhase.VERIFYING) {
             VerifyOngoingJourneyJob.cancel(this)
         }
@@ -135,7 +142,6 @@ class OngoingJourneyService : Service() {
     companion object {
         internal const val ACTION_FINISH = "com.proj.hslnav.FINISH_JOURNEY"
         private const val MAX_WAKE_LOCK_MILLIS = 12 * 60 * 60_000L
-        private const val FALLBACK_VERIFY_DELAY_MILLIS = 60_000L
 
         /** Call it only while the app is on screen and may use the location. */
         fun start(context: Context): Boolean = try {

@@ -106,6 +106,12 @@ internal class OngoingJourneyWorld(
         test.runCurrent()
     }
 
+    /** What the background answer receiver does after process death. */
+    fun refreshLocalQuestions() {
+        test.backgroundScope.launch { tracker.refreshLocalQuestions() }
+        test.runCurrent()
+    }
+
     suspend fun start() {
         repository.start().getOrThrow()
         runAgain()

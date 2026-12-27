@@ -1,0 +1,256 @@
+package com.proj.hslnav.feature.explore
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.proj.hslnav.core.data.ongoing.OngoingJourney
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
+import com.proj.hslnav.core.data.ongoing.VehicleQuestion
+import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.RejectedRide
+import com.proj.hslnav.core.model.Ride
+import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStop
+import com.proj.hslnav.core.model.RideVehicle
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehiclePositionSource
+import com.proj.hslnav.core.model.VehicleTrip
+import com.proj.hslnav.core.model.VehicleTripStop
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ExploreOngoingJourneyScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private val stopA = VehicleTripStop(
+        TransitLocation(
+            "HSL:1",
+            "Lasipalatsi",
+            GeoPoint(60.17, 24.94),
+            TransitLocationKind.STOP,
+            setOf(TransitMode.TRAM),
+        ),
+        parentStation = null,
+    )
+    private val stopB = VehicleTripStop(
+        TransitLocation(
+            "HSL:2",
+            "Kauppatori",
+            GeoPoint(60.168, 24.952),
+            TransitLocationKind.STOP,
+            setOf(TransitMode.TRAM),
+        ),
+        parentStation = null,
+    )
+
+    @Test
+    fun ongoingTracking_showsLivePillVehicleStatusAndFinishCta() {
+        var finished = false
+        val vehicle = LiveVehicle(
+            id = LiveVehicleId(1, 401),
+            mode = TransitMode.TRAM,
+            routeId = "HSL:1004",
+            routeName = "4",
+            directionId = 0,
+            position = GeoPoint(60.17, 24.94),
+            positionSource = VehiclePositionSource.GPS,
+            positionAtEpochMillis = 10_000L,
+            currentStopId = stopA.location.id,
+            nextStopId = stopB.location.id,
+            trip = VehicleTrip("trip-4", LocalDate.of(2026, 12, 27), listOf(stopA, stopB)),
+        )
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        ongoingJourney = OngoingJourney(
+                            id = "live-1",
+                            startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
+                            finishedAtEpochMillis = null,
+                            phase = OngoingJourneyPhase.TRACKING,
+                            currentVehicle = vehicle,
+                            location = PlayerLocationStatus.AVAILABLE,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    onFinishJourney = { finished = true },
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("LIVE").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram 4, next stop Kauppatori").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.FinishJourneyButton)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(finished)
+    }
+
+    @Test
+    fun vehicleQuestionBanner_answersChoiceAndNotSure() {
+        val tram4Id = LiveVehicleId(1, 401)
+        val tram10Id = LiveVehicleId(1, 410)
+        val tram4 = Ride(
+            RideVehicle(tram4Id, TransitMode.TRAM, "HSL:1004", "4", 0, "t4", LocalDate.of(2026, 12, 27)),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        val tram10 = Ride(
+            RideVehicle(tram10Id, TransitMode.TRAM, "HSL:1010", "10", 0, "t10", LocalDate.of(2026, 12, 27)),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        val question = VehicleQuestion(1_000L, listOf(tram4, tram10))
+        val answers = mutableListOf<LiveVehicleId?>()
+
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        ongoingJourney = OngoingJourney(
+                            id = "live-1",
+                            startedAtEpochMillis = 1_000L,
+                            finishedAtEpochMillis = 60_000L,
+                            phase = OngoingJourneyPhase.ASKING,
+                            questions = listOf(question),
+                            location = PlayerLocationStatus.AVAILABLE,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    onAnswerVehicleQuestion = { _, id -> answers += id },
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Tram 4 or tram 10?").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram 4").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("Not sure").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(tram4Id, answers[0])
+        assertNull(answers[1])
+    }
+
+    @Test
+    fun endedWithNoRides_explainsReasonAndDismisses() {
+        var dismissed = false
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        ongoingJourney = OngoingJourney(
+                            id = "live-1",
+                            startedAtEpochMillis = 1_000L,
+                            finishedAtEpochMillis = 60_000L,
+                            phase = OngoingJourneyPhase.ENDED,
+                            rejected = listOf(
+                                RejectedRide(
+                                    vehicle = null,
+                                    reason = RideRejectionReason.NO_MATCHING_VEHICLE,
+                                    startedAtEpochMillis = 1_000L,
+                                    endedAtEpochMillis = 60_000L,
+                                ),
+                            ),
+                            acceptedJourneyId = null,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    onDismissEndedJourney = { dismissed = true },
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("No rides verified").assertIsDisplayed()
+        composeRule.onNodeWithText("• Moved without a matching HSL vehicle").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.DismissEndedJourneyButton)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(dismissed)
+    }
+
+    @Test
+    fun compactPhoneTrackingWithVehicleQuestion_keepsFinishCtaVisibleAndClickable() {
+        var finished = false
+        val tram4 = Ride(
+            RideVehicle(LiveVehicleId(1, 401), TransitMode.TRAM, "HSL:1004", "4", 0, "t4", LocalDate.of(2026, 12, 27)),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        val tram10 = Ride(
+            RideVehicle(
+                LiveVehicleId(1, 410),
+                TransitMode.TRAM,
+                "HSL:1010",
+                "10",
+                0,
+                "t10",
+                LocalDate.of(2026, 12, 27),
+            ),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        composeRule.setContent {
+            HslNavTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
+                    ExploreScreen(
+                        uiState = ExploreUiState(
+                            ongoingJourney = OngoingJourney(
+                                id = "live-1",
+                                startedAtEpochMillis = System.currentTimeMillis() - 30_000L,
+                                finishedAtEpochMillis = null,
+                                phase = OngoingJourneyPhase.TRACKING,
+                                questions = listOf(VehicleQuestion(1_000L, listOf(tram4, tram10))),
+                                location = PlayerLocationStatus.AVAILABLE,
+                            ),
+                        ),
+                        onSelectModeFilter = {},
+                        onSelectStop = {},
+                        onRecenterMap = {},
+                        onRetry = {},
+                        onStartJourney = {},
+                        onFinishJourney = { finished = true },
+                        mapContent = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Tram 4 or tram 10?").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.FinishJourneyButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(finished)
+    }
+}

@@ -8,11 +8,15 @@ import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -32,9 +36,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavChallengeCard
+import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavMotion
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
+import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.core.model.Journey
@@ -84,6 +90,7 @@ internal fun JourneyRevealRoute(
             rewards = state.rewards,
             onBackToMap = onBackToMap,
             modifier = modifier,
+            droppedRideNotes = state.droppedRideNotes,
         )
     }
 }
@@ -95,6 +102,7 @@ internal fun JourneyRevealScreen(
     onBackToMap: () -> Unit,
     modifier: Modifier = Modifier,
     reducedMotion: Boolean = rememberReducedMotionEnabled(),
+    droppedRideNotes: List<String> = emptyList(),
 ) {
     val haptic = LocalHapticFeedback.current
     var beat by remember(journey.id) { mutableStateOf(RevealBeat.Path) }
@@ -171,6 +179,39 @@ internal fun JourneyRevealScreen(
                         xpRewardLabel = "+${challenge.xpReward} XP",
                     )
                 }
+            }
+            if (droppedRideNotes.isNotEmpty()) {
+                RevealSection(isRevealed(RevealBeat.Challenge), isFinished) {
+                    DroppedRidesNotice(notes = droppedRideNotes)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DroppedRidesNotice(
+    notes: List<String>,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    HslNavSurfaceCard(
+        modifier = modifier.fillMaxWidth(),
+        containerColor = colors.surfaceSubtle,
+        borderColor = colors.hairline,
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+            Text(
+                text = "Not everything counted",
+                style = MaterialTheme.typography.titleMedium,
+                color = colors.inkPrimary,
+            )
+            notes.forEach { note ->
+                Text(
+                    text = "• $note",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                )
             }
         }
     }

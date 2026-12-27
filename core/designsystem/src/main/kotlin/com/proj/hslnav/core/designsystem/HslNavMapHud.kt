@@ -246,14 +246,14 @@ fun HslNavRecenterFab(
 }
 
 /**
- * Pulsing Live Coral recording indicator (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion and
+ * Pulsing Live Coral status indicator (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion and
  * defers infinite animation reads to `graphicsLayer` so the pill avoids per-frame recomposition.
  */
 @Composable
-fun HslNavLiveRecordingPill(
-    elapsedText: String,
+fun HslNavLivePill(
     modifier: Modifier = Modifier,
-    label: String = "RECORDING",
+    elapsedText: String? = null,
+    label: String = "LIVE",
     pulsing: Boolean = true,
 ) {
     val colors = HslNavTheme.colors
@@ -275,10 +275,12 @@ fun HslNavLiveRecordingPill(
     } else {
         remember { mutableFloatStateOf(1f) }
     }
+    val text = if (elapsedText.isNullOrBlank()) label else "$label · $elapsedText"
+    val description = if (elapsedText.isNullOrBlank()) label else "$label, $elapsedText"
 
     HslNavMapOverlayPill(
         modifier = modifier.semantics(mergeDescendants = true) {
-            contentDescription = "$label, $elapsedText"
+            contentDescription = description
         },
         containerColor = colors.liveSoft,
         contentColor = colors.liveOnSoft,
@@ -305,7 +307,7 @@ fun HslNavLiveRecordingPill(
             )
         }
         HslNavTabularText(
-            text = "$label · $elapsedText",
+            text = text,
             style = MaterialTheme.typography.labelSmall,
             color = colors.liveOnSoft,
             maxLines = 1,

@@ -370,6 +370,26 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun refreshLocalQuestionsRecoversAskingAndAcceptsAnswerAfterProcessDeath() = runTest {
+        val world = undecidedWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+
+        world.killApp()
+        world.isOnline = false
+        world.openApp(isTracking = false)
+        world.refreshLocalQuestions()
+
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        val question = checkNotNull(world.journey).questions.single()
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+        world.repository.answer(question, chosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
+    }
+
+    @Test
     fun lookAgainFlushesNewlyFetchedTripsEvenWhenNeverOffline() = runTest {
         var knowsTrip = false
         val world = OngoingJourneyWorld(

@@ -49,7 +49,7 @@ class JourneyScreensTest {
             }
         }
 
-        composeRule.onNodeWithText("Live GPS: not available yet").performScrollTo().assertHasNoClickAction()
+        composeRule.onNodeWithText("Real transit journeys start on Explore").performScrollTo().assertHasNoClickAction()
         composeRule.onNodeWithText(ferryJourney.title).performScrollTo().performClick()
         assertEquals(ferryJourney.id, startedId)
     }
@@ -113,6 +113,26 @@ class JourneyScreensTest {
         showReveal(reducedMotion = true)
 
         composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+    }
+
+    @Test
+    fun reveal_showsDroppedRideNotesWhenProvided() {
+        composeRule.setContent {
+            HslNavTheme {
+                JourneyRevealScreen(
+                    journey = journey,
+                    rewards = rewards,
+                    onBackToMap = {},
+                    reducedMotion = true,
+                    droppedRideNotes = listOf("Bus 550 · Offline stretch could not be confirmed"),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Not everything counted").performScrollTo().assertExists()
+        composeRule.onNodeWithText(
+            "• Bus 550 · Offline stretch could not be confirmed",
+        ).performScrollTo().assertExists()
     }
 
     /** Stops the clock after the first frame, before the reveal has had time to play. */

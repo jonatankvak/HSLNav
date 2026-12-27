@@ -27,16 +27,34 @@ sealed interface JourneyRevealUiState {
 
     data object Error : JourneyRevealUiState
 
-    data class Content(val journey: Journey, val rewards: JourneyRewardSummary) : JourneyRevealUiState
+    data class Content(
+        val journey: Journey,
+        val rewards: JourneyRewardSummary,
+        val droppedRideNotes: List<String> = emptyList(),
+    ) : JourneyRevealUiState
 }
 
 @HiltViewModel
 class JourneyRevealViewModel internal constructor(
     journeyIdProvider: () -> String,
+    droppedRideNotesProvider: () -> List<String>,
     journeyRepository: JourneyRepository,
     progressionRepository: ProgressionRepository,
     computation: CoroutineDispatcher,
 ) : ViewModel() {
+    internal constructor(
+        journeyIdProvider: () -> String,
+        journeyRepository: JourneyRepository,
+        progressionRepository: ProgressionRepository,
+        computation: CoroutineDispatcher,
+    ) : this(
+        journeyIdProvider = journeyIdProvider,
+        droppedRideNotesProvider = { emptyList() },
+        journeyRepository = journeyRepository,
+        progressionRepository = progressionRepository,
+        computation = computation,
+    )
+
     @Inject
     constructor(
         savedStateHandle: SavedStateHandle,
@@ -44,6 +62,7 @@ class JourneyRevealViewModel internal constructor(
         progressionRepository: ProgressionRepository,
     ) : this(
         journeyIdProvider = { savedStateHandle.toRoute<JourneyRevealDestination>().journeyId },
+        droppedRideNotesProvider = { savedStateHandle.toRoute<JourneyRevealDestination>().droppedRideNotes },
         journeyRepository = journeyRepository,
         progressionRepository = progressionRepository,
         computation = Dispatchers.Default,
@@ -51,8 +70,15 @@ class JourneyRevealViewModel internal constructor(
 
     val uiState: StateFlow<JourneyRevealUiState> = flow<JourneyRevealUiState> {
         val journeyId = journeyIdProvider()
+        val droppedNotes = droppedRideNotesProvider()
         val journey = checkNotNull(journeyRepository.getJourneyById(journeyId)) { "Journey is not saved." }
-        emit(JourneyRevealUiState.Content(journey, progressionRepository.summarizeJourneyRewards(journey)))
+        emit(
+            JourneyRevealUiState.Content(
+                journey = journey,
+                rewards = progressionRepository.summarizeJourneyRewards(journey),
+                droppedRideNotes = droppedNotes,
+            ),
+        )
     }.catch { error ->
         logger.log(Level.WARNING, "Could not load journey rewards", error)
         emit(JourneyRevealUiState.Error)

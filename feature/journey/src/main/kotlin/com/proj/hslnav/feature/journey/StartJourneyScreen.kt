@@ -45,7 +45,7 @@ internal fun StartJourneyScreen(
     JourneyScreenLayout(modifier = modifier) {
         Row(verticalAlignment = Alignment.Top) {
             JourneyScreenHeader(
-                title = "Start journey",
+                title = "Simulated journeys",
                 subtitle = "Pick a simulated journey. It plays back in about 12 seconds.",
                 modifier = Modifier.weight(1f),
             )
@@ -63,7 +63,7 @@ internal fun StartJourneyScreen(
                 onClick = { onStartSimulatedJourney(journey.id) },
             )
         }
-        LiveGpsCard()
+        LiveJourneyHintCard()
     }
 }
 
@@ -104,19 +104,19 @@ private fun SimulatedJourneyCard(
 }
 
 @Composable
-private fun LiveGpsCard(modifier: Modifier = Modifier) {
+private fun LiveJourneyHintCard(modifier: Modifier = Modifier) {
     HslNavSurfaceCard(
         modifier = modifier.fillMaxWidth(),
         containerColor = HslNavTheme.colors.surfaceSubtle,
         borderColor = HslNavTheme.colors.hairline,
     ) {
         Text(
-            text = "Live GPS: not available yet",
+            text = "Real transit journeys start on Explore",
             style = MaterialTheme.typography.titleMedium,
             color = HslNavTheme.colors.inkPrimary,
         )
         Text(
-            text = "Recording a real journey will come in a later version.",
+            text = "Tap Start journey on the Explore map to record a live HSL journey.",
             style = MaterialTheme.typography.bodySmall,
             color = HslNavTheme.colors.inkSecondary,
         )

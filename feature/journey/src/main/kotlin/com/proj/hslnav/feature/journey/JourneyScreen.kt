@@ -40,7 +40,7 @@ import com.proj.hslnav.core.designsystem.HslNavCheckbox
 import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavListRow
-import com.proj.hslnav.core.designsystem.HslNavLiveRecordingPill
+import com.proj.hslnav.core.designsystem.HslNavLivePill
 import com.proj.hslnav.core.designsystem.HslNavMotion
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
@@ -144,7 +144,7 @@ internal fun JourneyInProgressScreen(
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HslNavLiveRecordingPill(elapsedText = "Simulated")
+                HslNavLivePill(elapsedText = "Simulated")
                 TransitModePill(mode = journey.mode)
             }
             Spacer(modifier = Modifier.height(HslNavDimens.Space16))
