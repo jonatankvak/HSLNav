@@ -64,10 +64,11 @@ class JourneyDetailScreenTest {
     fun namesAndTimesAreNotCutOffWithLargeText() {
         val detail = JourneyHistoryEntry(sampleLiveTramJourney(), xpEarned = 65).toDetail()
         val ride = JourneyDetailRide(null, null, "Lasipalatsi", "Rautatientori", 0L, 60 * 60_000L)
-        val stop = JourneyDetailStop("Helsingin yliopiston metroasema", 0L)
-        showScreen(detail.copy(rides = listOf(ride), stops = listOf(stop)), fontScale = 2f)
+        val stop = JourneyDetailStop("Kulosaaren metroasema, pohjoinen sisäänkäynti", 0L)
+        val metro = ride.copy(TransitMode.METRO, "M1", "Rautatientorin metroasema", "Helsingin yliopiston metroasema")
+        showScreen(detail.copy(rides = listOf(ride, metro), stops = listOf(stop)), fontScale = 2f)
 
-        listOf("Vehicle not known", stop.name).forEach { text ->
+        listOf("Vehicle not known", metro.toName, stop.name).forEach { text ->
             composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = true))
             val layouts = mutableListOf<TextLayoutResult>()
             composeRule.onNodeWithText(text, substring = true, useUnmergedTree = true)

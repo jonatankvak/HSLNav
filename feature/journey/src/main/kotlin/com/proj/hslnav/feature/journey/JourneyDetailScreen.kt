@@ -119,9 +119,9 @@ private fun JourneyDetailMap(journey: JourneyDetailUiState.Content, modifier: Mo
         .asPaddingValues()
     val direction = LocalLayoutDirection.current
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // The close button must not cover the journey. A wide map has more room beside the button.
-        val isWide = maxWidth > maxHeight
-        val besideButton = if (isWide) CloseButtonSpace else 0.dp
+        // The close button must not cover the journey. A low map has more room beside the button.
+        val isLow = maxWidth > maxHeight * LOW_MAP_RATIO
+        val besideButton = if (isLow) CloseButtonSpace else 0.dp
         val isLeftToRight = direction == LayoutDirection.Ltr
         JourneyMap(
             trail = journey.trail,
@@ -130,11 +130,11 @@ private fun JourneyDetailMap(journey: JourneyDetailUiState.Content, modifier: Mo
                 left = insets.calculateLeftPadding(direction) + HslNavDimens.Space24 +
                     if (isLeftToRight) besideButton else 0.dp,
                 top = insets.calculateTopPadding() + HslNavDimens.Space24 +
-                    if (isWide) 0.dp else CloseButtonSpace,
+                    if (isLow) 0.dp else CloseButtonSpace,
                 right = insets.calculateRightPadding(direction) + HslNavDimens.Space24 +
                     if (isLeftToRight) 0.dp else besideButton,
-                // A wide map is low, and the credits cover only one corner of it.
-                bottom = HslNavDimens.Space24 + if (isWide) 0.dp else MapCreditsSpace,
+                // A low map has no room to spare, and the credits cover only one corner of it.
+                bottom = HslNavDimens.Space24 + if (isLow) 0.dp else MapCreditsSpace,
             ),
             modifier = Modifier
                 .fillMaxSize()
@@ -252,7 +252,10 @@ internal fun journeyDuration(millis: Long): String {
 private const val MapWeight = 0.45f
 
 /** Large text needs the room, because names and times are shown nowhere else. */
-private const val RowMaxLines = 3
+private const val RowMaxLines = 5
+
+/** In portrait the map is about square. */
+private const val LOW_MAP_RATIO = 1.5f
 
 /** What the close button takes up beyond the usual space around the journey. */
 private val CloseButtonSpace = HslNavDimens.MinTouchTarget + HslNavDimens.TactileLip
