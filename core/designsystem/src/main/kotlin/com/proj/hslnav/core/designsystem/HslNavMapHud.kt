@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -214,6 +215,22 @@ fun HslNavRecenterFab(
     modifier: Modifier = Modifier,
     contentDescription: String = "Recenter map",
 ) {
+    HslNavMapIconButton(
+        icon = HslNavIcons.Recenter,
+        contentDescription = contentDescription,
+        onClick = onClick,
+        modifier = modifier,
+    )
+}
+
+/** `48.dp × 48.dp` tactile square-rounded button that floats over a map. */
+@Composable
+fun HslNavMapIconButton(
+    icon: ImageVector,
+    contentDescription: String,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
     val colors = HslNavTheme.colors
     val shape = RoundedCornerShape(HslNavDimens.RadiusButton)
 
@@ -236,7 +253,7 @@ fun HslNavRecenterFab(
     ) {
         Box(contentAlignment = Alignment.Center) {
             Icon(
-                imageVector = HslNavIcons.Recenter,
+                imageVector = icon,
                 contentDescription = contentDescription,
                 modifier = Modifier.size(22.dp),
                 tint = colors.inkPrimary,

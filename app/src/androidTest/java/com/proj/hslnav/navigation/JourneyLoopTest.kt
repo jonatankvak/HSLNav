@@ -8,6 +8,7 @@ import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -105,7 +106,10 @@ class JourneyLoopTest {
 
         openTab("Journeys")
         waitForText("1 accepted journey")
-        composeRule.onNodeWithText("Kauppatori to Suomenlinna").assertIsDisplayed()
+        composeRule.onNodeWithText("Kauppatori to Suomenlinna").assertIsDisplayed().performClick()
+        waitForText("2 stops")
+        composeRule.onNodeWithContentDescription("Close").performClick()
+        waitForText("1 accepted journey")
 
         openTab("Profile")
         waitForText("Reset all progress")

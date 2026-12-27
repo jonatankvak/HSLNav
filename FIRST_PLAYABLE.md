@@ -80,7 +80,7 @@ It shows:
 
 ### Journeys
 
-The history of accepted journeys, newest first, and a way to start another one.
+The history of accepted journeys, newest first, and a way to start another one. Opening a journey shows its path on a map, its rides and stops with times, and the XP it earned. Explore does not draw past journeys.
 
 ## Initial progression rules
 

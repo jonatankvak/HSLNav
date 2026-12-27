@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.location.LocationRepository
@@ -15,7 +14,6 @@ import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -60,12 +58,11 @@ class ExploreViewModelStreamLifecycleTest {
     @Test
     fun resubscribingAfterStopTimeout_keepsLiveProgressUntilRepositoriesEmitAgain() = runTest(testDispatcher) {
         val progressionRepository = OneShotProgressionRepository { awaitCancellation() }
-        val viewModel = createViewModel(progressionRepository, OneShotJourneyRepository { awaitCancellation() })
+        val viewModel = createViewModel(progressionRepository)
         val firstVisit = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
         val beforeLeaving = viewModel.uiState.value
         assertEquals(liveProgression.totalXp, beforeLeaving.progress.totalXp)
-        assertEquals(1, beforeLeaving.journeyTrails.size)
 
         firstVisit.cancel()
         advanceTimeBy(6_000)
@@ -87,7 +84,6 @@ class ExploreViewModelStreamLifecycleTest {
         )
         val viewModel = createViewModel(
             OneShotProgressionRepository { awaitCancellation() },
-            OneShotJourneyRepository { awaitCancellation() },
             locationRepository,
         )
         val firstVisit = launch { viewModel.uiState.collect {} }
@@ -110,7 +106,6 @@ class ExploreViewModelStreamLifecycleTest {
     fun repositoryStreamFailure_keepsLastProgressAndNearbyStops() = runTest(testDispatcher) {
         val viewModel = createViewModel(
             OneShotProgressionRepository { error("database unavailable") },
-            OneShotJourneyRepository { error("database unavailable") },
         )
         backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -118,18 +113,15 @@ class ExploreViewModelStreamLifecycleTest {
         val state = viewModel.uiState.value
         assertEquals(NearbyTransitUiState.Empty, state.nearbyTransitState)
         assertEquals(liveProgression.totalXp, state.progress.totalXp)
-        assertEquals(1, state.journeyTrails.size)
     }
 
     private fun createViewModel(
         progressionRepository: ProgressionRepository,
-        journeyRepository: JourneyRepository,
         locationRepository: LocationRepository = FakeLocationRepository(),
     ) = ExploreViewModel(
         nearbyTransitRepository = FakeNearbyTransitRepository(),
         territoryRepository = FakeTerritoryRepository(),
         progressionRepository = progressionRepository,
-        journeyRepository = journeyRepository,
         modeStopCatalogRepository = FakeModeStopCatalogRepository(),
         locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(FakeTerritoryRepository()),
@@ -184,15 +176,4 @@ private class OneShotProgressionRepository(
 
     override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary =
         error("Not used by ExploreViewModel")
-}
-
-private class OneShotJourneyRepository(
-    private val afterwards: suspend () -> Unit,
-) : JourneyRepository by FakeJourneyRepository() {
-    private var subscriptions = 0
-
-    override fun observeJourneys(): Flow<List<Journey>> = flow {
-        if (subscriptions++ == 0) emit(listOf(savedJourney))
-        afterwards()
-    }
 }

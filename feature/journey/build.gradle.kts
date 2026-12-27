@@ -5,3 +5,7 @@ plugins {
 android {
     namespace = "com.proj.hslnav.feature.journey"
 }
+
+dependencies {
+    implementation(project(":core:maps"))
+}

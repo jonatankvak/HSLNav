@@ -233,13 +233,14 @@ fun HslNavHairlineDivider(
 
 /**
  * Quiet full-width list row separated by `1.dp` hairline dividers (never nested bordered cards).
- * Titles and subtitles are single-line and ellipsized since Helsinki stop names can be long.
+ * Titles and subtitles are ellipsized after [maxLines], since Helsinki stop names can be long.
  */
 @Composable
 fun HslNavListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    maxLines: Int = 1,
     selected: Boolean? = null,
     muted: Boolean = false,
     showTopDivider: Boolean = false,
@@ -291,7 +292,7 @@ fun HslNavListRow(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = if (muted) colors.inkMuted else colors.inkPrimary,
-                        maxLines = 1,
+                        maxLines = maxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (subtitle != null) {
@@ -301,7 +302,7 @@ fun HslNavListRow(
                                 fontWeight = FontWeight.Normal,
                             ),
                             color = colors.inkMuted,
-                            maxLines = 1,
+                            maxLines = maxLines,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

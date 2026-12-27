@@ -145,8 +145,8 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     5. **Bus** (`#006CB5`)
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
 - **Journey Trails (Recorded Paths)**:
-  - Show the recorded path of accepted journeys. They are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
-  - Drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because simulated and older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
+  - Explore shows only the path of the ongoing journey, with a `live` (`#D93829`) core line. Paths of accepted journeys are shown one at a time in Journey Details (§7.5), so they never pile up on the map. Trails are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
+  - In Journey Details, drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because simulated and older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
 - **User Location Puck**:
   - Solid `borderStrong` + bright `action` / `modeBus` beacon core with a crisp white halo and a soft expanding radar pulse ring.
 
@@ -198,7 +198,7 @@ Sound effects are **off / deferred** for First Playable so HSLNav remains polite
 Each screen in the First Playable loop carries a deliberate emotional energy level:
 
 ### 7.1 Explore (Default Screen — *Inviting & Alive*)
-- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map with territory contrast, HSL-colored discovered pins, recorded journey trails, hollow undiscovered rings, and gentle glint on nearby undiscovered targets.
+- **Canvas**: Edge-to-edge OpenFreeMap `liberty` map with territory contrast, HSL-colored discovered pins, the ongoing journey's trail, hollow undiscovered rings, and gentle glint on nearby undiscovered targets.
 - **Top HUD** (respecting status bar insets):
   - Compact **Level & XP Pill** (`reward` Gold badge + `LV X` + mini progress bar + ink border; taps through to Profile).
   - Horizontally scrollable **HSL Mode Filter Chips** (`All`, `Metro`, `Tram`, `Bus`, `Rail`, `Ferry`) — inactive chips are crisp `surface` with ink border; active chip fills with that mode's HSL color + tactile lip.
@@ -238,6 +238,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 
 ### 7.5 Journeys (*Journey History*)
 - Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because simulated and older journeys do not record which mode was ridden.
+- Tapping a row opens **Journey Details**: an edge-to-edge map with the journey's trail and stops, zoomed to fit, above a scrollable list with the date, duration, XP earned, rides with their mode pill and times, and every stop with its time. Journeys without saved rides leave out the rides section.
 - **Start journey** CTA that always stays on screen.
 
 ---

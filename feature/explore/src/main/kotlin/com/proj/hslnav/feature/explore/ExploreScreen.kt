@@ -151,7 +151,6 @@ fun ExploreScreen(
             userPosition = state.userPosition,
             recenterRequest = state.recenterRequest,
             territories = state.territories,
-            journeyTrails = state.journeyTrails,
             activeJourneyTrail = state.activeJourneyTrail,
             onItemClick = onSelectStop,
             modifier = Modifier.fillMaxSize(),

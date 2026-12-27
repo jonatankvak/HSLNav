@@ -6,7 +6,6 @@ import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.maps.TransitMapItem
-import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.Territory
@@ -62,21 +61,8 @@ internal fun OngoingJourney?.toActiveJourneyTrail(): JourneyTrail? =
         JourneyTrail(
             id = "ongoing-${journey.id}",
             points = journey.path.map(JourneyPathPoint::position),
-            isActive = true,
         )
     }
-
-internal fun List<Journey>.toExploreJourneyTrails(): List<JourneyTrail> = mapNotNull { journey ->
-    if (journey.path.size < 2) {
-        null
-    } else {
-        JourneyTrail(
-            id = journey.id,
-            points = journey.path.map(JourneyPathPoint::position),
-            isActive = false,
-        )
-    }
-}
 
 internal fun TerritoryProgress.toExploreTerritoryOverlay(): TerritoryOverlay = TerritoryOverlay(
     id = territory.id,

@@ -41,6 +41,7 @@ import java.time.format.FormatStyle
 @Composable
 internal fun JourneyHistoryRoute(
     onStartJourney: () -> Unit,
+    onOpenJourney: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: JourneyHistoryViewModel = hiltViewModel(),
 ) {
@@ -48,6 +49,7 @@ internal fun JourneyHistoryRoute(
     JourneyHistoryScreen(
         uiState = uiState,
         onStartJourney = onStartJourney,
+        onOpenJourney = onOpenJourney,
         onRetry = viewModel::onRetry,
         modifier = modifier,
     )
@@ -57,6 +59,7 @@ internal fun JourneyHistoryRoute(
 internal fun JourneyHistoryScreen(
     uiState: JourneyHistoryUiState,
     onStartJourney: () -> Unit,
+    onOpenJourney: (String) -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
 ) {
@@ -122,6 +125,7 @@ internal fun JourneyHistoryScreen(
                     JourneyHistoryRow(
                         entry = entry,
                         dateTimeFormatter = dateTimeFormatter,
+                        onClick = { onOpenJourney(entry.journey.id) },
                     )
                 }
             }
@@ -141,6 +145,7 @@ internal fun JourneyHistoryScreen(
 private fun JourneyHistoryRow(
     entry: JourneyHistoryEntry,
     dateTimeFormatter: DateTimeFormatter,
+    onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val stopCount = entry.journey.visitedStops.size
@@ -153,6 +158,7 @@ private fun JourneyHistoryRow(
         subtitle = "$formattedDate · $stops",
         showBottomDivider = true,
         trailing = { HslNavXpPill(text = "+${entry.xpEarned} XP") },
+        onClick = onClick,
         modifier = modifier.semantics(mergeDescendants = true) {},
     )
 }
