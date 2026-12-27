@@ -11,6 +11,9 @@ internal object RideLimits {
     const val MAX_ACCURACY_METERS = 100f
     const val MAX_ACCURACY_ALLOWANCE_METERS = 50
 
+    /** Stale Wi-Fi and cell locations in tunnels claim 40 to 100 meters, but can be kilometers off. */
+    const val MAX_TRUSTED_ACCURACY_METERS = 30f
+
     /** Vehicles report about once a second. Longer gaps are not bridged with a guessed position. */
     const val MAX_SIGHTING_GAP_MILLIS = 20_000L
     const val MAX_SIGHTING_AGE_MILLIS = 10_000L
@@ -90,6 +93,9 @@ internal object RideLimits {
     /** Moving this far along the line within this time means walking past the station. */
     const val PASSING_MILLIS = 60_000L
     const val PASSING_METERS = 50
+
+    /** Faster than any Metro train, so the phone was wrong about one of the two places. */
+    const val MAX_METRO_SPEED = 25.0
 
     const val SAME_TIME_MILLIS = 30_000L
 

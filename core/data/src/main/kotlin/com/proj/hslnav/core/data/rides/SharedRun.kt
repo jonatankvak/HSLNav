@@ -10,11 +10,13 @@ internal enum class Contact { TOGETHER, APART, UNKNOWN }
  * @property fixes the ones taken next to the vehicle.
  * @property separatedAt the first fix away from the vehicle, or null when no separation was seen.
  * @property haltedTogether false when the player kept moving while the vehicle stood still, like a cyclist.
+ * @property parts the runs this one was joined from, in case together they turn out not to be a **Ride**.
  */
 internal class SharedRun(
     val fixes: List<PlayerFix>,
     val separatedAt: PlayerFix?,
     private val haltedTogether: (List<PlayerFix>) -> Boolean,
+    val parts: List<SharedRun> = emptyList(),
 ) {
     val first: PlayerFix get() = fixes.first()
     val last: PlayerFix get() = fixes.last()
@@ -30,6 +32,13 @@ internal class SharedRun(
     val mayHaveMovedTogether: Boolean by lazy { staysWithVehicle && !fixes.reachRideSpeed() }
 
     fun joinedWith(next: SharedRun) = SharedRun(fixes + next.fixes, next.separatedAt, haltedTogether)
+
+    fun joinedKeepingParts(next: SharedRun) = SharedRun(
+        fixes = fixes + next.fixes,
+        separatedAt = next.separatedAt,
+        haltedTogether = haltedTogether,
+        parts = listOf(this) + next.parts.ifEmpty { listOf(next) },
+    )
 
     /** False when the vehicle or the player could not be seen around the time they separated. */
     val sawSeparation: Boolean
@@ -56,7 +65,7 @@ internal fun VehicleTrack.sharedRuns(fixes: List<PlayerFix>): List<SharedRun> {
         }
     }
     if (together.isNotEmpty()) runs += SharedRun(together, separatedAt = null, ::haltedWith)
-    return runs.joinAcrossStrayFixes()
+    return runs.joinAcrossStrayFixes().joinWhereStillOnTrain(this, fixes)
 }
 
 /** Most halts have to match, because a player can hurry to the door or to the next vehicle. */
