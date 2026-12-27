@@ -2,6 +2,11 @@ package com.proj.hslnav.core.data.ongoing
 
 import android.util.Log
 import com.proj.hslnav.core.data.journey.JourneyRepository
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecordingEvent
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
+import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
+import com.proj.hslnav.core.data.recording.toRecordedEvent
 import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -37,6 +42,7 @@ internal class OngoingJourneyVerifier internal constructor(
     private val liveVehicles: LiveVehicleRepository,
     private val clock: OngoingJourneyClock,
     private val dispatcher: CoroutineDispatcher,
+    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) {
     @Inject
     constructor(
@@ -44,7 +50,8 @@ internal class OngoingJourneyVerifier internal constructor(
         journeys: JourneyRepository,
         liveVehicles: LiveVehicleRepository,
         clock: OngoingJourneyClock,
-    ) : this(session, journeys, liveVehicles, clock, Dispatchers.Default)
+        fieldRecorder: FieldRecorder,
+    ) : this(session, journeys, liveVehicles, clock, Dispatchers.Default, fieldRecorder)
 
     // The location layer already drops fake locations where they are not allowed.
     private val matcher = RideMatcher(acceptsFakeLocations = false)
@@ -54,13 +61,41 @@ internal class OngoingJourneyVerifier internal constructor(
      * Returns null when there is nothing to match or matching failed.
      */
     suspend fun match(): RideMatches? {
-        val rideLog = session.edit { log -> log.toRideLog(clock.nowMillis()) } ?: return null
+        val snapshot = session.edit { log ->
+            Triple(log.id, session.phase?.name ?: "UNKNOWN", log.toRideLog(clock.nowMillis()))
+        } ?: return null
+        val (journeyId, phaseName, rideLog) = snapshot
         return withContext(dispatcher) {
+            val startedAt = System.nanoTime()
             try {
-                matcher.match(rideLog)
+                matcher.match(rideLog).also { matches ->
+                    val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
+                    fieldRecorder.record(
+                        matches.toRecordedEvent(
+                            ts = clock.nowMillis(),
+                            journeyId = journeyId,
+                            phase = phaseName,
+                            fixCount = rideLog.fixes.size,
+                            sightingCount = rideLog.vehicleSightings.size,
+                            offlinePeriodCount = rideLog.offlinePeriods.size,
+                            elapsedMs = elapsedMs,
+                        ),
+                        flushImmediately = matches.rides.isNotEmpty() || matches.rejected.isNotEmpty(),
+                    )
+                }
             } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
                 // A bug in matching must not stop the recording. The log can be matched again later.
                 Log.e("OngoingJourney", "Matching failed", failure)
+                fieldRecorder.record(
+                    FieldRecordingEvent.OngoingEvent(
+                        ts = clock.nowMillis(),
+                        journeyId = journeyId,
+                        action = "match_failed",
+                        phase = phaseName,
+                        detail = sanitizeDiagnosticDetail("${failure.javaClass.simpleName}: ${failure.message}"),
+                    ),
+                    flushImmediately = true,
+                )
                 null
             }
         }
@@ -92,6 +127,16 @@ internal class OngoingJourneyVerifier internal constructor(
         val questions = rides.filter { it.status == RideStatus.VERIFIED }.questions()
         if (questions.isNotEmpty() && !isHoldOver(log)) {
             update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = questions) }
+            fieldRecorder.record(
+                FieldRecordingEvent.OngoingEvent(
+                    ts = clock.nowMillis(),
+                    journeyId = log.id,
+                    action = "asking",
+                    phase = OngoingJourneyPhase.ASKING.name,
+                    detail = "questions=${questions.size}",
+                ),
+                flushImmediately = true,
+            )
             return@edit
         }
         val journey = log.toAcceptedJourney(rides, clock.nowMillis())
@@ -100,7 +145,23 @@ internal class OngoingJourneyVerifier internal constructor(
             journeys.getJourneyById(journey.id) != null ||
             journeys.saveAcceptedJourney(journey).isSuccess
         val unconfirmed = rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
-        if (isSaved) end(OngoingJourneyOutcome(journey?.id, matches.rejected + unconfirmed))
+        if (isSaved) {
+            end(OngoingJourneyOutcome(journey?.id, matches.rejected + unconfirmed))
+            fieldRecorder.record(
+                FieldRecordingEvent.OngoingEvent(
+                    ts = clock.nowMillis(),
+                    journeyId = log.id,
+                    action = if (journey != null) "accepted" else "ended_no_rides",
+                    phase = OngoingJourneyPhase.ENDED.name,
+                    detail = if (journey != null) {
+                        "acceptedId=${journey.id},stops=${journey.visitedStops.size},rides=${journey.rides.size}"
+                    } else {
+                        "rejected=${(matches.rejected + unconfirmed).size}"
+                    },
+                ),
+                flushImmediately = true,
+            )
+        }
     }
 
     private suspend fun isHoldOver(): Boolean = session.edit { log -> isHoldOver(log) } == true

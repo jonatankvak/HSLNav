@@ -1,6 +1,10 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecordingEvent
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
+import com.proj.hslnav.core.data.recording.diagnosticSummary
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -32,18 +36,21 @@ class DefaultNearbyTransitRepository internal constructor(
     private val remoteSource: NearbyTransitRemoteSource,
     private val apiCache: NearbyTransitApiCache,
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
-    private val clockMillis: () -> Long,
+    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : NearbyTransitRepository {
     @Inject
     constructor(
         remoteSource: NearbyTransitRemoteSource,
         apiCache: NearbyTransitApiCache,
         bundledAssetSource: BundledNearbyTransitAssetSource,
+        fieldRecorder: FieldRecorder,
     ) : this(
         remoteSource = remoteSource,
         apiCache = apiCache,
         bundledAssetSource = bundledAssetSource,
         clockMillis = System::currentTimeMillis,
+        fieldRecorder = fieldRecorder,
     )
 
     override suspend fun getNearbyTransit(
@@ -65,7 +72,9 @@ class DefaultNearbyTransitRepository internal constructor(
         )
 
         return if (!forceRefresh && cachedBucket != null && cachedBucket.isFreshAt(now)) {
-            Result.success(cachedBucket.toDomain())
+            val domain = cachedBucket.toDomain()
+            recordRequest("cache_fresh", radiusMeters, domain.items.size, cause = null)
+            Result.success(domain)
         } else {
             fetchFromRemoteOrFallback(
                 bucket = bucket,
@@ -103,17 +112,18 @@ class DefaultNearbyTransitRepository internal constructor(
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
             )
         }
+        recordRequest("remote_ok", radiusMeters, domainData.items.size, cause = null)
         Result.success(domainData)
     } catch (error: CancellationException) {
         throw error
-    } catch (_: NetworkFailure.Configuration) {
-        Result.success(
-            bundledAssetSource.getNearbyTransit(
-                latitude = bucket.snappedLatitude,
-                longitude = bucket.snappedLongitude,
-                radiusMeters = radiusMeters,
-            ),
+    } catch (error: NetworkFailure.Configuration) {
+        val bundled = bundledAssetSource.getNearbyTransit(
+            latitude = bucket.snappedLatitude,
+            longitude = bucket.snappedLongitude,
+            radiusMeters = radiusMeters,
         )
+        recordRequest("fallback_bundled", radiusMeters, bundled.items.size, cause = error.diagnosticSummary())
+        Result.success(bundled)
     } catch (error: NetworkFailure) {
         resolveNetworkFailure(
             error = error,
@@ -122,6 +132,7 @@ class DefaultNearbyTransitRepository internal constructor(
             cachedBucket = cachedBucket,
         )
     } catch (error: IllegalArgumentException) {
+        recordRequest("failed", radiusMeters, itemCount = null, cause = "invalid_response:${error.message}")
         Result.failure(NearbyTransitFailure.InvalidResponse(error))
     }
 
@@ -135,9 +146,14 @@ class DefaultNearbyTransitRepository internal constructor(
             (error is NetworkFailure.Http && error.statusCode >= 500)
         val allowsStaleCache = error is NetworkFailure.Http &&
             (error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 429)
+        val cause = error.diagnosticSummary()
 
         return when {
-            isTransientFailure && cachedBucket != null -> Result.success(cachedBucket.toDomain())
+            isTransientFailure && cachedBucket != null -> {
+                val cached = cachedBucket.toDomain()
+                recordRequest("fallback_stale_cache", radiusMeters, cached.items.size, cause)
+                Result.success(cached)
+            }
             isTransientFailure -> {
                 val bundled = bundledAssetSource.getNearbyTransit(
                     latitude = bucket.snappedLatitude,
@@ -145,14 +161,37 @@ class DefaultNearbyTransitRepository internal constructor(
                     radiusMeters = radiusMeters,
                 )
                 if (bundled.items.isNotEmpty()) {
+                    recordRequest("fallback_bundled", radiusMeters, bundled.items.size, cause)
                     Result.success(bundled)
                 } else {
+                    recordRequest("failed", radiusMeters, itemCount = 0, cause = cause)
                     Result.failure(NearbyTransitFailure.Connection(error))
                 }
             }
-            allowsStaleCache && cachedBucket != null -> Result.success(cachedBucket.toDomain())
-            else -> Result.failure(error.toDataFailure())
+            allowsStaleCache && cachedBucket != null -> {
+                val cached = cachedBucket.toDomain()
+                recordRequest("fallback_stale_cache", radiusMeters, cached.items.size, cause)
+                Result.success(cached)
+            }
+            else -> {
+                recordRequest("failed", radiusMeters, itemCount = null, cause = cause)
+                Result.failure(error.toDataFailure())
+            }
         }
+    }
+
+    private fun recordRequest(outcome: String, radiusMeters: Int, itemCount: Int?, cause: String?) {
+        fieldRecorder.record(
+            FieldRecordingEvent.RequestResult(
+                ts = clockMillis(),
+                api = "nearby_transit",
+                outcome = outcome,
+                target = "r=${radiusMeters}m",
+                itemCount = itemCount,
+                cause = cause,
+            ),
+            flushImmediately = cause != null,
+        )
     }
 
     // The API cache is disposable (ADR-0003): storage failures must not fail a nearby transit read.

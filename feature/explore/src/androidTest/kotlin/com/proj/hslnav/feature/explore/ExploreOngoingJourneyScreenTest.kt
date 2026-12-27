@@ -253,4 +253,34 @@ class ExploreOngoingJourneyScreenTest {
             .performClick()
         assertTrue(finished)
     }
+
+    @Test
+    fun fieldRecordingControls_markProblemAndShowStoppedBanner() {
+        var markCount = 0
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        isFieldRecordingActive = true,
+                        fieldRecordingStoppedReason = "Storage full",
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    onMarkProblem = { markCount++ },
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithTag(ExploreTestTags.FieldRecordingStoppedBanner).assertIsDisplayed()
+        composeRule.onNodeWithText("Field recording stopped · Storage full").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MarkProblemButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(1, markCount)
+    }
 }

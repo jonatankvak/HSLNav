@@ -11,6 +11,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.navigation.NavGraphBuilder
@@ -34,6 +35,7 @@ fun HslNavAppRoot(
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
     openOngoingResultRequest: Int = 0,
+    onScreenChange: (String) -> Unit = {},
 ) {
     LaunchedEffect(openOngoingResultRequest) {
         if (openOngoingResultRequest > 0) {
@@ -42,6 +44,7 @@ fun HslNavAppRoot(
     }
     HslNavAppShell(
         navController = navController,
+        onScreenChange = onScreenChange,
         graphBuilder = {
             exploreDestination(
                 onOpenReveal = { journeyId, droppedRideNotes ->
@@ -71,9 +74,17 @@ internal fun HslNavAppShell(
     graphBuilder: NavGraphBuilder.() -> Unit,
     modifier: Modifier = Modifier,
     startDestination: Any = ExploreDestination,
+    onScreenChange: (String) -> Unit = {},
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
+    val currentRoute = currentDestination?.route
+    val currentOnScreenChange by rememberUpdatedState(onScreenChange)
+    LaunchedEffect(currentRoute) {
+        if (!currentRoute.isNullOrBlank()) {
+            currentOnScreenChange(currentRoute.substringAfterLast('.'))
+        }
+    }
     val currentTopLevel = TopLevelDestination.fromDestination(currentDestination)
     val showBottomBar = HslNavBottomBarPolicy.shouldShowBottomBar(currentDestination)
     val reducedMotion = rememberReducedMotionEnabled()

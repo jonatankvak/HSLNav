@@ -12,6 +12,8 @@
 /build
 **/build/
 /captures
+field-recordings/
+*.field-recording.jsonl
 .externalNativeBuild
 .cxx
 local.properties

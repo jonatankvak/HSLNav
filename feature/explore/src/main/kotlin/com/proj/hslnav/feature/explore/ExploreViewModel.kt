@@ -12,6 +12,9 @@ import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.data.recording.FieldRecorder
+import com.proj.hslnav.core.data.recording.FieldRecorderStatus
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
@@ -126,6 +129,7 @@ private data class ExploreUiInputs(
     val progressionState: ExploreProgressionState,
     val journeyTrails: List<JourneyTrail>,
     val ongoingJourney: OngoingJourney?,
+    val fieldRecorderStatus: FieldRecorderStatus = FieldRecorderStatus(isEnabled = false),
 )
 
 private data class CachedMapItems(
@@ -177,6 +181,7 @@ class ExploreViewModel internal constructor(
     private val locationResolver: ExploreLocationResolver,
     private val dispatchers: ExploreDispatchers,
     private val ongoingJourneyRepository: OngoingJourneyRepository = IdleOngoingJourneyRepository,
+    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : ViewModel() {
 
     @Inject
@@ -189,6 +194,7 @@ class ExploreViewModel internal constructor(
         locationRepository: LocationRepository,
         locationResolver: ExploreLocationResolver,
         ongoingJourneyRepository: OngoingJourneyRepository,
+        fieldRecorder: FieldRecorder,
     ) : this(
         nearbyTransitRepository = nearbyTransitRepository,
         territoryRepository = territoryRepository,
@@ -199,6 +205,7 @@ class ExploreViewModel internal constructor(
         locationResolver = locationResolver,
         dispatchers = ExploreDispatchers(),
         ongoingJourneyRepository = ongoingJourneyRepository,
+        fieldRecorder = fieldRecorder,
     )
 
     private val localState = MutableStateFlow(ExploreLocalState())
@@ -244,7 +251,15 @@ class ExploreViewModel internal constructor(
             )
 
     val uiState: StateFlow<ExploreUiState> =
-        combine(localState, locationState, progressionState, journeyTrails, ongoingJourney, ::ExploreUiInputs)
+        combine(
+            combine(localState, fieldRecorder.status, ::Pair),
+            locationState,
+            progressionState,
+            journeyTrails,
+            ongoingJourney,
+        ) { (local, recorder), location, progression, trails, ongoing ->
+            ExploreUiInputs(local, location, progression, trails, ongoing, recorder)
+        }
             .mapWithMemoizedMapItems { inputs, mapItems ->
                 buildExploreUiState(inputs, mapItems, locationResolver, territoryRepository)
             }
@@ -259,6 +274,7 @@ class ExploreViewModel internal constructor(
                         progressionState = progressionState.value,
                         journeyTrails = journeyTrails.value,
                         ongoingJourney = ongoingJourney.value,
+                        fieldRecorderStatus = fieldRecorder.status.value,
                     ),
                     mapItems = emptyList(),
                     locationResolver = locationResolver,
@@ -334,6 +350,12 @@ class ExploreViewModel internal constructor(
 
     fun onRecenterMap() {
         localState.update { it.copy(recenterRequest = it.recenterRequest + 1) }
+    }
+
+    fun onMarkProblem() {
+        val ongoing = ongoingJourney.value
+        val note = ongoing?.let { "ongoing=${it.id},phase=${it.phase.name}" }
+        fieldRecorder.markProblem(screen = "explore", note = note)
     }
 
     fun onRetry() {
@@ -465,6 +487,9 @@ private fun buildExploreUiState(
         ongoingJourney = inputs.ongoingJourney,
         startJourneyError = inputs.local.startJourneyError,
         preciseLocationNeededForStart = inputs.local.preciseLocationNeededForStart,
+        isFieldRecordingActive = inputs.fieldRecorderStatus.isEnabled && inputs.fieldRecorderStatus.isRecording,
+        fieldRecordingStoppedReason = inputs.fieldRecorderStatus.stoppedReason,
+        lastProblemMarkEpochMillis = inputs.fieldRecorderStatus.lastMarkEpochMillis,
         mapItems = mapItems,
     )
 }

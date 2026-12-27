@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -16,10 +17,17 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -41,6 +49,7 @@ import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
+import kotlinx.coroutines.delay
 
 @Composable
 internal fun ExploreBottomActionBar(
@@ -56,8 +65,11 @@ internal fun ExploreBottomActionBar(
     modifier: Modifier = Modifier,
     preciseLocationNeededForStart: Boolean = false,
     startJourneyError: Boolean = false,
+    isFieldRecordingActive: Boolean = false,
+    lastProblemMarkEpochMillis: Long? = null,
     onAllowPreciseLocation: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
+    onMarkProblem: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -67,17 +79,20 @@ internal fun ExploreBottomActionBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = if (showRestoreSheetPill) {
-                Arrangement.SpaceBetween
-            } else {
-                Arrangement.End
-            },
+            horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showRestoreSheetPill) {
                 RestoreNearbySheetPill(
                     nearbyCount = nearbyCount,
                     onClick = onRestoreSheet,
+                )
+            }
+            Spacer(modifier = Modifier.weight(1f))
+            if (isFieldRecordingActive) {
+                MarkProblemPill(
+                    lastMarkEpochMillis = lastProblemMarkEpochMillis,
+                    onClick = onMarkProblem,
                 )
             }
             HslNavRecenterFab(
@@ -230,6 +245,43 @@ private fun StartNoticeCard(
         }
     }
 }
+
+@Composable
+internal fun MarkProblemPill(
+    lastMarkEpochMillis: Long?,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    val haptic = LocalHapticFeedback.current
+    var showMarked by remember { mutableStateOf(false) }
+    LaunchedEffect(lastMarkEpochMillis) {
+        if (lastMarkEpochMillis != null) {
+            showMarked = true
+            delay(MARK_FEEDBACK_MILLIS)
+            showMarked = false
+        }
+    }
+    HslNavMapOverlayPill(
+        containerColor = if (showMarked) colors.rewardSoft else colors.surface,
+        contentColor = if (showMarked) colors.rewardOnSoft else colors.inkPrimary,
+        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 9.dp),
+        onClick = {
+            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            onClick()
+        },
+        modifier = modifier.testTag(ExploreTestTags.MarkProblemButton),
+    ) {
+        Text(
+            text = if (showMarked) "Problem marked" else "Mark a problem",
+            style = MaterialTheme.typography.labelMedium,
+            color = if (showMarked) colors.rewardOnSoft else colors.inkPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+private const val MARK_FEEDBACK_MILLIS = 2_000L
 
 @Composable
 private fun RestoreNearbySheetPill(

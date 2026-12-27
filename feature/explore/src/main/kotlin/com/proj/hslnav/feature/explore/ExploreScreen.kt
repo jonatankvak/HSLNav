@@ -119,6 +119,7 @@ internal fun ExploreRoute(
         },
         onDismissEndedJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded) },
         onDismissStartNotice = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice) },
+        onMarkProblem = viewModel::onMarkProblem,
         onOpenProfile = onOpenProfile,
         modifier = modifier,
     )
@@ -142,6 +143,7 @@ fun ExploreScreen(
     onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit = { _, _ -> },
     onDismissEndedJourney: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
+    onMarkProblem: () -> Unit = {},
     onOpenProfile: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
@@ -258,6 +260,7 @@ fun ExploreScreen(
                 onAnswerVehicleQuestion = onAnswerVehicleQuestion,
                 onDismissEndedJourney = onDismissEndedJourney,
                 onDismissStartNotice = onDismissStartNotice,
+                onMarkProblem = onMarkProblem,
                 onOpenProfile = onOpenProfile,
                 onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
                 mapContent = mapContent,
@@ -287,6 +290,7 @@ private fun ExploreMapStage(
     onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onDismissStartNotice: () -> Unit,
+    onMarkProblem: () -> Unit,
     onOpenProfile: () -> Unit,
     onRestoreSheet: () -> Unit,
     modifier: Modifier = Modifier,
@@ -362,6 +366,9 @@ private fun ExploreMapStage(
                     onDismissEndedJourney = onDismissEndedJourney,
                     onAllowPreciseLocation = onAllowOngoingPreciseLocation,
                     onTurnOnLocation = onTurnOnLocation,
+                    isFieldRecordingActive = uiState.isFieldRecordingActive,
+                    lastProblemMarkEpochMillis = uiState.lastProblemMarkEpochMillis,
+                    onMarkProblem = onMarkProblem,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
@@ -380,8 +387,11 @@ private fun ExploreMapStage(
                     onRecenterMap = onRecenterMap,
                     preciseLocationNeededForStart = uiState.preciseLocationNeededForStart,
                     startJourneyError = uiState.startJourneyError,
+                    isFieldRecordingActive = uiState.isFieldRecordingActive,
+                    lastProblemMarkEpochMillis = uiState.lastProblemMarkEpochMillis,
                     onAllowPreciseLocation = onAllowPreciseLocation,
                     onDismissStartNotice = onDismissStartNotice,
+                    onMarkProblem = onMarkProblem,
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(horizontalCutoutInsets)

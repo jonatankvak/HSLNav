@@ -7,14 +7,17 @@ import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.hasAnyAncestor
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isDialog
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.dp
+import com.proj.hslnav.core.data.recording.FieldRecorderStatus
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.testing.fixtures.samplePlayerProgression
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
@@ -112,6 +115,35 @@ class ProfileScreenTest {
         assertEquals(1, retryCount)
     }
 
+    private var fieldRecorderStatus: FieldRecorderStatus? by mutableStateOf(null)
+    private var toggleValues = mutableListOf<Boolean>()
+    private var deleteRecordingsCount = 0
+
+    @Test
+    fun fieldRecordingSection_togglesAndConfirmsDelete() {
+        fieldRecorderStatus = FieldRecorderStatus(
+            isEnabled = true,
+            isRecording = true,
+            fileCount = 2,
+            totalSizeBytes = 2_048L,
+            stoppedReason = null,
+        )
+        showScreen()
+
+        composeRule.onNodeWithText("On · 2 files · 2.0 KB").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("On · 2 files · 2.0 KB").performClick()
+        assertEquals(listOf(false), toggleValues)
+
+        composeRule.onNodeWithText("Delete recordings").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("Cancel").performClick()
+        assertEquals(0, deleteRecordingsCount)
+
+        composeRule.onNodeWithText("Delete recordings").performClick()
+        composeRule.onNodeWithText("Delete all recordings?").assertIsDisplayed()
+        composeRule.onNode(hasText("Delete recordings") and hasAnyAncestor(isDialog())).performClick()
+        assertEquals(1, deleteRecordingsCount)
+    }
+
     private fun showScreen() = composeRule.setContent {
         HslNavTheme {
             ProfileScreen(
@@ -122,6 +154,15 @@ class ProfileScreenTest {
                 onResetProgress = {
                     resetCount++
                     uiState = ProfileUiState.Content(samplePlayerProgression())
+                },
+                fieldRecorderStatus = fieldRecorderStatus,
+                onToggleFieldRecording = { enabled ->
+                    toggleValues += enabled
+                    fieldRecorderStatus = fieldRecorderStatus?.copy(isEnabled = enabled)
+                },
+                onDeleteRecordings = {
+                    deleteRecordingsCount++
+                    fieldRecorderStatus = fieldRecorderStatus?.copy(fileCount = 0, totalSizeBytes = 0L)
                 },
             )
         }
