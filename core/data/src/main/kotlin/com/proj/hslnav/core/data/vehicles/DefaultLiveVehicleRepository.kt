@@ -89,6 +89,9 @@ class DefaultLiveVehicleRepository internal constructor(
     /** Shared for the same reason, and because vehicles often leave the area and come back later. */
     private val foundTrips = FoundTripCache(MAX_FOUND_TRIPS)
 
+    /** Another collector may already be asking for the same trip. Then its answer can be used. */
+    private val lookups = OneAtATime<NetworkTripKey>()
+
     override fun observeNearbyVehicles(
         playerPositions: Flow<GeoPoint>,
         followedVehicles: Flow<Set<LiveVehicleId>>,
@@ -111,6 +114,9 @@ class DefaultLiveVehicleRepository internal constructor(
         var inFlightLookups = 0
 
         fun launchPendingLookups(now: Long) {
+            tracker.useKnownTrips(now, foundTrips::get).forEach { (key, trip) ->
+                recordTripLookup(key, TripLookup.Found(trip, isReused = true))
+            }
             val availableSlots = MAX_PARALLEL_TRIP_LOOKUPS - inFlightLookups
             if (availableSlots <= 0) return
             tracker.takeTripsToLookUp(
@@ -120,7 +126,7 @@ class DefaultLiveVehicleRepository internal constructor(
             ).forEach { key ->
                 inFlightLookups += 1
                 launch {
-                    val result = lookupLimit.withPermit { lookUpTrip(key) }
+                    val result = lookups.run(key) { lookupLimit.withPermit { lookUpTrip(key) } }
                     tripResults.send(Input.TripLookedUp(key, result))
                 }
             }
@@ -224,7 +230,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
                 serviceDate = key.serviceDate,
-                outcome = "found",
+                outcome = if (result.isReused) "reused" else "found",
                 tripId = result.trip.id,
                 stops = result.trip.toRecordedStops(),
             )
@@ -260,7 +266,7 @@ class DefaultLiveVehicleRepository internal constructor(
     }
 
     private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup {
-        foundTrips[key]?.let { return TripLookup.Found(it) }
+        foundTrips[key]?.let { return TripLookup.Found(it, isReused = true) }
         val serviceDate = parseServiceDateOrNull(key.serviceDate)
         val blockedUntil = rateLimitedUntil.get()
         return when {
@@ -282,7 +288,7 @@ class DefaultLiveVehicleRepository internal constructor(
     ): TripLookup = try {
         tripSource.findTrip(key)?.toDomain(serviceDate)
             ?.also { foundTrips[key] = it }
-            ?.let(TripLookup::Found)
+            ?.let { TripLookup.Found(it) }
             ?: TripLookup.Unavailable("not_found")
     } catch (failure: NetworkFailure) {
         mapTripLookupFailure(failure)
