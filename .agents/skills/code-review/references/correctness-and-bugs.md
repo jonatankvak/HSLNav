@@ -23,13 +23,16 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
     `_uiState.value = _uiState.value.copy(...)` to prevent lost updates under
     concurrent emissions.
 - **Unstructured / leaking scopes & testability**:
-  - No `GlobalScope`, uncancelled `CoroutineScope(...)`, or fire-and-forget jobs
-    without lifecycle ownership.
-  - Any repository/recorder launching long-lived coroutines should accept an
-    injectable `scope: CoroutineScope` in its internal constructor so unit
-    tests pass `backgroundScope` (never spinning unconditional `while (true)
-    { delay(...) }` loops on `TestScope`). Prefer event/signal-driven loops
-    over unconditional polling.
+  - No `GlobalScope`, uncancelled ad-hoc `CoroutineScope(...)`, or
+    fire-and-forget jobs without lifecycle ownership.
+  - Prefer caller-owned scopes (`suspend` functions or cold `Flow`s cancelled
+    by `viewModelScope`, `lifecycleScope`, or a `Service` scope in
+    `onDestroy()`). When a singleton genuinely needs process-lived work (e.g.,
+    shared `shareIn` stream or async log writer), inject a DI-managed
+    `@ApplicationScope` (`SupervisorJob() + Dispatchers.Default`) and pass
+    `backgroundScope` in `runTest` so never-ending coroutines are
+    auto-cancelled. Prefer event/signal-driven loops over unconditional
+    polling.
   - Check `SharingStarted`: prefer `WhileSubscribed(5_000)` over `Eagerly` in
     ViewModels when upstream flows hold sensors/DB listeners.
 - **Single-MQTT-connection invariant**:
@@ -86,10 +89,9 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
     mode strings), malformed coordinates (`NaN`, `Infinity`, out-of-range
     lat/lon), empty strings, or duplicate IDs from remote responses.
   - `kotlinx.serialization` throws `SerializationException` on non-finite
-    `Float`/`Double` (`NaN`, `Infinity`) by default: sanitize raw sensor values
-    before encoding, prefer explicit `T.serializer()` calls in crash/hot paths,
-    and catch `SerializationException` per diagnostic event so one bad sample
-    cannot crash the app.
+    `Float`/`Double` (`NaN`, `Infinity`) by default per RFC 8259: sanitize raw
+    sensor values to `null` before encoding, and catch `SerializationException`
+    per diagnostic event so one bad sample cannot crash the app.
 - **Logic & boundary conditions**:
   - Empty collections (`first()`, `maxOf()`, division by zero when catalog count
     or territory threshold is `0`).
