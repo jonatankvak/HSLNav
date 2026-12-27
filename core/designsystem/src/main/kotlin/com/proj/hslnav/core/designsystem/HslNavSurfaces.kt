@@ -233,7 +233,7 @@ fun HslNavHairlineDivider(
 
 /**
  * Quiet full-width list row separated by `1.dp` hairline dividers (never nested bordered cards).
- * Titles and subtitles are single-line and ellipsized since Helsinki stop names can be long.
+ * Titles and subtitles are ellipsized after [maxLines], since Helsinki stop names can be long.
  */
 @Composable
 fun HslNavListRow(

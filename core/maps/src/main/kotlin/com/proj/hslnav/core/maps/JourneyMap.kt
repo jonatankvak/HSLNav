@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -69,7 +70,9 @@ fun JourneyMap(
         snapshotFlow { mapState.cameraMoveReason }.first { it == CameraMoveReason.Gesture }
         isMovedByPlayer = true
     }
-    LaunchedEffect(mapState, bounds, cameraPadding) {
+    // Only the size: the rest of the viewport changes with every move of the camera.
+    val mapSize by remember(mapState) { derivedStateOf { mapState.viewport?.size } }
+    LaunchedEffect(mapState, bounds, cameraPadding, mapSize) {
         if (bounds != null && !isMovedByPlayer) {
             mapState.fitCameraToBounds(bounds.toBoundingBox(), CameraFit(fitPadding = cameraPadding))
         }

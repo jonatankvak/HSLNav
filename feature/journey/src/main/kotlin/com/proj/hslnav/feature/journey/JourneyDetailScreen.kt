@@ -33,6 +33,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -120,16 +121,20 @@ private fun JourneyDetailMap(journey: JourneyDetailUiState.Content, modifier: Mo
     BoxWithConstraints(modifier = modifier.fillMaxSize()) {
         // The close button must not cover the journey. A wide map has more room beside the button.
         val isWide = maxWidth > maxHeight
+        val besideButton = if (isWide) CloseButtonSpace else 0.dp
+        val isLeftToRight = direction == LayoutDirection.Ltr
         JourneyMap(
             trail = journey.trail,
             stops = journey.mapStops,
             fitPadding = DpRect(
                 left = insets.calculateLeftPadding(direction) + HslNavDimens.Space24 +
-                    if (isWide) CloseButtonSpace else 0.dp,
+                    if (isLeftToRight) besideButton else 0.dp,
                 top = insets.calculateTopPadding() + HslNavDimens.Space24 +
                     if (isWide) 0.dp else CloseButtonSpace,
-                right = insets.calculateRightPadding(direction) + HslNavDimens.Space24,
-                bottom = HslNavDimens.Space24,
+                right = insets.calculateRightPadding(direction) + HslNavDimens.Space24 +
+                    if (isLeftToRight) 0.dp else besideButton,
+                // A wide map is low, and the credits cover only one corner of it.
+                bottom = HslNavDimens.Space24 + if (isWide) 0.dp else MapCreditsSpace,
             ),
             modifier = Modifier
                 .fillMaxSize()
@@ -183,7 +188,7 @@ private fun LazyListScope.rides(rides: List<JourneyDetailRide>, times: JourneyTi
             title = range(ride.fromName, ride.toName, separator = " – "),
             subtitle = "${ride.routeName ?: "Vehicle not known"} · " +
                 range(times.time(ride.boardedAtEpochMillis), times.time(ride.exitedAtEpochMillis), separator = "–"),
-            maxLines = RideMaxLines,
+            maxLines = RowMaxLines,
             showBottomDivider = true,
             leading = ride.mode?.let { mode -> { TransitModePill(mode) } },
             modifier = Modifier.semantics(mergeDescendants = true) {},
@@ -196,6 +201,7 @@ private fun LazyListScope.stops(stops: List<JourneyDetailStop>, times: JourneyTi
     items(items = stops, contentType = { "stop" }) { stop ->
         HslNavListRow(
             title = stop.name,
+            maxLines = RowMaxLines,
             showBottomDivider = true,
             trailing = {
                 HslNavTabularText(
@@ -245,10 +251,13 @@ internal fun journeyDuration(millis: Long): String {
 
 private const val MapWeight = 0.45f
 
-/** Large text needs the room, because a ride's times are shown nowhere else. */
-private const val RideMaxLines = 3
+/** Large text needs the room, because names and times are shown nowhere else. */
+private const val RowMaxLines = 3
 
 /** What the close button takes up beyond the usual space around the journey. */
 private val CloseButtonSpace = HslNavDimens.MinTouchTarget + HslNavDimens.TactileLip
+
+/** The map credits along the bottom edge. */
+private val MapCreditsSpace = 40.dp
 private const val MillisPerMinute = 60_000L
 private const val MinutesPerHour = 60L

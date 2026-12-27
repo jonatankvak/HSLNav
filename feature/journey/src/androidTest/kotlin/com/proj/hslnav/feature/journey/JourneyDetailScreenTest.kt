@@ -61,17 +61,19 @@ class JourneyDetailScreenTest {
     }
 
     @Test
-    fun rideTimesAreNotCutOffWithLargeText() {
+    fun namesAndTimesAreNotCutOffWithLargeText() {
         val detail = JourneyHistoryEntry(sampleLiveTramJourney(), xpEarned = 65).toDetail()
         val ride = JourneyDetailRide(null, null, "Lasipalatsi", "Rautatientori", 0L, 60 * 60_000L)
-        showScreen(detail.copy(rides = listOf(ride)), fontScale = 2f)
+        val stop = JourneyDetailStop("Helsingin yliopiston metroasema", 0L)
+        showScreen(detail.copy(rides = listOf(ride), stops = listOf(stop)), fontScale = 2f)
 
-        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Vehicle not known", substring = true))
-
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("Vehicle not known", substring = true, useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        assertFalse(layouts.single().hasVisualOverflow)
+        listOf("Vehicle not known", stop.name).forEach { text ->
+            composeRule.onNode(hasScrollAction()).performScrollToNode(hasText(text, substring = true))
+            val layouts = mutableListOf<TextLayoutResult>()
+            composeRule.onNodeWithText(text, substring = true, useUnmergedTree = true)
+                .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+            assertFalse(text, layouts.single().hasVisualOverflow)
+        }
     }
 
     @Test
