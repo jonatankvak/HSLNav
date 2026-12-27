@@ -83,6 +83,7 @@ private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long):
         .map { PathStep(it.position, it.positionAtEpochMillis, VEHICLE_ACCURACY_METERS) }
         .withoutStrayPlaces()
         .fromStop(option.boardingStop.stop.location.position)
+        .let { if (isOngoing) it else it.untilStop(option.exitStop.stop.location.position) }
         .splitAtSilences()
         .map { VehiclePath(it, leftAt) }
 }
@@ -120,6 +121,9 @@ private fun List<PathStep>.fromStop(stop: GeoPoint): List<PathStep> {
     }
     return drop(nearest)
 }
+
+/** The time of getting off is not exact either, so the vehicle can already have left. */
+private fun List<PathStep>.untilStop(stop: GeoPoint): List<PathStep> = asReversed().fromStop(stop).asReversed()
 
 private fun List<PathStep>.splitAtSilences(): List<List<PathStep>> {
     val stretches = mutableListOf<MutableList<PathStep>>()

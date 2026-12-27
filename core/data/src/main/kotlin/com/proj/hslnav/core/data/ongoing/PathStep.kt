@@ -1,22 +1,25 @@
 package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.model.GeoPoint
-import com.proj.hslnav.core.model.distanceMetersTo
+import kotlin.math.cos
+import kotlin.math.hypot
 
-/** Faster than any HSL vehicle, so one of the two places is wrong. */
+/** Faster than any HSL vehicle. */
 private const val MAX_PATH_SPEED = 50.0
 
-/** Turning around takes time, so nobody is back where they were this fast. */
-private const val MAX_RETURN_SPEED = 15.0
+/** Turning around takes time, so nobody goes somewhere and comes back this fast. */
+private const val MAX_DETOUR_SPEED = 20.0
 
 /** After this long somewhere else, the player really was there. */
-private const val MAX_STRAY_MILLIS = 60_000L
+private const val MAX_DETOUR_MILLIS = 60_000L
+private const val MAX_DETOUR_STEPS = 20
 
-/** Places this close together are never stray, only inaccurate. */
-private const val MIN_STRAY_METERS = 100
+/** Leaving out a step has to avoid at least this much impossible distance. */
+private const val STEP_COST_METERS = 100.0
 
-/** A phone can start with an old location. After this long, it has settled. */
-private const val MAX_WRONG_START_MILLIS = 30_000L
+/** How many wrong steps in a row can be left out. */
+private const val MAX_WRONG_STEPS = 40
+private const val METERS_PER_DEGREE = 111_195.0
 
 /** @property isCertain true for a place that needs no check, because other evidence confirms it. */
 internal data class PathStep(
@@ -26,53 +29,98 @@ internal data class PathStep(
     val isCertain: Boolean = false,
 )
 
-/**
- * Leaves out places that the ones around them show to be wrong. The steps are in time order. Each
- * one is compared with the last that was right, even when that was in the same place.
- */
+/** Leaves out places that the ones before and after them show to be wrong. The steps are in time order. */
 internal fun List<PathStep>.withoutStrayPlaces(): List<PathStep> {
-    val start = wrongStartSize()
-    val kept = mutableListOf<PathStep>()
-    for (index in start..lastIndex) {
-        val step = this[index]
-        val last = kept.lastOrNull()
-        val isRight = last == null || step.isCertain || (last.canLeadTo(step) && !isLeftAtOnce(index, last))
-        if (isRight) kept += step
+    val origin = firstOrNull()?.position ?: return this
+    return map { it.placeFrom(origin) }.withoutDetours().withoutJumps().map(Place::step)
+}
+
+/** On a flat map, because comparing many places on the globe is slow. */
+private class Place(val step: PathStep, val east: Double, val north: Double) {
+    fun metersTo(other: Place): Double = hypot(other.east - east, other.north - north)
+
+    fun secondsTo(later: Place): Double = (later.step.atEpochMillis - step.atEpochMillis) / 1_000.0
+
+    /** How much further it is than the player could have come. */
+    fun impossibleMetersTo(later: Place): Double {
+        val least = metersTo(later) - step.accuracyMeters - later.step.accuracyMeters
+        return (least - secondsTo(later) * MAX_PATH_SPEED).coerceAtLeast(0.0)
     }
-    return kept
 }
 
-/** How many steps at the start are wrong, because more of the next ones agree on another place. */
-private fun List<PathStep>.wrongStartSize(): Int {
-    var start = 0
-    var jump = nextJumpAfter(start)
-    while (jump < size && isWrongStart(start, jump)) {
-        start = jump
-        jump = nextJumpAfter(start)
+private fun PathStep.placeFrom(origin: GeoPoint) = Place(
+    step = this,
+    east = (position.longitude - origin.longitude) * METERS_PER_DEGREE * cos(Math.toRadians(origin.latitude)),
+    north = (position.latitude - origin.latitude) * METERS_PER_DEGREE,
+)
+
+/** The shortest detours go first, because one old location also makes the steps before it look like a detour. */
+private fun List<Place>.withoutDetours(): List<Place> {
+    var places = this
+    for (count in 1..minOf(MAX_DETOUR_STEPS, size - 2)) {
+        do {
+            val before = places.size
+            places = places.withoutDetoursOf(count)
+        } while (places.size < before)
     }
-    return start
+    return places
 }
 
-private fun List<PathStep>.isWrongStart(start: Int, jump: Int): Boolean =
-    this[jump].atEpochMillis - this[start].atEpochMillis <= MAX_WRONG_START_MILLIS &&
-        subList(start, jump).none(PathStep::isCertain) &&
-        nextJumpAfter(jump) - jump > jump - start
-
-/** The first step that cannot be reached from the one before it, or the size when there is none. */
-private fun List<PathStep>.nextJumpAfter(start: Int): Int =
-    (start + 1..lastIndex).firstOrNull { !this[it - 1].canLeadTo(this[it]) } ?: size
-
-/** True when the player is soon back at [last], and faster than they could have come back. */
-private fun List<PathStep>.isLeftAtOnce(index: Int, last: PathStep): Boolean {
-    if (last.leastMetersTo(this[index]) < MIN_STRAY_METERS) return false
-    val back = (index + 1..lastIndex)
-        .takeWhile { this[it].atEpochMillis - this[index].atEpochMillis <= MAX_STRAY_MILLIS }
-        .firstOrNull { last.leastMetersTo(this[it]) < MIN_STRAY_METERS }
-    return back != null && !this[back - 1].canLeadTo(this[back], MAX_RETURN_SPEED)
+private fun List<Place>.withoutDetoursOf(count: Int): List<Place> {
+    val worstFirst = (1..size - 1 - count)
+        .map { it to detourMeters(it, count) }
+        .filter { (_, meters) -> meters > 0 }
+        .sortedByDescending { (_, meters) -> meters }
+    if (worstFirst.isEmpty()) return this
+    val isUsed = BooleanArray(size)
+    val isStray = BooleanArray(size)
+    worstFirst.forEach { (start, _) ->
+        // The places around a detour must stay, because they show that it is one.
+        val around = start - 1..start + count
+        if (around.none { isUsed[it] }) {
+            around.forEach { isUsed[it] = true }
+            for (index in start until start + count) isStray[index] = true
+        }
+    }
+    return filterIndexed { index, _ -> !isStray[index] }
 }
 
-private fun PathStep.canLeadTo(next: PathStep, maxSpeed: Double = MAX_PATH_SPEED): Boolean =
-    leastMetersTo(next) <= (next.atEpochMillis - atEpochMillis) / 1_000.0 * maxSpeed
+/** The impossible part of going to [count] places from [start] and back on the way, or 0 when it is possible. */
+private fun List<Place>.detourMeters(start: Int, count: Int): Double {
+    val last = start + count - 1
+    val isShort = this[last].step.atEpochMillis - this[start].step.atEpochMillis <= MAX_DETOUR_MILLIS
+    if (!isShort || (start..last).any { this[it].step.isCertain }) return 0.0
+    val from = this[start - 1]
+    val to = this[last + 1]
+    // A wrong part can still move along with the player, which is no detour.
+    val onTheWay = (from.metersTo(to) - this[start].metersTo(this[last])).coerceAtLeast(0.0)
+    val meters = from.metersTo(this[start]) + this[last].metersTo(to) - onTheWay
+    val seconds = from.secondsTo(this[start]) + this[last].secondsTo(to)
+    val inaccuracy = this[start].step.accuracyMeters + this[last].step.accuracyMeters
+    return (meters - inaccuracy - seconds * MAX_DETOUR_SPEED).coerceAtLeast(0.0)
+}
 
-private fun PathStep.leastMetersTo(other: PathStep): Double =
-    (position.distanceMetersTo(other.position) - accuracyMeters - other.accuracyMeters).toDouble().coerceAtLeast(0.0)
+/**
+ * Keeps the steps that need the least impossible distance between them, and leaves out as few as
+ * possible. This also finds a wrong start or end, which has right places on one side only.
+ */
+private fun List<Place>.withoutJumps(): List<Place> {
+    val costs = DoubleArray(size)
+    val previous = IntArray(size) { -1 }
+    val firstCertain = indexOfFirst { it.step.isCertain }.takeIf { it >= 0 } ?: lastIndex
+    for (index in indices) {
+        costs[index] = if (index <= firstCertain) index * STEP_COST_METERS else Double.MAX_VALUE
+        for (from in index - 1 downTo maxOf(0, index - 1 - MAX_WRONG_STEPS)) {
+            val skipped = (index - from - 1) * STEP_COST_METERS
+            val cost = costs[from] + skipped + this[from].impossibleMetersTo(this[index])
+            if (cost < costs[index]) {
+                costs[index] = cost
+                previous[index] = from
+            }
+            if (this[from].step.isCertain) break
+        }
+    }
+    val firstPossibleEnd = indexOfLast { it.step.isCertain }.coerceAtLeast(0)
+    val end = (firstPossibleEnd..lastIndex).minBy { costs[it] + (lastIndex - it) * STEP_COST_METERS }
+    return generateSequence(end) { previous[it].takeIf { from -> from >= 0 } }.map(::get).toList().asReversed()
+}

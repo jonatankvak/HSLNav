@@ -318,4 +318,131 @@ class JourneyPathTest {
             assertTrue("$from to $to", to.position.longitude >= from.position.longitude - 0.0002)
         }
     }
+
+    @Test
+    fun wrongLocationsWhileMovingFastAreLeftOut() {
+        listOf(
+            Triple(15.0, 5, 240.0),
+            Triple(12.0, 10, 400.0),
+            Triple(25.0, 5, 1_000.0),
+        ).forEach { (speed, every, side) ->
+            (1..3).forEach { count ->
+                val wrong = 100 until 100 + count * every
+                val fixes = fixes(0..300, every = every) { Spot(it * speed, north = if (it in wrong) side else 0.0) }
+
+                val path = log(fixes, emptyList()).toPath(emptyList())
+
+                assertEquals("$count at $speed m/s", fixes.size - count, path.size)
+                assertTrue(path.all { it.position.latitude == fixes.first().position.latitude })
+            }
+        }
+    }
+
+    @Test
+    fun anOldLocationDoesNotDeleteTheWayBeforeIt() {
+        listOf(Triple(25.0, 5, 45), Triple(14.0, 10, 30)).forEach { (speed, every, age) ->
+            val fixes = fixes(0..300, every = every) { Spot((if (it == 60) it - age else it) * speed) }
+
+            val path = log(fixes, emptyList()).toPath(emptyList())
+
+            assertEquals("$speed m/s", fixes.size - 1, path.size)
+            assertNeverGoesBack(path)
+        }
+    }
+
+    @Test
+    fun turningBackIsNotStray() = listOf(1.4, 8.0, 14.0, 17.0).forEach { speed ->
+        val fixes = fixes(0..300, every = 10) { Spot((if (it <= 150) it else 300 - it) * speed) }
+
+        assertTrue("$speed m/s", log(fixes, emptyList()).toPath(emptyList()).size >= fixes.size - 1)
+    }
+
+    @Test
+    fun aFastTrainWithFewLocationsIsDrawn() {
+        val fixes = fixes(0..600, every = 30) { Spot(it * 44.0) }
+
+        assertEquals(fixes.size, log(fixes, emptyList()).toPath(emptyList()).size)
+    }
+
+    @Test
+    fun theRightStartIsKeptWhenALongerWrongPartFollows() {
+        val fixes = fixes(0..300) { if (it in 25..60) Spot(3_000.0) else Spot(it * 1.4) }
+
+        val path = log(fixes, emptyList()).toPath(emptyList())
+
+        assertEquals(fixes.first().atEpochMillis, path.first().recordedAtEpochMillis)
+        assertNeverGoesBack(path)
+        assertTrue(path.all { it.position.longitude < Spot(1_000.0).toGeoPoint().longitude })
+    }
+
+    @Test
+    fun aWrongLocationBeforeOrAfterAPauseIsLeftOut() {
+        val wrongFirst = fixes(0..0) { Spot(3_000.0) } + fixes(35..300) { Spot(it * 1.4) }
+        val wrongAfterPause = fixes(0..60) { Spot(it * 1.4) } +
+            fixes(180..180) { Spot(3_000.0) } +
+            fixes(185..300) { Spot(it * 1.4) }
+
+        listOf(wrongFirst, wrongAfterPause).forEach { fixes ->
+            val path = log(fixes, emptyList()).toPath(emptyList())
+
+            assertTrue(path.size > 10)
+            assertTrue(path.all { it.position.longitude < Spot(1_000.0).toGeoPoint().longitude })
+        }
+    }
+
+    @Test
+    fun anOldLocationWhileTheVehicleIsSilentIsLeftOut() {
+        val silent = train.leaves(2) + 5..train.arrivesAt(3) + 15
+        val old = silent.first + 45
+        val fixes = fixes(0..end) { if (it in old until old + 5) line[1].spot else train.passenger(1, 4)(it) }
+        val sightings = train.sightings(0..end).filter {
+            it.positionAtEpochMillis !in silent.first.toMillis()..silent.last.toMillis()
+        }
+        val log = log(fixes, sightings)
+
+        assertNeverGoesBack(log.toPath(matchedRides(log)))
+    }
+
+    @Test
+    fun theVehicleIsNotFollowedPastTheExitStop() {
+        val log = log(fixes(0..end, at = train.passenger(1, 4)), train.sightings(0..end))
+        val ride = matchedRides(log).single()
+        val option = ride.options.single()
+        val tooLate = option.exitStop.copy(visitedAtEpochMillis = (train.leaves(4) + 20).toMillis())
+        val rides = listOf(ride.copy(options = listOf(option.copy(stops = option.stops.dropLast(1) + tooLate))))
+
+        val path = log.toPath(rides)
+
+        assertTrue(path.all { it.position.longitude <= line[4].spot.toGeoPoint().longitude + 0.0005 })
+    }
+
+    @Test
+    fun aFastTripThereAndBackIsNotStrayWhenThePlayerStaysAWhile() {
+        val fixes = fixes(0..300, every = 10) {
+            when {
+                it <= 100 -> Spot(it * 35.0)
+                it <= 190 -> Spot(3_800.0)
+                else -> Spot((300 - it) * 35.0)
+            }
+        }
+
+        val path = log(fixes, emptyList()).toPath(emptyList())
+
+        assertTrue(path.any { it.position.longitude > Spot(3_700.0).toGeoPoint().longitude })
+    }
+
+    @Test
+    fun certainPlacesAreAlwaysKept() {
+        fun steps(isCertain: Boolean) = (0..20).map { index ->
+            PathStep(
+                position = Spot(if (index in 9..10) 900.0 else index * 10.0).toGeoPoint(),
+                atEpochMillis = index * 5_000L,
+                accuracyMeters = 10f,
+                isCertain = isCertain && index in 9..10,
+            )
+        }
+
+        assertEquals(2, steps(isCertain = true).withoutStrayPlaces().count(PathStep::isCertain))
+        assertEquals(19, steps(isCertain = false).withoutStrayPlaces().size)
+    }
 }
