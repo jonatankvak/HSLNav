@@ -136,7 +136,7 @@ class OngoingJourneyTracker @Inject internal constructor(
             val fix = PlayerFix(location.position, location.accuracyMeters, location.timestampMillis)
             if (log.addFix(fix)) saver.add(fix)
         }
-        update { it.copy(location = location.toStatus(), path = log.fixes.toPath()) }
+        update { it.copy(location = location.toStatus(), path = log.toPath(it.rides)) }
     }
 
     private suspend fun onMatches(matches: RideMatches) = session.edit { log ->

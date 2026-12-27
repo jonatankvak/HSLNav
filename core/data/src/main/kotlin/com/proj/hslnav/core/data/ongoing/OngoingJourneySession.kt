@@ -67,6 +67,7 @@ internal class OngoingJourneySession @Inject constructor(private val saver: Ongo
                     rejected = matches.rejected,
                     currentVehicle = vehicle?.let { onBoard -> current.lastSighting(onBoard.id) },
                     questions = rides.questions(),
+                    path = current.toPath(rides, untilMillis = current.finishedAtEpochMillis ?: Long.MAX_VALUE),
                 )
             }
         }
@@ -81,7 +82,7 @@ internal class OngoingJourneySession @Inject constructor(private val saver: Ongo
                     phase = OngoingJourneyPhase.VERIFYING,
                     finishedAtEpochMillis = atMillis,
                     currentVehicle = null,
-                    path = current.fixes.toPath(untilMillis = atMillis),
+                    path = current.toPath(it.rides, untilMillis = atMillis),
                 )
             }
         }
@@ -115,7 +116,7 @@ private fun SavedOngoingJourney.toOngoingJourney() = OngoingJourney(
         log.finishedAtEpochMillis != null -> OngoingJourneyPhase.VERIFYING
         else -> OngoingJourneyPhase.TRACKING
     },
-    path = log.fixes.toPath(untilMillis = log.finishedAtEpochMillis ?: Long.MAX_VALUE),
+    path = log.toPath(rides = emptyList(), untilMillis = log.finishedAtEpochMillis ?: Long.MAX_VALUE),
     rejected = outcome?.rejected.orEmpty(),
     acceptedJourneyId = outcome?.acceptedJourneyId,
 )

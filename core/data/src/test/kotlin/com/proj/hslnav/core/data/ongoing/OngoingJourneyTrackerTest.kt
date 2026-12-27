@@ -337,7 +337,8 @@ class OngoingJourneyTrackerTest {
         world.goTo(tram.arrivesAt(4) + 120)
 
         val stored = checkNotNull(world.store.saved)
-        assertEquals("nothing was skipped", checkNotNull(world.journey).path.size, stored.fixes.size)
+        val pauses = stored.fixes.zipWithNext { from, to -> to.atEpochMillis - from.atEpochMillis }
+        assertEquals("nothing was skipped", 1, pauses.distinct().size)
         world.finish()
         assertEquals(1, world.journeys.savedJourneys.size)
     }
