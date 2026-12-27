@@ -40,6 +40,10 @@ internal class OngoingJourneyLog(
 
     fun lastSighting(id: LiveVehicleId): LiveVehicle? = latest[id]
 
+    /** In time order. */
+    fun sightingsOf(id: LiveVehicleId): List<LiveVehicle> =
+        sightings.filter { it.id == id }.sortedBy(LiveVehicle::positionAtEpochMillis)
+
     /** False for repeated fixes, and for old ones from before the start. */
     fun addFix(fix: PlayerFix): Boolean {
         val earliest = lastFix?.atEpochMillis?.plus(1) ?: (startedAtEpochMillis - SIGHTING_INTERVAL_MILLIS)

@@ -1,8 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.model.Journey
-import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneyRideVehicle
 import com.proj.hslnav.core.model.JourneySource
@@ -11,13 +9,6 @@ import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
-
-/** Less accurate locations would draw a path the player never took. */
-private const val MAX_PATH_ACCURACY_METERS = 100f
-
-internal fun List<PlayerFix>.toPath(untilMillis: Long = Long.MAX_VALUE): List<JourneyPathPoint> =
-    filter { it.accuracyMeters <= MAX_PATH_ACCURACY_METERS && it.atEpochMillis <= untilMillis }
-        .map { JourneyPathPoint(it.position, it.atEpochMillis) }
 
 /** The **Verified Rides** as a **Journey**, or null when there are none. */
 internal fun OngoingJourneyLog.toAcceptedJourney(rides: List<MatchedRide>, nowMillis: Long): Journey? {
@@ -36,7 +27,7 @@ internal fun OngoingJourneyLog.toAcceptedJourney(rides: List<MatchedRide>, nowMi
         startedAtEpochMillis = startedAt,
         finishedAtEpochMillis = finishedAt,
         visitedStops = stops.map(RideStop::toVisitedStop).withoutRepeats(),
-        path = fixes.toPath(untilMillis = finishedAt),
+        path = toPath(rides, untilMillis = finishedAt),
         rides = verified.map(Ride::toJourneyRide),
     )
 }
