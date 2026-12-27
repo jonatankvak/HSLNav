@@ -146,9 +146,35 @@ class ExploreOngoingJourneyViewModelTest {
         assertNotNull(litStop)
         assertTrue(checkNotNull(litStop).discovered)
         assertTrue(litStop.newlyDiscovered)
-        assertTrue(state.journeyTrails.any { it.isActive })
+        assertTrue(state.activeJourneyTrail?.isActive == true)
         // XP waits for the reveal.
         assertEquals(0, state.progress.totalXp)
+    }
+
+    @Test
+    fun startFailure_setsErrorBannerAndStopSelectionIsIgnoredWhileOngoing() = runTest(testDispatcher) {
+        val locationRepo = FakeLocationRepository()
+        val ongoingRepo = FakeOngoingJourneyRepository().apply {
+            startResult = Result.failure(IllegalStateException("disk full"))
+        }
+        val viewModel = createViewModel(locationRepo, ongoingRepo)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.startJourneyError)
+
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.startJourneyError)
+
+        ongoingRepo.startResult = Result.success(Unit)
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        advanceUntilIdle()
+        viewModel.onSelectStop("HSL:1000103")
+        advanceUntilIdle()
+        assertEquals(null, viewModel.uiState.value.selectedStopId)
     }
 
     @Test

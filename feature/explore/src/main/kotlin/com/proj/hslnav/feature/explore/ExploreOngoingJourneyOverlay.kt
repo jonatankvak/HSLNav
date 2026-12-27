@@ -10,7 +10,9 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -81,38 +83,65 @@ internal fun ExploreOngoingJourneyOverlay(
         }
 
         val activeQuestion = journey.questions.firstOrNull()
-        if (activeQuestion != null && journey.phase != OngoingJourneyPhase.ENDED) {
-            VehicleQuestionBanner(
-                question = activeQuestion,
-                isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
-                onAnswer = { vehicleId -> onAnswerQuestion(activeQuestion, vehicleId) },
-            )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .weight(1f, fill = false)
+                .verticalScroll(rememberScrollState()),
+            verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+        ) {
+            if (activeQuestion != null && journey.phase != OngoingJourneyPhase.ENDED) {
+                VehicleQuestionBanner(
+                    question = activeQuestion,
+                    isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
+                    onAnswer = { vehicleId -> onAnswerQuestion(activeQuestion, vehicleId) },
+                )
+            }
+
+            when (journey.phase) {
+                OngoingJourneyPhase.TRACKING -> LiveTransitPassCard(
+                    journey = journey,
+                    onAllowPreciseLocation = onAllowPreciseLocation,
+                    onTurnOnLocation = onTurnOnLocation,
+                )
+
+                OngoingJourneyPhase.VERIFYING -> VerifyingJourneyCard(journey = journey)
+
+                OngoingJourneyPhase.ASKING -> {
+                    if (activeQuestion == null) {
+                        VerifyingJourneyCard(journey = journey)
+                    }
+                }
+
+                OngoingJourneyPhase.ENDED -> {
+                    if (journey.acceptedJourneyId == null) {
+                        EndedNoRidesCard(journey = journey)
+                    }
+                }
+            }
         }
 
         when (journey.phase) {
-            OngoingJourneyPhase.TRACKING -> LiveTransitPassCard(
-                journey = journey,
-                onFinishJourney = onFinishJourney,
-                onAllowPreciseLocation = onAllowPreciseLocation,
-                onTurnOnLocation = onTurnOnLocation,
+            OngoingJourneyPhase.TRACKING -> HslNavPrimaryButton(
+                text = "Finish journey",
+                onClick = onFinishJourney,
+                variant = HslNavButtonVariant.Live,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ExploreTestTags.FinishJourneyButton),
             )
 
-            OngoingJourneyPhase.VERIFYING -> VerifyingJourneyCard(journey = journey)
-
-            OngoingJourneyPhase.ASKING -> {
-                if (activeQuestion == null) {
-                    VerifyingJourneyCard(journey = journey)
-                }
+            OngoingJourneyPhase.ENDED -> if (journey.acceptedJourneyId == null) {
+                HslNavPrimaryButton(
+                    text = "Back to map",
+                    onClick = onDismissEndedJourney,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag(ExploreTestTags.DismissEndedJourneyButton),
+                )
             }
 
-            OngoingJourneyPhase.ENDED -> {
-                if (journey.acceptedJourneyId == null) {
-                    EndedNoRidesCard(
-                        journey = journey,
-                        onDismiss = onDismissEndedJourney,
-                    )
-                }
-            }
+            OngoingJourneyPhase.VERIFYING, OngoingJourneyPhase.ASKING -> Unit
         }
     }
 }
@@ -120,7 +149,6 @@ internal fun ExploreOngoingJourneyOverlay(
 @Composable
 private fun LiveTransitPassCard(
     journey: OngoingJourney,
-    onFinishJourney: () -> Unit,
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     modifier: Modifier = Modifier,
@@ -128,90 +156,76 @@ private fun LiveTransitPassCard(
     val colors = HslNavTheme.colors
     val status = remember(journey) { journey.statusCopy() }
 
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+    HslNavSurfaceCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(ExploreTestTags.OngoingJourneyCard),
+        floatingOverMap = true,
+        contentPadding = PaddingValues(HslNavDimens.Space16),
     ) {
-        HslNavSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(ExploreTestTags.OngoingJourneyCard),
-            floatingOverMap = true,
-            contentPadding = PaddingValues(HslNavDimens.Space16),
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                HslNavLivePill(label = "LIVE", pulsing = true)
-                journey.currentVehicle?.let { vehicle ->
-                    OngoingModePill(mode = vehicle.mode)
-                }
-            }
-            Spacer(modifier = Modifier.height(HslNavDimens.Space12))
-            OngoingElapsedTimer(
-                startedAtEpochMillis = journey.startedAtEpochMillis,
-                finishedAtEpochMillis = journey.finishedAtEpochMillis,
-                modifier = Modifier.align(Alignment.CenterHorizontally),
-            )
-            Spacer(modifier = Modifier.height(HslNavDimens.Space12))
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
-                verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space4),
-            ) {
-                Text(
-                    text = status.title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.inkPrimary,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                status.subtitle?.let { subtitle ->
-                    Text(
-                        text = subtitle,
-                        style = MaterialTheme.typography.bodySmall,
-                        color = colors.inkSecondary,
-                    )
-                }
-            }
-            when (journey.location) {
-                PlayerLocationStatus.PERMISSION_REQUIRED,
-                PlayerLocationStatus.APPROXIMATE_ONLY,
-                -> {
-                    Spacer(modifier = Modifier.height(HslNavDimens.Space12))
-                    HslNavSecondaryButton(
-                        text = "Allow precise location",
-                        onClick = onAllowPreciseLocation,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                PlayerLocationStatus.TURNED_OFF -> {
-                    Spacer(modifier = Modifier.height(HslNavDimens.Space12))
-                    HslNavSecondaryButton(
-                        text = "Turn on location",
-                        onClick = onTurnOnLocation,
-                        modifier = Modifier.fillMaxWidth(),
-                    )
-                }
-
-                PlayerLocationStatus.LOCATING,
-                PlayerLocationStatus.AVAILABLE,
-                -> Unit
+            HslNavLivePill(label = "LIVE", pulsing = true)
+            journey.currentVehicle?.let { vehicle ->
+                OngoingModePill(mode = vehicle.mode)
             }
         }
-
-        HslNavPrimaryButton(
-            text = "Finish journey",
-            onClick = onFinishJourney,
-            variant = HslNavButtonVariant.Live,
+        Spacer(modifier = Modifier.height(HslNavDimens.Space12))
+        OngoingElapsedTimer(
+            startedAtEpochMillis = journey.startedAtEpochMillis,
+            finishedAtEpochMillis = journey.finishedAtEpochMillis,
+            modifier = Modifier.align(Alignment.CenterHorizontally),
+        )
+        Spacer(modifier = Modifier.height(HslNavDimens.Space12))
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag(ExploreTestTags.FinishJourneyButton),
-        )
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space4),
+        ) {
+            Text(
+                text = status.title,
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.inkPrimary,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            status.subtitle?.let { subtitle ->
+                Text(
+                    text = subtitle,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            }
+        }
+        when (journey.location) {
+            PlayerLocationStatus.PERMISSION_REQUIRED,
+            PlayerLocationStatus.APPROXIMATE_ONLY,
+            -> {
+                Spacer(modifier = Modifier.height(HslNavDimens.Space12))
+                HslNavSecondaryButton(
+                    text = "Allow precise location",
+                    onClick = onAllowPreciseLocation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            PlayerLocationStatus.TURNED_OFF -> {
+                Spacer(modifier = Modifier.height(HslNavDimens.Space12))
+                HslNavSecondaryButton(
+                    text = "Turn on location",
+                    onClick = onTurnOnLocation,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+
+            PlayerLocationStatus.LOCATING,
+            PlayerLocationStatus.AVAILABLE,
+            -> Unit
+        }
     }
 }
 
@@ -319,59 +333,46 @@ private fun VehicleQuestionBanner(
 @Composable
 private fun EndedNoRidesCard(
     journey: OngoingJourney,
-    onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
     val reasons = remember(journey.rejected) {
         journey.rejected.map { it.explanationText() }.distinct()
     }
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+    HslNavSurfaceCard(
+        modifier = modifier
+            .fillMaxWidth()
+            .testTag(ExploreTestTags.OngoingEndedSummaryCard),
+        floatingOverMap = true,
+        contentPadding = PaddingValues(HslNavDimens.Space16),
     ) {
-        HslNavSurfaceCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(ExploreTestTags.OngoingEndedSummaryCard),
-            floatingOverMap = true,
-            contentPadding = PaddingValues(HslNavDimens.Space16),
-        ) {
-            Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+        Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+            Text(
+                text = "No rides verified",
+                style = MaterialTheme.typography.titleLarge,
+                color = colors.inkPrimary,
+            )
+            if (reasons.isEmpty()) {
                 Text(
-                    text = "No rides verified",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.inkPrimary,
+                    text = "No HSL transit ride was detected during this journey.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = colors.inkSecondary,
                 )
-                if (reasons.isEmpty()) {
+            } else {
+                reasons.forEach { reason ->
                     Text(
-                        text = "No HSL transit ride was detected during this journey.",
+                        text = "• $reason",
                         style = MaterialTheme.typography.bodyMedium,
                         color = colors.inkSecondary,
                     )
-                } else {
-                    reasons.forEach { reason ->
-                        Text(
-                            text = "• $reason",
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = colors.inkSecondary,
-                        )
-                    }
                 }
-                Text(
-                    text = "Your recorded path is shown on the map. Nothing was saved to journey history.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkMuted,
-                )
             }
+            Text(
+                text = "Your recorded path is shown on the map. Nothing was saved to journey history.",
+                style = MaterialTheme.typography.bodySmall,
+                color = colors.inkMuted,
+            )
         }
-        HslNavPrimaryButton(
-            text = "Back to map",
-            onClick = onDismiss,
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag(ExploreTestTags.DismissEndedJourneyButton),
-        )
     }
 }
 

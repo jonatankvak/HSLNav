@@ -29,8 +29,8 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (intent?.getBooleanExtra(EXTRA_OPEN_ONGOING_RESULT, false) == true) {
-            openOngoingResultRequests.update { it + 1 }
+        if (savedInstanceState == null) {
+            consumeOpenOngoingResultExtra(intent)
         }
         enableEdgeToEdge(
             statusBarStyle = SystemBarStyle.light(
@@ -55,10 +55,25 @@ class MainActivity : ComponentActivity() {
         }
     }
 
+    override fun onStart() {
+        super.onStart()
+        ongoingJourney.onForegroundStarted()
+    }
+
+    override fun onStop() {
+        ongoingJourney.onForegroundStopped(isChangingConfigurations = isChangingConfigurations)
+        super.onStop()
+    }
+
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.getBooleanExtra(EXTRA_OPEN_ONGOING_RESULT, false)) {
+        consumeOpenOngoingResultExtra(intent)
+    }
+
+    private fun consumeOpenOngoingResultExtra(intent: Intent?) {
+        if (intent?.getBooleanExtra(EXTRA_OPEN_ONGOING_RESULT, false) == true) {
+            intent.removeExtra(EXTRA_OPEN_ONGOING_RESULT)
             openOngoingResultRequests.update { it + 1 }
         }
     }

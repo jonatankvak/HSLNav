@@ -200,7 +200,7 @@ private fun formatVehicleLabel(mode: TransitMode?, routeName: String?): String {
         TransitMode.METRO -> "Metro"
         TransitMode.TRAM -> "Tram"
         TransitMode.BUS -> "Bus"
-        TransitMode.COMMUTER_RAIL -> "Train"
+        TransitMode.COMMUTER_RAIL -> "Rail"
         TransitMode.FERRY -> "Ferry"
         TransitMode.OTHER -> "Vehicle"
     }

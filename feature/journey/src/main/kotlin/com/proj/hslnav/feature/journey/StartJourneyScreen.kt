@@ -116,7 +116,7 @@ private fun LiveJourneyHintCard(modifier: Modifier = Modifier) {
             color = HslNavTheme.colors.inkPrimary,
         )
         Text(
-            text = "Tap Start journey on the Explore map to record a live HSL trip.",
+            text = "Tap Start journey on the Explore map to record a live HSL journey.",
             style = MaterialTheme.typography.bodySmall,
             color = HslNavTheme.colors.inkSecondary,
         )

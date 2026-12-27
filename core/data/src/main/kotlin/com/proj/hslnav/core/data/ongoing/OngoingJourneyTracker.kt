@@ -8,6 +8,7 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.model.RideStatus
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.cancelChildren
@@ -53,6 +54,28 @@ class OngoingJourneyTracker @Inject internal constructor(
     /** Like [run], but never records anything, so it needs no foreground service. */
     suspend fun verify() = runOnce {
         if (session.phase == OngoingJourneyPhase.VERIFYING) verifier.verify()
+    }
+
+    /**
+     * Recomputes pending **VehicleQuestions** locally from saved Room data without waiting on the
+     * network, so a background notification answer works even after process death.
+     */
+    suspend fun refreshLocalQuestions() {
+        session.load()
+        val matches = verifier.match() ?: return
+        session.edit {
+            publish(matches)
+            val isPending = matches.rides.any { it.status == RideStatus.PENDING }
+            if (session.phase == OngoingJourneyPhase.VERIFYING && !isPending) {
+                val verifiedQuestions = session.state.value.journeyOrNull?.rides
+                    ?.filter { it.status == RideStatus.VERIFIED }
+                    ?.questions()
+                    .orEmpty()
+                if (verifiedQuestions.isNotEmpty()) {
+                    update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = verifiedQuestions) }
+                }
+            }
+        }
     }
 
     private suspend fun runOnce(block: suspend () -> Unit) {

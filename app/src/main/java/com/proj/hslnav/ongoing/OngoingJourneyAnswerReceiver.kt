@@ -46,9 +46,16 @@ class OngoingJourneyAnswerReceiver : BroadcastReceiver() {
             try {
                 withTimeoutOrNull(ANSWER_TIMEOUT_MILLIS) {
                     tracker.load()
-                    val question = repository.state.value.journeyOrNull
+                    var question = repository.state.value.journeyOrNull
                         ?.questions
                         ?.firstOrNull { it.rideStartedAtEpochMillis == startedAt }
+                    if (question == null) {
+                        // After process death, saved journeys reload without in-memory questions.
+                        tracker.refreshLocalQuestions()
+                        question = repository.state.value.journeyOrNull
+                            ?.questions
+                            ?.firstOrNull { it.rideStartedAtEpochMillis == startedAt }
+                    }
                     if (question != null) {
                         repository.answer(question, chosen)
                     }

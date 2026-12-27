@@ -115,6 +115,26 @@ class JourneyScreensTest {
         composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
     }
 
+    @Test
+    fun reveal_showsDroppedRideNotesWhenProvided() {
+        composeRule.setContent {
+            HslNavTheme {
+                JourneyRevealScreen(
+                    journey = journey,
+                    rewards = rewards,
+                    onBackToMap = {},
+                    reducedMotion = true,
+                    droppedRideNotes = listOf("Bus 550 · Offline stretch could not be confirmed"),
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Not everything counted").performScrollTo().assertExists()
+        composeRule.onNodeWithText(
+            "• Bus 550 · Offline stretch could not be confirmed",
+        ).performScrollTo().assertExists()
+    }
+
     /** Stops the clock after the first frame, before the reveal has had time to play. */
     private fun showReveal(reducedMotion: Boolean) {
         composeRule.mainClock.autoAdvance = false

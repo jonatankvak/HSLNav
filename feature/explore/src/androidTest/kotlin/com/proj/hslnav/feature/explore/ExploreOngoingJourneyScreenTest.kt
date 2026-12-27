@@ -1,5 +1,8 @@
 package com.proj.hslnav.feature.explore
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
@@ -196,5 +199,58 @@ class ExploreOngoingJourneyScreenTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(dismissed)
+    }
+
+    @Test
+    fun compactPhoneTrackingWithVehicleQuestion_keepsFinishCtaVisibleAndClickable() {
+        var finished = false
+        val tram4 = Ride(
+            RideVehicle(LiveVehicleId(1, 401), TransitMode.TRAM, "HSL:1004", "4", 0, "t4", LocalDate.of(2026, 12, 27)),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        val tram10 = Ride(
+            RideVehicle(
+                LiveVehicleId(1, 410),
+                TransitMode.TRAM,
+                "HSL:1010",
+                "10",
+                0,
+                "t10",
+                LocalDate.of(2026, 12, 27),
+            ),
+            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+        )
+        composeRule.setContent {
+            HslNavTheme {
+                Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
+                    ExploreScreen(
+                        uiState = ExploreUiState(
+                            ongoingJourney = OngoingJourney(
+                                id = "live-1",
+                                startedAtEpochMillis = System.currentTimeMillis() - 30_000L,
+                                finishedAtEpochMillis = null,
+                                phase = OngoingJourneyPhase.TRACKING,
+                                questions = listOf(VehicleQuestion(1_000L, listOf(tram4, tram10))),
+                                location = PlayerLocationStatus.AVAILABLE,
+                            ),
+                        ),
+                        onSelectModeFilter = {},
+                        onSelectStop = {},
+                        onRecenterMap = {},
+                        onRetry = {},
+                        onStartJourney = {},
+                        onFinishJourney = { finished = true },
+                        mapContent = {},
+                    )
+                }
+            }
+        }
+
+        composeRule.onNodeWithText("Tram 4 or tram 10?").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.FinishJourneyButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertTrue(finished)
     }
 }

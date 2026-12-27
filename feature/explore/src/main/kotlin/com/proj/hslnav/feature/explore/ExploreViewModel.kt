@@ -291,7 +291,10 @@ class ExploreViewModel internal constructor(
             is OngoingJourneyAction.Answer -> viewModelScope.launch {
                 ongoingJourneyRepository.answer(action.question, action.vehicleId)
             }
-            OngoingJourneyAction.DismissEnded -> viewModelScope.launch { ongoingJourneyRepository.dismiss() }
+            OngoingJourneyAction.DismissEnded -> {
+                localState.update { it.copy(selectedStopId = null) }
+                viewModelScope.launch { ongoingJourneyRepository.dismiss() }
+            }
             OngoingJourneyAction.RequirePreciseLocation -> localState.update {
                 it.copy(preciseLocationNeededForStart = true)
             }
@@ -325,6 +328,7 @@ class ExploreViewModel internal constructor(
     }
 
     fun onSelectStop(stopId: String?) {
+        if (ongoingJourney.value != null && stopId != null) return
         localState.update { it.copy(selectedStopId = stopId) }
     }
 
@@ -441,7 +445,6 @@ private fun buildExploreUiState(
             ExploreUiState.HslServiceAreaFallbackName
         }
     val activeTrail = inputs.ongoingJourney.toActiveJourneyTrail()
-    val trails = if (activeTrail != null) inputs.journeyTrails + activeTrail else inputs.journeyTrails
     return ExploreUiState(
         nearbyTransitState = inputs.local.nearbyTransitState,
         selectedModeFilter = inputs.local.selectedModeFilter,
@@ -449,7 +452,8 @@ private fun buildExploreUiState(
         locationState = inputs.locationState,
         recenterRequest = inputs.local.recenterRequest,
         territories = inputs.progressionState.territoryOverlays,
-        journeyTrails = trails,
+        journeyTrails = inputs.journeyTrails,
+        activeJourneyTrail = activeTrail,
         currentTerritoryName = territoryLabel,
         progress = inputs.progressionState.progression.toExploreProgressUiModel(
             currentTerritoryId = currentTerritory?.id,

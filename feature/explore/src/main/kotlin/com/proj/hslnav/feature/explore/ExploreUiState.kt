@@ -61,6 +61,7 @@ data class ExploreUiState(
     val recenterRequest: Int = 0,
     val territories: List<TerritoryOverlay> = emptyList(),
     val journeyTrails: List<JourneyTrail> = emptyList(),
+    val activeJourneyTrail: JourneyTrail? = null,
     val currentTerritoryName: String = DefaultTerritoryName,
     val progress: ExploreProgressUiModel = ExploreProgressUiModel(),
     val discoveredLocationIds: Set<String> = emptySet(),

@@ -76,6 +76,10 @@ internal fun ExploreRoute(
         onReadyToStart = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start) },
         onRequirePreciseLocation = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.RequirePreciseLocation) },
     )
+    val requestInJourneyPreciseLocation = rememberPreciseLocationUpgradeRequest(
+        hasPrecisePermission = viewModel::hasPreciseLocationPermission,
+        onRefreshLocation = viewModel::onRefreshLocation,
+    )
     // Permission and location settings can change while the app is in the background.
     LifecycleResumeEffect(viewModel) {
         viewModel.onRefreshLocation()
@@ -100,6 +104,7 @@ internal fun ExploreRoute(
         onRetry = viewModel::onRetry,
         onAllowLocation = requestLocationPermission,
         onAllowPreciseLocation = requestStartJourney,
+        onAllowOngoingPreciseLocation = requestInJourneyPreciseLocation,
         onTurnOnLocation = {
             try {
                 context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
@@ -131,6 +136,7 @@ fun ExploreScreen(
     modifier: Modifier = Modifier,
     onAllowLocation: () -> Unit = {},
     onAllowPreciseLocation: () -> Unit = onAllowLocation,
+    onAllowOngoingPreciseLocation: () -> Unit = onAllowPreciseLocation,
     onTurnOnLocation: () -> Unit = {},
     onFinishJourney: () -> Unit = {},
     onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit = { _, _ -> },
@@ -144,6 +150,7 @@ fun ExploreScreen(
             recenterRequest = state.recenterRequest,
             territories = state.territories,
             journeyTrails = state.journeyTrails,
+            activeJourneyTrail = state.activeJourneyTrail,
             onItemClick = onSelectStop,
             modifier = Modifier.fillMaxSize(),
         )
@@ -244,6 +251,7 @@ fun ExploreScreen(
                 onRetry = onRetry,
                 onAllowLocation = onAllowLocation,
                 onAllowPreciseLocation = onAllowPreciseLocation,
+                onAllowOngoingPreciseLocation = onAllowOngoingPreciseLocation,
                 onTurnOnLocation = onTurnOnLocation,
                 onStartJourney = onStartJourney,
                 onFinishJourney = onFinishJourney,
@@ -272,6 +280,7 @@ private fun ExploreMapStage(
     onRetry: () -> Unit,
     onAllowLocation: () -> Unit,
     onAllowPreciseLocation: () -> Unit,
+    onAllowOngoingPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
     onFinishJourney: () -> Unit,
@@ -351,10 +360,11 @@ private fun ExploreMapStage(
                     onFinishJourney = onFinishJourney,
                     onAnswerQuestion = onAnswerVehicleQuestion,
                     onDismissEndedJourney = onDismissEndedJourney,
-                    onAllowPreciseLocation = onAllowPreciseLocation,
+                    onAllowPreciseLocation = onAllowOngoingPreciseLocation,
                     onTurnOnLocation = onTurnOnLocation,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .weight(1f, fill = false)
                         .windowInsetsPadding(horizontalCutoutInsets),
                 )
             } else if (showBottomActionBar) {

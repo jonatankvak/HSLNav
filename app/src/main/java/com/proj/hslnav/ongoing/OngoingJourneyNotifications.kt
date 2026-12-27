@@ -48,6 +48,7 @@ class OngoingJourneyNotifications @Inject constructor(
         return builder.build()
     }
 
+    @Synchronized
     fun update(journey: OngoingJourney) {
         val status = journey.statusCopy()
         val snapshot = OngoingSnapshot(
@@ -65,6 +66,7 @@ class OngoingJourneyNotifications @Inject constructor(
      * Posts or clears background question and reveal notifications. Always silent while the app
      * UI is on screen, because Explore shows the banner or opens the reveal directly.
      */
+    @Synchronized
     fun syncAlerts(journey: OngoingJourney?, isInForeground: Boolean) {
         if (journey == null || isInForeground) {
             clearAlerts()
@@ -73,30 +75,28 @@ class OngoingJourneyNotifications @Inject constructor(
         val activeQuestion = journey.questions.firstOrNull()?.takeIf { journey.phase != OngoingJourneyPhase.ENDED }
         if (activeQuestion != null) {
             showQuestion(activeQuestion)
-        } else if (shownQuestionKey != null) {
+        } else {
             shownQuestionKey = null
             manager.cancel(QUESTION_ID)
         }
         if (journey.phase == OngoingJourneyPhase.ENDED) {
             showEnded(journey)
-        } else if (shownRevealKey != null) {
+        } else {
             shownRevealKey = null
             manager.cancel(REVEAL_ID)
         }
     }
 
+    @Synchronized
     fun clearAlerts() {
-        if (shownQuestionKey != null) {
-            shownQuestionKey = null
-            manager.cancel(QUESTION_ID)
-        }
-        if (shownRevealKey != null) {
-            shownRevealKey = null
-            manager.cancel(REVEAL_ID)
-        }
+        shownQuestionKey = null
+        manager.cancel(QUESTION_ID)
+        shownRevealKey = null
+        manager.cancel(REVEAL_ID)
     }
 
     /** Tells the player that opening the app continues the **Ongoing Journey**. */
+    @Synchronized
     fun showPaused() {
         manager.ensureOngoingChannels(context)
         show(
@@ -109,6 +109,7 @@ class OngoingJourneyNotifications @Inject constructor(
         )
     }
 
+    @Synchronized
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
     private fun showQuestion(question: VehicleQuestion) {
@@ -118,6 +119,7 @@ class OngoingJourneyNotifications @Inject constructor(
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
             .setContentText(context.getString(R.string.vehicle_question_hint))
+            .setAutoCancel(true)
             .setOnlyAlertOnce(true)
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.options.take(MAX_VEHICLE_ACTIONS).forEachIndexed { index, option ->
