@@ -9,7 +9,6 @@ import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.model.dominantTransitMode
 
 sealed interface JourneyDetailUiState {
     data object Loading : JourneyDetailUiState
@@ -30,9 +29,9 @@ sealed interface JourneyDetailUiState {
     ) : JourneyDetailUiState
 }
 
-/** @property routeName null when the player was not sure which vehicle it was. */
+/** @property mode null, like [routeName], when the player was not sure which vehicle it was. */
 data class JourneyDetailRide(
-    val mode: TransitMode,
+    val mode: TransitMode?,
     val routeName: String?,
     val fromName: String,
     val toName: String,
@@ -72,7 +71,7 @@ private fun Journey.toDetailRide(ride: JourneyRide): JourneyDetailRide? {
     val to = visitedStops.findLast { it.stopId == ride.exitStopId }
     if (from == null || to == null) return null
     return JourneyDetailRide(
-        mode = ride.vehicle?.mode ?: from.modes.dominantTransitMode(),
+        mode = ride.vehicle?.mode,
         routeName = ride.vehicle?.routeName,
         fromName = from.toTransitLocation().name,
         toName = to.toTransitLocation().name,

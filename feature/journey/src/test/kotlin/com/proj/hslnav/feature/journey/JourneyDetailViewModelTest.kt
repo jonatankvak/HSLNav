@@ -1,6 +1,8 @@
 package com.proj.hslnav.feature.journey
 
+import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneyRideVehicle
 import com.proj.hslnav.core.model.TransitMode
@@ -9,7 +11,9 @@ import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -67,7 +71,54 @@ class JourneyDetailViewModelTest {
 
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
-        assertNull((state as JourneyDetailUiState.Content).rides.single().routeName)
+        val ride = (state as JourneyDetailUiState.Content).rides.single()
+        assertNull(ride.routeName)
+        assertNull("the mode would be a guess", ride.mode)
+    }
+
+    @Test
+    fun aStopVisitedTwiceIsListedTwiceButDrawnOnce() = runTest {
+        val first = tram.visitedStops.first()
+        val again = first.copy(visitedAtEpochMillis = tram.visitedStops.last().visitedAtEpochMillis + 60_000L)
+        val journey = tram.copy(
+            visitedStops = tram.visitedStops + again,
+            finishedAtEpochMillis = again.visitedAtEpochMillis,
+        )
+
+        val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
+
+        assertEquals(3, (state as JourneyDetailUiState.Content).stops.size)
+        assertEquals(2, state.mapStops.size)
+    }
+
+    @Test
+    fun aJourneyWithoutAPathStillShowsItsStops() = runTest {
+        val journey = tram.copy(path = emptyList())
+
+        val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
+
+        assertTrue((state as JourneyDetailUiState.Content).trail.points.isEmpty())
+        assertEquals(2, state.mapStops.size)
+    }
+
+    @Test
+    fun aFailureToReadTheHistoryShowsAnError() = runTest {
+        val broken = object : ProgressionRepository by FakeProgressionRepository() {
+            override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = flow { error("disk") }
+        }
+
+        assertEquals(JourneyDetailUiState.Error, broken.open(tram.id))
+    }
+
+    @Test
+    fun anOpenedJourneyDoesNotOutliveAResetOfAllProgress() = runTest {
+        val history = FakeProgressionRepository(initialJourneys = listOf(tram))
+        val viewModel = JourneyDetailViewModel({ tram.id }, history, dispatcher)
+        viewModel.uiState.first { it is JourneyDetailUiState.Content }
+
+        history.setJourneys(emptyList())
+
+        assertEquals(JourneyDetailUiState.Error, viewModel.uiState.value)
     }
 
     @Test
@@ -93,6 +144,6 @@ class JourneyDetailViewModelTest {
         assertEquals("1 h 5 min", journeyDuration(65 * 60_000L))
     }
 
-    private suspend fun FakeProgressionRepository.open(journeyId: String) =
+    private suspend fun ProgressionRepository.open(journeyId: String) =
         JourneyDetailViewModel({ journeyId }, this, dispatcher).uiState.first { it != JourneyDetailUiState.Loading }
 }

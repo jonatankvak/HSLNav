@@ -15,9 +15,8 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
 @HiltViewModel
@@ -36,11 +35,11 @@ class JourneyDetailViewModel internal constructor(
         computation = Dispatchers.Default,
     )
 
-    // Accepted Journeys never change, so one read is enough.
-    val uiState: StateFlow<JourneyDetailUiState> = flow<JourneyDetailUiState> {
+    // Accepted Journeys never change, but resetting all progress deletes them.
+    val uiState: StateFlow<JourneyDetailUiState> = progressionRepository.observeJourneyHistory().map { history ->
         val journeyId = journeyIdProvider()
-        val entry = progressionRepository.observeJourneyHistory().first().find { it.journey.id == journeyId }
-        emit(checkNotNull(entry) { "Journey is not saved." }.toDetail())
+        val entry = history.find { it.journey.id == journeyId }
+        checkNotNull(entry) { "Journey is not saved." }.toDetail() as JourneyDetailUiState
     }.catch { error ->
         logger.log(Level.WARNING, "Could not load journey", error)
         emit(JourneyDetailUiState.Error)

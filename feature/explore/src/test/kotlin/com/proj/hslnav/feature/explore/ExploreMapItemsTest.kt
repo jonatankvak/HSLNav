@@ -2,9 +2,6 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
-import com.proj.hslnav.core.model.Journey
-import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryPolygon
@@ -120,18 +117,6 @@ class ExploreMapItemsTest {
         assertEquals(TerritoryOverlayStatus.CLAIMED, claimed.status)
         assertEquals(TerritoryOverlayStatus.UNCLAIMED, territory.toUnclaimedTerritoryOverlay().status)
     }
-
-    private fun sampleJourney(id: String, points: List<GeoPoint>): Journey = Journey(
-        id = id,
-        title = "Journey $id",
-        source = JourneySource.SIMULATED,
-        startedAtEpochMillis = 1_000L,
-        finishedAtEpochMillis = 2_000L,
-        visitedStops = emptyList(),
-        path = points.mapIndexed { index, point ->
-            JourneyPathPoint(position = point, recordedAtEpochMillis = 1_000L + index * 100L)
-        },
-    )
 
     private fun sampleTerritory(id: String, targetCount: Int, claimCount: Int): Territory = Territory(
         id = id,

@@ -3,6 +3,7 @@ package com.proj.hslnav.feature.journey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -10,6 +11,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -31,6 +33,7 @@ import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpRect
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavDimens
@@ -114,19 +117,27 @@ private fun JourneyDetailMap(journey: JourneyDetailUiState.Content, modifier: Mo
         .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
         .asPaddingValues()
     val direction = LocalLayoutDirection.current
-    JourneyMap(
-        trail = journey.trail,
-        stops = journey.mapStops,
-        fitPadding = DpRect(
-            left = insets.calculateLeftPadding(direction) + HslNavDimens.Space24,
-            top = insets.calculateTopPadding() + HslNavDimens.Space24,
-            right = insets.calculateRightPadding(direction) + HslNavDimens.Space24,
-            bottom = HslNavDimens.Space24,
-        ),
-        modifier = modifier
-            .fillMaxSize()
-            .semantics { contentDescription = "Map of the journey with ${stopCount(journey.stops.size)}" },
-    )
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // The close button must not cover the journey. A wide map has more room beside the button.
+        val isWide = maxWidth > maxHeight
+        JourneyMap(
+            trail = journey.trail,
+            stops = journey.mapStops,
+            fitPadding = DpRect(
+                left = insets.calculateLeftPadding(direction) + HslNavDimens.Space24 +
+                    if (isWide) CloseButtonSpace else 0.dp,
+                top = insets.calculateTopPadding() + HslNavDimens.Space24 +
+                    if (isWide) 0.dp else CloseButtonSpace,
+                right = insets.calculateRightPadding(direction) + HslNavDimens.Space24,
+                bottom = HslNavDimens.Space24,
+            ),
+            modifier = Modifier
+                .fillMaxSize()
+                // The list below the map is what reaches the navigation bar.
+                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
+                .semantics { contentDescription = "Map of the journey with ${stopCount(journey.stops.size)}" },
+        )
+    }
 }
 
 @Composable
@@ -169,11 +180,12 @@ private fun LazyListScope.rides(rides: List<JourneyDetailRide>, times: JourneyTi
     item(contentType = "section") { DetailSection(if (rides.size == 1) "1 ride" else "${rides.size} rides") }
     items(items = rides, contentType = { "ride" }) { ride ->
         HslNavListRow(
-            title = "${ride.fromName} – ${ride.toName}",
+            title = range(ride.fromName, ride.toName, separator = " – "),
             subtitle = "${ride.routeName ?: "Vehicle not known"} · " +
-                "${times.time(ride.boardedAtEpochMillis)}–${times.time(ride.exitedAtEpochMillis)}",
+                range(times.time(ride.boardedAtEpochMillis), times.time(ride.exitedAtEpochMillis), separator = "–"),
+            maxLines = RideMaxLines,
             showBottomDivider = true,
-            leading = { TransitModePill(ride.mode) },
+            leading = ride.mode?.let { mode -> { TransitModePill(mode) } },
             modifier = Modifier.semantics(mergeDescendants = true) {},
         )
     }
@@ -202,6 +214,9 @@ private fun DetailSection(title: String) {
     SectionTitle(title, modifier = Modifier.padding(top = HslNavDimens.Space20, bottom = HslNavDimens.Space4))
 }
 
+/** On an unknown vehicle, sometimes only one **Stop** is certain. */
+private fun range(from: String, to: String, separator: String) = if (from == to) from else "$from$separator$to"
+
 private fun stopCount(count: Int) = if (count == 1) "1 stop" else "$count stops"
 
 private class JourneyTimes(locale: Locale, zoneId: ZoneId) {
@@ -229,5 +244,11 @@ internal fun journeyDuration(millis: Long): String {
 }
 
 private const val MapWeight = 0.45f
+
+/** Large text needs the room, because a ride's times are shown nowhere else. */
+private const val RideMaxLines = 3
+
+/** What the close button takes up beyond the usual space around the journey. */
+private val CloseButtonSpace = HslNavDimens.MinTouchTarget + HslNavDimens.TactileLip
 private const val MillisPerMinute = 60_000L
 private const val MinutesPerHour = 60L

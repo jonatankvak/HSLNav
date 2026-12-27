@@ -240,6 +240,7 @@ fun HslNavListRow(
     title: String,
     modifier: Modifier = Modifier,
     subtitle: String? = null,
+    maxLines: Int = 1,
     selected: Boolean? = null,
     muted: Boolean = false,
     showTopDivider: Boolean = false,
@@ -291,7 +292,7 @@ fun HslNavListRow(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
                         color = if (muted) colors.inkMuted else colors.inkPrimary,
-                        maxLines = 1,
+                        maxLines = maxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (subtitle != null) {
@@ -301,7 +302,7 @@ fun HslNavListRow(
                                 fontWeight = FontWeight.Normal,
                             ),
                             color = colors.inkMuted,
-                            maxLines = 1,
+                            maxLines = maxLines,
                             overflow = TextOverflow.Ellipsis,
                         )
                     }

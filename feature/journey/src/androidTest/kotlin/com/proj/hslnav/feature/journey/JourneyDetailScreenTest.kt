@@ -1,17 +1,26 @@
 package com.proj.hslnav.feature.journey
 
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -40,6 +49,32 @@ class JourneyDetailScreenTest {
     }
 
     @Test
+    fun aRideOnAnUnknownVehicleShowsNoModeAndASingleStopOnce() {
+        val detail = JourneyHistoryEntry(sampleLiveTramJourney(), xpEarned = 65).toDetail()
+        val ride = JourneyDetailRide(null, null, "Kamppi", "Kamppi", 0L, 0L)
+        showScreen(detail.copy(rides = listOf(ride)))
+
+        composeRule.onNode(hasText("Kamppi") and hasText("Vehicle not known · ", substring = true))
+            .assertIsDisplayed()
+        composeRule.onNodeWithText("Tram").assertDoesNotExist()
+        composeRule.onNodeWithText("Kamppi – Kamppi").assertDoesNotExist()
+    }
+
+    @Test
+    fun rideTimesAreNotCutOffWithLargeText() {
+        val detail = JourneyHistoryEntry(sampleLiveTramJourney(), xpEarned = 65).toDetail()
+        val ride = JourneyDetailRide(null, null, "Lasipalatsi", "Rautatientori", 0L, 60 * 60_000L)
+        showScreen(detail.copy(rides = listOf(ride)), fontScale = 2f)
+
+        composeRule.onNode(hasScrollAction()).performScrollToNode(hasText("Vehicle not known", substring = true))
+
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("Vehicle not known", substring = true, useUnmergedTree = true)
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse(layouts.single().hasVisualOverflow)
+    }
+
+    @Test
     fun aJourneyThatCannotBeLoadedCanBeClosed() {
         showScreen(JourneyDetailUiState.Error)
 
@@ -48,9 +83,11 @@ class JourneyDetailScreenTest {
         assertTrue(isClosed)
     }
 
-    private fun showScreen(uiState: JourneyDetailUiState) = composeRule.setContent {
-        HslNavTheme {
-            JourneyDetailScreen(uiState = uiState, onClose = { isClosed = true }, mapContent = {})
+    private fun showScreen(uiState: JourneyDetailUiState, fontScale: Float = 1f) = composeRule.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            HslNavTheme {
+                JourneyDetailScreen(uiState = uiState, onClose = { isClosed = true }, mapContent = {})
+            }
         }
     }
 }
