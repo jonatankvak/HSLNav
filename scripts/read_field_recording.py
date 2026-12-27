@@ -29,8 +29,17 @@ def summarize(event: dict) -> str | None:
         screen = f" -> {event.get('screen')}" if event.get("screen") else ""
         return f"LIFECYCLE {event.get('state')}{screen}"
     if t == "mark":
-        note = f" ({event.get('note')})" if event.get("note") else ""
-        return f"*** PROBLEM MARKED on {event.get('screen')}{note} ***"
+        parts = [
+            p
+            for p in (
+                event.get("note"),
+                f"journey={event.get('ongoingJourneyId')}" if event.get("ongoingJourneyId") else None,
+                f"phase={event.get('ongoingPhase')}" if event.get("ongoingPhase") else None,
+            )
+            if p
+        ]
+        detail = f" ({', '.join(parts)})" if parts else ""
+        return f"*** PROBLEM MARKED on {event.get('screen')}{detail} ***"
     if t == "crash":
         return f"!!! CRASH [{event.get('thread')}] {event.get('exceptionClass')}: {event.get('message')}"
     if t == "location_status":

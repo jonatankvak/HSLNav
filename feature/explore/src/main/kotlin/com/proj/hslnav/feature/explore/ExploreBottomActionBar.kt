@@ -79,26 +79,35 @@ internal fun ExploreBottomActionBar(
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+            horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
             if (showRestoreSheetPill) {
                 RestoreNearbySheetPill(
                     nearbyCount = nearbyCount,
                     onClick = onRestoreSheet,
+                    modifier = Modifier
+                        .weight(1f, fill = false)
+                        .padding(end = HslNavDimens.Space8),
+                )
+            } else {
+                Spacer(modifier = Modifier.weight(1f))
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                if (isFieldRecordingActive) {
+                    MarkProblemPill(
+                        lastMarkEpochMillis = lastProblemMarkEpochMillis,
+                        onClick = onMarkProblem,
+                    )
+                }
+                HslNavRecenterFab(
+                    onClick = onRecenterMap,
+                    modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
                 )
             }
-            Spacer(modifier = Modifier.weight(1f))
-            if (isFieldRecordingActive) {
-                MarkProblemPill(
-                    lastMarkEpochMillis = lastProblemMarkEpochMillis,
-                    onClick = onMarkProblem,
-                )
-            }
-            HslNavRecenterFab(
-                onClick = onRecenterMap,
-                modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
-            )
         }
 
         if (selectedItem != null) {
@@ -254,9 +263,11 @@ internal fun MarkProblemPill(
 ) {
     val colors = HslNavTheme.colors
     val haptic = LocalHapticFeedback.current
+    var acknowledgedMark by remember { mutableStateOf(lastMarkEpochMillis) }
     var showMarked by remember { mutableStateOf(false) }
     LaunchedEffect(lastMarkEpochMillis) {
-        if (lastMarkEpochMillis != null) {
+        if (lastMarkEpochMillis != null && lastMarkEpochMillis != acknowledgedMark) {
+            acknowledgedMark = lastMarkEpochMillis
             showMarked = true
             delay(MARK_FEEDBACK_MILLIS)
             showMarked = false
@@ -277,6 +288,7 @@ internal fun MarkProblemPill(
             style = MaterialTheme.typography.labelMedium,
             color = if (showMarked) colors.rewardOnSoft else colors.inkPrimary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
         )
     }
 }
@@ -299,6 +311,8 @@ private fun RestoreNearbySheetPill(
             style = MaterialTheme.typography.titleSmall,
             color = colors.inkPrimary,
             maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false),
         )
         HslNavTabularText(
             text = "$nearbyCount",

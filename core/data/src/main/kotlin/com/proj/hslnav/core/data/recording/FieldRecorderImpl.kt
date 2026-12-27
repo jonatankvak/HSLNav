@@ -9,6 +9,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
@@ -22,7 +23,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.serialization.encodeToString
+import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
 private const val PREFS_NAME = "hslnav_field_recorder"
@@ -74,6 +75,8 @@ class DefaultFieldRecorder internal constructor(
     )
 
     private val queue = Channel<QueuedWrite>(capacity = WRITE_QUEUE_CAPACITY)
+    private val flushSignal = Channel<Unit>(capacity = Channel.CONFLATED)
+    private val hasUnflushedWrites = AtomicBoolean(false)
     private val enabledFlag = AtomicBoolean(readEnabledPreference())
     private val stoppedByError = AtomicBoolean(false)
 
@@ -95,15 +98,15 @@ class DefaultFieldRecorder internal constructor(
         }
         scope.launch(writerDispatcher) {
             var lastSnapshotAt = clockMillis()
-            while (true) {
+            for (ignored in flushSignal) {
                 delay(PERIODIC_FLUSH_MILLIS)
-                if (enabledFlag.get() && !stoppedByError.get()) {
-                    try {
-                        storage.flush()
-                    } catch (failure: IOException) {
-                        stopWithError(failure)
-                        continue
-                    }
+                val flushed = flushPendingIfActive(
+                    isActive = enabledFlag.get() && !stoppedByError.get(),
+                    hasUnflushedWrites = hasUnflushedWrites,
+                    storage = storage,
+                    onIoError = ::stopWithError,
+                )
+                if (flushed) {
                     val now = clockMillis()
                     if (now - lastSnapshotAt >= SNAPSHOT_REFRESH_MILLIS) {
                         lastSnapshotAt = now
@@ -131,7 +134,12 @@ class DefaultFieldRecorder internal constructor(
         }
     }
 
-    override fun markProblem(screen: String, note: String?): Boolean {
+    override fun markProblem(
+        screen: String,
+        note: String?,
+        ongoingJourneyId: String?,
+        ongoingPhase: String?,
+    ): Boolean {
         if (!enabledFlag.get() || stoppedByError.get()) return false
         val now = clockMillis()
         record(
@@ -139,6 +147,8 @@ class DefaultFieldRecorder internal constructor(
                 ts = now,
                 screen = screen,
                 note = sanitizeDiagnosticDetail(note),
+                ongoingJourneyId = ongoingJourneyId,
+                ongoingPhase = ongoingPhase,
             ),
             flushImmediately = true,
         )
@@ -157,6 +167,7 @@ class DefaultFieldRecorder internal constructor(
         queue.trySend(QueuedWrite.Event(event, flushImmediately))
     }
 
+    @Suppress("TooGenericExceptionCaught")
     override fun recordCrashSynchronously(
         threadName: String,
         exceptionClass: String,
@@ -164,18 +175,18 @@ class DefaultFieldRecorder internal constructor(
         stackTrace: List<String>,
     ) {
         if (!enabledFlag.get() || stoppedByError.get()) return
-        val crash = FieldRecordingEvent.Crash(
-            ts = clockMillis(),
-            thread = threadName,
-            exceptionClass = exceptionClass,
-            message = sanitizeDiagnosticDetail(message),
-            stackTrace = stackTrace.take(MAX_STACK_TRACE_LINES).mapNotNull(::sanitizeDiagnosticDetail),
-        )
         try {
-            val line = FieldRecordingJson.encodeToString<FieldRecordingEvent>(crash)
+            val crash = FieldRecordingEvent.Crash(
+                ts = clockMillis(),
+                thread = threadName,
+                exceptionClass = exceptionClass,
+                message = sanitizeDiagnosticDetail(message),
+                stackTrace = stackTrace.take(MAX_STACK_TRACE_LINES).mapNotNull(::sanitizeDiagnosticDetail),
+            )
+            val line = FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), crash)
             storage.appendLine(line, flushNow = true, syncToDisk = true)
-        } catch (_: IOException) {
-            // Never mask the original crash if the disk is full.
+        } catch (_: Throwable) {
+            // Never mask the original crash if the disk is full or serialization fails.
         }
     }
 
@@ -189,22 +200,26 @@ class DefaultFieldRecorder internal constructor(
     private suspend fun drainQueue() {
         for (item in queue) {
             when (item) {
-                is QueuedWrite.Toggle -> if (item.enabled) {
+                is QueuedWrite.Toggle -> if (item.enabled && enabledFlag.get()) {
                     openSessionFile()
-                } else {
+                } else if (!item.enabled) {
+                    hasUnflushedWrites.set(false)
                     storage.close()
                     refreshSnapshot()
                 }
                 is QueuedWrite.Event -> if (enabledFlag.get() && !stoppedByError.get()) {
-                    try {
-                        val line = FieldRecordingJson.encodeToString<FieldRecordingEvent>(item.event)
-                        storage.appendLine(line, flushNow = item.flushImmediately)
-                    } catch (failure: IOException) {
-                        stopWithError(failure)
-                    }
+                    writeSerializedEvent(
+                        storage = storage,
+                        event = item.event,
+                        flushImmediately = item.flushImmediately,
+                        hasUnflushedWrites = hasUnflushedWrites,
+                        flushSignal = flushSignal,
+                        onIoError = ::stopWithError,
+                    )
                 }
                 is QueuedWrite.DeleteAll -> item.result.complete(performDeleteAll())
                 is QueuedWrite.FlushBarrier -> {
+                    hasUnflushedWrites.set(false)
                     runCatching { storage.flush() }.onFailure { failure ->
                         if (failure is IOException) stopWithError(failure)
                     }
@@ -301,11 +316,68 @@ internal fun resolveRecordingsDirectory(context: Context): File =
     context.getExternalFilesDir(FieldRecordingStorage.DIRECTORY_NAME)
         ?: File(context.filesDir, FieldRecordingStorage.DIRECTORY_NAME)
 
+private fun flushPendingIfActive(
+    isActive: Boolean,
+    hasUnflushedWrites: AtomicBoolean,
+    storage: FieldRecordingStorage,
+    onIoError: (IOException) -> Unit,
+): Boolean {
+    if (!isActive) {
+        hasUnflushedWrites.set(false)
+        return false
+    }
+    return if (hasUnflushedWrites.getAndSet(false)) {
+        try {
+            storage.flush()
+            true
+        } catch (failure: IOException) {
+            onIoError(failure)
+            false
+        }
+    } else {
+        true
+    }
+}
+
+@Suppress("TooGenericExceptionCaught")
+private fun writeSerializedEvent(
+    storage: FieldRecordingStorage,
+    event: FieldRecordingEvent,
+    flushImmediately: Boolean,
+    hasUnflushedWrites: AtomicBoolean,
+    flushSignal: Channel<Unit>,
+    onIoError: (IOException) -> Unit,
+) {
+    try {
+        val line = FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), event)
+        storage.appendLine(line, flushNow = flushImmediately)
+        if (flushImmediately) {
+            hasUnflushedWrites.set(false)
+        } else {
+            hasUnflushedWrites.set(true)
+            flushSignal.trySend(Unit)
+        }
+    } catch (failure: IOException) {
+        onIoError(failure)
+    } catch (failure: SerializationException) {
+        Log.w("FieldRecorder", "Dropped unserializable field-recording event", failure)
+    } catch (failure: CancellationException) {
+        throw failure
+    } catch (failure: RuntimeException) {
+        Log.w("FieldRecorder", "Dropped field-recording event after unexpected error", failure)
+    }
+}
+
 /** No-op fallback for unit tests that do not exercise field recording. */
 object NoOpFieldRecorder : FieldRecorder {
     override val status: StateFlow<FieldRecorderStatus> = MutableStateFlow(FieldRecorderStatus(isEnabled = false))
     override fun setEnabled(enabled: Boolean) = Unit
-    override fun markProblem(screen: String, note: String?): Boolean = false
+    override fun markProblem(
+        screen: String,
+        note: String?,
+        ongoingJourneyId: String?,
+        ongoingPhase: String?,
+    ): Boolean = false
     override suspend fun deleteAllRecordings(): Result<Unit> = Result.success(Unit)
     override fun record(event: FieldRecordingEvent, flushImmediately: Boolean) = Unit
     override fun recordCrashSynchronously(

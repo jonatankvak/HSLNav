@@ -38,8 +38,8 @@ sealed interface FieldRecordingEvent {
     @SerialName("location_raw")
     data class LocationRaw(
         override val ts: Long,
-        val lat: Double,
-        val lon: Double,
+        val lat: Double?,
+        val lon: Double?,
         val accuracyM: Float?,
         val fixAtMs: Long,
         val isMock: Boolean,
@@ -225,7 +225,7 @@ fun sanitizeDiagnosticDetail(raw: String?): String? {
 
 private val API_KEY_PARAM_REGEX =
     Regex(
-        """(digitransit-subscription-key|subscription-key|api[_-]?key|token)\s*[:=]\s*[^\s&;,]+""",
+        """(digitransit-subscription-key|subscription-key|api[_-]?key|token)["']?\s*[:=]\s*["']?[^\s&;,"']+""",
         RegexOption.IGNORE_CASE,
     )
 private val BEARER_REGEX = Regex("""Bearer\s+\S+""", RegexOption.IGNORE_CASE)

@@ -26,7 +26,12 @@ interface FieldRecorder {
     fun setEnabled(enabled: Boolean)
 
     /** Marks a moment the player noticed a problem on a real trip. Returns false when not recording. */
-    fun markProblem(screen: String = "explore", note: String? = null): Boolean
+    fun markProblem(
+        screen: String = "explore",
+        note: String? = null,
+        ongoingJourneyId: String? = null,
+        ongoingPhase: String? = null,
+    ): Boolean
 
     /** Deletes all recordings on the phone. */
     suspend fun deleteAllRecordings(): Result<Unit>

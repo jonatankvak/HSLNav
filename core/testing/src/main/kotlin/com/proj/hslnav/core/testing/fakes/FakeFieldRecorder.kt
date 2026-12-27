@@ -28,7 +28,12 @@ class FakeFieldRecorder(
         mutableStatus.update { it.copy(isEnabled = enabled, isRecording = enabled, stoppedReason = null) }
     }
 
-    override fun markProblem(screen: String, note: String?): Boolean {
+    override fun markProblem(
+        screen: String,
+        note: String?,
+        ongoingJourneyId: String?,
+        ongoingPhase: String?,
+    ): Boolean {
         val current = mutableStatus.value
         if (!current.isEnabled || !current.isRecording) return false
         markedScreens += screen

@@ -26,9 +26,9 @@ internal sealed interface TripLookup {
     data class Found(val trip: VehicleTrip) : TripLookup
 
     /** Asking again would give the same answer. */
-    data object Unavailable : TripLookup
+    data class Unavailable(val cause: String? = null) : TripLookup
 
-    data class Failed(val retryAtMillis: Long) : TripLookup
+    data class Failed(val retryAtMillis: Long, val cause: String? = null) : TripLookup
 
     data class RateLimited(val retryAtMillis: Long) : TripLookup
 }

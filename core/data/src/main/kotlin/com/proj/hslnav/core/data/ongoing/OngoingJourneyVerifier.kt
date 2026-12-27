@@ -201,8 +201,23 @@ internal class OngoingJourneyVerifier internal constructor(
         session.edit { log ->
             saver.flush(log.id)
             if (log.isOffline) {
-                monitor.update(wanted, clock.nowMillis())
+                val now = clock.nowMillis()
+                val changed = monitor.update(wanted, now)
                 saver.saveOfflinePeriods(log)
+                if (changed) {
+                    val latest = log.offlinePeriods.lastOrNull()
+                    fieldRecorder.record(
+                        FieldRecordingEvent.OfflinePeriod(
+                            ts = now,
+                            journeyId = log.id,
+                            isOffline = log.isOffline,
+                            startedAtMs = latest?.startedAtEpochMillis,
+                            endedAtMs = latest?.endedAtEpochMillis,
+                            periodCount = log.offlinePeriods.size,
+                        ),
+                        flushImmediately = true,
+                    )
+                }
                 update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
             }
         }

@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.recording.diagnosticSummary
+import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -132,7 +133,12 @@ class DefaultNearbyTransitRepository internal constructor(
             cachedBucket = cachedBucket,
         )
     } catch (error: IllegalArgumentException) {
-        recordRequest("failed", radiusMeters, itemCount = null, cause = "invalid_response:${error.message}")
+        recordRequest(
+            "failed",
+            radiusMeters,
+            itemCount = null,
+            cause = "invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}",
+        )
         Result.failure(NearbyTransitFailure.InvalidResponse(error))
     }
 

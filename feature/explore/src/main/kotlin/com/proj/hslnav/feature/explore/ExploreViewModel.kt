@@ -45,6 +45,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -123,13 +124,25 @@ private data class ExploreProgressionState(
     val discoveredLocationIds: Set<String>,
 )
 
+private data class ExploreFieldRecorderState(
+    val isActive: Boolean = false,
+    val stoppedReason: String? = null,
+    val lastMarkEpochMillis: Long? = null,
+)
+
+private fun FieldRecorderStatus.toExploreState() = ExploreFieldRecorderState(
+    isActive = isEnabled && isRecording,
+    stoppedReason = stoppedReason,
+    lastMarkEpochMillis = lastMarkEpochMillis,
+)
+
 private data class ExploreUiInputs(
     val local: ExploreLocalState,
     val locationState: LocationState,
     val progressionState: ExploreProgressionState,
     val journeyTrails: List<JourneyTrail>,
     val ongoingJourney: OngoingJourney?,
-    val fieldRecorderStatus: FieldRecorderStatus = FieldRecorderStatus(isEnabled = false),
+    val fieldRecorder: ExploreFieldRecorderState = ExploreFieldRecorderState(),
 )
 
 private data class CachedMapItems(
@@ -250,9 +263,13 @@ class ExploreViewModel internal constructor(
                 ongoingJourneyRepository.state.value.journeyOrNull,
             )
 
+    private val fieldRecorderState: Flow<ExploreFieldRecorderState> = fieldRecorder.status
+        .map(FieldRecorderStatus::toExploreState)
+        .distinctUntilChanged()
+
     val uiState: StateFlow<ExploreUiState> =
         combine(
-            combine(localState, fieldRecorder.status, ::Pair),
+            combine(localState, fieldRecorderState, ::Pair),
             locationState,
             progressionState,
             journeyTrails,
@@ -274,7 +291,7 @@ class ExploreViewModel internal constructor(
                         progressionState = progressionState.value,
                         journeyTrails = journeyTrails.value,
                         ongoingJourney = ongoingJourney.value,
-                        fieldRecorderStatus = fieldRecorder.status.value,
+                        fieldRecorder = fieldRecorder.status.value.toExploreState(),
                     ),
                     mapItems = emptyList(),
                     locationResolver = locationResolver,
@@ -354,8 +371,11 @@ class ExploreViewModel internal constructor(
 
     fun onMarkProblem() {
         val ongoing = ongoingJourney.value
-        val note = ongoing?.let { "ongoing=${it.id},phase=${it.phase.name}" }
-        fieldRecorder.markProblem(screen = "explore", note = note)
+        fieldRecorder.markProblem(
+            screen = "explore",
+            ongoingJourneyId = ongoing?.id,
+            ongoingPhase = ongoing?.phase?.name,
+        )
     }
 
     fun onRetry() {
@@ -487,9 +507,9 @@ private fun buildExploreUiState(
         ongoingJourney = inputs.ongoingJourney,
         startJourneyError = inputs.local.startJourneyError,
         preciseLocationNeededForStart = inputs.local.preciseLocationNeededForStart,
-        isFieldRecordingActive = inputs.fieldRecorderStatus.isEnabled && inputs.fieldRecorderStatus.isRecording,
-        fieldRecordingStoppedReason = inputs.fieldRecorderStatus.stoppedReason,
-        lastProblemMarkEpochMillis = inputs.fieldRecorderStatus.lastMarkEpochMillis,
+        isFieldRecordingActive = inputs.fieldRecorder.isActive,
+        fieldRecordingStoppedReason = inputs.fieldRecorder.stoppedReason,
+        lastProblemMarkEpochMillis = inputs.fieldRecorder.lastMarkEpochMillis,
         mapItems = mapItems,
     )
 }

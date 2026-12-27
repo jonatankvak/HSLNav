@@ -26,6 +26,7 @@ class HslNavApplication : Application() {
         fieldRecordingRunner.startLocationDiagnosticsBridge()
     }
 
+    @Suppress("TooGenericExceptionCaught")
     private fun installCrashRecorder() {
         val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
         Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
@@ -36,6 +37,8 @@ class HslNavApplication : Application() {
                     message = throwable.message,
                     stackTrace = throwable.stackTraceToString().lineSequence().toList(),
                 )
+            } catch (_: Throwable) {
+                // Never mask the original uncaught exception if crash logging fails.
             } finally {
                 previousHandler?.uncaughtException(thread, throwable)
             }

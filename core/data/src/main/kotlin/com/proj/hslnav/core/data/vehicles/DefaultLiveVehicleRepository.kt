@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.recording.diagnosticSummary
+import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
 import com.proj.hslnav.core.data.recording.toRecordedStops
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.model.GeoPoint
@@ -223,13 +224,14 @@ class DefaultLiveVehicleRepository internal constructor(
                 tripId = result.trip.id,
                 stops = result.trip.toRecordedStops(),
             )
-            TripLookup.Unavailable -> FieldRecordingEvent.TripLookup(
+            is TripLookup.Unavailable -> FieldRecordingEvent.TripLookup(
                 ts = wallClockMillis(),
                 routeId = key.routeId,
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
                 serviceDate = key.serviceDate,
                 outcome = "unavailable",
+                error = result.cause,
             )
             is TripLookup.RateLimited -> FieldRecordingEvent.TripLookup(
                 ts = wallClockMillis(),
@@ -247,7 +249,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 startTime = key.departureSeconds.toString(),
                 serviceDate = key.serviceDate,
                 outcome = "failed",
-                error = "retryAt=${result.retryAtMillis}",
+                error = listOfNotNull(result.cause, "retryAt=${result.retryAtMillis}").joinToString(";"),
             )
         }
         fieldRecorder.record(event, flushImmediately = result is TripLookup.Found)
@@ -257,7 +259,7 @@ class DefaultLiveVehicleRepository internal constructor(
         val serviceDate = parseServiceDateOrNull(key.serviceDate)
         val blockedUntil = rateLimitedUntil.get()
         return when {
-            serviceDate == null -> TripLookup.Unavailable
+            serviceDate == null -> TripLookup.Unavailable("invalid_service_date")
             clockMillis() < blockedUntil -> TripLookup.RateLimited(blockedUntil)
             else -> executeTripLookup(key, serviceDate)
         }
@@ -273,23 +275,25 @@ class DefaultLiveVehicleRepository internal constructor(
         key: NetworkTripKey,
         serviceDate: LocalDate,
     ): TripLookup = try {
-        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(serviceDate)) } ?: TripLookup.Unavailable
+        tripSource.findTrip(key)?.let { TripLookup.Found(it.toDomain(serviceDate)) }
+            ?: TripLookup.Unavailable("not_found")
     } catch (failure: NetworkFailure) {
         mapTripLookupFailure(failure)
-    } catch (_: IllegalArgumentException) {
-        TripLookup.Unavailable
+    } catch (error: IllegalArgumentException) {
+        TripLookup.Unavailable("invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}")
     }
 
     private fun mapTripLookupFailure(failure: NetworkFailure): TripLookup {
         val now = clockMillis()
+        val cause = failure.diagnosticSummary()
         return when {
             failure is NetworkFailure.Http && failure.statusCode == HTTP_TOO_MANY_REQUESTS -> {
                 val retryAtMillis = now + rateLimitCooldownMillis(failure.retryAfterSeconds)
                 rateLimitedUntil.accumulateAndGet(retryAtMillis, ::maxOf)
                 TripLookup.RateLimited(retryAtMillis)
             }
-            failure.isTemporary() -> TripLookup.Failed(retryAtMillis = now + TRIP_RETRY_DELAY_MILLIS)
-            else -> TripLookup.Unavailable
+            failure.isTemporary() -> TripLookup.Failed(retryAtMillis = now + TRIP_RETRY_DELAY_MILLIS, cause = cause)
+            else -> TripLookup.Unavailable(cause)
         }
     }
 

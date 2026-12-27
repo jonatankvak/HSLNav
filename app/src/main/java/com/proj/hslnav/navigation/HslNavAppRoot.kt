@@ -9,11 +9,13 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -78,12 +80,15 @@ internal fun HslNavAppShell(
 ) {
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
-    val currentRoute = currentDestination?.route
     val currentOnScreenChange by rememberUpdatedState(onScreenChange)
-    LaunchedEffect(currentRoute) {
-        if (!currentRoute.isNullOrBlank()) {
-            currentOnScreenChange(currentRoute.substringAfterLast('.'))
+    DisposableEffect(navController) {
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            destination.route
+                ?.takeIf(String::isNotBlank)
+                ?.let { route -> currentOnScreenChange(route.substringAfterLast('.')) }
         }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose { navController.removeOnDestinationChangedListener(listener) }
     }
     val currentTopLevel = TopLevelDestination.fromDestination(currentDestination)
     val showBottomBar = HslNavBottomBarPolicy.shouldShowBottomBar(currentDestination)

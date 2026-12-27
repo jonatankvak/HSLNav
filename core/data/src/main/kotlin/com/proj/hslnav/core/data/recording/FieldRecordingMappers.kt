@@ -8,9 +8,9 @@ import com.proj.hslnav.core.network.NetworkFailure
 internal fun LocationDiagnosticEvent.toRecordingEvent(): FieldRecordingEvent = when (this) {
     is LocationDiagnosticEvent.Reading -> FieldRecordingEvent.LocationRaw(
         ts = recordedAtEpochMillis,
-        lat = latitude,
-        lon = longitude,
-        accuracyM = accuracyMeters,
+        lat = latitude.takeIf(Double::isFinite),
+        lon = longitude.takeIf(Double::isFinite),
+        accuracyM = accuracyMeters?.takeIf(Float::isFinite),
         fixAtMs = fixTimestampMillis,
         isMock = isMock,
         precise = hasPrecisePermission,

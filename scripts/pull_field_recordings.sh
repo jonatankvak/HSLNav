@@ -23,10 +23,18 @@ while [[ $# -gt 0 ]]; do
       shift
       ;;
     --serial|-s)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "Missing value for $1" >&2
+        exit 1
+      fi
       SERIAL="$2"
       shift 2
       ;;
     --out|-o)
+      if [[ $# -lt 2 || -z "${2:-}" ]]; then
+        echo "Missing value for $1" >&2
+        exit 1
+      fi
       OUT_DIR="$2"
       shift 2
       ;;
@@ -46,9 +54,9 @@ if [[ ! -x "$ADB" ]]; then
   exit 1
 fi
 
-ADB_ARGS=()
+ADB_CMD=("$ADB")
 if [[ -n "$SERIAL" ]]; then
-  ADB_ARGS=(-s "$SERIAL")
+  ADB_CMD+=(-s "$SERIAL")
 fi
 
 mkdir -p "$OUT_DIR"
@@ -56,11 +64,11 @@ mkdir -p "$OUT_DIR"
 PULLED_ANY=0
 for pkg in "${PACKAGES[@]}"; do
   REMOTE_DIR="/sdcard/Android/data/${pkg}/files/field-recordings"
-  if "$ADB" "${ADB_ARGS[@]}" shell "ls \"$REMOTE_DIR\"/*.jsonl >/dev/null 2>&1"; then
+  if "${ADB_CMD[@]}" shell "ls \"$REMOTE_DIR\"/*.jsonl >/dev/null 2>&1"; then
     DEST="$OUT_DIR/$pkg"
     mkdir -p "$DEST"
     echo "Pulling recordings from $pkg ($REMOTE_DIR) -> $DEST"
-    "$ADB" "${ADB_ARGS[@]}" pull "$REMOTE_DIR/." "$DEST/"
+    "${ADB_CMD[@]}" pull "$REMOTE_DIR/." "$DEST/"
     PULLED_ANY=1
   else
     echo "No recordings found for $pkg ($REMOTE_DIR)"

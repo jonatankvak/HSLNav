@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.recording
 
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.LocationRepository
@@ -67,8 +68,10 @@ class FieldRecordingRunner @Inject constructor(
             ongoingJourneyRepository.state,
         ) { status, ongoing ->
             val isRecording = status.isEnabled && status.isRecording
-            val ongoingTracking = ongoing.journeyOrNull?.phase == OngoingJourneyPhase.TRACKING
-            isRecording && !ongoingTracking
+            val ongoingUsesFeed = ongoing is OngoingJourneyState.Loading ||
+                ongoing.journeyOrNull?.phase == OngoingJourneyPhase.TRACKING ||
+                ongoing.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING
+            isRecording && !ongoingUsesFeed
         }
             .distinctUntilChanged()
             .flatMapLatest { shouldRunForegroundFeed ->

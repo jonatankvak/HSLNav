@@ -251,7 +251,7 @@ class DefaultLiveVehicleRepositoryTest {
             TripLookup.RateLimited(retryAtMillis = 62_000L),
             nowMillis = 2_000L,
         )
-        tracker.onTripLookup(vehiclePosition.tripKey, TripLookup.Unavailable, nowMillis = 3_000L)
+        tracker.onTripLookup(vehiclePosition.tripKey, TripLookup.Unavailable(), nowMillis = 3_000L)
 
         assertEquals(foundTrip, tracker.snapshot().vehicles.single().trip)
     }

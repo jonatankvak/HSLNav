@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.rides.TestVehicle
 import com.proj.hslnav.core.data.rides.passenger
 import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
+import com.proj.hslnav.core.location.LocationDiagnosticEvent
 import com.proj.hslnav.core.model.RideStatus
 import java.io.File
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -250,5 +251,134 @@ class FieldRecorderTest {
             listOf("S0", "S1", "S2", "S3", "S4"),
             matched.options.single().stops.map { it.stop.location.id },
         )
+    }
+
+    @Test
+    fun nonFiniteRejectedGpsReadingIsEncodedSafelyWithoutCrashingWriter() = runTest {
+        val dir = tempFolder.newFolder("recordings-nan")
+        val recorder = DefaultFieldRecorder(
+            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
+            readEnabledPreference = { true },
+            writeEnabledPreference = {},
+            clockMillis = { 1_000L },
+            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            scope = backgroundScope,
+        )
+
+        val badReading = LocationDiagnosticEvent.Reading(
+            recordedAtEpochMillis = 1_000L,
+            latitude = Double.NaN,
+            longitude = Double.POSITIVE_INFINITY,
+            accuracyMeters = Float.NaN,
+            fixTimestampMillis = 1_000L,
+            isMock = false,
+            hasPrecisePermission = true,
+            accepted = false,
+            rejectReason = "invalid_accuracy",
+        ).toRecordingEvent()
+        recorder.record(badReading, flushImmediately = true)
+        recorder.record(FieldRecordingEvent.Lifecycle(ts = 2_000L, state = "foreground"), flushImmediately = true)
+        recorder.flushPendingForTest()
+
+        val file = dir.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().single()
+        val decoded = file.readLines().map {
+            FieldRecordingJson.decodeFromString(FieldRecordingEvent.serializer(), it)
+        }
+        assertEquals(2, decoded.size)
+        val raw = decoded[0] as FieldRecordingEvent.LocationRaw
+        assertEquals(null, raw.lat)
+        assertEquals(null, raw.lon)
+        assertEquals(null, raw.accuracyM)
+        assertEquals("invalid_accuracy", raw.rejectReason)
+    }
+
+    @Test
+    fun deleteAllRecordingsClearsFilesWhileEnabledAndDisabledAndRecoversFromError() = runTest {
+        val dir = tempFolder.newFolder("recordings-delete")
+        File(dir, "hslnav-20260101-000001-old00001.jsonl")
+            .writeText("{\"type\":\"lifecycle\",\"ts\":1,\"state\":\"fg\"}\n")
+        val recorder = DefaultFieldRecorder(
+            storage = FieldRecordingStorage(dir, maxTotalBytes = 50L),
+            readEnabledPreference = { true },
+            writeEnabledPreference = {},
+            clockMillis = { 2_000L },
+            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            scope = backgroundScope,
+        )
+        recorder.record(FieldRecordingEvent.Lifecycle(ts = 2_000L, state = "x".repeat(200)), flushImmediately = true)
+        recorder.flushPendingForTest()
+        assertNotNull(recorder.status.value.stoppedReason)
+
+        assertTrue(recorder.deleteAllRecordings().isSuccess)
+        assertEquals(null, recorder.status.value.stoppedReason)
+        assertTrue(recorder.status.value.isRecording)
+        assertEquals(1, recorder.status.value.fileCount)
+
+        recorder.setEnabled(false)
+        assertTrue(recorder.deleteAllRecordings().isSuccess)
+        assertEquals(0, recorder.status.value.fileCount)
+        assertEquals(0, dir.listFiles { f -> f.name.endsWith(".jsonl") }.orEmpty().size)
+    }
+
+    @Test
+    fun replayCollapsesOfflinePeriodTransitionsAndSlicesByJourneyId() {
+        val lines = listOf(
+            FieldRecordingEvent.OngoingEvent(ts = 1_000L, journeyId = "j1", action = "start", phase = "TRACKING"),
+            FieldRecordingEvent.LocationRaw(
+                ts = 2_000L,
+                lat = 60.17,
+                lon = 24.94,
+                accuracyM = 8f,
+                fixAtMs = 2_000L,
+                isMock = false,
+                precise = true,
+                accepted = true,
+            ),
+            FieldRecordingEvent.OfflinePeriod(
+                ts = 2_500L,
+                journeyId = "j1",
+                isOffline = true,
+                startedAtMs = 2_500L,
+                endedAtMs = null,
+                periodCount = 1,
+            ),
+            FieldRecordingEvent.OfflinePeriod(
+                ts = 4_000L,
+                journeyId = "j1",
+                isOffline = false,
+                startedAtMs = 2_500L,
+                endedAtMs = 4_000L,
+                periodCount = 1,
+            ),
+            FieldRecordingEvent.OngoingEvent(ts = 5_000L, journeyId = "j1", action = "finish", phase = "VERIFYING"),
+            FieldRecordingEvent.OngoingEvent(ts = 9_000L, journeyId = "j2", action = "start", phase = "TRACKING"),
+            FieldRecordingEvent.LocationRaw(
+                ts = 10_000L,
+                lat = 60.18,
+                lon = 24.95,
+                accuracyM = 8f,
+                fixAtMs = 10_000L,
+                isMock = false,
+                precise = true,
+                accepted = true,
+            ),
+        ).map { FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), it) }
+
+        val j1Log = FieldRecordingReplay.parseRideLog(lines.asSequence(), journeyId = "j1")
+        assertEquals(1, j1Log.fixes.size)
+        assertEquals(2_000L, j1Log.fixes.single().atEpochMillis)
+        assertEquals(1, j1Log.offlinePeriods.size)
+        assertEquals(2_500L, j1Log.offlinePeriods.single().startedAtEpochMillis)
+        assertEquals(4_000L, j1Log.offlinePeriods.single().endedAtEpochMillis)
+        assertFalse(j1Log.isOfflineNow)
+    }
+
+    @Test
+    fun sanitizeDiagnosticDetailRedactsJsonQuotedKeysAndBearerTokens() {
+        val raw = """{"digitransit-subscription-key": "top-secret-999"} header=Bearer abc.def.ghi"""
+        val sanitized = sanitizeDiagnosticDetail(raw).orEmpty()
+        assertFalse(sanitized.contains("top-secret-999"))
+        assertFalse(sanitized.contains("abc.def.ghi"))
+        assertTrue(sanitized.contains("[REDACTED]"))
     }
 }

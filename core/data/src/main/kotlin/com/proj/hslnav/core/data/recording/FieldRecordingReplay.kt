@@ -22,18 +22,24 @@ import java.time.LocalDate
  * phone can be replayed directly through [com.proj.hslnav.core.data.rides.RideMatcher].
  */
 object FieldRecordingReplay {
+    /**
+     * Reconstructs a [RideLog] from JSONL [lines]. When [journeyId] is provided, fixes, vehicle
+     * sightings, and offline periods are sliced to that journey's recorded start/end window.
+     */
     fun parseRideLog(
         lines: Sequence<String>,
         isFinished: Boolean = true,
+        journeyId: String? = null,
     ): RideLog {
         val events = lines
             .map(String::trim)
             .filter(String::isNotEmpty)
             .mapNotNull { line ->
-                runCatching { FieldRecordingJson.decodeFromString<FieldRecordingEvent>(line) }.getOrNull()
+                runCatching { FieldRecordingJson.decodeFromString(FieldRecordingEvent.serializer(), line) }.getOrNull()
             }
             .toList()
 
+        val window = journeyId?.let { id -> resolveJourneyWindow(events, id) }
         val tripsById = hashMapOf<Pair<String, String>, VehicleTrip>()
         val tripsByKey = hashMapOf<TripLookupKey, VehicleTrip>()
         events.filterIsInstance<FieldRecordingEvent.TripLookup>().forEach { lookup ->
@@ -42,37 +48,19 @@ object FieldRecordingReplay {
             tripsByKey[TripLookupKey(lookup.routeId, lookup.dir, lookup.startTime, lookup.serviceDate)] = trip
         }
 
-        val fixes = events
-            .filterIsInstance<FieldRecordingEvent.LocationRaw>()
-            .filter { it.accepted && it.accuracyM != null }
-            .map { raw ->
-                PlayerFix(
-                    position = GeoPoint(raw.lat, raw.lon),
-                    accuracyMeters = requireNotNull(raw.accuracyM),
-                    atEpochMillis = raw.fixAtMs,
-                    isFake = raw.isMock,
-                )
-            }
-            .sortedBy(PlayerFix::atEpochMillis)
-
+        val fixes = extractPlayerFixes(events, window)
         val sightings = events
             .filterIsInstance<FieldRecordingEvent.VehiclePosition>()
+            .filter { pos -> window == null || pos.posAtMs in window }
             .mapNotNull { pos -> pos.toLiveVehicleOrNull(tripsById, tripsByKey) }
             .sortedBy(LiveVehicle::positionAtEpochMillis)
-
-        val offlinePeriods = events
-            .filterIsInstance<FieldRecordingEvent.OfflinePeriod>()
-            .mapNotNull { period ->
-                val start = period.startedAtMs ?: return@mapNotNull null
-                OfflinePeriod(startedAtEpochMillis = start, endedAtEpochMillis = period.endedAtMs)
-            }
-            .distinct()
-            .sortedBy(OfflinePeriod::startedAtEpochMillis)
+        val offlinePeriods = collapseOfflinePeriods(events, journeyId)
 
         val nowMillis = listOfNotNull(
+            window?.last?.takeUnless { it == Long.MAX_VALUE },
             fixes.lastOrNull()?.atEpochMillis,
             sightings.lastOrNull()?.positionAtEpochMillis,
-            events.maxOfOrNull(FieldRecordingEvent::ts),
+            events.maxOfOrNull(FieldRecordingEvent::ts).takeIf { journeyId == null },
         ).maxOrNull() ?: 0L
 
         return RideLog(
@@ -84,12 +72,68 @@ object FieldRecordingReplay {
         )
     }
 
+    private fun resolveJourneyWindow(events: List<FieldRecordingEvent>, journeyId: String): LongRange? {
+        val ongoingEvents = events
+            .filterIsInstance<FieldRecordingEvent.OngoingEvent>()
+            .filter { it.journeyId == journeyId }
+        if (ongoingEvents.isEmpty()) return null
+        val startedAt = ongoingEvents.firstOrNull { it.action == "start" }?.ts
+            ?: ongoingEvents.minOf(FieldRecordingEvent::ts)
+        val endedAt = ongoingEvents
+            .lastOrNull { it.action in TERMINAL_WINDOW_ACTIONS }
+            ?.ts
+            ?: Long.MAX_VALUE
+        return startedAt..maxOf(startedAt, endedAt)
+    }
+
+    private val TERMINAL_WINDOW_ACTIONS = setOf("finish", "auto_end", "accepted", "ended_no_rides")
+
     internal data class TripLookupKey(
         val routeId: String,
         val directionId: Int,
         val startTime: String,
         val serviceDate: String,
     )
+}
+
+private fun extractPlayerFixes(
+    events: List<FieldRecordingEvent>,
+    window: LongRange?,
+): List<PlayerFix> = events
+    .filterIsInstance<FieldRecordingEvent.LocationRaw>()
+    .filter { raw ->
+        raw.accepted &&
+            raw.lat != null &&
+            raw.lon != null &&
+            raw.accuracyM != null &&
+            (window == null || raw.fixAtMs in window)
+    }
+    .map { raw ->
+        PlayerFix(
+            position = GeoPoint(requireNotNull(raw.lat), requireNotNull(raw.lon)),
+            accuracyMeters = requireNotNull(raw.accuracyM),
+            atEpochMillis = raw.fixAtMs,
+            isFake = raw.isMock,
+        )
+    }
+    .sortedBy(PlayerFix::atEpochMillis)
+
+private fun collapseOfflinePeriods(
+    events: List<FieldRecordingEvent>,
+    journeyId: String?,
+): List<OfflinePeriod> {
+    val offlineByStart = linkedMapOf<Long, Long?>()
+    events
+        .filterIsInstance<FieldRecordingEvent.OfflinePeriod>()
+        .filter { journeyId == null || it.journeyId == journeyId }
+        .forEach { period ->
+            val start = period.startedAtMs ?: return@forEach
+            val existing = offlineByStart[start]
+            offlineByStart[start] = period.endedAtMs ?: existing
+        }
+    return offlineByStart
+        .map { (start, end) -> OfflinePeriod(startedAtEpochMillis = start, endedAtEpochMillis = end) }
+        .sortedBy(OfflinePeriod::startedAtEpochMillis)
 }
 
 private fun FieldRecordingEvent.TripLookup.toVehicleTripOrNull(): VehicleTrip? {

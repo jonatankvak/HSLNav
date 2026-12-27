@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.recording.diagnosticSummary
+import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -116,7 +117,7 @@ class DefaultModeStopCatalogRepository internal constructor(
                 mode = mode,
                 outcome = fallback.fallbackOutcome(),
                 itemCount = fallback.locations.size,
-                cause = "invalid_response:${error.message}",
+                cause = "invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}",
             )
             Result.success(fallback)
         }
