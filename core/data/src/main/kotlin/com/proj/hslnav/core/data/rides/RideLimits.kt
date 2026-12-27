@@ -11,6 +11,9 @@ internal object RideLimits {
     const val MAX_ACCURACY_METERS = 100f
     const val MAX_ACCURACY_ALLOWANCE_METERS = 50
 
+    /** Stale Wi-Fi and cell locations in tunnels claim 40 to 100 meters, but can be kilometers off. */
+    const val MAX_TRUSTED_ACCURACY_METERS = 30f
+
     /** Vehicles report about once a second. Longer gaps are not bridged with a guessed position. */
     const val MAX_SIGHTING_GAP_MILLIS = 20_000L
     const val MAX_SIGHTING_AGE_MILLIS = 10_000L

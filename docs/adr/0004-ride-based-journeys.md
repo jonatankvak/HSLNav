@@ -35,6 +35,8 @@ Two cases need different evidence:
 - **Started late**: when the player taps Start after boarding, the **Ride** counts from the first **Stop** where they are confirmed on board.
 - **Underground Metro**: movement often cannot be followed in a tunnel. Entering one **Station** and coming out at another is enough when a real train fits both times.
 
+In tunnels a phone can keep reporting a **Station** the train has already left. For **Metro**, only accurate locations away from the train therefore show that the player left it. When the player is with the same train again later, both parts are one **Ride**. The cost is that getting off and soon boarding the same train again can count as one **Ride**. This was added in `JON-67` after recorded trips lost their first **Stations**.
+
 Tapping Finish while the vehicle is at a later **Stop** counts as getting off there. Between **Stops** the **Ride** is not verified, because the third point is missing.
 
 Locations that Android marks as fake are rejected, except in debug builds, where they are used for testing.

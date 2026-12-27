@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.distanceMetersTo
 
 internal enum class Contact { TOGETHER, APART, UNKNOWN }
@@ -56,7 +57,7 @@ internal fun VehicleTrack.sharedRuns(fixes: List<PlayerFix>): List<SharedRun> {
         }
     }
     if (together.isNotEmpty()) runs += SharedRun(together, separatedAt = null, ::haltedWith)
-    return runs.joinAcrossStrayFixes()
+    return runs.joinAcrossStrayFixes().joinWhereStillOnTrain(this, fixes)
 }
 
 /** Most halts have to match, because a player can hurry to the door or to the next vehicle. */
@@ -91,6 +92,48 @@ private fun List<SharedRun>.joinAcrossStrayFixes(): List<SharedRun> = fold(empty
         joined + run
     }
 }
+
+/**
+ * In a tunnel the phone can keep reporting a station the train already left, which looks like
+ * getting off there. Being next to the same train again later proves that the player never did.
+ */
+private fun List<SharedRun>.joinWhereStillOnTrain(track: VehicleTrack, fixes: List<PlayerFix>): List<SharedRun> {
+    if (track.vehicle.mode != TransitMode.METRO) return this
+    return foldRight(emptyList()) { run, later ->
+        val next = later.firstOrNull()
+        if (next != null && track.keptPlayerBetween(run, next, fixes)) {
+            listOf(run.joinedWith(next)) + later.drop(1)
+        } else {
+            listOf(run) + later
+        }
+    }
+}
+
+private fun VehicleTrack.keptPlayerBetween(run: SharedRun, next: SharedRun, fixes: List<PlayerFix>): Boolean {
+    // One stray fix can land on the next station while the train is there.
+    val isSeenAgain = next.last.atEpochMillis - next.first.atEpochMillis >= RideLimits.STANDING_MILLIS
+    val cameBack = next.separatedAt?.isNear(run.last.position, RideLimits.EXIT_RADIUS_METERS) == true
+    return isSeenAgain && !cameBack && !wasLeftBetween(run.last.atEpochMillis, next.first.atEpochMillis, fixes)
+}
+
+/** In a tunnel, only the train's next positions can tell whether an apparent exit was one. */
+internal fun VehicleTrack.mayStillCarryAfter(
+    runs: List<SharedRun>,
+    fixes: List<PlayerFix>,
+    nowMillis: Long,
+): Boolean {
+    val lastMillis = runs.lastOrNull(SharedRun::movedTogether)?.last?.atEpochMillis
+    return vehicle.mode == TransitMode.METRO &&
+        lastMillis != null &&
+        nowMillis - lastMillis <= RideLimits.UNSEEN_ONGOING_MILLIS &&
+        !wasLeftBetween(lastMillis, nowMillis, fixes)
+}
+
+/** Only accurate fixes away from the train show that the player left it. */
+internal fun VehicleTrack.wasLeftBetween(startMillis: Long, endMillis: Long, fixes: List<PlayerFix>): Boolean = fixes
+    .filter { it.atEpochMillis in startMillis..endMillis }
+    .count { it.accuracyMeters <= RideLimits.MAX_TRUSTED_ACCURACY_METERS && contactAt(it) == Contact.APART } >=
+    RideLimits.FIXES_TO_SEPARATE
 
 internal fun VehicleTrack.contactAt(fix: PlayerFix): Contact {
     val vehiclePosition = positionAt(fix.atEpochMillis) ?: return Contact.UNKNOWN

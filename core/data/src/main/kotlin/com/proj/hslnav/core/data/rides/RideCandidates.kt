@@ -66,7 +66,8 @@ internal class RideCandidateFinder(
         val isPending = lastRun != null && onBoardCheck.isWaitingToBeOnline(lastRun)
         val isOnBoard = lastRun != null && onBoardCheck.isStillOnBoard(lastRun)
         val isUnderground = fixes.lastOrNull()?.let(track::mayCarryUnderground) == true
-        return isPending || (!log.isFinished && (isOnBoard || isUnderground))
+        val mayBeOnTrain = track.mayStillCarryAfter(runs, fixes, log.nowEpochMillis)
+        return isPending || (!log.isFinished && (isOnBoard || isUnderground || mayBeOnTrain))
     }
 
     /** True when the player left the place in [need] with this vehicle, even if that **Ride** does not count. */

@@ -175,4 +175,75 @@ class MetroRideMatcherTest {
         assertEquals(emptyList<Any>(), result.rides)
         assertEquals(emptyList<Any>(), result.rejected)
     }
+
+    /** The phone keeps reporting [station] while the train is already on its way to the next one. */
+    private fun stuckAt(station: Int, seconds: IntRange, accuracy: Float = 50f) =
+        fixes(seconds, accuracy = accuracy) { line[station].spot }
+
+    private fun onBoard(seconds: IntRange) = fixes(seconds, accuracy = 40f, at = train.passenger(0, 5))
+
+    @Test
+    fun staleLocationsInATunnelDoNotSplitTheRide() = listOf(1, 2, 3).forEach { station ->
+        val leaves = train.leaves(station)
+        val fixes = onBoard(0..leaves + 4) +
+            stuckAt(station, leaves + 30..leaves + 60) +
+            onBoard(train.arrivesAt(station + 1)..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals("stuck at $station", (0..5).map { "M$it" }, result.singleRide().stopIds())
+        assertEquals("stuck at $station", emptyList<Any>(), result.rejected)
+    }
+
+    @Test
+    fun staleLocationsAfterSeveralStationsDoNotSplitTheRide() {
+        val fixes = (0..4).flatMap { station ->
+            val leaves = train.leaves(station)
+            val from = if (station == 0) 0 else train.arrivesAt(station)
+            onBoard(from..leaves + 4) + stuckAt(station, leaves + 30..leaves + 60)
+        } + onBoard(train.arrivesAt(5)..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals((0..5).map { "M$it" }, result.singleRide().stopIds())
+    }
+
+    @Test
+    fun theTrainIsFollowedWhileStaleLocationsLookLikeAnExit() {
+        val leaves = train.leaves(2)
+        val now = leaves + 60
+        val fixes = onBoard(0..leaves + 4) + stuckAt(2, leaves + 30..now)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..now), now, isFinished = false))
+
+        assertEquals(setOf(train.id), result.vehiclesToFollow)
+    }
+
+    @Test
+    fun oneLocationAtTheNextStationDoesNotMoveTheExit() {
+        val exit = train.arrivesAt(2)
+        val next = train.arrivesAt(3) + 5
+        val fixes = onBoard(0..exit) +
+            stuckAt(2, exit + 5..next - 5) +
+            stuckAt(3, next..next) +
+            stuckAt(2, next + 5..end)
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(listOf("M0", "M1", "M2"), result.singleRide().stopIds())
+    }
+
+    @Test
+    fun drivingAwayAndMeetingTheTrainAgainIsNotOneRide() {
+        val leaves = train.leaves(1)
+        val meets = train.arrivesAt(3)
+        val fixes = fixes(0..end) { second ->
+            val ride = train.passenger(0, 5)(second)
+            if (second in leaves + 5..meets - 5) ride.copy(north = 800.0) else ride
+        }
+
+        val result = matcher.match(rideLog(fixes, train.sightings(0..end), end))
+
+        assertEquals(emptyList<Any>(), result.rides.filter { "M1" in it.stopIds() && "M3" in it.stopIds() })
+    }
 }
