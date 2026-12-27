@@ -10,6 +10,7 @@ import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.TransitMode
 import org.junit.Assert.assertEquals
@@ -97,6 +98,213 @@ class JourneyPathTest {
         val until = train.arrivesAt(3).toMillis()
 
         assertTrue(log.toPath(matchedRides(log), untilMillis = until).all { it.recordedAtEpochMillis <= until })
+    }
+
+    @Test
+    fun aWrongLocationWhileStandingStillIsLeftOut() = listOf(200, 1_000, 5_000).forEach { meters ->
+        listOf(1, 3).forEach { count ->
+            val wrong = 200 until 200 + count * 5
+            val fixes = fixes(0..600) { Spot(if (it in wrong) meters.toDouble() else 0.0) }
+
+            val path = log(fixes, emptyList()).toPath(emptyList())
+
+            assertEquals("$count at $meters m", listOf(fixes.first().position), path.map { it.position })
+        }
+    }
+
+    @Test
+    fun theRightLocationsAfterAWrongOneAreKept() {
+        val fixes = fixes(0..600) { Spot(if (it == 200) 1_000.0 else maxOf(0, it - 200) * 1.4) }
+
+        val path = log(fixes, emptyList()).toPath(emptyList())
+
+        assertNeverGoesBack(path)
+        assertTrue(path.count { it.recordedAtEpochMillis in 205.toMillis()..260.toMillis() } > 3)
+    }
+
+    @Test
+    fun aWrongStartIsLeftOut() = listOf(1, 3).forEach { count ->
+        val fixes = fixes(0..300) { if (it < count * 5) Spot(-3_000.0) else Spot(it * 1.4) }
+
+        val path = log(fixes, emptyList()).toPath(emptyList())
+
+        assertEquals("$count wrong", (count * 5).toMillis(), path.first().recordedAtEpochMillis)
+    }
+
+    @Test
+    fun aRightStartIsKeptWhenTheNextLocationsAreWrong() {
+        val fixes = fixes(0..300) { if (it in 15..20) Spot(3_000.0) else Spot(it * 1.4) }
+
+        val path = log(fixes, emptyList()).toPath(emptyList())
+
+        assertEquals(fixes.first().atEpochMillis, path.first().recordedAtEpochMillis)
+        assertNeverGoesBack(path)
+        assertTrue(path.all { it.position.longitude < Spot(1_000.0).toGeoPoint().longitude })
+    }
+
+    @Test
+    fun aFastRideOnAnUnknownVehicleIsDrawn() {
+        val fixes = fixes(0..300, accuracy = 20f) { Spot(it * 40.0) }
+
+        assertEquals(fixes.size, log(fixes, emptyList()).toPath(emptyList()).size)
+    }
+
+    @Test
+    fun anOldLocationAfterTheRideIsLeftOut() = listOf(20, 30, 40).forEach { delay ->
+        val exit = train.arrivesAt(4)
+        val fixes = fixes(0..end) { second ->
+            if (second in exit + delay until exit + delay + 5) line[3].spot else train.passenger(1, 4)(second)
+        }
+        val log = log(fixes, train.sightings(0..end))
+
+        assertNeverGoesBack(log.toPath(matchedRides(log)))
+    }
+
+    @Test
+    fun oneWrongVehicleReportIsLeftOut() {
+        val wrongAt = (train.leaves(2) + 30).toMillis()
+        val sightings = train.sightings(0..end).map {
+            if (it.positionAtEpochMillis == wrongAt) it.copy(position = Spot(-3_000.0).toGeoPoint()) else it
+        }
+        val log = log(fixes(0..end, at = train.passenger(1, 4)), sightings)
+
+        assertNeverGoesBack(log.toPath(matchedRides(log)))
+    }
+
+    @Test
+    fun aWaitingVehicleAddsNoRepeatedPoints() {
+        val log = log(fixes(0..end, at = train.passenger(1, 4)), train.sightings(0..end))
+
+        val path = log.toPath(matchedRides(log))
+
+        assertTrue(path.zipWithNext().none { (from, to) -> from.position == to.position })
+    }
+
+    @Test
+    fun theLivePathStopsWithThePlayerWhenTheyGetOff() {
+        val tram = TestVehicle(stopsEvery(spacing = 400, count = 12))
+        val exit = tram.arrivesAt(4)
+        val furthest = tram.stops[4].spot.copy(east = 4 * 400 + 120.0).toGeoPoint().longitude
+        (exit + 20..exit + 80 step 5).forEach { now ->
+            val log = OngoingJourneyLog(
+                id = "live",
+                startedAtEpochMillis = 0.toMillis(),
+                fixes = fixes(0..now, at = tram.passenger(1, 4)),
+                sightings = tram.sightings(0..now),
+            )
+            val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(now.toMillis())).rides
+
+            val path = log.toPath(rides)
+
+            assertTrue("after ${now - exit} s", path.all { it.position.longitude <= furthest })
+        }
+    }
+
+    @Test
+    fun theLivePathGoesOnWhileThePlayerIsOnBoard() {
+        val now = train.leaves(3) + 30
+        val log = OngoingJourneyLog(
+            id = "live",
+            startedAtEpochMillis = 0.toMillis(),
+            fixes = fixes(0..now, at = train.passenger(1, 5)),
+            sightings = train.sightings(0..now),
+        )
+        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(now.toMillis())).rides
+
+        assertEquals(train.spotAt(now).toGeoPoint(), log.toPath(rides).last().position)
+    }
+
+    @Test
+    fun ownLocationsAreUsedUntilTheVehicleIsCertain() {
+        val fixes = fixes(0..end) { train.passenger(1, 4)(it).copy(north = 30.0) }
+        val log = log(fixes, train.sightings(0..end))
+        val ride = matchedRides(log).single()
+        val option = ride.options.single()
+        val other = option.copy(vehicle = option.vehicle?.copy(id = LiveVehicleId(40, 99)))
+
+        val undecided = log.toPath(listOf(ride.copy(options = listOf(option, other))))
+        val answered = log.toPath(listOf(ride))
+
+        val inTunnel = train.leaves(2).toMillis()..train.arrivesAt(3).toMillis()
+        val ownPositions = fixes.mapTo(hashSetOf()) { it.position }
+        assertTrue(undecided.isNotEmpty() && undecided.all { it.position in ownPositions })
+        assertTrue(answered.filter { it.recordedAtEpochMillis in inTunnel }.none { it.position in ownPositions })
+    }
+
+    @Test
+    fun twoRidesAndTheWalkBetweenThemAreOnePath() {
+        val north = stopsEvery(spacing = 1_200, count = 6, prefix = "N", north = 300.0)
+        val next = TestVehicle(
+            stops = north.drop(3),
+            startSecond = train.arrivesAt(3) + 300,
+            metersPerSecond = 15.0,
+            mode = TransitMode.METRO,
+            route = "M2",
+            number = 2,
+        )
+        val walk = train.arrivesAt(3) + 20
+        val last = next.arrivesAt(2) + 100
+        val fixes = fixes(0..last) { second ->
+            when {
+                second < walk -> train.passenger(1, 3)(second)
+                second < next.leaves(0) ->
+                    line[3].spot.copy(north = minOf(300.0, (second - walk) * 1.4))
+                else -> next.passenger(0, 2)(second)
+            }
+        }
+        val log = OngoingJourneyLog(
+            id = "live",
+            startedAtEpochMillis = 0.toMillis(),
+            finishedAtEpochMillis = last.toMillis(),
+            fixes = fixes,
+            sightings = train.sightings(0..last) + next.sightings(0..last),
+        )
+        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(last.toMillis())).rides
+
+        val path = log.toPath(rides)
+
+        assertEquals(listOf("M1", "M2"), rides.map { it.options.single().vehicle?.routeName })
+        assertNeverGoesBack(path)
+        val walked = path.filter { it.recordedAtEpochMillis in (walk + 20).toMillis()..(walk + 200).toMillis() }
+        assertTrue("${walked.size}", walked.size > 5)
+        assertEquals(north[5].spot.toGeoPoint().longitude, path.last().position.longitude, 0.0005)
+    }
+
+    @Test
+    fun theVehicleIsNotFollowedBeforeItReachesTheBoardingStop() {
+        val log = log(fixes(0..end, at = train.passenger(1, 4)), train.sightings(0..end))
+        val ride = matchedRides(log).single()
+        val option = ride.options.single()
+        val tooEarly = option.boardingStop.copy(visitedAtEpochMillis = (train.arrivesAt(1) - 60).toMillis())
+        val rides = listOf(ride.copy(options = listOf(option.copy(stops = listOf(tooEarly) + option.stops.drop(1)))))
+
+        val path = log.toPath(rides)
+
+        assertTrue(path.all { it.position.longitude >= line[1].spot.toGeoPoint().longitude - 0.0005 })
+    }
+
+    @Test
+    fun aFinishedJourneyEndsAtItsEndWhileTheRideIsStillOpen() {
+        val finish = train.leaves(3) + 20
+        val log = OngoingJourneyLog(
+            id = "live",
+            startedAtEpochMillis = 0.toMillis(),
+            fixes = fixes(0..finish, at = train.passenger(1, 5)),
+            sightings = train.sightings(0..end),
+        )
+        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(finish.toMillis())).rides
+
+        log.finish(finish.toMillis())
+
+        assertTrue(log.toPath(rides).all { it.recordedAtEpochMillis <= finish.toMillis() })
+    }
+
+    @Test
+    fun noLocationOrOnlyOneIsNoProblem() {
+        val one = fixes(10..10) { Spot(5.0) }
+
+        assertEquals(emptyList<Any>(), log(emptyList(), emptyList()).toPath(emptyList()))
+        assertEquals(one.map { it.position }, log(one, emptyList()).toPath(emptyList()).map { it.position })
     }
 
     private fun log(fixes: List<PlayerFix>, sightings: List<LiveVehicle>) =

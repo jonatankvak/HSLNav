@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.rides.TestStop
 import com.proj.hslnav.core.data.rides.TestVehicle
 import com.proj.hslnav.core.data.rides.passenger
 import com.proj.hslnav.core.data.rides.stopsEvery
+import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.rides.withPositionsOf
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.RideRejectionReason
@@ -190,6 +191,26 @@ class OngoingJourneyTrackerTest {
         world.finish()
         val journey = world.journeys.savedJourneys.single()
         assertEquals(listOf("S1", "S2", "S3", "S4"), journey.visitedStops.map { it.stopId })
+    }
+
+    @Test
+    fun thePathOfARideIsTheSameAfterClosingTheApp() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 30)
+        val before = checkNotNull(world.journey).path
+
+        world.killApp()
+        world.openApp()
+        world.goTo(tram.leaves(2) + 45)
+
+        val until = (tram.leaves(2) + 20).toMillis()
+        val after = checkNotNull(world.journey).path
+        assertTrue(before.size > 10)
+        assertEquals(
+            before.filter { it.recordedAtEpochMillis <= until },
+            after.filter { it.recordedAtEpochMillis <= until },
+        )
     }
 
     @Test
