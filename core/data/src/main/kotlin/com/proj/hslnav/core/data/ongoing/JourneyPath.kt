@@ -42,7 +42,7 @@ internal fun OngoingJourneyLog.toPath(
     rides: List<MatchedRide>,
     untilMillis: Long = finishedAtEpochMillis ?: Long.MAX_VALUE,
 ): List<JourneyPathPoint> {
-    val ridePaths = rides.map { RidePath(vehiclePath(it, untilMillis), it.status == RideStatus.ONGOING) }
+    val ridePaths = rides.map { RidePath(vehiclePath(it, untilMillis), it.onBoardUntilMillis()) }
     val onVehicles = ridePaths.flatMap(RidePath::stretches)
     val onOwn = fixes
         .filter { fix ->
@@ -73,18 +73,20 @@ private class VehiclePath(steps: List<PathStep>, leftAtMillis: Long?) {
 }
 
 /** The [stretches] of one **Ride**, with silences of the vehicle between them. */
-private class RidePath(val stretches: List<VehiclePath>, private val isOngoing: Boolean) {
+private class RidePath(val stretches: List<VehiclePath>, private val onBoardUntilMillis: Long) {
     /** During a silence, the phone can keep reporting a station that the vehicle already left. */
     fun hasPassed(fix: PlayerFix): Boolean {
         val before = stretches.takeWhile { it.window.last < fix.atEpochMillis }
-        val isOnBoard = before.isNotEmpty() && (isOngoing || before.size < stretches.size)
-        if (!isOnBoard) return false
+        if (before.isEmpty() || fix.atEpochMillis >= onBoardUntilMillis) return false
         val metersToLast = before.last().steps.last().position.distanceMetersTo(fix.position)
         return before.any { stretch ->
             stretch.steps.any { it.position.distanceMetersTo(fix.position) + fix.accuracyMeters < metersToLast }
         }
     }
 }
+
+private fun MatchedRide.onBoardUntilMillis(): Long =
+    if (status == RideStatus.ONGOING) Long.MAX_VALUE else options.maxOf { it.exitStop.visitedAtEpochMillis }
 
 /** Empty while it is not certain which vehicle it was. */
 private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<VehiclePath> {

@@ -14,7 +14,7 @@ private const val MAX_DETOUR_SPEED = 20.0
 private const val MAX_DETOUR_MILLIS = 60_000L
 private const val MAX_DETOUR_STEPS = 30
 
-/** Of two detours that are about as impossible, the one with fewer steps is wrong. */
+/** Leaving out more steps needs a clearer reason, or right places next to wrong ones would go too. */
 private const val EXTRA_STEP_METERS = 10.0
 
 /** Leaving out a step has to avoid at least this much impossible distance. */
@@ -72,9 +72,9 @@ private fun List<Place>.withoutDetours(): List<Place> {
 private fun List<Place>.withoutWorstDetours(): List<Place> {
     val worstFirst = (1 until lastIndex)
         .flatMap { start -> (start..minOf(start + MAX_DETOUR_STEPS, size - 1) - 1).map { start..it } }
-        .map { Detour(it, detourMeters(it.first, it.last)) }
+        .map { Detour(it, detourMeters(it.first, it.last) - it.count() * EXTRA_STEP_METERS) }
         .filter { it.meters > 0 }
-        .sortedByDescending { it.meters - it.steps.count() * EXTRA_STEP_METERS }
+        .sortedByDescending(Detour::meters)
     if (worstFirst.isEmpty()) return this
     val isUsed = BooleanArray(size)
     val isStray = BooleanArray(size)

@@ -504,4 +504,43 @@ class JourneyPathTest {
 
         assertEquals(fixes.last().position.longitude, path.last().position.longitude, 0.0005)
     }
+
+    @Test
+    fun aStationIsNotDrawnAgainWhenTheTrainStaysSilentUntilTheExit() {
+        val slow = TestVehicle(line, startSecond = 100, metersPerSecond = 8.0, mode = TransitMode.METRO, route = "M1")
+        val finish = slow.leaves(4) + 200
+        val old = slow.leaves(2) + 15..slow.arrivesAt(3) - 20
+        val onBoard = slow.passenger(1, 4)
+        val fixes = fixes(0..finish, accuracy = 30f) { if (it in old) line[2].spot else onBoard(it) }
+        val sightings = slow.sightings(0..slow.leaves(2) + 30)
+        val seen =
+            OngoingJourneyLog(
+                "live",
+                0.toMillis(),
+                finish.toMillis(),
+                fixes(0..finish, at = onBoard),
+                slow.sightings(
+                    0..finish,
+                ),
+            )
+        val rides = RideMatcher(acceptsFakeLocations = false).match(seen.toRideLog(finish.toMillis())).rides
+
+        val path = OngoingJourneyLog("live", 0.toMillis(), finish.toMillis(), fixes, sightings).toPath(rides)
+
+        assertEquals(RideStatus.VERIFIED, rides.single().status)
+        assertNeverGoesBack(path)
+        assertEquals(line[4].spot.toGeoPoint().longitude, path.last().position.longitude, 0.0005)
+    }
+
+    @Test
+    fun repeatedOldLocationsAfterATurnDeleteFewRightOnes() {
+        fun way(second: Int) = if (second <= 80) Spot(second * 19.0) else Spot(80 * 19.0, north = (second - 80) * 19.0)
+        val old = 90..111
+        val fixes = fixes(0..300, every = 5) { way(if (it in old) 70 else it) }
+
+        val times = log(fixes, emptyList()).toPath(emptyList()).map { it.recordedAtEpochMillis }
+
+        val right = (0..300 step 5).filter { it !in old }
+        assertTrue(right.count { it.toMillis() !in times } <= 2)
+    }
 }
