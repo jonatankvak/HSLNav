@@ -15,6 +15,7 @@ import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitItem
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -45,7 +46,7 @@ class DefaultNearbyTransitRepositoryTest {
                 ),
             )
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -68,7 +69,7 @@ class DefaultNearbyTransitRepositoryTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
             sampleNetworkResponse("HSL:cached-1")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -93,7 +94,7 @@ class DefaultNearbyTransitRepositoryTest {
             callCount++
             sampleNetworkResponse("HSL:call-$callCount")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -119,7 +120,7 @@ class DefaultNearbyTransitRepositoryTest {
             callCount++
             sampleNetworkResponse("HSL:v$callCount")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -140,7 +141,7 @@ class DefaultNearbyTransitRepositoryTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
             NetworkNearbyTransitData(items = emptyList(), cacheable = true)
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -159,7 +160,7 @@ class DefaultNearbyTransitRepositoryTest {
             callCount++
             sampleNetworkResponse("HSL:call-$callCount", cacheable = callCount > 1)
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -176,7 +177,7 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test
     fun fallsBackToOfflineHelsinkiDatasetWhenApiKeyIsBlank() = runTest {
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Configuration()),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -198,7 +199,7 @@ class DefaultNearbyTransitRepositoryTest {
             failure?.let { throw it }
             sampleNetworkResponse("HSL:stale-ok")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -221,7 +222,7 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test
     fun transportFailureOnCacheMissInCentralHelsinkiFallsBackToBundledStops() = runTest {
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -236,7 +237,7 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test
     fun transportFailureOnCacheMissOutsideBundledAreaReturnsConnectionError() = runTest {
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -257,7 +258,7 @@ class DefaultNearbyTransitRepositoryTest {
             if (shouldFail) throw NetworkFailure.Transport(IllegalStateException())
             sampleNetworkResponse("HSL:old")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -282,7 +283,7 @@ class DefaultNearbyTransitRepositoryTest {
             sampleNetworkResponse("HSL:cached")
         }
         val cache = InMemoryNearbyTransitApiCache()
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -320,7 +321,7 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test
     fun clientAndInvalidPayloadErrorsAreNotMaskedByBundledFallback() = runTest {
-        val badRequestRepo = DefaultNearbyTransitRepository(
+        val badRequestRepo = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(
                 NetworkFailure.Http(statusCode = 400, retryAfterSeconds = null, cause = IllegalStateException()),
             ),
@@ -331,7 +332,7 @@ class DefaultNearbyTransitRepositoryTest {
         val badRequestResult = badRequestRepo.getNearbyTransit(60.1699, 24.9384, 800)
         assertTrue(badRequestResult.exceptionOrNull() is NearbyTransitFailure.RequestRejected)
 
-        val invalidPayloadRepo = DefaultNearbyTransitRepository(
+        val invalidPayloadRepo = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.InvalidPayload("data")),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -348,7 +349,7 @@ class DefaultNearbyTransitRepositoryTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { lat, _, _ ->
             sampleNetworkResponse("HSL:$lat")
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = remoteSource,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -373,7 +374,7 @@ class DefaultNearbyTransitRepositoryTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
             NetworkNearbyTransitData(emptyList())
         }
-        val result = DefaultNearbyTransitRepository(
+        val result = createRepository(
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -386,7 +387,7 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test(expected = CancellationException::class)
     fun cancellationIsNotWrappedInResult() = runTest {
-        DefaultNearbyTransitRepository(
+        createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(CancellationException()),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
@@ -411,7 +412,7 @@ class DefaultNearbyTransitRepositoryTest {
 
             override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
-        val onlineRepository = DefaultNearbyTransitRepository(
+        val onlineRepository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:remote-ok") },
             apiCache = throwingReadCache,
             bundledAssetSource = bundledAssetSource,
@@ -422,7 +423,7 @@ class DefaultNearbyTransitRepositoryTest {
         assertEquals("HSL:remote-ok", onlineData.items.single().location.id)
         assertFalse(onlineData.isOfflineFallback)
 
-        val offlineRepository = DefaultNearbyTransitRepository(
+        val offlineRepository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = throwingReadCache,
             bundledAssetSource = bundledAssetSource,
@@ -450,7 +451,7 @@ class DefaultNearbyTransitRepositoryTest {
 
             override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
-        val repository = DefaultNearbyTransitRepository(
+        val repository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:fresh") },
             apiCache = throwingWriteCache,
             bundledAssetSource = bundledAssetSource,
@@ -480,7 +481,7 @@ class DefaultNearbyTransitRepositoryTest {
 
             override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
-        DefaultNearbyTransitRepository(
+        createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:unused") },
             apiCache = cancellingCache,
             bundledAssetSource = bundledAssetSource,
@@ -508,6 +509,19 @@ class DefaultNearbyTransitRepositoryTest {
         cacheable = cacheable,
     )
 }
+
+private fun createRepository(
+    remoteSource: NearbyTransitRemoteSource,
+    apiCache: NearbyTransitApiCache,
+    bundledAssetSource: BundledNearbyTransitAssetSource,
+    clock: DeviceClock,
+) = DefaultNearbyTransitRepository(
+    remoteSource,
+    apiCache,
+    bundledAssetSource,
+    clock,
+    FakeDiagnostics(),
+)
 
 private data class RecordedNearbyQuery(
     val latitude: Double,

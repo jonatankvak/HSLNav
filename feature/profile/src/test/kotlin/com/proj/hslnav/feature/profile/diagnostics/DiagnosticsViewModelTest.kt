@@ -1,0 +1,81 @@
+package com.proj.hslnav.feature.profile.diagnostics
+
+import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
+import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
+import java.io.IOException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.runCurrent
+import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.test.setMain
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+
+@OptIn(ExperimentalCoroutinesApi::class)
+class DiagnosticsViewModelTest {
+    private val dispatcher = StandardTestDispatcher()
+    private val consents = FakeDiagnosticsConsentRepository()
+
+    @Before
+    fun setUp() = Dispatchers.setMain(dispatcher)
+
+    @After
+    fun tearDown() = Dispatchers.resetMain()
+
+    @Test
+    fun asksUntilThePlayerAnswers() = runTest(dispatcher) {
+        val viewModel = open()
+        assertTrue(viewModel.shown().needsAnswer)
+        assertFalse("never on by default", viewModel.shown().isOn)
+
+        viewModel.onAnswer(true)
+        runCurrent()
+        assertFalse(viewModel.shown().needsAnswer)
+        assertTrue(viewModel.shown().isOn)
+
+        viewModel.onAnswer(false)
+        runCurrent()
+        assertFalse(viewModel.shown().needsAnswer)
+        assertFalse(viewModel.shown().isOn)
+        assertEquals(FakeDiagnosticsConsentRepository.SAMPLE_CONSENT.installId, viewModel.shown().installId)
+    }
+
+    @Test
+    fun hidesEverythingWhenTheBuildCannotSend() = runTest(dispatcher) {
+        consents.consent.value = DiagnosticsConsent.Unavailable
+        assertEquals(DiagnosticsUiState.Hidden, open().uiState.value)
+    }
+
+    @Test
+    fun saysWhenTurningOffCouldNotBeSaved() = runTest(dispatcher) {
+        consents.consent.value = FakeDiagnosticsConsentRepository.SAMPLE_CONSENT
+        consents.saveResult = Result.failure(IOException("disk"))
+        val viewModel = open()
+
+        viewModel.onAnswer(false)
+        runCurrent()
+        assertTrue(viewModel.shown().isOn)
+        assertTrue(viewModel.shown().saveFailed)
+
+        consents.saveResult = Result.success(Unit)
+        viewModel.onAnswer(false)
+        runCurrent()
+        assertFalse(viewModel.shown().isOn)
+        assertFalse(viewModel.shown().saveFailed)
+    }
+
+    private fun TestScope.open() = DiagnosticsViewModel(consents).also { viewModel ->
+        backgroundScope.launch { viewModel.uiState.collect {} }
+        runCurrent()
+    }
+
+    private fun DiagnosticsViewModel.shown() = uiState.value as DiagnosticsUiState.Shown
+}

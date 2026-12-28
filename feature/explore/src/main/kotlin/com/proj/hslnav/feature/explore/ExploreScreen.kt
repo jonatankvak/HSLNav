@@ -354,8 +354,7 @@ private fun ExploreMapStage(
                     onDismissEndedJourney = onDismissEndedJourney,
                     onAllowPreciseLocation = onAllowOngoingPreciseLocation,
                     onTurnOnLocation = onTurnOnLocation,
-                    isFieldRecordingActive = uiState.isFieldRecordingActive,
-                    lastProblemMarkEpochMillis = uiState.lastProblemMarkEpochMillis,
+                    canMarkProblem = uiState.canMarkProblem,
                     onMarkProblem = onMarkProblem,
                     modifier = Modifier
                         .fillMaxWidth()
@@ -375,8 +374,7 @@ private fun ExploreMapStage(
                     onRecenterMap = onRecenterMap,
                     preciseLocationNeededForStart = uiState.preciseLocationNeededForStart,
                     startJourneyError = uiState.startJourneyError,
-                    isFieldRecordingActive = uiState.isFieldRecordingActive,
-                    lastProblemMarkEpochMillis = uiState.lastProblemMarkEpochMillis,
+                    canMarkProblem = uiState.canMarkProblem,
                     onAllowPreciseLocation = onAllowPreciseLocation,
                     onDismissStartNotice = onDismissStartNotice,
                     onMarkProblem = onMarkProblem,

@@ -17,16 +17,20 @@ val localProperties = Properties().apply {
         StringReader(text).use(::load)
     }
 }
-val digitransitApiKey = providers.environmentVariable("DIGITRANSIT_API_KEY")
+
+/** Read from the environment, or else from `local.properties`. Blank when neither has it. */
+fun localSetting(name: String): String = providers.environmentVariable(name)
     .orNull
     ?.trim()
     ?.takeUnless(String::isBlank)
-    ?: localProperties.getProperty("DIGITRANSIT_API_KEY", "").trim()
-val escapedDigitransitApiKey = digitransitApiKey
+    ?: localProperties.getProperty(name, "").trim()
+
+fun javaString(value: String): String = value
     .replace("\\", "\\\\")
     .replace("\"", "\\\"")
     .replace("\r", "\\r")
     .replace("\n", "\\n")
+    .let { "\"$it\"" }
 
 android {
     namespace = "com.proj.hslnav"
@@ -34,7 +38,13 @@ android {
     defaultConfig {
         applicationId = "com.proj.hslnav"
         testInstrumentationRunner = "com.proj.hslnav.HslNavTestRunner"
-        buildConfigField("String", "DIGITRANSIT_API_KEY", "\"$escapedDigitransitApiKey\"")
+        listOf(
+            "DIGITRANSIT_API_KEY",
+            // Without all three, the build sends no diagnostics and never asks for consent (ADR 0006).
+            "POSTHOG_PROJECT_TOKEN",
+            "PRIVACY_CONTROLLER_NAME",
+            "PRIVACY_CONTACT_EMAIL",
+        ).forEach { name -> buildConfigField("String", name, javaString(localSetting(name))) }
     }
 
     buildTypes {
@@ -73,6 +83,7 @@ dependencies {
     implementation(libs.androidx.lifecycle.service)
     implementation(libs.androidx.work.runtime)
     implementation(libs.androidx.hilt.work)
+    implementation(libs.posthog.android)
     ksp(libs.androidx.hilt.compiler)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.androidx.activity.compose)
@@ -85,6 +96,7 @@ dependencies {
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.kotlinx.serialization.json)
+    testImplementation(project(":core:testing"))
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.test.rules)
     androidTestImplementation(libs.androidx.espresso.core)

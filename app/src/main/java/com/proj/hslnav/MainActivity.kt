@@ -12,10 +12,10 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.lifecycleScope
 import androidx.lifecycle.repeatOnLifecycle
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.FieldRecordingRunner
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsQuestionGate
 import com.proj.hslnav.navigation.HslNavAppRoot
 import com.proj.hslnav.ongoing.OngoingJourneyResumer
 import dagger.hilt.android.AndroidEntryPoint
@@ -28,9 +28,7 @@ import kotlinx.coroutines.launch
 class MainActivity : ComponentActivity() {
     @Inject lateinit var ongoingJourney: OngoingJourneyResumer
 
-    @Inject lateinit var fieldRecorder: FieldRecorder
-
-    @Inject lateinit var fieldRecordingRunner: FieldRecordingRunner
+    @Inject lateinit var diagnostics: Diagnostics
 
     private val openOngoingResultRequests = MutableStateFlow(0)
 
@@ -53,26 +51,13 @@ class MainActivity : ComponentActivity() {
             // Returning from a permission dialog only resumes the activity.
             repeatOnLifecycle(Lifecycle.State.RESUMED) { ongoingJourney.keepRunning() }
         }
-        lifecycleScope.launch {
-            repeatOnLifecycle(Lifecycle.State.STARTED) { fieldRecordingRunner.runWhileAppOpen() }
-        }
         window.isNavigationBarContrastEnforced = false
         setContent {
             val openOngoingRequest by openOngoingResultRequests.collectAsStateWithLifecycle()
             HslNavTheme {
-                HslNavAppRoot(
-                    openOngoingResultRequest = openOngoingRequest,
-                    onScreenChange = { screen ->
-                        fieldRecorder.record(
-                            FieldRecordingEvent.Lifecycle(
-                                ts = System.currentTimeMillis(),
-                                state = "screen",
-                                screen = screen,
-                            ),
-                            flushImmediately = true,
-                        )
-                    },
-                )
+                DiagnosticsQuestionGate {
+                    HslNavAppRoot(openOngoingResultRequest = openOngoingRequest)
+                }
             }
         }
     }
@@ -80,19 +65,13 @@ class MainActivity : ComponentActivity() {
     override fun onStart() {
         super.onStart()
         ongoingJourney.onForegroundStarted()
-        fieldRecorder.record(
-            FieldRecordingEvent.Lifecycle(ts = System.currentTimeMillis(), state = "foreground"),
-            flushImmediately = true,
-        )
+        diagnostics.log(DiagnosticEvent.AppVisibility(isVisible = true))
     }
 
     override fun onStop() {
         ongoingJourney.onForegroundStopped(isChangingConfigurations = isChangingConfigurations)
         if (!isChangingConfigurations) {
-            fieldRecorder.record(
-                FieldRecordingEvent.Lifecycle(ts = System.currentTimeMillis(), state = "background"),
-                flushImmediately = true,
-            )
+            diagnostics.log(DiagnosticEvent.AppVisibility(isVisible = false))
         }
         super.onStop()
     }

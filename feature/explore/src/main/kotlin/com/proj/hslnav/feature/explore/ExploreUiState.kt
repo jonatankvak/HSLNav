@@ -72,9 +72,7 @@ data class ExploreUiState(
     val ongoingJourney: OngoingJourney? = null,
     val startJourneyError: Boolean = false,
     val preciseLocationNeededForStart: Boolean = false,
-    val isFieldRecordingActive: Boolean = false,
-    val fieldRecordingStoppedReason: String? = null,
-    val lastProblemMarkEpochMillis: Long? = null,
+    val canMarkProblem: Boolean = false,
     val mapItems: List<TransitMapItem> = filteredItems.toGroupedExploreMapItems(
         discoveredLocationIds = discoveredLocationIds,
         ongoingJourney = ongoingJourney,

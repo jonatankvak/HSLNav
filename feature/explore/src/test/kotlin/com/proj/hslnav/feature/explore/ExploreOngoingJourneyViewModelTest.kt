@@ -1,5 +1,6 @@
 package com.proj.hslnav.feature.explore
 
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
@@ -18,6 +19,8 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehicleTripStop
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -212,9 +215,34 @@ class ExploreOngoingJourneyViewModelTest {
         assertEquals(1, ongoingRepo.dismissCount)
     }
 
+    @Test
+    fun markingAProblem_isOfferedAndLoggedOnlyWhileReportsAreOn() = runTest(testDispatcher) {
+        val consent = FakeDiagnosticsConsentRepository()
+        val diagnostics = FakeDiagnostics()
+        val viewModel = createViewModel(FakeLocationRepository(), FakeOngoingJourneyRepository(), consent, diagnostics)
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.canMarkProblem)
+
+        consent.setGranted(true)
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        advanceUntilIdle()
+        assertTrue(viewModel.uiState.value.canMarkProblem)
+
+        viewModel.onMarkProblem()
+        val journey = viewModel.uiState.value.ongoingJourney
+        assertEquals(listOf(DiagnosticEvent.ProblemMarked(journey?.id, "TRACKING")), diagnostics.events)
+
+        consent.setGranted(false)
+        advanceUntilIdle()
+        assertFalse(viewModel.uiState.value.canMarkProblem)
+    }
+
     private fun createViewModel(
         locationRepo: FakeLocationRepository,
         ongoingRepo: FakeOngoingJourneyRepository,
+        consentRepo: FakeDiagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
+        diagnostics: FakeDiagnostics = FakeDiagnostics(),
     ): ExploreViewModel {
         val territories = FakeTerritoryRepository(listOf(sampleTerritory()))
         return ExploreViewModel(
@@ -228,6 +256,8 @@ class ExploreOngoingJourneyViewModelTest {
             locationResolver = ExploreLocationResolver(territories),
             dispatchers = ExploreDispatchers(computation = testDispatcher, io = testDispatcher),
             ongoingJourneyRepository = ongoingRepo,
+            diagnostics = diagnostics,
+            diagnosticsConsentRepository = consentRepo,
         )
     }
 }

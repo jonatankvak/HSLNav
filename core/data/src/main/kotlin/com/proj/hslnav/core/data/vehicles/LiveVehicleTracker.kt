@@ -23,8 +23,7 @@ internal const val NEARBY_EXIT_MARGIN_METERS = 300
 internal sealed interface TripLookup {
     data object Pending : TripLookup
 
-    /** @property isReused true when Digitransit was not asked again. */
-    data class Found(val trip: VehicleTrip, val isReused: Boolean = false) : TripLookup
+    data class Found(val trip: VehicleTrip) : TripLookup
 
     /** Asking again would give the same answer. */
     data class Unavailable(val cause: String? = null) : TripLookup
@@ -96,18 +95,16 @@ internal class LiveVehicleTracker {
 
     /**
      * Fills in trips that are already known, because they need neither a request nor its limits.
-     * [findKnown] is asked about every current trip, so those in use stay known. Returns the new ones.
+     * [findKnown] is asked about every current trip, so those in use stay known.
      * Trips being looked up are left alone, because their own answer is on its way.
      */
-    fun useKnownTrips(nowMillis: Long, findKnown: (NetworkTripKey) -> VehicleTrip?): Map<NetworkTripKey, VehicleTrip> {
-        val known = vehicles.values.map { it.latest.tripKey }.distinct().mapNotNull { key ->
-            findKnown(key)?.let { key to it }
-        }
-        return known.filter { (key, _) ->
+    fun useKnownTrips(nowMillis: Long, findKnown: (NetworkTripKey) -> VehicleTrip?) {
+        vehicles.values.map { it.latest.tripKey }.distinct().forEach { key ->
+            val trip = findKnown(key)
             val lookup = trips[key]?.lookup
-            lookup !is TripLookup.Found && lookup !is TripLookup.Pending
-        }.toMap().onEach { (key, trip) ->
-            trips[key] = CachedTripLookup(TripLookup.Found(trip, isReused = true), nowMillis)
+            if (trip != null && lookup !is TripLookup.Found && lookup !is TripLookup.Pending) {
+                trips[key] = CachedTripLookup(TripLookup.Found(trip), nowMillis)
+            }
         }
     }
 

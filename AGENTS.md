@@ -62,6 +62,7 @@ Keep route planning, departure boards, and visible live vehicles out of the firs
 - Stable remote identifiers should be preserved for discovery history.
 - Locations may support multiple transport modes; do not infer mode from a display name. Multi-mode hubs follow the transit-hierarchy color precedence defined in `DESIGN.md`.
 - API and map credentials must come from local or environment configuration and must never be committed.
+- Diagnostics are sent only with the player's consent, and only what `docs/privacy/diagnostics.md` lists. Read its rules before you log, send, or store anything new about the player. Location is kept on the phone for now, which is not a permanent rule.
 
 ## Design direction
 
@@ -111,8 +112,10 @@ Dependency direction is `app -> feature -> data -> {network, database, location}
 
 Existing conventions:
 
+- Log what helps to find a bug through `Diagnostics` from `:core:common`. Only `:app` knows PostHog
 - Injected `@ApplicationScope`, `@IoDispatcher`, and `@DefaultDispatcher` from `:core:common`; no other class creates a process-lived scope or names `Dispatchers.IO` or `Dispatchers.Default`
 - `config/detekt/android-practices.yml` enforces Android team practices with type information. A justified exception gets a `@Suppress` with a comment that explains it, never a baseline entry. What tools cannot check is in `.agents/skills/code-review/references/android-practices.md`
+- Production code has nothing that only tests use, such as a no-op implementation or a default argument for a dependency. Test doubles belong in `:core:testing`; detekt forbids their usual names elsewhere
 - Repositories are safe to call from the main thread: they move disk access and progression work to a background thread themselves
 - Immutable `StateFlow` UI state from ViewModels
 - Lifecycle-aware state collection in Compose

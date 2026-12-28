@@ -61,7 +61,7 @@ Locations that Android marks as fake are rejected, except in debug builds, where
 - Live vehicle positions are used only behind the scenes. Showing vehicles on the map, route planning, and departure times remain out of scope.
 - Each **Ride** saves its **Transport Mode**, route, direction, **Boarding Stop**, and **Exit Stop**. Accepted **Journeys** are immutable, so details that are not saved now could never be used by later rewards. No current reward uses them.
 - **Journeys** accepted before this change have no **Rides** and stay valid.
-- Location history stays on the phone. Asking the feed for nearby vehicles reveals roughly which area the player is in.
+- Location history stays on the phone for now. Moving parts of this to a server is possible later, and then needs the player's consent (`docs/adr/0006-diagnostics-with-consent.md`). Asking the feed for nearby vehicles reveals roughly which area the player is in.
 - Explore shows the state of the **Ongoing Journey**, and feature modules cannot depend on each other. Tracking it and matching its **Rides** must therefore live below the feature layer.
 - The checks stop casual cheating, not someone who controls their own phone.
 - Following a live vehicle with a fake location tests the flow, but not real GPS noise or tunnels. Matching limits stay provisional until they are checked on real **Rides**.

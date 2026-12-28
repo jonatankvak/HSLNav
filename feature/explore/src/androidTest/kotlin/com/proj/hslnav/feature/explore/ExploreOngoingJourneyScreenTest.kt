@@ -255,14 +255,14 @@ class ExploreOngoingJourneyScreenTest {
     }
 
     @Test
-    fun fieldRecordingActive_marksProblemIdleAndDuringOngoingJourney() {
+    fun markProblem_isConfirmedDuringAnOngoingJourney() {
         var markCount = 0
         composeRule.setContent {
             HslNavTheme {
                 Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
                     ExploreScreen(
                         uiState = ExploreUiState(
-                            isFieldRecordingActive = true,
+                            canMarkProblem = true,
                             ongoingJourney = OngoingJourney(
                                 id = "live-1",
                                 startedAtEpochMillis = System.currentTimeMillis() - 15_000L,
@@ -288,18 +288,16 @@ class ExploreOngoingJourneyScreenTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).assertIsDisplayed()
+        composeRule.onNodeWithText("Problem marked").assertIsDisplayed()
         assertEquals(1, markCount)
     }
 
     @Test
-    fun fieldRecordingStopped_showsStoppedBannerWithoutMarkButton() {
+    fun markProblem_isHiddenWhenReportsAreOff() {
         composeRule.setContent {
             HslNavTheme {
                 ExploreScreen(
-                    uiState = ExploreUiState(
-                        isFieldRecordingActive = false,
-                        fieldRecordingStoppedReason = "Storage full",
-                    ),
+                    uiState = ExploreUiState(canMarkProblem = false),
                     onSelectModeFilter = {},
                     onSelectStop = {},
                     onRecenterMap = {},
@@ -310,8 +308,7 @@ class ExploreOngoingJourneyScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.FieldRecordingStoppedBanner).assertIsDisplayed()
-        composeRule.onNodeWithText("Field recording stopped · Storage full").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.MarkProblemButton).assertDoesNotExist()
     }
 }

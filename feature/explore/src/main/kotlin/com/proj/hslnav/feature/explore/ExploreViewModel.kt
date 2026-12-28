@@ -4,18 +4,18 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.coroutines.IoDispatcher
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
+import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
+import com.proj.hslnav.core.data.privacy.DiagnosticsConsentRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecorderStatus
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
@@ -44,7 +44,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -124,24 +123,12 @@ private data class ExploreProgressionState(
     val discoveredLocationIds: Set<String>,
 )
 
-private data class ExploreFieldRecorderState(
-    val isActive: Boolean = false,
-    val stoppedReason: String? = null,
-    val lastMarkEpochMillis: Long? = null,
-)
-
-private fun FieldRecorderStatus.toExploreState() = ExploreFieldRecorderState(
-    isActive = isEnabled && isRecording,
-    stoppedReason = stoppedReason,
-    lastMarkEpochMillis = lastMarkEpochMillis,
-)
-
 private data class ExploreUiInputs(
     val local: ExploreLocalState,
     val locationState: LocationState,
     val progressionState: ExploreProgressionState,
     val ongoingJourney: OngoingJourney?,
-    val fieldRecorder: ExploreFieldRecorderState = ExploreFieldRecorderState(),
+    val canMarkProblem: Boolean,
 )
 
 private data class CachedMapItems(
@@ -191,8 +178,9 @@ class ExploreViewModel @Inject constructor(
     private val locationRepository: LocationRepository,
     private val locationResolver: ExploreLocationResolver,
     private val dispatchers: ExploreDispatchers,
-    private val ongoingJourneyRepository: OngoingJourneyRepository = IdleOngoingJourneyRepository,
-    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    private val ongoingJourneyRepository: OngoingJourneyRepository,
+    private val diagnostics: Diagnostics,
+    diagnosticsConsentRepository: DiagnosticsConsentRepository,
 ) : ViewModel() {
     private val localState = MutableStateFlow(ExploreLocalState())
     private var loadJob: Job? = null
@@ -231,19 +219,21 @@ class ExploreViewModel @Inject constructor(
                 ongoingJourneyRepository.state.value.journeyOrNull,
             )
 
-    private val fieldRecorderState: Flow<ExploreFieldRecorderState> = fieldRecorder.status
-        .map(FieldRecorderStatus::toExploreState)
-        .distinctUntilChanged()
+    // A marked problem is only useful when the report is sent.
+    private val canMarkProblem: StateFlow<Boolean> =
+        diagnosticsConsentRepository.consent
+            .map { it is DiagnosticsConsent.Granted }
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
     val uiState: StateFlow<ExploreUiState> =
         combine(
-            combine(localState, fieldRecorderState, ::Pair),
+            localState,
             locationState,
             progressionState,
             ongoingJourney,
-        ) { (local, recorder), location, progression, ongoing ->
-            ExploreUiInputs(local, location, progression, ongoing, recorder)
-        }
+            canMarkProblem,
+            ::ExploreUiInputs,
+        )
             .mapWithMemoizedMapItems { inputs, mapItems ->
                 val userPosition = locationResolver.resolve(inputs.locationState)
                 buildExploreUiState(
@@ -263,7 +253,7 @@ class ExploreViewModel @Inject constructor(
                         locationState = locationState.value,
                         progressionState = progressionState.value,
                         ongoingJourney = ongoingJourney.value,
-                        fieldRecorder = fieldRecorder.status.value.toExploreState(),
+                        canMarkProblem = canMarkProblem.value,
                     ),
                     mapItems = emptyList(),
                     userPosition = null,
@@ -343,11 +333,7 @@ class ExploreViewModel @Inject constructor(
 
     fun onMarkProblem() {
         val ongoing = ongoingJourney.value
-        fieldRecorder.markProblem(
-            screen = "explore",
-            ongoingJourneyId = ongoing?.id,
-            ongoingPhase = ongoing?.phase?.name,
-        )
+        diagnostics.log(DiagnosticEvent.ProblemMarked(ongoing?.id, ongoing?.phase?.name))
     }
 
     fun onRetry() {
@@ -476,9 +462,7 @@ private fun buildExploreUiState(
         ongoingJourney = inputs.ongoingJourney,
         startJourneyError = inputs.local.startJourneyError,
         preciseLocationNeededForStart = inputs.local.preciseLocationNeededForStart,
-        isFieldRecordingActive = inputs.fieldRecorder.isActive,
-        fieldRecordingStoppedReason = inputs.fieldRecorder.stoppedReason,
-        lastProblemMarkEpochMillis = inputs.fieldRecorder.lastMarkEpochMillis,
+        canMarkProblem = inputs.canMarkProblem,
         mapItems = mapItems,
     )
 }
@@ -495,12 +479,4 @@ private fun Flow<ExploreUiInputs>.mapWithMemoizedMapItems(
         )
         emit(build(inputs, cache.mapItems))
     }
-}
-
-private object IdleOngoingJourneyRepository : OngoingJourneyRepository {
-    override val state: StateFlow<OngoingJourneyState> = MutableStateFlow(OngoingJourneyState.None)
-    override suspend fun start(): Result<Unit> = Result.success(Unit)
-    override suspend fun finish() = Unit
-    override suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?) = Unit
-    override suspend fun dismiss() = Unit
 }

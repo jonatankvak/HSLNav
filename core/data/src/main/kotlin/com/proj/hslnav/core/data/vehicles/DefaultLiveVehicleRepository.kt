@@ -1,13 +1,10 @@
 package com.proj.hslnav.core.data.vehicles
 
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
-import com.proj.hslnav.core.data.recording.diagnosticSummary
-import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
-import com.proj.hslnav.core.data.recording.toRecordedStops
+import com.proj.hslnav.core.data.diagnosticKind
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -66,7 +63,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
     private val tripSource: VehicleTripRemoteSource,
     private val clock: DeviceClock,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
-    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    private val diagnostics: Diagnostics,
 ) : LiveVehicleRepository {
     /** Shared across all collectors so switching nearby <-> single vehicle honors rate limits and caps. */
     private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
@@ -100,9 +97,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
         var inFlightLookups = 0
 
         fun launchPendingLookups(now: Long) {
-            tracker.useKnownTrips(now, foundTrips::get).forEach { (key, trip) ->
-                recordTripLookup(key, TripLookup.Found(trip, isReused = true))
-            }
+            tracker.useKnownTrips(now, foundTrips::get)
             val availableSlots = MAX_PARALLEL_TRIP_LOOKUPS - inFlightLookups
             if (availableSlots <= 0) return
             tracker.takeTripsToLookUp(
@@ -113,7 +108,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
                 inFlightLookups += 1
                 launch {
                     val result = lookups.run(key) {
-                        foundTrips[key]?.let { TripLookup.Found(it, isReused = true) }
+                        foundTrips[key]?.let(TripLookup::Found)
                             ?: lookupLimit.withPermit { lookUpTrip(key) }
                     }
                     tripResults.send(Input.TripLookedUp(key, result))
@@ -129,40 +124,20 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
             tripResults.receiveAsFlow(),
         ).collect { input ->
             when (input) {
-                is Input.FilterChanged -> {
-                    tracker.onFilterChanged(input.filter, clock.elapsedMillis())
-                    fieldRecorder.record(
-                        FieldRecordingEvent.VehicleFeed(
-                            ts = clock.nowMillis(),
-                            event = "filter_changed",
-                            detail = input.filter.describeForLog(),
-                        ),
-                    )
-                }
+                is Input.FilterChanged -> tracker.onFilterChanged(input.filter, clock.elapsedMillis())
                 is Input.ConnectionChanged -> {
                     tracker.isConnected = input.isConnected
-                    fieldRecorder.record(
-                        FieldRecordingEvent.VehicleFeed(
-                            ts = clock.nowMillis(),
-                            event = if (input.isConnected) "connected" else "disconnected",
-                            detail = input.reason,
-                        ),
-                        flushImmediately = true,
-                    )
+                    diagnostics.log(DiagnosticEvent.VehicleFeed(input.isConnected, input.reason))
                 }
-                is Input.PositionReceived -> {
-                    val pos = input.event.position
-                    tracker.onPosition(
-                        position = pos,
-                        nowMillis = clock.elapsedMillis(),
-                        fallbackFilter = latestFilter.value,
-                    )
-                    fieldRecorder.record(pos.toRecordingEvent(clock.nowMillis()))
-                }
+                is Input.PositionReceived -> tracker.onPosition(
+                    position = input.event.position,
+                    nowMillis = clock.elapsedMillis(),
+                    fallbackFilter = latestFilter.value,
+                )
                 is Input.TripLookedUp -> {
                     inFlightLookups = (inFlightLookups - 1).coerceAtLeast(0)
                     tracker.onTripLookup(input.key, input.result, clock.elapsedMillis())
-                    recordTripLookup(input.key, input.result)
+                    logTripLookup(input.result)
                     launchPendingLookups(clock.elapsedMillis())
                 }
                 Input.Tick -> {
@@ -194,15 +169,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
         )
     }.retryWhen { cause, _ ->
         if (cause is NetworkFailure) {
-            emit(Input.ConnectionChanged(isConnected = false, reason = cause.diagnosticSummary()))
-            fieldRecorder.record(
-                FieldRecordingEvent.VehicleFeed(
-                    ts = clock.nowMillis(),
-                    event = "reconnecting",
-                    detail = "delay=${RECONNECT_DELAY_MILLIS}ms:${cause.diagnosticSummary()}",
-                ),
-                flushImmediately = true,
-            )
+            emit(Input.ConnectionChanged(isConnected = false, reason = cause.diagnosticKind()))
             delay(RECONNECT_DELAY_MILLIS)
             true
         } else {
@@ -210,48 +177,14 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
         }
     }
 
-    private fun recordTripLookup(key: NetworkTripKey, result: TripLookup) {
-        val event = when (result) {
-            TripLookup.Pending -> return
-            is TripLookup.Found -> FieldRecordingEvent.TripLookup(
-                ts = clock.nowMillis(),
-                routeId = key.routeId,
-                dir = key.directionId,
-                startTime = key.departureSeconds.toString(),
-                serviceDate = key.serviceDate,
-                outcome = if (result.isReused) "reused" else "found",
-                tripId = result.trip.id,
-                stops = result.trip.toRecordedStops(),
-            )
-            is TripLookup.Unavailable -> FieldRecordingEvent.TripLookup(
-                ts = clock.nowMillis(),
-                routeId = key.routeId,
-                dir = key.directionId,
-                startTime = key.departureSeconds.toString(),
-                serviceDate = key.serviceDate,
-                outcome = "unavailable",
-                error = result.cause,
-            )
-            is TripLookup.RateLimited -> FieldRecordingEvent.TripLookup(
-                ts = clock.nowMillis(),
-                routeId = key.routeId,
-                dir = key.directionId,
-                startTime = key.departureSeconds.toString(),
-                serviceDate = key.serviceDate,
-                outcome = "rate_limited",
-                error = "retryAt=${result.retryAtMillis}",
-            )
-            is TripLookup.Failed -> FieldRecordingEvent.TripLookup(
-                ts = clock.nowMillis(),
-                routeId = key.routeId,
-                dir = key.directionId,
-                startTime = key.departureSeconds.toString(),
-                serviceDate = key.serviceDate,
-                outcome = "failed",
-                error = listOfNotNull(result.cause, "retryAt=${result.retryAtMillis}").joinToString(";"),
-            )
+    private fun logTripLookup(result: TripLookup) {
+        val problem = when (result) {
+            TripLookup.Pending, is TripLookup.Found -> return
+            is TripLookup.Unavailable -> DiagnosticEvent.TripLookupFailed("unavailable", result.cause)
+            is TripLookup.RateLimited -> DiagnosticEvent.TripLookupFailed("rate_limited", cause = null)
+            is TripLookup.Failed -> DiagnosticEvent.TripLookupFailed("failed", result.cause)
         }
-        fieldRecorder.record(event, flushImmediately = result is TripLookup.Found)
+        diagnostics.log(problem)
     }
 
     private suspend fun lookUpTrip(key: NetworkTripKey): TripLookup {
@@ -280,13 +213,13 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
             ?: TripLookup.Unavailable("not_found")
     } catch (failure: NetworkFailure) {
         mapTripLookupFailure(failure)
-    } catch (error: IllegalArgumentException) {
-        TripLookup.Unavailable("invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}")
+    } catch (_: IllegalArgumentException) {
+        TripLookup.Unavailable("invalid_response")
     }
 
     private fun mapTripLookupFailure(failure: NetworkFailure): TripLookup {
         val now = clock.elapsedMillis()
-        val cause = failure.diagnosticSummary()
+        val cause = failure.diagnosticKind()
         return when {
             failure is NetworkFailure.Http && failure.statusCode == HTTP_TOO_MANY_REQUESTS -> {
                 val retryAtMillis = now + rateLimitCooldownMillis(failure.retryAfterSeconds)
@@ -330,30 +263,4 @@ private fun NetworkVehicleTrip.toDomain(serviceDate: LocalDate) = VehicleTrip(
     id = id,
     serviceDate = serviceDate,
     stops = stops.map { VehicleTripStop(it.location.toDomain(), it.parentStation?.toDomain()) },
-)
-
-private fun NetworkVehicleFilter.describeForLog(): String = when (this) {
-    is NetworkVehicleFilter.Around -> "around(r=${radiusMeters}m)"
-    is NetworkVehicleFilter.Vehicle -> "vehicle(${id.operatorId}/${id.vehicleNumber})"
-    is NetworkVehicleFilter.AnyOf -> "anyOf(count=${filters.size})"
-}
-
-private fun com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition.toRecordingEvent(
-    ts: Long,
-) = FieldRecordingEvent.VehiclePosition(
-    ts = ts,
-    op = vehicleId.operatorId,
-    veh = vehicleId.vehicleNumber,
-    mode = mode.name,
-    routeId = tripKey.routeId,
-    routeName = routeName,
-    dir = tripKey.directionId,
-    lat = latitude,
-    lon = longitude,
-    src = source.name,
-    posAtMs = recordedAtEpochMillis,
-    curStopId = currentStopId,
-    nextStopId = nextStopId,
-    serviceDate = tripKey.serviceDate,
-    startTime = tripKey.departureSeconds.toString(),
 )
