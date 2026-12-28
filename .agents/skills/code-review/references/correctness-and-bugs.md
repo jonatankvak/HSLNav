@@ -36,7 +36,7 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
   - Check `SharingStarted`: prefer `WhileSubscribed(5_000)` over `Eagerly` in
     ViewModels when upstream flows hold sensors/DB listeners.
 - **Single-MQTT-connection invariant**:
-  - Any foreground vehicle collector (such as `FieldRecordingRunner`) must yield
+  - Any vehicle collector outside the **Ongoing Journey** must yield
     whenever `OngoingJourneyState` is `Loading`, `TRACKING`, or `VERIFYING` so
     the app never opens two simultaneous MQTT connections to HSL.
 - **Wrong dispatcher**:

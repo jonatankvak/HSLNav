@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -10,6 +9,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -40,6 +40,7 @@ internal class OngoingJourneyWorld(
 ) {
     val store = InMemoryOngoingJourneyStore()
     val journeys = FakeJourneyRepository()
+    val diagnostics = FakeDiagnostics()
     var isOnline = true
     lateinit var repository: DefaultOngoingJourneyRepository
         private set
@@ -83,9 +84,10 @@ internal class OngoingJourneyWorld(
     fun openApp(isTracking: Boolean = true) {
         val dispatcher = StandardTestDispatcher(test.testScheduler)
         val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher)
-        val verifier = OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, NoOpFieldRecorder)
-        repository = DefaultOngoingJourneyRepository(session, verifier, clock, NoOpFieldRecorder)
-        tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock, NoOpFieldRecorder)
+        val verifier =
+            OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, diagnostics)
+        repository = DefaultOngoingJourneyRepository(session, verifier, clock, diagnostics)
+        tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock, diagnostics)
         app = test.backgroundScope.launch {
             launch {
                 while (true) {

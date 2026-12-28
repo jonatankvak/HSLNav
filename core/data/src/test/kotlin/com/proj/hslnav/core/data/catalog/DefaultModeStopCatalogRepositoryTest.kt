@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
@@ -17,6 +19,8 @@ import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -33,7 +37,7 @@ class DefaultModeStopCatalogRepositoryTest {
     fun emitsBundledOfflineFallbackForAllFourTrackedModesWhenCacheIsEmpty() = runTest {
         val cache = InMemoryModeStopCatalogApiCache()
         val remote = FailingModeStopCatalogRemoteSource(NetworkFailure.Configuration())
-        val repository = DefaultModeStopCatalogRepository(remote, cache, bundledAssetSource, DeviceClock())
+        val repository = createRepository(remote, cache, bundledAssetSource, DeviceClock())
 
         val catalogs = repository.observeModeStopCatalogs().first()
 
@@ -97,7 +101,7 @@ class DefaultModeStopCatalogRepositoryTest {
                     ),
                 )
         }
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -123,7 +127,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 return sampleRemoteCatalog(mode, locationId = "HSL:remote-$remoteCalls")
             }
         }
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -156,7 +160,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 return sampleRemoteCatalog(mode, locationId = "HSL:v$remoteCalls")
             }
         }
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -191,7 +195,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 ),
             ),
         )
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -222,7 +226,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 ),
             ),
         )
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Configuration()),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -232,6 +236,25 @@ class DefaultModeStopCatalogRepositoryTest {
         val result = repository.getModeStopCatalog(TrackedMode.FERRY).getOrThrow()
         assertEquals(ModeStopCatalogSource.OFFLINE_FALLBACK, result.source)
         assertTrue(result.locations.size >= 5)
+    }
+
+    @Test
+    fun bundledStopsInsteadOfCurrentOnesAreLogged() = runTest {
+        val diagnostics = FakeDiagnostics()
+        val repository = createRepository(
+            remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(UnknownHostException())),
+            apiCache = InMemoryModeStopCatalogApiCache(),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 5_000L },
+            diagnostics = diagnostics,
+        )
+
+        repository.getModeStopCatalog(TrackedMode.FERRY).getOrThrow()
+
+        assertEquals(
+            listOf(DiagnosticEvent.TransitDataProblem("mode_stop_catalog", "fallback_bundled", "transport_no_dns")),
+            diagnostics.events,
+        )
     }
 
     @Test
@@ -252,7 +275,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 ),
             ),
         )
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -290,7 +313,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 return sampleRemoteCatalog(mode, locationId = "HSL:${mode.name}")
             }
         }
-        val repository = DefaultModeStopCatalogRepository(
+        val repository = createRepository(
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
@@ -330,9 +353,9 @@ class DefaultModeStopCatalogRepositoryTest {
         }
         val offlineRemote = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException()))
 
-        val online = DefaultModeStopCatalogRepository(workingRemote, brokenCache, bundledAssetSource, DeviceClock())
+        val online = createRepository(workingRemote, brokenCache, bundledAssetSource, DeviceClock())
             .refreshAllModeStopCatalogs().getOrThrow()
-        val offline = DefaultModeStopCatalogRepository(offlineRemote, brokenCache, bundledAssetSource, DeviceClock())
+        val offline = createRepository(offlineRemote, brokenCache, bundledAssetSource, DeviceClock())
             .refreshAllModeStopCatalogs().getOrThrow()
 
         assertEquals(TrackedMode.entries.size, online.size)
@@ -359,6 +382,20 @@ class DefaultModeStopCatalogRepositoryTest {
         ),
     )
 }
+
+private fun createRepository(
+    remoteSource: ModeStopCatalogRemoteSource,
+    apiCache: ModeStopCatalogApiCache,
+    bundledAssetSource: BundledModeStopCatalogAssetSource,
+    clock: DeviceClock,
+    diagnostics: Diagnostics = FakeDiagnostics(),
+) = DefaultModeStopCatalogRepository(
+    remoteSource,
+    apiCache,
+    bundledAssetSource,
+    clock,
+    diagnostics,
+)
 
 private class FailingModeStopCatalogRemoteSource(
     private val failure: Throwable,

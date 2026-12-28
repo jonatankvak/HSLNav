@@ -1,7 +1,8 @@
 package com.proj.hslnav.core.network.vehicles
 
 import com.proj.hslnav.core.network.NetworkFailure
-import java.io.IOException
+import java.io.EOFException
+import java.net.SocketTimeoutException
 import java.util.UUID
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
@@ -62,7 +63,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
                 }
                 awaitClose()
             } catch (error: MqttException) {
-                throw NetworkFailure.Transport(error)
+                throw error.toTransportFailure()
             } finally {
                 val mqttClient = client
                 if (mqttClient != null) {
@@ -130,7 +131,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
                 if (!started) onEnd()
             }
         }
-    } ?: throw NetworkFailure.Transport(IOException("The vehicle feed did not reply."))
+    } ?: throw NetworkFailure.Transport(SocketTimeoutException("The vehicle feed did not reply."))
 
     private companion object {
         const val POSITION_BUFFER_SIZE = 512
@@ -139,8 +140,11 @@ class MqttLiveVehicleRemoteSource internal constructor(
 
 private fun Throwable.toFeedFailure(): Throwable = when (this) {
     is CancellationException, is Error, is NetworkFailure -> this
-    else -> NetworkFailure.Transport(this)
+    else -> toTransportFailure()
 }
+
+private fun Throwable.toTransportFailure() =
+    NetworkFailure.Transport(this, mqttReasonCode = (this as? MqttException)?.reasonCode)
 
 private const val CONNECT_TIMEOUT_SECONDS = 15
 private const val KEEP_ALIVE_SECONDS = 30
@@ -190,7 +194,7 @@ private class FeedCallback(
     }
 
     override fun connectionLost(cause: Throwable?) {
-        events.close(NetworkFailure.Transport(cause ?: IOException("The vehicle feed closed the connection.")))
+        events.close((cause ?: EOFException("The vehicle feed closed the connection.")).toTransportFailure())
     }
 
     override fun deliveryComplete(token: IMqttDeliveryToken?) = Unit

@@ -14,9 +14,12 @@ import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
+import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import kotlinx.coroutines.Dispatchers
@@ -126,6 +129,9 @@ class ExploreViewModelStreamLifecycleTest {
         locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(FakeTerritoryRepository()),
         dispatchers = ExploreDispatchers(computation = testDispatcher, io = testDispatcher),
+        ongoingJourneyRepository = FakeOngoingJourneyRepository(),
+        diagnostics = FakeDiagnostics(),
+        diagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
     )
 }
 

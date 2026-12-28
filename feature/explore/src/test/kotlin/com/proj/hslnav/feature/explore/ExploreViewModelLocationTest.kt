@@ -8,9 +8,12 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
+import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
@@ -208,6 +211,9 @@ class ExploreViewModelLocationTest {
         locationRepository = locationRepository,
         locationResolver = ExploreLocationResolver(territories),
         dispatchers = ExploreDispatchers(computation = testDispatcher, io = testDispatcher),
+        ongoingJourneyRepository = FakeOngoingJourneyRepository(),
+        diagnostics = FakeDiagnostics(),
+        diagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
     )
 }
 

@@ -8,14 +8,12 @@ import androidx.core.content.getSystemService
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.proj.hslnav.core.common.coroutines.ApplicationScope
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.FieldRecordingRunner
-import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
-import dagger.Lazy
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.diagnostics.ConsentedDiagnostics
 import dagger.hilt.android.HiltAndroidApp
-import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -28,66 +26,26 @@ class HslNavApplication :
     override val workManagerConfiguration: Configuration
         get() = Configuration.Builder().setWorkerFactory(workerFactory).build()
 
-    @Inject lateinit var fieldRecorder: FieldRecorder
-
-    /** Lazy, so that starting the app without a screen does not create the network and location clients here. */
-    @Inject lateinit var fieldRecordingRunner: Lazy<FieldRecordingRunner>
+    @Inject internal lateinit var diagnostics: ConsentedDiagnostics
 
     @Inject
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     override fun onCreate() {
         // Before Hilt creates the first singletons in super.onCreate().
         if (BuildConfig.DEBUG) MainThreadGuard.start()
         super.onCreate()
-        installCrashRecorder()
-        val startedAt = System.currentTimeMillis()
-        applicationScope.launch {
-            recordAppStart(startedAt)
-            fieldRecordingRunner.get().startLocationDiagnosticsBridge()
-        }
+        applicationScope.launch { diagnostics.followConsent() }
+        applicationScope.launch { diagnostics.log(DiagnosticEvent.AppStarted(readLastExitReason())) }
+        applicationScope.launch(ioDispatcher) { deleteOldFieldRecordings() }
     }
 
-    @Suppress("TooGenericExceptionCaught")
-    private fun installCrashRecorder() {
-        val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
-        Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
-            try {
-                fieldRecorder.recordCrashSynchronously(
-                    threadName = thread.name,
-                    exceptionClass = throwable.javaClass.name,
-                    message = throwable.message,
-                    stackTrace = throwable.stackTraceToString().lineSequence().toList(),
-                )
-            } catch (_: Throwable) {
-                // Never mask the original uncaught exception if crash logging fails.
-            } finally {
-                previousHandler?.uncaughtException(thread, throwable)
-            }
-        }
-    }
-
-    private fun recordAppStart(startedAt: Long) {
-        val lastExit = readLastProcessExit()
-        fieldRecorder.record(
-            event = FieldRecordingEvent.AppStart(
-                ts = startedAt,
-                sessionId = UUID.randomUUID().toString(),
-                versionName = BuildConfig.VERSION_NAME,
-                versionCode = BuildConfig.VERSION_CODE,
-                isDebug = BuildConfig.DEBUG,
-                sdkInt = Build.VERSION.SDK_INT,
-                device = "${Build.MANUFACTURER} ${Build.MODEL}",
-                lastExitReason = lastExit?.reason,
-                lastExitDescription = lastExit?.description,
-                lastExitTimestampMs = lastExit?.timestampMillis,
-            ),
-            flushImmediately = true,
-        )
-    }
-
-    private fun readLastProcessExit(): ProcessExitSummary? =
+    private fun readLastExitReason(): String? =
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             null
         } else {
@@ -97,20 +55,8 @@ class HslNavApplication :
                         manager.getHistoricalProcessExitReasons(packageName, 0, 1).firstOrNull()
                     }.getOrNull()
                 }
-                ?.let { info ->
-                    ProcessExitSummary(
-                        reason = EXIT_REASON_NAMES[info.reason] ?: "CODE_${info.reason}",
-                        description = sanitizeDiagnosticDetail(info.description),
-                        timestampMillis = info.timestamp,
-                    )
-                }
+                ?.let { info -> EXIT_REASON_NAMES[info.reason] ?: "CODE_${info.reason}" }
         }
-
-    private data class ProcessExitSummary(
-        val reason: String,
-        val description: String?,
-        val timestampMillis: Long,
-    )
 }
 
 private val EXIT_REASON_NAMES: Map<Int, String> = mapOf(

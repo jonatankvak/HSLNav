@@ -2,12 +2,11 @@ package com.proj.hslnav.core.data.ongoing
 
 import android.util.Log
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.journey.JourneyRepository
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
-import com.proj.hslnav.core.data.recording.toRecordedEvent
+import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -16,6 +15,8 @@ import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.cancelChildren
@@ -42,10 +43,12 @@ internal class OngoingJourneyVerifier @Inject constructor(
     private val liveVehicles: LiveVehicleRepository,
     private val clock: DeviceClock,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
-    private val fieldRecorder: FieldRecorder,
+    private val diagnostics: Diagnostics,
 ) {
     // The location layer already drops fake locations where they are not allowed.
     private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val lastOutcome = AtomicReference<DiagnosticEvent.RidesMatched?>(null)
+    private val hasReportedFailure = AtomicBoolean(false)
 
     /**
      * Matching takes longer the longer the journey is, so new data can still arrive meanwhile.
@@ -61,35 +64,20 @@ internal class OngoingJourneyVerifier @Inject constructor(
             try {
                 matcher.match(rideLog).also { matches ->
                     val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                    fieldRecorder.record(
-                        matches.toRecordedEvent(
-                            ts = clock.nowMillis(),
-                            journeyId = journeyId,
-                            phase = phaseName,
-                            fixCount = rideLog.fixes.size,
-                            sightingCount = rideLog.vehicleSightings.size,
-                            offlinePeriodCount = rideLog.offlinePeriods.size,
-                            elapsedMs = elapsedMs,
-                        ),
-                        flushImmediately = matches.rides.isNotEmpty() || matches.rejected.isNotEmpty(),
-                    )
+                    logOutcome(matches.toDiagnosticEvent(journeyId, phaseName, rideLog, elapsedMs))
                 }
             } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
                 // A bug in matching must not stop the recording. The log can be matched again later.
                 Log.e("OngoingJourney", "Matching failed", failure)
-                fieldRecorder.record(
-                    FieldRecordingEvent.OngoingEvent(
-                        ts = clock.nowMillis(),
-                        journeyId = journeyId,
-                        action = "match_failed",
-                        phase = phaseName,
-                        detail = sanitizeDiagnosticDetail("${failure.javaClass.simpleName}: ${failure.message}"),
-                    ),
-                    flushImmediately = true,
-                )
+                // The same log usually fails again every few seconds.
+                if (!hasReportedFailure.getAndSet(true)) diagnostics.report(failure)
                 null
             }
         }
+    }
+
+    private fun logOutcome(outcome: DiagnosticEvent.RidesMatched) {
+        if (!outcome.hasSameOutcomeAs(lastOutcome.getAndSet(outcome))) diagnostics.log(outcome)
     }
 
     /** Leaves the phase at [OngoingJourneyPhase.VERIFYING] while a **Pending Ride** needs the internet. */
@@ -99,7 +87,12 @@ internal class OngoingJourneyVerifier @Inject constructor(
         val matches = match()
         if (matches == null) {
             // Matching fails for this log every time, and it must not block the next journey forever.
-            if (isHoldOver()) session.edit { end(OngoingJourneyOutcome(null, emptyList())) }
+            if (isHoldOver()) {
+                session.edit { log ->
+                    end(OngoingJourneyOutcome(null, emptyList()))
+                    diagnostics.log(DiagnosticEvent.JourneyEnded(log.id, rideCount = 0, stopCount = 0, emptyList()))
+                }
+            }
             return
         }
         session.edit { publish(matches) }
@@ -118,39 +111,25 @@ internal class OngoingJourneyVerifier @Inject constructor(
         val questions = rides.filter { it.status == RideStatus.VERIFIED }.questions()
         if (questions.isNotEmpty() && !isHoldOver(log)) {
             update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = questions) }
-            fieldRecorder.record(
-                FieldRecordingEvent.OngoingEvent(
-                    ts = clock.nowMillis(),
-                    journeyId = log.id,
-                    action = "asking",
-                    phase = OngoingJourneyPhase.ASKING.name,
-                    detail = "questions=${questions.size}",
-                ),
-                flushImmediately = true,
-            )
+            diagnostics.log(DiagnosticEvent.QuestionsAsked(log.id, questions.size))
             return@edit
         }
         val journey = log.toAcceptedJourney(rides, clock.nowMillis())
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = journey == null ||
             journeys.getJourneyById(journey.id) != null ||
-            journeys.saveAcceptedJourney(journey).isSuccess
+            journeys.saveAcceptedJourney(journey).onFailure(diagnostics::report).isSuccess
         val unconfirmed = rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
         if (isSaved) {
-            end(OngoingJourneyOutcome(journey?.id, matches.rejected + unconfirmed))
-            fieldRecorder.record(
-                FieldRecordingEvent.OngoingEvent(
-                    ts = clock.nowMillis(),
+            val rejected = matches.rejected + unconfirmed
+            end(OngoingJourneyOutcome(journey?.id, rejected))
+            diagnostics.log(
+                DiagnosticEvent.JourneyEnded(
                     journeyId = log.id,
-                    action = if (journey != null) "accepted" else "ended_no_rides",
-                    phase = OngoingJourneyPhase.ENDED.name,
-                    detail = if (journey != null) {
-                        "acceptedId=${journey.id},stops=${journey.visitedStops.size},rides=${journey.rides.size}"
-                    } else {
-                        "rejected=${(matches.rejected + unconfirmed).size}"
-                    },
+                    rideCount = journey?.rides?.size ?: 0,
+                    stopCount = journey?.visitedStops?.size ?: 0,
+                    rejected = rejected.map { it.reason.name },
                 ),
-                flushImmediately = true,
             )
         }
     }
@@ -192,29 +171,28 @@ internal class OngoingJourneyVerifier @Inject constructor(
         session.edit { log ->
             saver.flush(log.id)
             if (log.isOffline) {
-                val now = clock.nowMillis()
-                val changed = monitor.update(wanted, now)
+                monitor.update(wanted, clock.nowMillis())
                 saver.saveOfflinePeriods(log)
-                if (changed) {
-                    val latest = log.offlinePeriods.lastOrNull()
-                    fieldRecorder.record(
-                        FieldRecordingEvent.OfflinePeriod(
-                            ts = now,
-                            journeyId = log.id,
-                            isOffline = log.isOffline,
-                            startedAtMs = latest?.startedAtEpochMillis,
-                            endedAtMs = latest?.endedAtEpochMillis,
-                            periodCount = log.offlinePeriods.size,
-                        ),
-                        flushImmediately = true,
-                    )
-                }
-                update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
+                showConnection(log.isOffline && !monitor.isConnected, diagnostics)
             }
         }
         coroutineContext.cancelChildren()
     }
 }
+
+/** Says how matching went, but not which vehicles, routes or stops were involved. */
+private fun RideMatches.toDiagnosticEvent(journeyId: String, phase: String, log: RideLog, durationMillis: Long) =
+    DiagnosticEvent.RidesMatched(
+        journeyId = journeyId,
+        phase = phase,
+        rides = rides.map { it.status.name },
+        modes = rides.mapNotNull { it.options.first().vehicle?.mode?.name },
+        undecidedCount = rides.count(MatchedRide::isUndecided),
+        rejected = rejected.map { it.reason.name },
+        locationCount = log.fixes.size,
+        vehiclePositionCount = log.vehicleSightings.size,
+        durationMillis = durationMillis,
+    )
 
 /** The 24 hours are over and its offline parts were never checked. */
 private fun MatchedRide.asUnconfirmed() = options.first().let { ride ->

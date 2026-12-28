@@ -19,6 +19,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -65,8 +66,7 @@ internal fun ExploreBottomActionBar(
     modifier: Modifier = Modifier,
     preciseLocationNeededForStart: Boolean = false,
     startJourneyError: Boolean = false,
-    isFieldRecordingActive: Boolean = false,
-    lastProblemMarkEpochMillis: Long? = null,
+    canMarkProblem: Boolean = false,
     onAllowPreciseLocation: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
     onMarkProblem: () -> Unit = {},
@@ -97,11 +97,8 @@ internal fun ExploreBottomActionBar(
                 horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                if (isFieldRecordingActive) {
-                    MarkProblemPill(
-                        lastMarkEpochMillis = lastProblemMarkEpochMillis,
-                        onClick = onMarkProblem,
-                    )
+                if (canMarkProblem) {
+                    MarkProblemPill(onClick = onMarkProblem)
                 }
                 HslNavRecenterFab(
                     onClick = onRecenterMap,
@@ -257,17 +254,15 @@ private fun StartNoticeCard(
 
 @Composable
 internal fun MarkProblemPill(
-    lastMarkEpochMillis: Long?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
     val haptic = LocalHapticFeedback.current
-    var acknowledgedMark by remember { mutableStateOf(lastMarkEpochMillis) }
+    var markCount by remember { mutableIntStateOf(0) }
     var showMarked by remember { mutableStateOf(false) }
-    LaunchedEffect(lastMarkEpochMillis) {
-        if (lastMarkEpochMillis != null && lastMarkEpochMillis != acknowledgedMark) {
-            acknowledgedMark = lastMarkEpochMillis
+    LaunchedEffect(markCount) {
+        if (markCount > 0) {
             showMarked = true
             delay(MARK_FEEDBACK_MILLIS)
             showMarked = false
@@ -279,6 +274,7 @@ internal fun MarkProblemPill(
         contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 9.dp),
         onClick = {
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            markCount++
             onClick()
         },
         modifier = modifier.testTag(ExploreTestTags.MarkProblemButton),

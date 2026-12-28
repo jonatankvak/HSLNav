@@ -77,13 +77,6 @@ internal fun ExploreTopHud(
             )
         }
 
-        uiState.fieldRecordingStoppedReason?.let { reason ->
-            FieldRecordingStoppedPill(
-                reason = reason,
-                modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
-            )
-        }
-
         if (!uiState.isOngoingJourneyActive) {
             ModeFilterRow(
                 modes = uiState.availableModeFilters,
@@ -287,31 +280,6 @@ private fun OfflineStopsPill(
             style = MaterialTheme.typography.labelMedium,
             color = colors.inkSecondary,
             maxLines = 1,
-        )
-    }
-}
-
-@Composable
-private fun FieldRecordingStoppedPill(
-    reason: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    HslNavMapOverlayPill(
-        containerColor = colors.liveSoft,
-        contentColor = colors.liveOnSoft,
-        borderColor = colors.live,
-        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 6.dp),
-        modifier = modifier
-            .testTag(ExploreTestTags.FieldRecordingStoppedBanner)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Text(
-            text = "Field recording stopped · $reason",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.liveOnSoft,
-            maxLines = 2,
-            overflow = TextOverflow.Ellipsis,
         )
     }
 }
