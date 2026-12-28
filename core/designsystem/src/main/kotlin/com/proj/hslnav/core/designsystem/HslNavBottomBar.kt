@@ -10,15 +10,18 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.union
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -28,11 +31,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+
+/** Above this font scale the label no longer fits beside the icon on a small phone, so it goes below. */
+private const val MAX_FONT_SCALE_BESIDE_ICON = 1.15f
+
+/** The label shrinks to this at most, and only when it does not fit on the narrowest screens. */
+private val MinLabelSize = 9.sp
 
 /**
  * **Helsinki Street Tactile** 3-tab bottom navigation bar (`DESIGN.md` §3):
@@ -48,6 +58,9 @@ fun HslNavBottomBar(
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
+    val isStacked = LocalDensity.current.fontScale > MAX_FONT_SCALE_BESIDE_ICON
+    val insets = WindowInsets.navigationBars.union(WindowInsets.displayCutout)
+        .only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
 
     Surface(
         modifier = modifier.fillMaxWidth(),
@@ -56,7 +69,7 @@ fun HslNavBottomBar(
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
-        Column(modifier = Modifier.navigationBarsPadding()) {
+        Column {
             HorizontalDivider(
                 thickness = HslNavDimens.BorderStrong,
                 color = colors.borderStrong,
@@ -64,66 +77,91 @@ fun HslNavBottomBar(
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-                    .height(HslNavDimens.BottomBarContentHeight)
-                    .padding(horizontal = HslNavDimens.Space12)
+                    .windowInsetsPadding(insets)
+                    .heightIn(min = HslNavDimens.BottomBarContentHeight)
+                    .padding(
+                        horizontal = if (isStacked) HslNavDimens.Space4 else HslNavDimens.Space12,
+                        vertical = HslNavDimens.Space4,
+                    )
                     .selectableGroup(),
-                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+                horizontalArrangement = Arrangement.spacedBy(
+                    if (isStacked) HslNavDimens.Space4 else HslNavDimens.Space8,
+                ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HslNavBottomTab.entries.forEach { tab ->
-                    val isSelected = tab == selectedTab
-                    val tint = if (isSelected) colors.actionOnSoft else colors.inkMuted
-                    val pillModifier = if (isSelected) {
-                        Modifier
-                            .clip(CircleShape)
-                            .background(colors.actionSoft)
-                            .border(
-                                width = HslNavDimens.BorderStrong,
-                                color = colors.borderStrong,
-                                shape = CircleShape,
-                            )
-                    } else {
-                        Modifier
-                            .clip(CircleShape)
-                            .background(Color.Transparent)
-                    }
-
-                    Row(
-                        modifier = Modifier
-                            .weight(1f)
-                            .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
-                            .then(pillModifier)
-                            .selectable(
-                                selected = isSelected,
-                                onClick = { onSelectTab(tab) },
-                                role = Role.Tab,
-                            )
-                            .padding(horizontal = HslNavDimens.Space4, vertical = 10.dp),
-                        horizontalArrangement = Arrangement.spacedBy(
-                            space = 6.dp,
-                            alignment = Alignment.CenterHorizontally,
-                        ),
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Icon(
-                            imageVector = tab.icon,
-                            contentDescription = null,
-                            modifier = Modifier.size(HslNavDimens.BottomBarIconSize),
-                            tint = tint,
-                        )
-                        Text(
-                            text = tab.label,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-                            ),
-                            color = tint,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
+                    BottomBarTab(
+                        tab = tab,
+                        isSelected = tab == selectedTab,
+                        isStacked = isStacked,
+                        onClick = { onSelectTab(tab) },
+                        modifier = Modifier.weight(1f),
+                    )
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BottomBarTab(
+    tab: HslNavBottomTab,
+    isSelected: Boolean,
+    isStacked: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    val tint = if (isSelected) colors.actionOnSoft else colors.inkMuted
+    // A stacked label is wide enough to touch the round ends of the pill.
+    val shape = if (isStacked) RoundedCornerShape(HslNavDimens.RadiusCard) else CircleShape
+    val pillModifier = if (isSelected) {
+        Modifier
+            .background(colors.actionSoft)
+            .border(width = HslNavDimens.BorderStrong, color = colors.borderStrong, shape = shape)
+    } else {
+        Modifier
+    }
+    val tabModifier = modifier
+        .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
+        .clip(shape)
+        .then(pillModifier)
+        .selectable(selected = isSelected, onClick = onClick, role = Role.Tab)
+        .padding(horizontal = HslNavDimens.Space4, vertical = if (isStacked) HslNavDimens.Space4 else 10.dp)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+    )
+    val content = @Composable {
+        Icon(
+            imageVector = tab.icon,
+            contentDescription = null,
+            modifier = Modifier.size(HslNavDimens.BottomBarIconSize),
+            tint = tint,
+        )
+        Text(
+            text = tab.label,
+            style = labelStyle,
+            color = tint,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            autoSize = if (isStacked) {
+                TextAutoSize.StepBased(minFontSize = MinLabelSize, maxFontSize = labelStyle.fontSize)
+            } else {
+                null
+            },
+        )
+    }
+    if (isStacked) {
+        Column(
+            modifier = tabModifier,
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) { content() }
+    } else {
+        Row(
+            modifier = tabModifier,
+            horizontalArrangement = Arrangement.spacedBy(space = 6.dp, alignment = Alignment.CenterHorizontally),
+            verticalAlignment = Alignment.CenterVertically,
+        ) { content() }
     }
 }

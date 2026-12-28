@@ -100,6 +100,7 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
 - **Bottom Navigation Bar (`Explore`, `Journeys`, `Profile`)**:
   - `surface` (`#FFFFFF`) background with a crisp `1.5dp` `borderStrong` top border.
   - Active tab sits inside a tactile pill (`actionSoft` fill + `1.5dp` `borderStrong` outline, `actionOnSoft` icon and bold label); inactive tabs use `inkMuted`.
+  - With large text (font scale above `1.15`), the label moves below the icon and the pill becomes an `18dp` rounded rectangle. On the narrowest screens (`320dp`) it also shrinks slightly instead of being cut off.
 
 ---
 

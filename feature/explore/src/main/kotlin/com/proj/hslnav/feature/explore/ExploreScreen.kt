@@ -6,6 +6,7 @@ import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
@@ -27,19 +28,15 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -169,14 +166,8 @@ fun ExploreScreen(
         topEnd = HslNavDimens.RadiusSheet,
     )
     val density = LocalDensity.current
-    val windowHeightPx = LocalWindowInfo.current.containerSize.height
-    var containerHeightPx by remember(windowHeightPx) { mutableIntStateOf(windowHeightPx) }
     val activePeekHeight = if (uiState.isOngoingJourneyActive) 0.dp else NearbySheetPeekHeight
     val peekHeightPx = with(density) { activePeekHeight.toPx() }
-    val maxSheetHeight = remember(containerHeightPx, density) {
-        with(density) { (containerHeightPx.toDp() - 136.dp).coerceAtLeast(320.dp) }
-    }
-    val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
     val isSheetExpanded by remember(sheetState) {
         derivedStateOf { sheetState.targetValue == SheetValue.Expanded }
     }
@@ -188,17 +179,15 @@ fun ExploreScreen(
         }
     }
 
-    Box(
+    BoxWithConstraints(
         modifier = modifier
             .fillMaxSize()
-            .onSizeChanged { size ->
-                if (size.height > 0 && size.height != containerHeightPx) {
-                    containerHeightPx = size.height
-                }
-            }
             .background(colors.canvas)
             .testTag(ExploreTestTags.Root),
     ) {
+        val containerHeightPx = constraints.maxHeight.toFloat()
+        val maxSheetHeight = (maxHeight - 136.dp).coerceAtLeast(320.dp)
+        val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
         BottomSheetScaffold(
             scaffoldState = scaffoldState,
             sheetPeekHeight = activePeekHeight,
@@ -243,7 +232,7 @@ fun ExploreScreen(
             ExploreMapStage(
                 uiState = uiState,
                 sheetState = sheetState,
-                containerHeightPx = containerHeightPx.toFloat(),
+                containerHeightPx = containerHeightPx,
                 peekHeightPx = peekHeightPx,
                 expandedHeightPx = expandedHeightPx,
                 onSelectModeFilter = onSelectModeFilter,
