@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.recording
 
 import android.content.Context
+import androidx.datastore.preferences.core.PreferenceDataStoreFactory
 import androidx.datastore.preferences.preferencesDataStoreFile
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -57,9 +58,14 @@ class FieldRecordingSettingTest {
     /** Opens the setting like one run of the app, and closes the file again. */
     private fun <T> withSetting(block: suspend FieldRecordingSetting.() -> T): T = runBlocking {
         val job = Job()
+        val store = PreferenceDataStoreFactory.create(
+            corruptionHandler = offWhenDamaged,
+            migrations = fieldRecorderMigrations(context),
+            scope = CoroutineScope(Dispatchers.IO + job),
+            produceFile = { storeFile },
+        )
         try {
-            DataStoreFieldRecordingSetting(createFieldRecorderStore(context, CoroutineScope(Dispatchers.IO + job)))
-                .block()
+            DataStoreFieldRecordingSetting(store).block()
         } finally {
             job.cancelAndJoin()
         }
