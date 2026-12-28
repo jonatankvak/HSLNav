@@ -225,6 +225,7 @@ private fun Context.openOngoingResultIntent() = PendingIntent.getActivity(
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )
 
+@Suppress("ForbiddenMethodCall") // JON-74 replaces this with a receiver.
 private fun Context.finishJourneyIntent() = PendingIntent.getService(
     this,
     FINISH_REQUEST,

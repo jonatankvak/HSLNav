@@ -44,6 +44,10 @@ APK) before committing:
 ```
 
 - All checks must pass before committing and pushing.
+- PR checks do not run instrumented tests, only `main` does. When the change
+  touches Hilt modules, singletons, storage, navigation, or app start, also run
+  `./gradlew :app:connectedDebugAndroidTest` on a scratch emulator, plus the
+  same task of every changed module that has an `androidTest` folder.
 - If a check fails, fix the issue and re-run; do not bypass checks or push
   known failures unless the user explicitly asks.
 - When running `connectedDebugAndroidTest` locally alongside T3 Code's

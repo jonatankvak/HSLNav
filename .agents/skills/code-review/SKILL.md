@@ -49,6 +49,11 @@ Gradle/CI unless they are bypassed, suppressed, or newly baselined:
   `config/detekt/detekt.yml` (modifier naming/order/missing/reused,
   `RememberMissing`, `MutableStateAutoboxing`, `ViewModelForwarding`,
   `CompositionLocalAllowlist`)
+- Android team practices in `config/detekt/android-practices.yml`: hardcoded
+  dispatchers, own `CoroutineScope`s, `GlobalScope`, `runBlocking`, swallowed
+  cancellation, `SharedPreferences`, `JobService`, and `PendingIntent.getService`
+- Disk or network use on the main thread by our own code while the app opens and
+  during a simulated journey (`MainThreadRule` in `JourneyLoopTest`, on `main`)
 - Raw `Color(0x...)` outside `:core:designsystem` and banned M3 containers
   (`DesignTokenGuardrailTest`)
 
@@ -70,6 +75,7 @@ Read the reference files under `references/` that apply to the touched layers:
 | [architecture-and-domain.md](./references/architecture-and-domain.md) | Always for feature, data, database, network, app, or design-system changes |
 | [correctness-and-bugs.md](./references/correctness-and-bugs.md) | Always |
 | [performance.md](./references/performance.md) | Any change touching Compose UI, `:core:maps`, Room/JSON parsing, coroutines/Flow, or location/animations |
+| [android-practices.md](./references/android-practices.md) | Any change to production Kotlin; also before calling something an Android best practice |
 | [readability-reusability-tests.md](./references/readability-reusability-tests.md) | Always |
 
 ### Official Android CLI specialist skills (when installed)

@@ -30,6 +30,7 @@ class HslNavApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        if (BuildConfig.DEBUG) MainThreadGuard.start()
         installCrashRecorder()
         val startedAt = System.currentTimeMillis()
         applicationScope.launch {

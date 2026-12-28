@@ -23,8 +23,8 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
     `_uiState.value = _uiState.value.copy(...)` to prevent lost updates under
     concurrent emissions.
 - **Unstructured / leaking scopes & testability**:
-  - No `GlobalScope`, uncancelled ad-hoc `CoroutineScope(...)`, or
-    fire-and-forget jobs without lifecycle ownership.
+  - Detekt forbids `GlobalScope` and own `CoroutineScope(...)`s in production
+    code. Check that each `@Suppress` for them has a reason that still holds.
   - Prefer caller-owned scopes (`suspend` functions or cold `Flow`s cancelled
     by `viewModelScope`, `lifecycleScope`, or a `Service` scope in
     `onDestroy()`). When a singleton genuinely needs process-lived work (e.g.,
