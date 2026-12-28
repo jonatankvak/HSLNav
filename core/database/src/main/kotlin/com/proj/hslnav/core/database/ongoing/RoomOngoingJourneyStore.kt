@@ -25,20 +25,20 @@ class RoomOngoingJourneyStore internal constructor(
         logDao = databaseProvider.ongoingJourneyLogDao(),
     )
 
-    override suspend fun load(): StoredOngoingJourney? = dao.getJourney()?.let { journey ->
+    override suspend fun load(): StoredOngoingJourney? = dao.getJourney()?.let { saved ->
         StoredOngoingJourney(
             info = StoredOngoingJourneyInfo(
-                id = journey.id,
-                startedAtEpochMillis = journey.startedAtEpochMillis,
-                finishedAtEpochMillis = journey.finishedAtEpochMillis,
-                outcome = journey.outcome,
+                id = saved.journey.id,
+                startedAtEpochMillis = saved.journey.startedAtEpochMillis,
+                finishedAtEpochMillis = saved.journey.finishedAtEpochMillis,
+                outcome = saved.journey.outcome,
             ),
-            fixes = logDao.getFixes(journey.id).map(OngoingJourneyFixEntity::toStored),
-            sightings = logDao.getSightings(journey.id).map(OngoingJourneySightingEntity::toStored),
-            trips = logDao.getTrips(journey.id).map { StoredVehicleTrip(it.tripId, it.serviceDate, it.stops) },
-            offlinePeriods = dao.getOfflinePeriods(journey.id)
+            fixes = saved.fixes.sortedBy { it.rowId }.map(OngoingJourneyFixEntity::toStored),
+            sightings = saved.sightings.sortedBy { it.rowId }.map(OngoingJourneySightingEntity::toStored),
+            trips = saved.trips.map { StoredVehicleTrip(it.tripId, it.serviceDate, it.stops) },
+            offlinePeriods = saved.offlinePeriods.sortedBy { it.rowId }
                 .map { StoredOfflinePeriod(it.startedAtEpochMillis, it.endedAtEpochMillis) },
-            answers = dao.getAnswers(journey.id).map { answer ->
+            answers = saved.answers.sortedBy { it.rowId }.map { answer ->
                 StoredVehicleAnswer(
                     rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
                     offeredVehicles = answer.offeredVehiclesCsv
@@ -97,7 +97,7 @@ class RoomOngoingJourneyStore internal constructor(
 
     override suspend fun deleteVehicles(journeyId: String) = logDao.deleteVehicles(journeyId)
 
-    override suspend fun delete(journeyId: String) = dao.deleteJourney()
+    override suspend fun delete(journeyId: String) = dao.deleteJourney(journeyId)
 }
 
 private fun StoredPlayerFix.toEntity(journeyId: String) = OngoingJourneyFixEntity(

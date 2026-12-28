@@ -9,15 +9,6 @@ import androidx.room.Transaction
 /** Where the player and the vehicles were. */
 @Dao
 internal abstract class OngoingJourneyLogDao {
-    @Query("SELECT * FROM ongoing_journey_fixes WHERE journeyId = :journeyId ORDER BY rowId")
-    abstract suspend fun getFixes(journeyId: String): List<OngoingJourneyFixEntity>
-
-    @Query("SELECT * FROM ongoing_journey_sightings WHERE journeyId = :journeyId ORDER BY rowId")
-    abstract suspend fun getSightings(journeyId: String): List<OngoingJourneySightingEntity>
-
-    @Query("SELECT * FROM ongoing_journey_trips WHERE journeyId = :journeyId")
-    abstract suspend fun getTrips(journeyId: String): List<OngoingJourneyTripEntity>
-
     @Insert
     abstract suspend fun insertFixes(fixes: List<OngoingJourneyFixEntity>)
 

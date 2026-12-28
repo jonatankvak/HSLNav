@@ -194,6 +194,19 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun theStateIsKnownAfterVerifyEvenWhileTheTrackerIsAlreadyRunning() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.killApp()
+        world.openApp(isTracking = false)
+
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { world.tracker.run() }
+        world.tracker.verify()
+
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+    }
+
+    @Test
     fun thePathOfARideIsTheSameAfterClosingTheApp() = runTest {
         val world = world(onTram)
         world.start()
@@ -238,6 +251,25 @@ class OngoingJourneyTrackerTest {
                 it.stopId
             },
         )
+    }
+
+    @Test
+    fun movingTheClockBackDoesNotMakeItWaitLongerForTheInternet() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        world.isOnline = false
+        world.goTo(tram.arrivesAt(4) + 30)
+        world.finish()
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        val run = world.runAgain()
+        assertTrue(run.isActive)
+        world.clockShiftMillis = -60 * 60_000L
+        world.goTo(tram.arrivesAt(4) + 120 + 50)
+
+        assertTrue(run.isCompleted)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
     }
 
     @Test

@@ -92,9 +92,10 @@ class OngoingJourneyTracker @Inject internal constructor(
     }
 
     private suspend fun runOnce(block: suspend () -> Unit) {
+        // Before the lock, so that the state is known even when this returns at once.
+        session.load()
         if (!running.tryLock()) return
         try {
-            session.load()
             block()
         } finally {
             running.unlock()

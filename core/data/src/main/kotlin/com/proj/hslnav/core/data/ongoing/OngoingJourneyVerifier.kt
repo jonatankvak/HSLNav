@@ -25,7 +25,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /** **Pending Rides** hold back the reveal for at most this long. */
-internal const val MAX_HOLD_MILLIS = 24 * 60 * 60_000L
+const val MAX_HOLD_MILLIS = 24 * 60 * 60_000L
 
 /** How long to wait for the feed when a finished journey needs it. */
 internal const val CONNECT_WAIT_MILLIS = 45_000L
@@ -179,11 +179,11 @@ internal class OngoingJourneyVerifier @Inject constructor(
             liveVehicles.observeNearbyVehicles(flowOf(position), flowOf(wanted))
                 .collect { session.onVehicles(it, monitor, clock) }
         }
-        val giveUpAt = clock.nowMillis() + CONNECT_WAIT_MILLIS
+        val waitingSince = clock.elapsedMillis()
         while (true) {
             val keepWaiting = session.edit {
-                !monitor.hasLookedAgain(wanted, clock.nowMillis()) &&
-                    (monitor.isConnected || clock.nowMillis() < giveUpAt)
+                val maxWait = if (monitor.isConnected) CONNECT_WAIT_MILLIS + LOOK_AGAIN_MILLIS else CONNECT_WAIT_MILLIS
+                !monitor.hasLookedAgain(wanted, clock.nowMillis()) && clock.elapsedMillis() - waitingSince < maxWait
             } == true
             if (!keepWaiting) break
             delay(CHECK_FEED_MILLIS)

@@ -12,7 +12,7 @@ import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
@@ -22,6 +22,7 @@ class OngoingJourneyResumer @Inject constructor(
     private val tracker: OngoingJourneyTracker,
     private val repository: OngoingJourneyRepository,
     private val notifications: OngoingJourneyNotifications,
+    private val verificationWork: JourneyVerificationWork,
     private val foregroundState: AppForegroundState,
 ) {
     fun onForegroundStarted() {
@@ -41,28 +42,18 @@ class OngoingJourneyResumer @Inject constructor(
         tracker.load()
         var verifyJob: Job? = null
         repository.state
-            .map { state -> state.journeyOrNull?.let { it.phase to it.finishedAtEpochMillis } }
-            .distinctUntilChanged()
-            .collect { state ->
+            .map { it.journeyOrNull }
+            .distinctUntilChangedBy { it?.id to it?.phase }
+            .collect { journey ->
                 notifications.clearPaused()
                 notifications.clearAlerts()
                 verifyJob?.cancel()
                 verifyJob = null
-                when (state?.first) {
-                    OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) {
-                        OngoingJourneyService.start(context)
-                    }
-                    OngoingJourneyPhase.VERIFYING -> {
-                        VerifyOngoingJourneyJob.schedule(
-                            context = context,
-                            finishedAtEpochMillis = state.second,
-                            delayMillis = VerifyOngoingJourneyJob.FALLBACK_DELAY_MILLIS,
-                        )
-                        verifyJob = launch { tracker.verify() }
-                    }
-                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> {
-                        VerifyOngoingJourneyJob.cancel(context)
-                    }
+                verificationWork.sync(journey)
+                when (journey?.phase) {
+                    OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) OngoingJourneyService.start(context)
+                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch { tracker.verify() }
+                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> Unit
                 }
             }
     }
