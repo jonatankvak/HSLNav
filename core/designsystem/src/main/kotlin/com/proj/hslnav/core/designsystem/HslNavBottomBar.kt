@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -112,16 +113,18 @@ private fun BottomBarTab(
 ) {
     val colors = HslNavTheme.colors
     val tint = if (isSelected) colors.actionOnSoft else colors.inkMuted
+    // A stacked label is wide enough to touch the round ends of the pill.
+    val shape = if (isStacked) RoundedCornerShape(HslNavDimens.RadiusCard) else CircleShape
     val pillModifier = if (isSelected) {
         Modifier
             .background(colors.actionSoft)
-            .border(width = HslNavDimens.BorderStrong, color = colors.borderStrong, shape = CircleShape)
+            .border(width = HslNavDimens.BorderStrong, color = colors.borderStrong, shape = shape)
     } else {
         Modifier
     }
     val tabModifier = modifier
         .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
-        .clip(CircleShape)
+        .clip(shape)
         .then(pillModifier)
         .selectable(selected = isSelected, onClick = onClick, role = Role.Tab)
         .padding(horizontal = HslNavDimens.Space4, vertical = if (isStacked) HslNavDimens.Space4 else 10.dp)
