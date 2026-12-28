@@ -57,7 +57,7 @@ class HslCodeQualityConventionPlugin : Plugin<Project> {
     }
 }
 
-/** Analyses production code with type information: the debug variant on Android, main elsewhere. */
+/** With type information: the main and debug sources on Android, main elsewhere. Not `src/release`. */
 private val typeAwareDetektTasks = setOf("detektDebug", "detektMain")
 
 /**

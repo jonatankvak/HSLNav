@@ -7,12 +7,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 
 private const val TAG = "MainThreadGuard"
 private const val OWN_CODE = "com.proj.hslnav"
-private val PLATFORM = listOf("android.", "com.android.", "dalvik.", "java.", "javax.", "kotlin.", "libcore.")
+private val PLATFORM =
+    listOf("android.", "com.android.", "dalvik.", "java.", "javax.", "jdk.", "kotlin.", "libcore.", "sun.")
 
 /**
  * Debug builds only: reports when our own code uses the disk or the network on the main thread.
  * Libraries do this too, for example MapLibre when it loads its native code, but we cannot fix
- * those. See the log with `adb logcat -s MainThreadGuard`. `JourneyLoopTest` fails on a violation.
+ * those. Network use still crashes the app, whoever causes it, as Android does by default. See the
+ * log with `adb logcat -s MainThreadGuard`. `JourneyLoopTest` fails on a violation.
  */
 internal object MainThreadGuard {
     val violations = CopyOnWriteArrayList<Violation>()
@@ -25,6 +27,7 @@ internal object MainThreadGuard {
                 .detectDiskReads()
                 .detectDiskWrites()
                 .detectNetwork()
+                .penaltyDeathOnNetwork()
                 .penaltyListener(Runnable::run, ::report)
                 .build(),
         )

@@ -8,7 +8,12 @@ import org.junit.runner.Description
 
 /** Fails a test in which our own code used the disk or the network on the main thread. */
 class MainThreadRule : TestWatcher() {
-    override fun starting(description: Description) = onMainThread(MainThreadGuard::start)
+    private lateinit var previousPolicy: StrictMode.ThreadPolicy
+
+    override fun starting(description: Description) = onMainThread {
+        previousPolicy = StrictMode.getThreadPolicy()
+        MainThreadGuard.start()
+    }
 
     override fun succeeded(description: Description) {
         val violations = MainThreadGuard.violations.map { it.stackTraceToString() }
@@ -16,7 +21,7 @@ class MainThreadRule : TestWatcher() {
     }
 
     override fun finished(description: Description) = onMainThread {
-        StrictMode.setThreadPolicy(StrictMode.ThreadPolicy.LAX)
+        StrictMode.setThreadPolicy(previousPolicy)
     }
 
     private fun onMainThread(action: () -> Unit) =

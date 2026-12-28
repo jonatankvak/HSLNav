@@ -52,8 +52,10 @@ Gradle/CI unless they are bypassed, suppressed, or newly baselined:
 - Android team practices in `config/detekt/android-practices.yml`: hardcoded
   dispatchers, own `CoroutineScope`s, `GlobalScope`, `runBlocking`, swallowed
   cancellation, `SharedPreferences`, `JobService`, and `PendingIntent.getService`
-- Disk or network use on the main thread by our own code while the app opens and
-  during a simulated journey (`MainThreadRule` in `JourneyLoopTest`, on `main`)
+- Disk use on the main thread directly by our own code, from `MainActivity` to the
+  end of a simulated journey (`MainThreadRule` in `JourneyLoopTest`, on `main`).
+  Still check calls into libraries that use the disk, `HslNavApplication.onCreate`,
+  live journeys and `src/release`
 - Raw `Color(0x...)` outside `:core:designsystem` and banned M3 containers
   (`DesignTokenGuardrailTest`)
 

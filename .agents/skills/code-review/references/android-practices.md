@@ -6,7 +6,7 @@ present it as a preference.
 
 ## Check
 
-- **One constructor.** An injected class has a single `@Inject` constructor. Tests pass fakes to it.
+- **One constructor** (project preference). An injected class has a single `@Inject` constructor. Tests pass fakes to it.
   Do not add a second constructor only for tests.
 - **Main-safe data layer.** A `suspend` function in a repository or data source can be called from
   the main thread. The class that does the slow work switches the dispatcher, not the caller.
@@ -20,7 +20,7 @@ present it as a preference.
 - **Broadcast receivers finish quickly.** `goAsync()` allows less than 10 seconds. Longer work has to
   be scheduled; this project uses WorkManager.
   <https://developer.android.com/develop/background-work/background-tasks/broadcasts>
-- **State is known before it is used.** Settings and saved data load in the background, so check what
+- **State is known before it is used** (project preference). Settings and saved data load in the background, so check what
   happens to events, taps, and crashes before loading ends.
 
 ## Do not report
