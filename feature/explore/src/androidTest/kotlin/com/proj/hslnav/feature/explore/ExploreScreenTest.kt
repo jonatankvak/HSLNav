@@ -18,12 +18,14 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
 import androidx.compose.ui.test.isSelected
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
@@ -54,6 +56,8 @@ class ExploreScreenTest {
 
     @get:Rule
     val composeRule = createComposeRule()
+
+    private var shownState by mutableStateOf(ExploreUiState())
 
     @Test
     fun primaryButton_heldPressAndReleaseSettlesWithoutInvalidPadding() {
@@ -437,6 +441,30 @@ class ExploreScreenTest {
     }
 
     @Test
+    fun nearerStopsLoadedAtTopOfList_areShownFirst() {
+        val stops = numberedStops()
+        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops.drop(5))))
+        nearbyRow(stops[5]).assertIsDisplayed()
+
+        shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops))
+
+        nearbyRow(stops[0]).assertIsDisplayed()
+    }
+
+    @Test
+    fun nearerStopsLoadedWhileScrolled_keepThePlayersPlace() {
+        val stops = numberedStops()
+        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops.drop(5))))
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+        nearbyRow(stops[9]).assertIsDisplayed()
+
+        shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops))
+
+        nearbyRow(stops[9]).assertIsDisplayed()
+        nearbyRow(stops[0]).assertDoesNotExist()
+    }
+
+    @Test
     fun singleStop_sheetStillReachesBottom() {
         setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop()))))
 
@@ -592,10 +620,11 @@ class ExploreScreenTest {
         onAllowLocation: () -> Unit = {},
         onTurnOnLocation: () -> Unit = {},
     ) {
+        shownState = uiState
         composeRule.setContent {
             HslNavTheme {
                 ExploreScreen(
-                    uiState = uiState,
+                    uiState = shownState,
                     onSelectModeFilter = {},
                     onSelectStop = {},
                     onRecenterMap = {},
@@ -612,6 +641,18 @@ class ExploreScreenTest {
 
     private fun fixAt(position: GeoPoint) =
         LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
+
+    private fun nearbyRow(stop: NearbyTransitItem) =
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+
+    private fun numberedStops(): List<NearbyTransitItem> = List(20) { index ->
+        sampleStop().let {
+            it.copy(
+                location = it.location.copy(id = "HSL:$index", name = "Stop $index"),
+                walkingDistanceMeters = 50 * (index + 1),
+            )
+        }
+    }
 
     private fun sampleStop(): NearbyTransitItem = NearbyTransitItem(
         location = TransitLocation(
