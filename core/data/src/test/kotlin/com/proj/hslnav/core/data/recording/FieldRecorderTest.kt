@@ -8,8 +8,12 @@ import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.location.LocationDiagnosticEvent
 import com.proj.hslnav.core.model.RideStatus
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -29,13 +33,10 @@ class FieldRecorderTest {
     fun writesValidJsonlOneFilePerSessionAndMarksProblems() = runTest {
         val dir = tempFolder.newFolder("recordings")
         var now = 1_700_000_000_000L
-        var enabledPref = true
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024, clockMillis = { now }),
-            readEnabledPreference = { enabledPref },
-            writeEnabledPreference = { enabledPref = it },
-            clockMillis = { now },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024, clockMillis = { now }),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
 
@@ -70,15 +71,14 @@ class FieldRecorderTest {
     @Test
     fun writesNothingWhileRecordingIsOff() = runTest {
         val dir = tempFolder.newFolder("recordings-off")
-        var enabledPref = false
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
-            readEnabledPreference = { enabledPref },
-            writeEnabledPreference = { enabledPref = it },
-            clockMillis = { 1_000L },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024),
+            setting = FakeSetting(isOn = false),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
+
+        recorder.flushPendingForTest()
 
         recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"), flushImmediately = true)
         assertFalse(recorder.markProblem())
@@ -102,6 +102,82 @@ class FieldRecorderTest {
     }
 
     @Test
+    fun eventsWaitUntilTheSettingIsKnown() = runTest {
+        listOf(true, false).forEach { savedSetting ->
+            val dir = tempFolder.newFolder("recordings-early-$savedSetting")
+            val setting = FakeSetting()
+            val recorder = recorder(dir, setting)
+
+            recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+            runCurrent()
+            assertFalse(recorder.status.value.isRecording)
+            assertEquals(emptyList<FieldRecordingEvent>(), dir.recordedEvents())
+
+            setting.saved.complete(savedSetting)
+            recorder.flushPendingForTest()
+            assertEquals(savedSetting, recorder.status.value.isRecording)
+            assertEquals(if (savedSetting) 1 else 0, dir.recordedEvents().size)
+        }
+    }
+
+    @Test
+    fun crashBeforeTheSettingIsKnownKeepsTheEventsBeforeIt() = runTest {
+        listOf(true, false).forEach { savedSetting ->
+            val dir = tempFolder.newFolder("recordings-early-crash-$savedSetting")
+            // The writer never gets to run, as in a crash right after the app starts.
+            val recorder = recorder(dir, FakeSetting(savedSetting))
+
+            recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+            recorder.recordCrashSynchronously("main", "RuntimeException", "boom", listOf("at Foo.bar"))
+
+            val types = dir.recordedEvents().map { it::class }
+            val expected = listOf(FieldRecordingEvent.Lifecycle::class, FieldRecordingEvent.Crash::class)
+            assertEquals(if (savedSetting) expected else emptyList<Any>(), types)
+        }
+    }
+
+    @Test
+    fun aChoiceMadeBeforeTheSettingIsKnownWins() = runTest {
+        val dir = tempFolder.newFolder("recordings-early-off")
+        val setting = FakeSetting()
+        val recorder = recorder(dir, setting)
+
+        recorder.setEnabled(false)
+        setting.saved.complete(true)
+        recorder.flushPendingForTest()
+
+        assertFalse(recorder.status.value.isEnabled)
+        assertEquals(false, setting.lastWritten)
+        assertEquals(0, dir.listFiles().orEmpty().size)
+    }
+
+    @Test
+    fun recordingGoesOnWhenTheSettingCannotBeSaved() = runTest {
+        val dir = tempFolder.newFolder("recordings-setting-fails")
+        val recorder = recorder(dir, FakeSetting(isOn = false, writeFailure = IOException("disk full")))
+
+        recorder.setEnabled(true)
+        recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+        recorder.flushPendingForTest()
+
+        assertEquals(1, dir.recordedEvents().size)
+    }
+
+    private fun TestScope.recorder(
+        dir: File,
+        setting: FieldRecordingSetting,
+    ) = DefaultFieldRecorder(
+        storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024),
+        setting = setting,
+        ioDispatcher = StandardTestDispatcher(testScheduler),
+        scope = backgroundScope,
+    )
+
+    private fun File.recordedEvents(): List<FieldRecordingEvent> = listFiles().orEmpty()
+        .flatMap(File::readLines)
+        .map { FieldRecordingJson.decodeFromString<FieldRecordingEvent>(it) }
+
+    @Test
     fun storageLimitDeletesOldestFinishedRecordingFirstAndNeverDeletesActiveFile() = runTest {
         val dir = tempFolder.newFolder("recordings-cap")
         val oldest = File(dir, "hslnav-20260101-000001-aaaaaaaa.jsonl").apply {
@@ -112,7 +188,7 @@ class FieldRecorderTest {
             writeText("y".repeat(700) + "\n")
             setLastModified(2_000L)
         }
-        val storage = FieldRecordingStorage(dir, maxTotalBytes = 1_100L, clockMillis = { 3_000L })
+        val storage = FieldRecordingStorage({ dir }, maxTotalBytes = 1_100L, clockMillis = { 3_000L })
         val active = storage.openNewFile()
         assertFalse("Oldest finished file should be evicted first", oldest.exists())
         assertTrue("Newer finished file fits under limit", newer.exists())
@@ -125,11 +201,9 @@ class FieldRecorderTest {
 
         // Exceeding the cap with only the active file remaining stops recording with a clear error.
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 50L, clockMillis = { 4_000L }),
-            readEnabledPreference = { true },
-            writeEnabledPreference = {},
-            clockMillis = { 4_000L },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 50L, clockMillis = { 4_000L }),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
         recorder.record(
@@ -145,11 +219,9 @@ class FieldRecorderTest {
     fun crashWriteLeavesReadableJsonlLineAndRedactsApiKeys() = runTest {
         val dir = tempFolder.newFolder("recordings-crash")
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
-            readEnabledPreference = { true },
-            writeEnabledPreference = {},
-            clockMillis = { 5_000L },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
         recorder.flushPendingForTest()
@@ -174,11 +246,9 @@ class FieldRecorderTest {
         val tram = TestVehicle(stopsEvery(spacing = 400, count = 8), route = "4")
         val passenger = tram.passenger(boarding = 0, exit = 4)
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
-            readEnabledPreference = { true },
-            writeEnabledPreference = {},
-            clockMillis = { 0.toMillis() },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
 
@@ -257,11 +327,9 @@ class FieldRecorderTest {
     fun nonFiniteRejectedGpsReadingIsEncodedSafelyWithoutCrashingWriter() = runTest {
         val dir = tempFolder.newFolder("recordings-nan")
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
-            readEnabledPreference = { true },
-            writeEnabledPreference = {},
-            clockMillis = { 1_000L },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 10 * 1024 * 1024),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
 
@@ -298,11 +366,9 @@ class FieldRecorderTest {
         File(dir, "hslnav-20260101-000001-old00001.jsonl")
             .writeText("{\"type\":\"lifecycle\",\"ts\":1,\"state\":\"fg\"}\n")
         val recorder = DefaultFieldRecorder(
-            storage = FieldRecordingStorage(dir, maxTotalBytes = 50L),
-            readEnabledPreference = { true },
-            writeEnabledPreference = {},
-            clockMillis = { 2_000L },
-            writerDispatcher = UnconfinedTestDispatcher(testScheduler),
+            storage = FieldRecordingStorage({ dir }, maxTotalBytes = 50L),
+            setting = FakeSetting(isOn = true),
+            ioDispatcher = StandardTestDispatcher(testScheduler),
             scope = backgroundScope,
         )
         recorder.record(FieldRecordingEvent.Lifecycle(ts = 2_000L, state = "x".repeat(200)), flushImmediately = true)
@@ -399,5 +465,19 @@ class FieldRecorderTest {
         assertFalse(sanitized.contains("top-secret-999"))
         assertFalse(sanitized.contains("abc.def.ghi"))
         assertTrue(sanitized.contains("[REDACTED]"))
+    }
+}
+
+/** Without [isOn], reading waits until the test completes [saved]. */
+private class FakeSetting(isOn: Boolean? = null, private val writeFailure: IOException? = null) :
+    FieldRecordingSetting {
+    val saved = CompletableDeferred<Boolean>().apply { isOn?.let(::complete) }
+    var lastWritten: Boolean? = null
+
+    override suspend fun isEnabled(): Boolean = saved.await()
+
+    override suspend fun setEnabled(isEnabled: Boolean) {
+        writeFailure?.let { throw it }
+        lastWritten = isEnabled
     }
 }

@@ -5,6 +5,8 @@ import com.proj.hslnav.core.model.TerritoryPolygon
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -12,10 +14,10 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultTerritoryRepositoryTest {
-    private val repository = DefaultTerritoryRepository(BundledTerritoryAssetSource())
+    private val repository = DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined))
 
     @Test
-    fun loadsCuratedHelsinkiRegionTerritories() {
+    fun loadsCuratedHelsinkiRegionTerritories() = runTest {
         val territories = repository.getTerritories()
 
         assertEquals(8, territories.size)
@@ -35,7 +37,7 @@ class DefaultTerritoryRepositoryTest {
     }
 
     @Test
-    fun assignsKnownHelsinkiStationsToExpectedTerritories() {
+    fun assignsKnownHelsinkiStationsToExpectedTerritories() = runTest {
         assertEquals("central-helsinki", repository.findTerritory(GeoPoint(60.1712, 24.9414))?.id) // Rautatientori
         assertEquals("central-helsinki", repository.findTerritory(GeoPoint(60.1689, 24.9317))?.id) // Kamppi
         assertEquals("suomenlinna-islands", repository.findTerritory(GeoPoint(60.1489, 24.9841))?.id) // Suomenlinna
@@ -58,7 +60,7 @@ class DefaultTerritoryRepositoryTest {
     }
 
     @Test
-    fun bundledTerritoryPolygonsHaveNoOverlappingInteriors() {
+    fun bundledTerritoryPolygonsHaveNoOverlappingInteriors() = runTest {
         val territories = repository.getTerritories()
 
         // 1. Check all pairs of polygon edges for proper crossings

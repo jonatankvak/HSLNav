@@ -1,27 +1,25 @@
 package com.proj.hslnav.core.data.catalog
 
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
+import com.proj.hslnav.core.data.BundledFile
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Singleton
-class BundledModeStopCatalogAssetSource @Inject constructor() {
-    private val cachedCatalogs: Map<TrackedMode, List<TransitLocation>> by lazy {
-        val stream = requireNotNull(
-            BundledModeStopCatalogAssetSource::class.java.classLoader
-                ?.getResourceAsStream(RESOURCE_PATH),
-        ) { "Bundled Mode Stop Catalogs resource not found at '$RESOURCE_PATH'." }
-        val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
-        parseCatalogs(text)
-    }
+class BundledModeStopCatalogAssetSource @Inject constructor(
+    @IoDispatcher dispatcher: CoroutineDispatcher,
+) {
+    private val catalogs = BundledFile(RESOURCE_PATH, dispatcher, ::parseCatalogs)
 
-    fun getCatalogLocations(mode: TrackedMode): List<TransitLocation> =
-        cachedCatalogs[mode].orEmpty()
+    suspend fun getCatalogLocations(mode: TrackedMode): List<TransitLocation> =
+        catalogs.get()[mode].orEmpty()
 
     private fun parseCatalogs(text: String): Map<TrackedMode, List<TransitLocation>> {
         val decoded = json.decodeFromString<Map<String, List<BundledCatalogLocationDto>>>(text)

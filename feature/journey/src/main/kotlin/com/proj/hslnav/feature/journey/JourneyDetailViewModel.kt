@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.feature.journey.navigation.JourneyDetailDestination
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,7 +12,6 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -29,10 +29,11 @@ class JourneyDetailViewModel internal constructor(
     constructor(
         savedStateHandle: SavedStateHandle,
         progressionRepository: ProgressionRepository,
+        @DefaultDispatcher computation: CoroutineDispatcher,
     ) : this(
         journeyIdProvider = { savedStateHandle.toRoute<JourneyDetailDestination>().journeyId },
         progressionRepository = progressionRepository,
-        computation = Dispatchers.Default,
+        computation = computation,
     )
 
     // Accepted Journeys never change, but resetting all progress deletes them.

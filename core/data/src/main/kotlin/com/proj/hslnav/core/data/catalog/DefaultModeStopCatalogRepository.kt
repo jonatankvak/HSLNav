@@ -169,7 +169,7 @@ class DefaultModeStopCatalogRepository internal constructor(
         }
     }
 
-    private fun fallbackCatalog(
+    private suspend fun fallbackCatalog(
         mode: TrackedMode,
         cached: List<CachedModeStopCatalogLocation>,
     ): ModeStopCatalog =
@@ -179,7 +179,7 @@ class DefaultModeStopCatalogRepository internal constructor(
             bundledModeStopCatalog(mode)
         }
 
-    private fun bundledModeStopCatalog(mode: TrackedMode): ModeStopCatalog = ModeStopCatalog(
+    private suspend fun bundledModeStopCatalog(mode: TrackedMode): ModeStopCatalog = ModeStopCatalog(
         mode = mode,
         locations = bundledAssetSource.getCatalogLocations(mode),
         updatedAtEpochMillis = 0L,

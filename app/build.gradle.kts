@@ -60,6 +60,7 @@ dependencies {
     implementation(project(":feature:explore"))
     implementation(project(":feature:journey"))
     implementation(project(":feature:profile"))
+    implementation(project(":core:common"))
     implementation(project(":core:model"))
     implementation(project(":core:data"))
     implementation(project(":core:designsystem"))

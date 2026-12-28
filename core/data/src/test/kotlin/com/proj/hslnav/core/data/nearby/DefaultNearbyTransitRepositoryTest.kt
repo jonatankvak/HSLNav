@@ -14,6 +14,7 @@ import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitItem
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -21,7 +22,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultNearbyTransitRepositoryTest {
-    private val bundledAssetSource = BundledNearbyTransitAssetSource()
+    private val bundledAssetSource = BundledNearbyTransitAssetSource(Dispatchers.Unconfined)
 
     @Test
     fun mapsNetworkModelsToDomainModelsAndSendsSnappedCoordinates() = runTest {

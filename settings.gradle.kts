@@ -23,6 +23,7 @@ dependencyResolutionManagement {
 
 rootProject.name = "HSLNav"
 include(":app")
+include(":core:common")
 include(":core:model")
 include(":core:network")
 include(":core:database")

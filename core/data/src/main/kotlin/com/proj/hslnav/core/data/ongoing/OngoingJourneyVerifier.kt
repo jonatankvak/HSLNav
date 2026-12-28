@@ -1,10 +1,10 @@
 package com.proj.hslnav.core.data.ongoing
 
 import android.util.Log
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
 import com.proj.hslnav.core.data.recording.toRecordedEvent
 import com.proj.hslnav.core.data.rides.RideMatcher
@@ -17,7 +17,6 @@ import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -36,23 +35,14 @@ private const val CHECK_FEED_MILLIS = 1_000L
 private const val MISSING_TRIP_MILLIS = 2 * 60_000L
 
 /** Turns a finished **Ongoing Journey** into a **Journey** made of its **Verified Rides**. */
-internal class OngoingJourneyVerifier internal constructor(
+internal class OngoingJourneyVerifier @Inject constructor(
     private val session: OngoingJourneySession,
     private val journeys: JourneyRepository,
     private val liveVehicles: LiveVehicleRepository,
     private val clock: OngoingJourneyClock,
-    private val dispatcher: CoroutineDispatcher,
-    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+    private val fieldRecorder: FieldRecorder,
 ) {
-    @Inject
-    constructor(
-        session: OngoingJourneySession,
-        journeys: JourneyRepository,
-        liveVehicles: LiveVehicleRepository,
-        clock: OngoingJourneyClock,
-        fieldRecorder: FieldRecorder,
-    ) : this(session, journeys, liveVehicles, clock, Dispatchers.Default, fieldRecorder)
-
     // The location layer already drops fake locations where they are not allowed.
     private val matcher = RideMatcher(acceptsFakeLocations = false)
 

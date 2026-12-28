@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -74,8 +75,8 @@ internal class OngoingJourneyWorld(
 
     fun openApp(isTracking: Boolean = true) {
         val dispatcher = StandardTestDispatcher(test.testScheduler)
-        val session = OngoingJourneySession(OngoingJourneySaver(store, dispatcher))
-        val verifier = OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher)
+        val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher)
+        val verifier = OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, NoOpFieldRecorder)
         repository = DefaultOngoingJourneyRepository(session, verifier, clock)
         tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock)
         app = test.backgroundScope.launch {

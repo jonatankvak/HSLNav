@@ -4,6 +4,7 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -17,7 +18,7 @@ class ExploreLocationResolverTest {
     )
 
     @Test
-    fun pointsInsideHslServiceArea_useDevicePositionLocally() {
+    fun pointsInsideHslServiceArea_useDevicePositionLocally() = runTest {
         val espooTapiola = GeoPoint(latitude = 60.1759, longitude = 24.8054)
         val vantaaAirport = GeoPoint(latitude = 60.3168, longitude = 24.9686)
         val kerava = GeoPoint(latitude = 60.4046, longitude = 25.1066)
@@ -33,7 +34,7 @@ class ExploreLocationResolverTest {
     }
 
     @Test
-    fun pointsOutsideHslServiceAreaIncludingOpenSeaAndNeighbors_enterCityPreview() {
+    fun pointsOutsideHslServiceAreaIncludingOpenSeaAndNeighbors_enterCityPreview() = runTest {
         val mountainView = GeoPoint(latitude = 37.4220, longitude = -122.0841)
         val tampere = GeoPoint(latitude = 61.4978, longitude = 23.7610)
         val openGulfOfFinland = GeoPoint(latitude = 59.96, longitude = 25.20)
@@ -48,7 +49,7 @@ class ExploreLocationResolverTest {
     }
 
     @Test
-    fun missingFix_entersCityPreview() {
+    fun missingFix_entersCityPreview() = runTest {
         listOf(LocationState.PermissionRequired, LocationState.ProviderDisabled, LocationState.Locating).forEach {
             assertNull(resolver.resolve(it))
         }

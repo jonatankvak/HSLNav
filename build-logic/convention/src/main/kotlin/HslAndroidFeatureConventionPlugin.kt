@@ -16,6 +16,7 @@ class HslAndroidFeatureConventionPlugin : Plugin<Project> {
         val composeBom = dependencies.platform(libs.findLibrary("androidx-compose-bom").get())
 
         dependencies {
+            add("implementation", project(":core:common"))
             add("implementation", project(":core:model"))
             add("implementation", project(":core:data"))
             add("implementation", project(":core:designsystem"))

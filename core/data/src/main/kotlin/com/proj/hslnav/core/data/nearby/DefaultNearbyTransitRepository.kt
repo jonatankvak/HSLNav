@@ -142,7 +142,7 @@ class DefaultNearbyTransitRepository internal constructor(
         Result.failure(NearbyTransitFailure.InvalidResponse(error))
     }
 
-    private fun resolveNetworkFailure(
+    private suspend fun resolveNetworkFailure(
         error: NetworkFailure,
         bucket: NearbyTransitSpatialBucket,
         radiusMeters: Int,

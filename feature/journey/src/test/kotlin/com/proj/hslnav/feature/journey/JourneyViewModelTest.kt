@@ -7,6 +7,7 @@ import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -26,8 +27,9 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class JourneyViewModelTest {
 
-    private val simulatedJourneySource = BundledSimulatedJourneyAssetSource()
-    private val metroJourney = simulatedJourneySource.simulatedJourneys.first()
+    private val simulatedJourneySource = BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined)
+    private val simulatedJourneys = runBlocking { simulatedJourneySource.getSimulatedJourneys() }
+    private val metroJourney = simulatedJourneys.first()
     private val metroStopIds = metroJourney.stops.map { it.location.id }
     private val journeyRepository = FakeJourneyRepository()
     private val savedStateHandle = SavedStateHandle(mapOf("simulatedJourneyId" to metroJourney.id))
@@ -40,7 +42,7 @@ class JourneyViewModelTest {
 
     @Test
     fun everyCuratedJourneyPlaysInTenToFifteenSeconds() {
-        simulatedJourneySource.simulatedJourneys.forEach { journey ->
+        simulatedJourneys.forEach { journey ->
             val seconds = journey.path.lastIndex * PathPointIntervalMillis / 1_000.0
             assertTrue("${journey.title} takes $seconds s", seconds in 10.0..15.0)
         }
@@ -200,6 +202,26 @@ class JourneyViewModelTest {
         assertFalse(restored.uiState.value.saveFailed)
         assertNotNull(restored.uiState.value.acceptedJourneyId)
         assertEquals(1, journeyRepository.savedJourneys.size)
+    }
+
+    @Test
+    fun whileTheJourneyLoads_tapsAreIgnoredAndPlaybackStillStarts() = runTest {
+        // Not run yet, so the bundled journey has not been read.
+        val viewModel = JourneyViewModel(
+            savedStateHandle = savedStateHandle,
+            simulatedJourneyId = metroJourney.id,
+            simulatedJourneySource = simulatedJourneySource,
+            journeyRepository = journeyRepository,
+        )
+        assertTrue(viewModel.uiState.value.isLoading)
+        viewModel.onFinishNow()
+        viewModel.onAccept()
+
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isFinished)
+        playUntilStop(1)
+        assertEquals(metroStopIds.take(2), viewModel.detectedStopIds())
     }
 
     @Test

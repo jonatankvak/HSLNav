@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.location.internal
 
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.location.LocationDiagnosticEvent
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
@@ -7,9 +8,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -28,24 +27,12 @@ import kotlinx.coroutines.flow.onSubscription
 import kotlinx.coroutines.flow.retryWhen
 import kotlinx.coroutines.flow.shareIn
 
-internal class DefaultLocationRepository internal constructor(
+internal class DefaultLocationRepository @Inject constructor(
     private val accessChecker: LocationAccessChecker,
     private val client: LocationClient,
     private val mockLocationPolicy: MockLocationPolicy,
-    sharingScope: CoroutineScope,
+    @ApplicationScope sharingScope: CoroutineScope,
 ) : LocationRepository {
-    @Inject
-    constructor(
-        accessChecker: LocationAccessChecker,
-        client: LocationClient,
-        mockLocationPolicy: MockLocationPolicy,
-    ) : this(
-        accessChecker = accessChecker,
-        client = client,
-        mockLocationPolicy = mockLocationPolicy,
-        sharingScope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
-    )
-
     private val refreshRequests =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
     private val diagnostics =

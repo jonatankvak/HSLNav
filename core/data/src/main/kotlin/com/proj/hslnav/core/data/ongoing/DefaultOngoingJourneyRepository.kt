@@ -24,7 +24,6 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     override val state: StateFlow<OngoingJourneyState> = session.state
 
     override suspend fun start(): Result<Unit> = try {
-        session.load()
         val id = UUID.randomUUID().toString()
         val now = clock.nowMillis()
         session.begin(OngoingJourneyLog(id = id, startedAtEpochMillis = now))
@@ -43,7 +42,6 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     }
 
     override suspend fun finish() {
-        session.load()
         session.edit { log ->
             val now = clock.nowMillis()
             fieldRecorder.record(
@@ -60,7 +58,6 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     }
 
     override suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?) {
-        session.load()
         val isLastAnswer = session.edit { log ->
             val answer = VehicleAnswer(question, vehicleId)
             log.answers += answer
@@ -86,7 +83,6 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     }
 
     override suspend fun dismiss() {
-        session.load()
         session.edit { log ->
             if (session.phase == OngoingJourneyPhase.ENDED) {
                 fieldRecorder.record(

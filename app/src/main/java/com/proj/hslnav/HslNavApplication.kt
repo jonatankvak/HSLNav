@@ -5,25 +5,37 @@ import android.app.Application
 import android.app.ApplicationExitInfo
 import android.os.Build
 import androidx.core.content.getSystemService
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.FieldRecordingRunner
 import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import java.util.UUID
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.launch
 
 @HiltAndroidApp
 class HslNavApplication : Application() {
     @Inject lateinit var fieldRecorder: FieldRecorder
 
-    @Inject lateinit var fieldRecordingRunner: FieldRecordingRunner
+    /** Lazy, so that starting the app without a screen does not create the network and location clients here. */
+    @Inject lateinit var fieldRecordingRunner: Lazy<FieldRecordingRunner>
+
+    @Inject
+    @ApplicationScope
+    lateinit var applicationScope: CoroutineScope
 
     override fun onCreate() {
         super.onCreate()
         installCrashRecorder()
-        recordAppStart()
-        fieldRecordingRunner.startLocationDiagnosticsBridge()
+        val startedAt = System.currentTimeMillis()
+        applicationScope.launch {
+            recordAppStart(startedAt)
+            fieldRecordingRunner.get().startLocationDiagnosticsBridge()
+        }
     }
 
     @Suppress("TooGenericExceptionCaught")
@@ -45,11 +57,11 @@ class HslNavApplication : Application() {
         }
     }
 
-    private fun recordAppStart() {
+    private fun recordAppStart(startedAt: Long) {
         val lastExit = readLastProcessExit()
         fieldRecorder.record(
             event = FieldRecordingEvent.AppStart(
-                ts = System.currentTimeMillis(),
+                ts = startedAt,
                 sessionId = UUID.randomUUID().toString(),
                 versionName = BuildConfig.VERSION_NAME,
                 versionCode = BuildConfig.VERSION_CODE,

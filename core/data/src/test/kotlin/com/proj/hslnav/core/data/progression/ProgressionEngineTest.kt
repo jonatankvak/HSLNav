@@ -15,6 +15,9 @@ import com.proj.hslnav.core.model.ModeStopCatalogSource
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -23,12 +26,14 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ProgressionEngineTest {
-    private val territories = DefaultTerritoryRepository(BundledTerritoryAssetSource()).getTerritories()
-    private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource()
+    private val territories = runBlocking {
+        DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined)).getTerritories()
+    }
+    private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined)
     private val modeStopCatalogs = TrackedMode.entries.map { mode ->
         ModeStopCatalog(
             mode = mode,
-            locations = bundledCatalogAssetSource.getCatalogLocations(mode),
+            locations = runBlocking { bundledCatalogAssetSource.getCatalogLocations(mode) },
             updatedAtEpochMillis = 0L,
             source = ModeStopCatalogSource.OFFLINE_FALLBACK,
         )
@@ -250,8 +255,8 @@ class ProgressionEngineTest {
     }
 
     @Test
-    fun offlineSimulatedJourneyCountsOnlyTowardsItsOwnMode() {
-        BundledSimulatedJourneyAssetSource().simulatedJourneys.forEach { simulated ->
+    fun offlineSimulatedJourneyCountsOnlyTowardsItsOwnMode() = runTest {
+        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys().forEach { simulated ->
             val visitedStops = simulated.stops.map { stop ->
                 JourneyVisitedStop(
                     stopId = stop.location.id,

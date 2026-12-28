@@ -15,8 +15,8 @@ class FakeTerritoryRepository(
         this.territories = territories.toList()
     }
 
-    override fun getTerritories(): List<Territory> = territories
+    override suspend fun getTerritories(): List<Territory> = territories
 
-    override fun findTerritory(position: GeoPoint): Territory? =
+    override suspend fun findTerritory(position: GeoPoint): Territory? =
         TerritoryMatcher.findTerritory(position, territories)
 }

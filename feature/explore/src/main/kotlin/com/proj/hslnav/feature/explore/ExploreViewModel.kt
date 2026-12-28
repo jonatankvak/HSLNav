@@ -2,6 +2,8 @@ package com.proj.hslnav.feature.explore
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -20,6 +22,7 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.maps.TerritoryOverlay
 import com.proj.hslnav.core.maps.TransitMapItem
+import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -34,7 +37,6 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -48,14 +50,15 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onEach
+import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-internal data class ExploreDispatchers(
-    val computation: CoroutineDispatcher = Dispatchers.Default,
-    val io: CoroutineDispatcher = Dispatchers.IO,
+class ExploreDispatchers @Inject constructor(
+    @param:DefaultDispatcher val computation: CoroutineDispatcher,
+    @param:IoDispatcher val io: CoroutineDispatcher,
 )
 
 internal sealed interface OngoingJourneyAction {
@@ -180,7 +183,7 @@ private fun logStreamFailure(stream: String, error: Throwable) {
 }
 
 @HiltViewModel
-class ExploreViewModel internal constructor(
+class ExploreViewModel @Inject constructor(
     private val nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
     private val progressionRepository: ProgressionRepository,
@@ -191,29 +194,6 @@ class ExploreViewModel internal constructor(
     private val ongoingJourneyRepository: OngoingJourneyRepository = IdleOngoingJourneyRepository,
     private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : ViewModel() {
-
-    @Inject
-    constructor(
-        nearbyTransitRepository: NearbyTransitRepository,
-        territoryRepository: TerritoryRepository,
-        progressionRepository: ProgressionRepository,
-        modeStopCatalogRepository: ModeStopCatalogRepository,
-        locationRepository: LocationRepository,
-        locationResolver: ExploreLocationResolver,
-        ongoingJourneyRepository: OngoingJourneyRepository,
-        fieldRecorder: FieldRecorder,
-    ) : this(
-        nearbyTransitRepository = nearbyTransitRepository,
-        territoryRepository = territoryRepository,
-        progressionRepository = progressionRepository,
-        modeStopCatalogRepository = modeStopCatalogRepository,
-        locationRepository = locationRepository,
-        locationResolver = locationResolver,
-        dispatchers = ExploreDispatchers(),
-        ongoingJourneyRepository = ongoingJourneyRepository,
-        fieldRecorder = fieldRecorder,
-    )
-
     private val localState = MutableStateFlow(ExploreLocalState())
     private var loadJob: Job? = null
     private var nearbyTransitPosition = HelsinkiCenter
@@ -224,14 +204,16 @@ class ExploreViewModel internal constructor(
     // screen never replaces a player's progress with the new-player placeholder.
     private val progressionState: StateFlow<ExploreProgressionState> =
         progressionRepository.observeProgression()
-            .map { it.toProgressionState(territoryRepository) }
+            .map { it.toProgressionState(territoryRepository.getTerritories()) }
+            .onStart {
+                // Show the unclaimed territories while the saved progress is still loading.
+                if (progressionState.value == NoProgressYet) {
+                    emit(newPlayerProgressionState(territoryRepository.getTerritories()))
+                }
+            }
             .catch { error -> logStreamFailure("progression", error) }
             .flowOn(dispatchers.computation)
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(),
-                initialProgressionState(territoryRepository),
-            )
+            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), NoProgressYet)
 
     // Collecting again starts with Locating, so keep the last fix until a new one arrives.
     private val locationState: StateFlow<LocationState> =
@@ -263,7 +245,13 @@ class ExploreViewModel internal constructor(
             ExploreUiInputs(local, location, progression, ongoing, recorder)
         }
             .mapWithMemoizedMapItems { inputs, mapItems ->
-                buildExploreUiState(inputs, mapItems, locationResolver, territoryRepository)
+                val userPosition = locationResolver.resolve(inputs.locationState)
+                buildExploreUiState(
+                    inputs = inputs,
+                    mapItems = mapItems,
+                    userPosition = userPosition,
+                    currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter),
+                )
             }
             .flowOn(dispatchers.computation)
             .stateIn(
@@ -278,8 +266,8 @@ class ExploreViewModel internal constructor(
                         fieldRecorder = fieldRecorder.status.value.toExploreState(),
                     ),
                     mapItems = emptyList(),
-                    locationResolver = locationResolver,
-                    territoryRepository = territoryRepository,
+                    userPosition = null,
+                    currentTerritory = null,
                 ),
             )
 
@@ -373,7 +361,7 @@ class ExploreViewModel internal constructor(
         loadNearbyTransit(forceRefresh = true)
     }
 
-    private fun updateNearbyTransitPosition(locationState: LocationState) {
+    private suspend fun updateNearbyTransitPosition(locationState: LocationState) {
         val resolvedUserPosition = locationResolver.resolve(locationState)
         val position = resolvedUserPosition ?: HelsinkiCenter
         val movedMeters = position.distanceMetersTo(nearbyTransitPosition)
@@ -438,32 +426,30 @@ class ExploreViewModel internal constructor(
     }
 }
 
-private fun initialProgressionState(
-    territoryRepository: TerritoryRepository,
-): ExploreProgressionState = ProgressionEngine.derive(
-    journeys = emptyList(),
-    territories = territoryRepository.getTerritories(),
-    modeStopCatalogs = emptyList(),
-).toProgressionState(territoryRepository)
+/** Shown until the bundled territories are read. */
+private val NoProgressYet = newPlayerProgressionState(territories = emptyList())
 
-private fun PlayerProgression.toProgressionState(
-    territoryRepository: TerritoryRepository,
-) = ExploreProgressionState(
+private fun newPlayerProgressionState(territories: List<Territory>): ExploreProgressionState =
+    ProgressionEngine.derive(
+        journeys = emptyList(),
+        territories = territories,
+        modeStopCatalogs = emptyList(),
+    ).toProgressionState(territories)
+
+private fun PlayerProgression.toProgressionState(territories: List<Territory>) = ExploreProgressionState(
     progression = this,
     territoryOverlays = territoryProgress
         .map(TerritoryProgress::toExploreTerritoryOverlay)
-        .ifEmpty { territoryRepository.getTerritories().map(Territory::toUnclaimedTerritoryOverlay) },
+        .ifEmpty { territories.map(Territory::toUnclaimedTerritoryOverlay) },
     discoveredLocationIds = toDiscoveredLocationIds(),
 )
 
 private fun buildExploreUiState(
     inputs: ExploreUiInputs,
     mapItems: List<TransitMapItem>,
-    locationResolver: ExploreLocationResolver,
-    territoryRepository: TerritoryRepository,
+    userPosition: GeoPoint?,
+    currentTerritory: Territory?,
 ): ExploreUiState {
-    val userPosition = locationResolver.resolve(inputs.locationState)
-    val currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter)
     val territoryLabel = currentTerritory?.name
         ?: if (userPosition == null) {
             ExploreUiState.DefaultTerritoryName
@@ -498,7 +484,7 @@ private fun buildExploreUiState(
 }
 
 private fun Flow<ExploreUiInputs>.mapWithMemoizedMapItems(
-    build: (ExploreUiInputs, List<TransitMapItem>) -> ExploreUiState,
+    build: suspend (ExploreUiInputs, List<TransitMapItem>) -> ExploreUiState,
 ): Flow<ExploreUiState> = flow {
     var cache = CachedMapItems()
     collect { inputs ->

@@ -20,8 +20,10 @@ import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -32,20 +34,21 @@ class DefaultJourneyAndProgressionRepositoryTest {
     fun saveAcceptedJourneyUpdatesProgressionAndRewardSummaryIsIdempotentPreAndPostSave() = runTest {
         val journeyStore = InMemoryJourneyDurableStore()
         val catalogCache = InMemoryModeStopCatalogApiCache()
-        val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource())
+        val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined))
         val modeStopCatalogRepository = DefaultModeStopCatalogRepository(
             remoteSource = object : ModeStopCatalogRemoteSource {
                 override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
                     throw NetworkFailure.Configuration()
             },
             apiCache = catalogCache,
-            bundledAssetSource = BundledModeStopCatalogAssetSource(),
+            bundledAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined),
         )
         val journeyRepository = DefaultJourneyRepository(durableStore = journeyStore)
         val progressionRepository = DefaultProgressionRepository(
             journeyRepository = journeyRepository,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = modeStopCatalogRepository,
+            dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
         val acceptedJourney = Journey(

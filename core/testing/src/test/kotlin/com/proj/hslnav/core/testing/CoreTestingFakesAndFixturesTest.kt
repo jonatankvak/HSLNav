@@ -194,7 +194,7 @@ class CoreTestingFakesAndFixturesTest {
     }
 
     @Test
-    fun fakeTerritoryRepository_matchesSampleHelsinkiTerritories() {
+    fun fakeTerritoryRepository_matchesSampleHelsinkiTerritories() = runTest {
         val repository = FakeTerritoryRepository(sampleHelsinkiTerritories())
 
         assertEquals("central", repository.findTerritory(HelsinkiTestCoordinates.Rautatientori)?.id)

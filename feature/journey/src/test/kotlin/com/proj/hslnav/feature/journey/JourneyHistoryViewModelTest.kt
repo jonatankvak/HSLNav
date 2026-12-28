@@ -39,7 +39,7 @@ class JourneyHistoryViewModelTest {
     @Test
     fun followsAcceptedJourneysAndReset() = runTest {
         val repository = FakeProgressionRepository()
-        val viewModel = JourneyHistoryViewModel(repository, dispatcher)
+        val viewModel = JourneyHistoryViewModel(repository)
         assertEquals(emptyList<JourneyHistoryEntry>(), viewModel.awaitEntries { it.isEmpty() })
 
         repository.setJourneys(listOf(journey))
@@ -151,6 +151,5 @@ class JourneyHistoryViewModelTest {
         object : ProgressionRepository by FakeProgressionRepository() {
             override fun observeJourneyHistory() = history
         },
-        dispatcher,
     )
 }

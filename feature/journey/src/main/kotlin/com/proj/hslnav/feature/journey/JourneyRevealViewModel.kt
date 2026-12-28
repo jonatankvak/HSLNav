@@ -4,6 +4,7 @@ import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import androidx.navigation.toRoute
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.Journey
@@ -14,7 +15,6 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
@@ -60,12 +60,13 @@ class JourneyRevealViewModel internal constructor(
         savedStateHandle: SavedStateHandle,
         journeyRepository: JourneyRepository,
         progressionRepository: ProgressionRepository,
+        @DefaultDispatcher computation: CoroutineDispatcher,
     ) : this(
         journeyIdProvider = { savedStateHandle.toRoute<JourneyRevealDestination>().journeyId },
         droppedRideNotesProvider = { savedStateHandle.toRoute<JourneyRevealDestination>().droppedRideNotes },
         journeyRepository = journeyRepository,
         progressionRepository = progressionRepository,
-        computation = Dispatchers.Default,
+        computation = computation,
     )
 
     val uiState: StateFlow<JourneyRevealUiState> = flow<JourneyRevealUiState> {

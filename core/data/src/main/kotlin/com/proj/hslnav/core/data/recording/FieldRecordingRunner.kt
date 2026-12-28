@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.recording
 
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
@@ -11,9 +12,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -41,15 +40,15 @@ class FieldRecordingRunner @Inject constructor(
     private val locationRepository: LocationRepository,
     private val liveVehicleRepository: LiveVehicleRepository,
     private val ongoingJourneyRepository: OngoingJourneyRepository,
+    @param:ApplicationScope private val applicationScope: CoroutineScope,
 ) {
-    private val processScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     private var diagnosticsStarted = false
 
     @Synchronized
     fun startLocationDiagnosticsBridge() {
         if (diagnosticsStarted) return
         diagnosticsStarted = true
-        processScope.launch {
+        applicationScope.launch {
             locationRepository.observeDiagnostics().collect { event ->
                 fieldRecorder.record(event.toRecordingEvent())
             }

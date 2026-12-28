@@ -2,13 +2,17 @@ package com.proj.hslnav.core.data.simulated
 
 import com.proj.hslnav.core.model.SimulatedJourneyStop
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BundledSimulatedJourneyAssetSourceTest {
 
-    private val simulatedJourneys = BundledSimulatedJourneyAssetSource().simulatedJourneys
+    private val simulatedJourneys = runBlocking {
+        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys()
+    }
 
     @Test
     fun offersOneCuratedJourneyPerTrackedMode() {

@@ -77,7 +77,7 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    abstract fun bindFieldRecorder(
+    internal abstract fun bindFieldRecorder(
         implementation: DefaultFieldRecorder,
     ): FieldRecorder
 }
