@@ -60,7 +60,7 @@ class DefaultProgressionRepositoryTest {
         val earlierJourney = Journey(
             id = "j-1",
             title = "Earlier journey",
-            source = JourneySource.SIMULATED,
+            source = JourneySource.LIVE_GPS,
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             visitedStops = listOf(kamppiStop),
@@ -69,7 +69,7 @@ class DefaultProgressionRepositoryTest {
         val laterJourney = Journey(
             id = "j-2",
             title = "Later repeat journey",
-            source = JourneySource.SIMULATED,
+            source = JourneySource.LIVE_GPS,
             startedAtEpochMillis = 5_000L,
             finishedAtEpochMillis = 6_000L,
             visitedStops = listOf(kamppiStop.copy(visitedAtEpochMillis = 5_500L)),
@@ -113,7 +113,7 @@ class DefaultProgressionRepositoryTest {
         val firstById = Journey(
             id = "a-first",
             title = "First",
-            source = JourneySource.SIMULATED,
+            source = JourneySource.LIVE_GPS,
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             visitedStops = listOf(stop),
@@ -122,7 +122,7 @@ class DefaultProgressionRepositoryTest {
         val secondById = Journey(
             id = "b-second",
             title = "Second",
-            source = JourneySource.SIMULATED,
+            source = JourneySource.LIVE_GPS,
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             visitedStops = listOf(stop),

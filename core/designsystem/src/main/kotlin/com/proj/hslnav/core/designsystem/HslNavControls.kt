@@ -21,7 +21,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
-import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
@@ -369,99 +368,6 @@ fun HslNavXpPill(
             color = contentColor,
             maxLines = 1,
         )
-    }
-}
-
-/**
- * Checkbox used to keep or drop stops in Journey Review.
- * When interactive ([onCheckedChange] != null), the full `48.dp × 48.dp` touch target is toggleable
- * while the centered visual indicator remains `22.dp × 22.dp`.
- */
-@Composable
-fun HslNavCheckbox(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-) {
-    val colors = HslNavTheme.colors
-    val reducedMotion = rememberReducedMotionEnabled()
-    val durationMs = if (reducedMotion) 0 else HslNavMotion.RoutineDurationMs
-
-    val fillColor by animateColorAsState(
-        targetValue = if (checked) colors.action else colors.surface,
-        animationSpec = tween(durationMillis = durationMs),
-        label = "HslNavCheckboxFill",
-    )
-    val borderColor by animateColorAsState(
-        targetValue = if (checked) colors.borderStrong else colors.undiscoveredPin,
-        animationSpec = tween(durationMillis = durationMs),
-        label = "HslNavCheckboxBorder",
-    )
-
-    if (onCheckedChange != null) {
-        Box(
-            modifier = modifier
-                .defaultMinSize(
-                    minWidth = HslNavDimens.MinTouchTarget,
-                    minHeight = HslNavDimens.MinTouchTarget,
-                )
-                .clip(CircleShape)
-                .toggleable(
-                    value = checked,
-                    enabled = enabled,
-                    role = Role.Checkbox,
-                    onValueChange = onCheckedChange,
-                ),
-            contentAlignment = Alignment.Center,
-        ) {
-            CheckboxVisualBox(
-                checked = checked,
-                fillColor = fillColor,
-                borderColor = borderColor,
-                checkTint = colors.onAction,
-            )
-        }
-    } else {
-        CheckboxVisualBox(
-            checked = checked,
-            fillColor = fillColor,
-            borderColor = borderColor,
-            checkTint = colors.onAction,
-            modifier = modifier,
-        )
-    }
-}
-
-@Composable
-private fun CheckboxVisualBox(
-    checked: Boolean,
-    fillColor: Color,
-    borderColor: Color,
-    checkTint: Color,
-    modifier: Modifier = Modifier,
-) {
-    val boxShape = RoundedCornerShape(HslNavDimens.RadiusCheckbox)
-    Box(
-        modifier = modifier
-            .size(HslNavDimens.CheckboxVisualSize)
-            .clip(boxShape)
-            .background(fillColor)
-            .border(
-                width = HslNavDimens.CheckboxBorder,
-                color = borderColor,
-                shape = boxShape,
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
-        if (checked) {
-            Icon(
-                imageVector = HslNavIcons.Check,
-                contentDescription = null,
-                modifier = Modifier.size(14.dp),
-                tint = checkTint,
-            )
-        }
     }
 }
 

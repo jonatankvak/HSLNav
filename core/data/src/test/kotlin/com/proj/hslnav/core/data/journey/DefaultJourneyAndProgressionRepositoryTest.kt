@@ -54,8 +54,9 @@ class DefaultJourneyAndProgressionRepositoryTest {
         )
 
         val acceptedJourney = Journey(
-            id = "sim-metro-1",
+            id = "metro-1",
             title = "Metro East to West",
+            // Older versions saved these, and they must stay what they are.
             source = JourneySource.SIMULATED,
             startedAtEpochMillis = 10_000L,
             finishedAtEpochMillis = 20_000L,
@@ -88,7 +89,8 @@ class DefaultJourneyAndProgressionRepositoryTest {
         val revealRewards = progressionRepository.summarizeJourneyRewards(acceptedJourney)
         assertEquals(previewRewards, revealRewards)
 
-        val savedJourney = journeyRepository.getJourneyById("sim-metro-1")
+        val savedJourney = journeyRepository.getJourneyById("metro-1")
+        assertEquals(JourneySource.SIMULATED, savedJourney?.source)
         assertEquals("HSL:1040601", savedJourney?.visitedStops?.single()?.stopId)
         assertEquals("HSL:1000102", savedJourney?.visitedStops?.single()?.parentStationId)
 

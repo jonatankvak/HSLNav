@@ -222,6 +222,9 @@ class ExploreViewModel @Inject constructor(
             .onEach(::updateNearbyTransitPosition)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocationState.Locating)
 
+    /** Never out of date, unlike [uiState], which keeps its last value while Explore is not shown. */
+    internal val ongoingJourneyState: StateFlow<OngoingJourneyState> = ongoingJourneyRepository.state
+
     private val ongoingJourney: StateFlow<OngoingJourney?> =
         ongoingJourneyRepository.state
             .map { it.journeyOrNull }

@@ -26,9 +26,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavDimens
-import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavListRow
-import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
@@ -40,7 +38,6 @@ import java.time.format.FormatStyle
 
 @Composable
 internal fun JourneyHistoryRoute(
-    onStartJourney: () -> Unit,
     onOpenJourney: (String) -> Unit,
     modifier: Modifier = Modifier,
     viewModel: JourneyHistoryViewModel = hiltViewModel(),
@@ -48,7 +45,6 @@ internal fun JourneyHistoryRoute(
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     JourneyHistoryScreen(
         uiState = uiState,
-        onStartJourney = onStartJourney,
         onOpenJourney = onOpenJourney,
         onRetry = viewModel::onRetry,
         modifier = modifier,
@@ -58,7 +54,6 @@ internal fun JourneyHistoryRoute(
 @Composable
 internal fun JourneyHistoryScreen(
     uiState: JourneyHistoryUiState,
-    onStartJourney: () -> Unit,
     onOpenJourney: (String) -> Unit,
     modifier: Modifier = Modifier,
     onRetry: () -> Unit = {},
@@ -98,7 +93,7 @@ internal fun JourneyHistoryScreen(
                 JourneyHistoryUiState.Loading -> "Loading your journeys…"
                 JourneyHistoryUiState.Error -> "Your journeys could not be loaded. Please try again."
                 is JourneyHistoryUiState.Content -> when (entries.size) {
-                    0 -> "No journeys yet. Your accepted journeys will appear here."
+                    0 -> "No journeys yet. Start one on Explore and it will appear here."
                     1 -> "1 accepted journey"
                     else -> "${entries.size} accepted journeys"
                 }
@@ -130,14 +125,6 @@ internal fun JourneyHistoryScreen(
                 }
             }
         }
-        HslNavPrimaryButton(
-            text = "Start journey",
-            onClick = onStartJourney,
-            trailingIcon = HslNavIcons.ArrowForward,
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(vertical = HslNavDimens.Space12),
-        )
     }
 }
 

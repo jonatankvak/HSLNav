@@ -96,7 +96,7 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
 - **Floating Map Cards (Challenge card, Level HUD pill, Stop callout)**:
   - `surface` (`#FFFFFF`) fill, `1.5dp` `borderStrong` outline, crisp `3dp` bottom offset shadow (`borderStrong` at `100%` or `85%` alpha for poster crispness — no muddy large blur halos).
 - **Quiet In-Sheet / In-Screen Content**:
-  - Inside the Nearby sheet, Review sheet, and Profile lists, do **not** nest bordered cards. Use full-width `HslNavListRow` items separated by `1dp` `hairline` (`#D4CFC4`) dividers so lists scan cleanly and stay calm.
+  - Inside the Nearby sheet and Profile lists, do **not** nest bordered cards. Use full-width `HslNavListRow` items separated by `1dp` `hairline` (`#D4CFC4`) dividers so lists scan cleanly and stay calm.
 - **Bottom Navigation Bar (`Explore`, `Journeys`, `Profile`)**:
   - `surface` (`#FFFFFF`) background with a crisp `1.5dp` `borderStrong` top border.
   - Active tab sits inside a tactile pill (`actionSoft` fill + `1.5dp` `borderStrong` outline, `actionOnSoft` icon and bold label); inactive tabs use `inkMuted`.
@@ -147,7 +147,7 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
 - **Journey Trails (Recorded Paths)**:
   - Explore shows only the path of the ongoing journey, with a `live` (`#D93829`) core line. Paths of accepted journeys are shown one at a time in Journey Details (§7.5), so they never pile up on the map. Trails are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
-  - In Journey Details, drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because simulated and older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
+  - In Journey Details, drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
 - **User Location Puck**:
   - Solid `borderStrong` + bright `action` / `modeBus` beacon core with a crisp white halo and a soft expanding radar pulse ring.
 
@@ -214,11 +214,11 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Scope boundary**: No route planning, departure boards, or visible live vehicles.
 
 ### 7.2 Journey in Progress (*Calm & Glanceable*)
-- An ongoing live journey is shown on Explore, not on a separate screen (`docs/adr/0004-ride-based-journeys.md`). The map stays, and the ticket card and Finish CTA replace the Bottom Stage and Nearby sheet. Simulated journeys keep a full-screen version on a warm `canvas` background.
+- An ongoing live journey is shown on Explore, not on a separate screen (`docs/adr/0004-ride-based-journeys.md`). The map stays, and the ticket card and Finish CTA replace the Bottom Stage and Nearby sheet.
 - High-contrast **Live Transit Pass** ticket card (`surface`, `1.5dp` ink border) designed for minimal attention while riding:
   - Top row: Pulsing `live` coral dot (`#D93829`) + **LIVE** pill + mode icon when recognized.
   - Center: Large Space Grotesk tabular elapsed timer (`displaySmall`, `tnum`).
-  - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state). Simulated journeys show the most recently reached stop.
+  - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state).
 - **Vehicle question**: A banner that stays until answered, with one large choice per vehicle and "Not sure".
 - Bottom anchor: Prominent tactile **Finish Journey** CTA.
 
@@ -238,9 +238,9 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Reset all progress**: Secondary action at the end of the screen, always behind a confirmation dialog.
 
 ### 7.5 Journeys (*Journey History*)
-- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because simulated and older journeys do not record which mode was ridden.
+- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because older journeys do not record which mode was ridden.
 - Tapping a row opens **Journey Details**: an edge-to-edge map with the journey's trail and stops, zoomed to fit, above a scrollable list with the date, duration, XP earned, rides with their mode pill and times, and every stop with its time. Journeys without saved rides leave out the rides section.
-- **Start journey** CTA that always stays on screen.
+- No **Start journey** action: journeys start on Explore, and an empty history says so.
 
 ---
 

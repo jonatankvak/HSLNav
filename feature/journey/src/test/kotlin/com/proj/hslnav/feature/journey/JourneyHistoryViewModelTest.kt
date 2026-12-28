@@ -3,7 +3,7 @@ package com.proj.hslnav.feature.journey
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -26,7 +26,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class JourneyHistoryViewModelTest {
 
-    private val journey = sampleSimulatedMetroJourney()
+    private val journey = sampleMetroJourney()
 
     private val dispatcher = UnconfinedTestDispatcher()
 

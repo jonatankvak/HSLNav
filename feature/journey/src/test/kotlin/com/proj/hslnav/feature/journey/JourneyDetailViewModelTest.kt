@@ -5,10 +5,11 @@ import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneyRideVehicle
+import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -47,7 +48,7 @@ class JourneyDetailViewModelTest {
     @Test
     fun showsThePathStopsRidesAndXpOfTheOpenedJourney() = runTest {
         val journey = tram.copy(rides = listOf(tramRide))
-        val history = FakeProgressionRepository(initialJourneys = listOf(sampleSimulatedMetroJourney(), journey))
+        val history = FakeProgressionRepository(initialJourneys = listOf(sampleMetroJourney(), journey))
 
         val state = history.open(journey.id) as JourneyDetailUiState.Content
 
@@ -122,8 +123,8 @@ class JourneyDetailViewModelTest {
     }
 
     @Test
-    fun simulatedJourneysHaveStopsButNoRides() = runTest {
-        val journey: Journey = sampleSimulatedMetroJourney()
+    fun journeysSimulatedByOlderVersionsAreStillShown() = runTest {
+        val journey: Journey = sampleMetroJourney().copy(source = JourneySource.SIMULATED)
 
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 

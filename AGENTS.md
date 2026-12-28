@@ -22,13 +22,13 @@ Product principles:
 
 ## Current milestone
 
-The project is building a first playable that tests whether completing a real or simulated transit journey and revealing the network is rewarding enough to inspire another journey.
+The project is building a first playable that tests whether completing a real transit journey and revealing the network is rewarding enough to inspire another journey.
 
 Core loop:
 
-`Explore -> Start -> Ride or simulate -> Finish -> Verify or review -> Reveal rewards -> Updated map and profile`
+`Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map and profile`
 
-The first playable includes live journeys with ride matching, simulated journeys, personal discovery progress, a discovery map, simple XP and achievements, journey results, profile, and one suggested challenge.
+The first playable includes live journeys with ride matching, personal discovery progress, a discovery map, simple XP and achievements, journey results, profile, and one suggested challenge.
 
 Deferred until the core loop is proven:
 
@@ -94,7 +94,7 @@ HSLNav uses feature and core modules so the first playable can grow without coup
 ```text
 :app                Application, composition root, platform configuration, and the Ongoing Journey service
 :feature:explore    Explore UI, navigation destination, and feature-owned UI state
-:feature:journey    Start journey picker, simulated playback, Journey Review, Reward Reveal, and journey history and details
+:feature:journey    Reward Reveal, and journey history and details
 :feature:profile    Level, XP, mode, Territory, and Achievement progress, and the full progress reset
 :core:designsystem  Shared Compose theme and reusable visual primitives
 :core:location      Device location stream over Play Services fused location
@@ -155,6 +155,6 @@ For visual changes, compare the running compact-phone layout with Figma and veri
 - Never reset or discard unrelated edits.
 - Do not commit credentials, local configuration, generated output, or IDE-local files.
 - Keep changes modular and add focused tests for behavior changes.
-- Preserve simulated journeys until the reward loop can be tested without physical travel.
+- Test live journeys without travelling with the fake-ride tool in debug builds (`app/README.md`).
 - Do not introduce deferred product features merely because an API supports them.
 - Update this file only when a durable product, architecture, design, or workflow decision changes. Do not use it as a progress log.

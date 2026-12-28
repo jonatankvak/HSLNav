@@ -113,7 +113,6 @@ private fun HslNavSurfaceCardAndRowsPreview() {
             HslNavListRow(
                 title = "Kallion virastotalo",
                 subtitle = "Tram · 120 m away",
-                leading = { HslNavCheckbox(checked = true, onCheckedChange = null) },
                 trailing = { HslNavXpPill(text = "+10 XP") },
             )
             HslNavListRow(
@@ -121,7 +120,6 @@ private fun HslNavSurfaceCardAndRowsPreview() {
                 subtitle = "Metro · Tram · Visited",
                 muted = true,
                 showTopDivider = true,
-                leading = { HslNavCheckbox(checked = false, onCheckedChange = null) },
                 trailing = {
                     Text(
                         text = "Skipped",

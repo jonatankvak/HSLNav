@@ -132,4 +132,4 @@ The concept is working when a player finishes an ordinary journey, enjoys seeing
 
 ## Current direction
 
-Product discovery comes before a new engineering checklist. The agreed next step is the first playable described in `FIRST_PLAYABLE.md`: record or simulate a journey, reveal the discovered network, award a small set of rewards, and evaluate whether the loop creates a desire to explore again.
+Product discovery comes before a new engineering checklist. The agreed next step is the first playable described in `FIRST_PLAYABLE.md`: take a journey, reveal the discovered network, award a small set of rewards, and evaluate whether the loop creates a desire to explore again.

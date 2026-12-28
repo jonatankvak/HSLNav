@@ -132,7 +132,7 @@ class ExploreViewModelStreamLifecycleTest {
 private val savedJourney = Journey(
     id = "journey-trail",
     title = "City centre",
-    source = JourneySource.SIMULATED,
+    source = JourneySource.LIVE_GPS,
     startedAtEpochMillis = 1_000L,
     finishedAtEpochMillis = 2_000L,
     visitedStops = listOf(

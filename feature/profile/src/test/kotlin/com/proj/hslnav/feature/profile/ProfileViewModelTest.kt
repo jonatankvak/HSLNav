@@ -12,9 +12,9 @@ import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import com.proj.hslnav.core.testing.fixtures.samplePlayerProgression
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -66,7 +66,7 @@ class ProfileViewModelTest {
         )
         assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
 
-        journeyRepository.saveAcceptedJourney(sampleSimulatedMetroJourney()).getOrThrow()
+        journeyRepository.saveAcceptedJourney(sampleMetroJourney()).getOrThrow()
         assertEquals(2, viewModel.awaitProgression { it.journeysCount == 1 }.discoveredLocationCount)
 
         viewModel.onResetProgress()

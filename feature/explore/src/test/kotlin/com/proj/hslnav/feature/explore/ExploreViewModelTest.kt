@@ -201,7 +201,7 @@ class ExploreViewModelTest {
                         Journey(
                             id = "j-kallio",
                             title = "Kallio stop",
-                            source = JourneySource.SIMULATED,
+                            source = JourneySource.LIVE_GPS,
                             startedAtEpochMillis = 1_000L,
                             finishedAtEpochMillis = 2_000L,
                             visitedStops = listOf(
@@ -297,7 +297,7 @@ class ExploreViewModelTest {
         val journeyWithClaimAndInProgress = Journey(
             id = "j-1",
             title = "Central & Kallio",
-            source = JourneySource.SIMULATED,
+            source = JourneySource.LIVE_GPS,
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             visitedStops = listOf(
@@ -529,7 +529,7 @@ class ExploreViewModelTest {
                 Journey(
                     id = "j-central",
                     title = "Central stop",
-                    source = JourneySource.SIMULATED,
+                    source = JourneySource.LIVE_GPS,
                     startedAtEpochMillis = 1_000L,
                     finishedAtEpochMillis = 2_000L,
                     visitedStops = listOf(

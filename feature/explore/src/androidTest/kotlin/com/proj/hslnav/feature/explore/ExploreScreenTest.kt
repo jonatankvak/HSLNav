@@ -116,7 +116,7 @@ class ExploreScreenTest {
                             activeChallenge = ExploreSuggestedChallengeUiModel(
                                 id = "challenge-first-journey",
                                 title = "Take your first journey",
-                                description = "Record or simulate a Helsinki transit journey to begin your map.",
+                                description = "Ride any HSL vehicle to begin your map.",
                                 currentCount = 0,
                                 targetCount = 1,
                                 xpReward = 20,

@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.data.progression
 
 import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
-import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.model.GeoPoint
@@ -17,7 +16,6 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -255,30 +253,26 @@ class ProgressionEngineTest {
     }
 
     @Test
-    fun offlineSimulatedJourneyCountsOnlyTowardsItsOwnMode() = runTest {
-        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys().forEach { simulated ->
-            val visitedStops = simulated.stops.map { stop ->
-                JourneyVisitedStop(
-                    stopId = stop.location.id,
-                    stopName = stop.location.name,
-                    stopPosition = stop.location.position,
-                    stopKind = stop.location.kind,
-                    modes = stop.location.modes,
-                    visitedAtEpochMillis = 1_500L,
-                    parentStationId = stop.parentStation?.id,
-                    parentStationName = stop.parentStation?.name,
-                    parentStationPosition = stop.parentStation?.position,
+    fun offlineCatalogStopsCountOnlyTowardsTheirOwnMode() {
+        modeStopCatalogs.forEach { catalog ->
+            val visitedStops = catalog.locations.take(3).map { location ->
+                standaloneStop(
+                    location.id,
+                    location.name,
+                    location.position.latitude,
+                    location.position.longitude,
+                    catalog.mode.transitMode,
+                    1_500L,
                 )
             }
             val progression = ProgressionEngine.derive(
-                journeys = listOf(journey(simulated.id, 1_000L, 2_000L, visitedStops)),
+                journeys = listOf(journey("${catalog.mode}", 1_000L, 2_000L, visitedStops)),
                 territories = territories,
                 modeStopCatalogs = modeStopCatalogs,
             )
 
             progression.modeProgress.forEach { progress ->
-                val expected = if (progress.mode.transitMode == simulated.mode) simulated.stops.size else 0
-                assertEquals(expected, progress.discoveredCount)
+                assertEquals(if (progress.mode == catalog.mode) 3 else 0, progress.discoveredCount)
             }
         }
     }
@@ -518,7 +512,7 @@ private fun journey(
 ): Journey = Journey(
     id = id,
     title = "Test journey $id",
-    source = JourneySource.SIMULATED,
+    source = JourneySource.LIVE_GPS,
     startedAtEpochMillis = startedAt,
     finishedAtEpochMillis = finishedAt,
     visitedStops = stops,

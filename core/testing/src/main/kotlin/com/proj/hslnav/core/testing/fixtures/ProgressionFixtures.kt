@@ -17,7 +17,7 @@ fun samplePlayerProgression(
 )
 
 fun samplePopulatedPlayerProgression(): PlayerProgression = samplePlayerProgression(
-    journeys = listOf(sampleSimulatedMetroJourney()),
+    journeys = listOf(sampleMetroJourney()),
     territories = sampleHelsinkiTerritories(),
     modeStopCatalogs = listOf(sampleModeStopCatalog()),
 )

@@ -12,7 +12,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.JourneyHistoryEntry
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Rule
@@ -24,22 +24,20 @@ class JourneyHistoryScreenTest {
     val composeRule = createComposeRule()
 
     private var uiState: JourneyHistoryUiState by mutableStateOf(JourneyHistoryUiState.Content(emptyList()))
-    private var isStarted = false
     private var isRetried = false
     private var openedJourneyId: String? = null
 
     @Test
-    fun emptyHistory_canStartAJourney() {
+    fun emptyHistory_saysWhereToStartAJourney() {
         showScreen()
 
-        composeRule.onNodeWithText("No journeys yet. Your accepted journeys will appear here.").assertIsDisplayed()
-        composeRule.onNodeWithText("Start journey").assertHeightIsAtLeast(48.dp).performClick()
-        assertTrue(isStarted)
+        composeRule.onNodeWithText("No journeys yet. Start one on Explore and it will appear here.")
+            .assertIsDisplayed()
     }
 
     @Test
     fun populatedHistory_showsStopsAndXpAndClearsOnReset() {
-        val journey = sampleSimulatedMetroJourney()
+        val journey = sampleMetroJourney()
         uiState = JourneyHistoryUiState.Content(listOf(JourneyHistoryEntry(journey, xpEarned = 65)))
         showScreen()
 
@@ -55,12 +53,12 @@ class JourneyHistoryScreenTest {
 
     @Test
     fun newJourney_isVisibleAtTheTopOfALongHistory() {
-        val entries = List(30) { JourneyHistoryEntry(sampleSimulatedMetroJourney(id = "journey-$it"), xpEarned = 5) }
+        val entries = List(30) { JourneyHistoryEntry(sampleMetroJourney(id = "journey-$it"), xpEarned = 5) }
         uiState = JourneyHistoryUiState.Content(entries)
         showScreen()
         composeRule.waitForIdle()
 
-        val newJourney = sampleSimulatedMetroJourney(id = "new")
+        val newJourney = sampleMetroJourney(id = "new")
         uiState = JourneyHistoryUiState.Content(listOf(JourneyHistoryEntry(newJourney, xpEarned = 65)) + entries)
         composeRule.onNodeWithText("+65 XP", substring = true).assertIsDisplayed()
     }
@@ -80,7 +78,6 @@ class JourneyHistoryScreenTest {
         HslNavTheme {
             JourneyHistoryScreen(
                 uiState = uiState,
-                onStartJourney = { isStarted = true },
                 onOpenJourney = { openedJourneyId = it },
                 onRetry = { isRetried = true },
             )

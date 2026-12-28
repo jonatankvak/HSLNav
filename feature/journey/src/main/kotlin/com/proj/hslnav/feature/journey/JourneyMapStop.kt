@@ -6,6 +6,5 @@ import com.proj.hslnav.core.model.TransitMode
 internal data class JourneyMapStop(
     val position: GeoPoint,
     val mode: TransitMode,
-    val isKept: Boolean = true,
     val isNewDiscovery: Boolean = false,
 )

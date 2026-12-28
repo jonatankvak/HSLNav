@@ -8,9 +8,9 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 
 fun sampleJourney(
-    id: String = "sim-metro-1",
+    id: String = "metro-1",
     title: String = "Metro Central Loop",
-    source: JourneySource = JourneySource.SIMULATED,
+    source: JourneySource = JourneySource.LIVE_GPS,
     visitedStops: List<JourneyVisitedStop>? = null,
     startedAtEpochMillis: Long = DEFAULT_JOURNEY_START_EPOCH_MILLIS,
 ): Journey {
@@ -45,13 +45,13 @@ fun sampleJourney(
     )
 }
 
-fun sampleSimulatedMetroJourney(
-    id: String = "sim-metro-1",
+fun sampleMetroJourney(
+    id: String = "metro-1",
     startedAtEpochMillis: Long = DEFAULT_JOURNEY_START_EPOCH_MILLIS,
 ): Journey = sampleJourney(
     id = id,
     title = "Metro Central Loop",
-    source = JourneySource.SIMULATED,
+    source = JourneySource.LIVE_GPS,
     visitedStops = defaultMetroVisitedStops(startedAtEpochMillis),
     startedAtEpochMillis = startedAtEpochMillis,
 )

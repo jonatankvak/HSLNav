@@ -2,7 +2,7 @@ package com.proj.hslnav.feature.journey
 
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
@@ -18,7 +18,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class JourneyRevealViewModelTest {
 
-    private val journey = sampleSimulatedMetroJourney()
+    private val journey = sampleMetroJourney()
     private val dispatcher = UnconfinedTestDispatcher()
 
     @Before

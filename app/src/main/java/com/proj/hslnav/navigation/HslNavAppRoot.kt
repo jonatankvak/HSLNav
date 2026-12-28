@@ -30,7 +30,6 @@ import com.proj.hslnav.feature.journey.navigation.journeyDestinations
 import com.proj.hslnav.feature.journey.navigation.journeyHistoryDestination
 import com.proj.hslnav.feature.journey.navigation.navigateToJourneyDetail
 import com.proj.hslnav.feature.journey.navigation.navigateToJourneyReveal
-import com.proj.hslnav.feature.journey.navigation.navigateToStartJourney
 import com.proj.hslnav.feature.profile.navigation.profileDestination
 
 @Composable
@@ -60,10 +59,7 @@ fun HslNavAppRoot(
                     navController.navigateToTopLevelDestination(TopLevelDestination.Profile)
                 },
             )
-            journeyHistoryDestination(
-                onStartJourney = navController::navigateToStartJourney,
-                onOpenJourney = navController::navigateToJourneyDetail,
-            )
+            journeyHistoryDestination(onOpenJourney = navController::navigateToJourneyDetail)
             profileDestination()
             journeyDestinations(
                 navController = navController,

@@ -4,6 +4,8 @@ import java.time.LocalDate
 
 enum class JourneySource {
     LIVE_GPS,
+
+    /** Played back without travelling. The app no longer makes these, but keeps the ones already accepted. */
     SIMULATED,
 }
 
@@ -93,7 +95,7 @@ data class JourneyRideVehicle(
     val serviceDate: LocalDate?,
 )
 
-/** @property rides empty for **Simulated Journeys** and those accepted before rides were saved. */
+/** @property rides empty for **Journeys** accepted before rides were saved. */
 data class Journey(
     val id: String,
     val title: String,

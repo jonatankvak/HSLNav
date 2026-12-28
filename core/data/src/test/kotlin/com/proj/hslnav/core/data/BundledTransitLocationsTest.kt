@@ -2,7 +2,6 @@ package com.proj.hslnav.core.data
 
 import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.proj.hslnav.core.data.nearby.BundledNearbyTransitAssetSource
-import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.model.TrackedMode
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
@@ -33,19 +32,6 @@ class BundledTransitLocationsTest {
             }
         }
         assertTrue("Expected the two files to share stops", sharedStops > 0)
-    }
-
-    @Test
-    fun everySimulatedJourneyStopIsInTheCatalogOfItsMode() = runTest {
-        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys().forEach { journey ->
-            val mode = TrackedMode.entries.first { it.transitMode == journey.mode }
-            val catalogById = catalogSource.getCatalogLocations(mode).associateBy { it.id }
-
-            journey.stops.forEach { stop ->
-                val discoveredLocation = stop.parentStation ?: stop.location
-                assertEquals(discoveredLocation, catalogById[discoveredLocation.id])
-            }
-        }
     }
 
     @Test
