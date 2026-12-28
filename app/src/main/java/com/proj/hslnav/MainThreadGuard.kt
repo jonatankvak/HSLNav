@@ -11,9 +11,9 @@ private val PLATFORM =
     listOf("android.", "com.android.", "dalvik.", "java.", "javax.", "jdk.", "kotlin.", "libcore.", "sun.")
 
 /**
- * Debug builds only: reports when our own code uses the disk or the network on the main thread.
+ * Debug builds only: reports when our own code uses the disk on the main thread.
  * Libraries do this too, for example MapLibre when it loads its native code, but we cannot fix
- * those. Network use still crashes the app, whoever causes it, as Android does by default. See the
+ * those. Network use crashes the app, whoever causes it, as Android does by default. See the
  * log with `adb logcat -s MainThreadGuard`. `JourneyLoopTest` fails on a violation.
  */
 internal object MainThreadGuard {
@@ -37,6 +37,6 @@ internal object MainThreadGuard {
         val caller = violation.stackTrace.firstOrNull { frame -> PLATFORM.none(frame.className::startsWith) }
         if (caller?.className?.startsWith(OWN_CODE) != true) return
         violations += violation
-        Log.e(TAG, "Disk or network use on the main thread", violation)
+        Log.e(TAG, "Disk use on the main thread", violation)
     }
 }

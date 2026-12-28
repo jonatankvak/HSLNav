@@ -6,7 +6,7 @@ import org.junit.Assert.assertTrue
 import org.junit.rules.TestWatcher
 import org.junit.runner.Description
 
-/** Fails a test in which our own code used the disk or the network on the main thread. */
+/** Fails a test in which our own code used the disk on the main thread. */
 class MainThreadRule : TestWatcher() {
     private lateinit var previousPolicy: StrictMode.ThreadPolicy
 
