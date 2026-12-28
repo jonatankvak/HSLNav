@@ -46,9 +46,10 @@ class JourneyDetailViewModel internal constructor(
         emit(JourneyDetailUiState.Error)
     }
         .flowOn(computation)
-        .stateIn(viewModelScope, SharingStarted.Lazily, JourneyDetailUiState.Loading)
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), JourneyDetailUiState.Loading)
 
     private companion object {
+        const val StopTimeoutMillis = 5_000L
         val logger: Logger = Logger.getLogger("JourneyDetailViewModel")
     }
 }
