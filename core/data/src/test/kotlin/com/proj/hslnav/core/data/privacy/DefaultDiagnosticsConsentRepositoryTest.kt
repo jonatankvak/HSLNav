@@ -106,14 +106,19 @@ class DefaultDiagnosticsConsentRepositoryTest {
         store.isBroken = true
         assertTrue(repository.setGranted(false).isFailure)
         runCurrent()
-        val declined = DiagnosticsConsent.Declined(granted.installId)
-        assertEquals(listOf(granted, declined), seen)
+        val declined = DiagnosticsConsent.Declined(granted.installId, isSaved = false)
+        assertEquals(granted, seen.first())
+        assertTrue("$seen", seen.drop(1).all { it is DiagnosticsConsent.Declined })
+        assertEquals(declined, seen.last())
 
         assertTrue(repository.setGranted(true).isFailure)
         runCurrent()
         assertEquals("a yes that was not saved does not count", declined, seen.last())
 
         store.isBroken = false
+        repository.setGranted(false).getOrThrow()
+        runCurrent()
+        assertEquals(declined.copy(isSaved = true), seen.last())
         repository.setGranted(true).getOrThrow()
         runCurrent()
         assertTrue(seen.last() is DiagnosticsConsent.Granted)

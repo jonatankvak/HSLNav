@@ -17,8 +17,11 @@ sealed interface DiagnosticsConsent {
     /** Nothing is sent, and the player should be asked. */
     data object NotAsked : DiagnosticsConsent
 
-    /** @property installId the last random ID, so the player can still ask to delete older data. */
-    data class Declined(val installId: String?) : DiagnosticsConsent
+    /**
+     * @property installId the last random ID, so the player can still ask to delete older data.
+     * @property isSaved false when an earlier yes is still on the disk, and counts again after a restart.
+     */
+    data class Declined(val installId: String?, val isSaved: Boolean = true) : DiagnosticsConsent
 
     /** @property installId a random ID that belongs to this installation only. */
     data class Granted(
@@ -39,8 +42,8 @@ interface DiagnosticsConsentRepository {
     val consent: Flow<DiagnosticsConsent>
 
     /**
-     * Saves the player's answer. A yes counts only once it is saved. A no counts at once, but when it
-     * could not be saved, an earlier yes counts again after the next start of the app.
+     * Saves the player's answer. A yes counts only once it is saved. A no counts at once, even when it
+     * could not be saved ([DiagnosticsConsent.Declined.isSaved]).
      */
     suspend fun setGranted(isGranted: Boolean): Result<Unit>
 }

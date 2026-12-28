@@ -38,9 +38,14 @@ sealed interface DiagnosticsUiState {
 class DiagnosticsViewModel @Inject constructor(
     private val consents: DiagnosticsConsentRepository,
 ) : ViewModel() {
-    private val unsavedAnswer = MutableStateFlow<Boolean?>(null)
+    private val turnOnFailed = MutableStateFlow(false)
 
-    val uiState: StateFlow<DiagnosticsUiState> = combine(consents.consent, unsavedAnswer) { consent, unsaved ->
+    val uiState: StateFlow<DiagnosticsUiState> = combine(consents.consent, turnOnFailed) { consent, turnOnFailed ->
+        val unsaved = when {
+            consent is DiagnosticsConsent.Declined && !consent.isSaved -> false
+            turnOnFailed -> true
+            else -> null
+        }
         when (consent) {
             DiagnosticsConsent.Unavailable -> DiagnosticsUiState.Hidden
             DiagnosticsConsent.NotAsked -> shown(isOn = false, needsAnswer = true, null, unsaved)
@@ -51,7 +56,7 @@ class DiagnosticsViewModel @Inject constructor(
 
     fun onAnswer(isGranted: Boolean) {
         viewModelScope.launch {
-            unsavedAnswer.value = isGranted.takeIf { consents.setGranted(it).isFailure }
+            turnOnFailed.value = consents.setGranted(isGranted).isFailure && isGranted
         }
     }
 

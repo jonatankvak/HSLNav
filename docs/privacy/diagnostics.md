@@ -42,7 +42,7 @@ It is written by developers from the sources listed in ADR 0006. It is not legal
 | `transit_data_problem` | `api`, `outcome`, `cause` | Did the player see saved or bundled stops instead of current ones? |
 | `problem_marked` | `journey_id`, `phase` | Where in the journey did the player see something wrong? |
 
-`cause` is only the kind of failure, such as `http_500` or `transport_timeout`. Messages can repeat what was requested.
+`cause` is only the kind of failure, such as `http_500` or `transport_timeout`. The number in `transport_mqtt_32000` is a reason code of the MQTT library. Messages can repeat what was requested.
 
 PostHog's SDK adds to each event: the time, the installation ID, a session ID, whether the app is open, app version, Android version, and the SDK's name and version.
 
@@ -76,7 +76,7 @@ The exception's class, cleaned message and stack trace, and the phone model, And
 **For a copy, or to delete.** Ask for the ID in Profile. Do not ask for proof of identity: the ID is the only link to the data, and more would collect more. In the PostHog project:
 
 1. *Copy*: export the crashes and the proof of consent with a query for `distinct_id`, and the app and journey events by searching the logs for `posthogDistinctId`.
-2. *Delete*: PostHog deletes events only together with a person, and the app never creates persons (`PersonProfiles.NEVER`). Send one event for the ID with a `$set` property through the capture API, wait until the person appears, and delete that person with the option to delete its events. PostHog removes events in the background, so check afterwards that the query finds nothing. If it still finds events, ask PostHog's support to delete them.
+2. *Delete*: first ask the player to turn reports off in Profile, because the app would keep sending with the same ID. PostHog deletes events only together with a person, and the app never creates persons (`PersonProfiles.NEVER`). Send one event for the ID with a `$set` property through the capture API, wait until the person appears, and delete that person with the option to delete its events. PostHog removes events in the background, so check afterwards that the query finds nothing. If it still finds events, ask PostHog's support to delete them.
 3. App and journey events are logs, which disappear by themselves after 14 days. Tell the player so.
 
 Try step 2 once with a test ID before the first public release.

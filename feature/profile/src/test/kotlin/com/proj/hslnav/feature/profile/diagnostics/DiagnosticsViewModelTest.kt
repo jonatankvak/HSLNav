@@ -65,12 +65,24 @@ class DiagnosticsViewModelTest {
         runCurrent()
         assertFalse(viewModel.shown().isOn)
         assertEquals(false, viewModel.shown().unsavedAnswer)
+        assertEquals("still said after leaving Profile", false, open().shown().unsavedAnswer)
 
         consents.saveResult = Result.success(Unit)
         viewModel.onAnswer(false)
         runCurrent()
         assertFalse(viewModel.shown().isOn)
         assertNull(viewModel.shown().unsavedAnswer)
+    }
+
+    @Test
+    fun staysOffAndSaysSoWhenTurningOnCouldNotBeSaved() = runTest(dispatcher) {
+        consents.saveResult = Result.failure(IOException("disk"))
+        val viewModel = open()
+
+        viewModel.onAnswer(true)
+        runCurrent()
+        assertFalse(viewModel.shown().isOn)
+        assertEquals(true, viewModel.shown().unsavedAnswer)
     }
 
     private fun TestScope.open() = DiagnosticsViewModel(consents).also { viewModel ->

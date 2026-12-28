@@ -18,7 +18,7 @@ class FakeDiagnosticsConsentRepository(
         if (saveResult.isSuccess) {
             consent.value = if (isGranted) SAMPLE_CONSENT else declined
         } else if (!isGranted && consent.value is DiagnosticsConsent.Granted) {
-            consent.value = declined
+            consent.value = declined.copy(isSaved = false)
         }
         return saveResult
     }
