@@ -31,8 +31,11 @@ class OngoingJourneyNotifications @Inject constructor(
     private var shownQuestionKey: Long? = null
     private var shownRevealKey: String? = null
 
+    init {
+        manager.createChannels(context)
+    }
+
     fun create(journey: OngoingJourney?): Notification {
-        manager.ensureOngoingChannels(context)
         val status = journey?.statusCopy()
         val title = status?.title ?: context.getString(R.string.ongoing_journey)
         val builder = context.ongoingNotificationBuilder()
@@ -98,7 +101,6 @@ class OngoingJourneyNotifications @Inject constructor(
     /** Tells the player that opening the app continues the **Ongoing Journey**. */
     @Synchronized
     fun showPaused() {
-        manager.ensureOngoingChannels(context)
         show(
             PAUSED_ID,
             context.ongoingNotificationBuilder()
@@ -112,10 +114,15 @@ class OngoingJourneyNotifications @Inject constructor(
     @Synchronized
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
+    @Synchronized
+    fun clearOngoing() {
+        shownOngoing = null
+        manager.cancel(ONGOING_ID)
+    }
+
     private fun showQuestion(question: VehicleQuestion) {
         if (shownQuestionKey == question.rideStartedAtEpochMillis) return
         shownQuestionKey = question.rideStartedAtEpochMillis
-        manager.ensureOngoingChannels(context)
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
             .setContentText(context.getString(R.string.vehicle_question_hint))
@@ -150,7 +157,6 @@ class OngoingJourneyNotifications @Inject constructor(
         val key = "${journey.id}:${journey.acceptedJourneyId}"
         if (shownRevealKey == key) return
         shownRevealKey = key
-        manager.ensureOngoingChannels(context)
         val status = journey.statusCopy()
         val builder = context.alertNotificationBuilder()
             .setContentTitle(status.title)
@@ -187,7 +193,7 @@ private const val OPEN_RESULT_REQUEST = 2
 private const val QUESTION_ACTION_REQUEST_BASE = 10
 private const val QUESTION_ACTION_NOT_SURE_REQUEST = 20
 
-private fun NotificationManagerCompat.ensureOngoingChannels(context: Context) {
+private fun NotificationManagerCompat.createChannels(context: Context) {
     createNotificationChannel(
         NotificationChannelCompat.Builder(CHANNEL_ID, NotificationManagerCompat.IMPORTANCE_LOW)
             .setName(context.getString(R.string.ongoing_journey))
@@ -225,11 +231,10 @@ private fun Context.openOngoingResultIntent() = PendingIntent.getActivity(
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )
 
-@Suppress("ForbiddenMethodCall") // JON-74 replaces this with a receiver.
-private fun Context.finishJourneyIntent() = PendingIntent.getService(
+private fun Context.finishJourneyIntent() = PendingIntent.getBroadcast(
     this,
     FINISH_REQUEST,
-    Intent(this, OngoingJourneyService::class.java).setAction(OngoingJourneyService.ACTION_FINISH),
+    OngoingJourneyActionReceiver.finishIntent(this),
     PendingIntent.FLAG_IMMUTABLE,
 )
 
@@ -240,6 +245,6 @@ private fun Context.answerQuestionIntent(
 ) = PendingIntent.getBroadcast(
     this,
     requestCode,
-    OngoingJourneyAnswerReceiver.intent(this, rideStartedAtEpochMillis, vehicleId),
+    OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleId),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )

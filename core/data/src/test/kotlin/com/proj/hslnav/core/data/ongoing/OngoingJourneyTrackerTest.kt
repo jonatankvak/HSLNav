@@ -241,6 +241,25 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun movingTheClockBackDoesNotMakeItWaitLongerForTheInternet() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        world.isOnline = false
+        world.goTo(tram.arrivesAt(4) + 30)
+        world.finish()
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        val run = world.runAgain()
+        assertTrue(run.isActive)
+        world.clockShiftMillis = -60 * 60_000L
+        world.goTo(tram.arrivesAt(4) + 120 + 50)
+
+        assertTrue(run.isCompleted)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+    }
+
+    @Test
     fun aPendingRideSurvivesARestartAndIsDroppedAfter24Hours() = runTest {
         val second = TestVehicle(
             stopsEvery(spacing = 400, count = 12).drop(4),

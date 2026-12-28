@@ -3,6 +3,7 @@ package com.proj.hslnav
 import android.app.Application
 import android.content.Context
 import androidx.test.runner.AndroidJUnitRunner
+import androidx.work.testing.WorkManagerTestInitHelper
 import dagger.hilt.android.testing.CustomTestApplication
 import java.io.File
 
@@ -24,5 +25,11 @@ interface HslNavTestApplication
 
 /** Gives tests their own database files, so they never touch journeys saved in the debug app. */
 open class TestDatabaseApplication : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Only HslNavApplication configures WorkManager. This one keeps its work in memory.
+        WorkManagerTestInitHelper.initializeTestWorkManager(this)
+    }
+
     override fun getDatabasePath(name: String): File = super.getDatabasePath("test-$name")
 }

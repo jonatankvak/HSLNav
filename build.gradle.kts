@@ -91,6 +91,7 @@ val allowedProjectDependencies = mapOf(
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
+    ":app" to setOf(":core:testing"),
     ":core:data" to setOf(":core:testing"),
 )
 

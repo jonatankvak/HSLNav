@@ -49,8 +49,13 @@ internal class OngoingJourneyWorld(
     private val second: Int get() = (test.currentTime / 1_000).toInt()
     val journey: OngoingJourney? get() = repository.state.value.journeyOrNull
 
+    /** How far the player or the network moved the phone's clock. */
+    var clockShiftMillis = 0L
+
     private val clock = object : OngoingJourneyClock() {
-        override fun nowMillis(): Long = 0.toMillis() + test.currentTime
+        override fun nowMillis(): Long = 0.toMillis() + test.currentTime + clockShiftMillis
+
+        override fun elapsedMillis(): Long = test.currentTime
     }
 
     private val feed = object : LiveVehicleRepository {
@@ -96,12 +101,13 @@ internal class OngoingJourneyWorld(
     suspend fun killApp() = app.cancelAndJoin()
 
     /** What the service or the job for returning internet does. */
-    fun runAgain() {
-        test.backgroundScope.launch { tracker.run() }
+    fun runAgain(): Job {
+        val run = test.backgroundScope.launch { tracker.run() }
         test.runCurrent()
+        return run
     }
 
-    /** What [VerifyOngoingJourneyJob] and the resumer do for a finished journey. */
+    /** What the background work and the resumer do for a finished journey. */
     fun verifyAgain() {
         test.backgroundScope.launch { tracker.verify() }
         test.runCurrent()

@@ -8,14 +8,9 @@ import androidx.room.Transaction
 
 @Dao
 internal abstract class OngoingJourneyDao {
+    @Transaction
     @Query("SELECT * FROM ongoing_journeys LIMIT 1")
-    abstract suspend fun getJourney(): OngoingJourneyEntity?
-
-    @Query("SELECT * FROM ongoing_journey_offline_periods WHERE journeyId = :journeyId ORDER BY rowId")
-    abstract suspend fun getOfflinePeriods(journeyId: String): List<OngoingJourneyOfflinePeriodEntity>
-
-    @Query("SELECT * FROM ongoing_journey_answers WHERE journeyId = :journeyId ORDER BY rowId")
-    abstract suspend fun getAnswers(journeyId: String): List<OngoingJourneyAnswerEntity>
+    abstract suspend fun getJourney(): OngoingJourneyWithLog?
 
     @Insert(onConflict = OnConflictStrategy.ABORT)
     abstract suspend fun insertJourney(journey: OngoingJourneyEntity)
@@ -32,16 +27,19 @@ internal abstract class OngoingJourneyDao {
     @Insert
     abstract suspend fun insertAnswer(answer: OngoingJourneyAnswerEntity)
 
-    /** There is never more than one. Everything that belongs to it is deleted too. */
+    /** Everything that belongs to it is deleted too. */
+    @Query("DELETE FROM ongoing_journeys WHERE id = :id")
+    abstract suspend fun deleteJourney(id: String)
+
     @Query("DELETE FROM ongoing_journeys")
-    abstract suspend fun deleteJourney()
+    abstract suspend fun deleteAllJourneys()
 
     @Query("DELETE FROM ongoing_journey_offline_periods WHERE journeyId = :journeyId")
     abstract suspend fun deleteOfflinePeriods(journeyId: String)
 
     @Transaction
     open suspend fun replaceJourney(journey: OngoingJourneyEntity) {
-        deleteJourney()
+        deleteAllJourneys()
         insertJourney(journey)
     }
 

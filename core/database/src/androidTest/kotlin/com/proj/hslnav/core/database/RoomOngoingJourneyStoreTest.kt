@@ -104,6 +104,8 @@ class RoomOngoingJourneyStoreTest {
         assertEquals(0, rowCount("ongoing_journey_fixes"))
         assertEquals(0, rowCount("ongoing_journey_sightings"))
 
+        store.delete("live")
+        assertEquals("next", store.load()?.info?.id)
         store.delete("next")
         assertNull(store.load())
     }
