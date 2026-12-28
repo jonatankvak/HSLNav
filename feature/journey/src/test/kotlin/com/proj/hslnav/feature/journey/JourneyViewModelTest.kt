@@ -205,6 +205,26 @@ class JourneyViewModelTest {
     }
 
     @Test
+    fun whileTheJourneyLoads_tapsAreIgnoredAndPlaybackStillStarts() = runTest {
+        // Not run yet, so the bundled journey has not been read.
+        val viewModel = JourneyViewModel(
+            savedStateHandle = savedStateHandle,
+            simulatedJourneyId = metroJourney.id,
+            simulatedJourneySource = simulatedJourneySource,
+            journeyRepository = journeyRepository,
+        )
+        assertTrue(viewModel.uiState.value.isLoading)
+        viewModel.onFinishNow()
+        viewModel.onAccept()
+
+        runCurrent()
+        assertFalse(viewModel.uiState.value.isLoading)
+        assertFalse(viewModel.uiState.value.isFinished)
+        playUntilStop(1)
+        assertEquals(metroStopIds.take(2), viewModel.detectedStopIds())
+    }
+
+    @Test
     fun missingSimulatedJourneyId_setsUnavailableStateWithoutCrashing() = runTest {
         val viewModel = createViewModel(
             handle = SavedStateHandle(),

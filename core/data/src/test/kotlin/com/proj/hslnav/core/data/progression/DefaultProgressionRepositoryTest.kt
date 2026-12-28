@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
+import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
@@ -12,14 +13,19 @@ import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
+import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -132,6 +138,28 @@ class DefaultProgressionRepositoryTest {
 
         assertEquals(55, progressionRepository.summarizeJourneyRewards(firstById).totalXpEarned)
         assertEquals(5, progressionRepository.summarizeJourneyRewards(secondById).totalXpEarned)
+    }
+
+    @Test
+    fun derivesOnTheGivenDispatcher() = runTest {
+        val background = StandardTestDispatcher(testScheduler, name = "background")
+        val usedDispatchers = mutableListOf<ContinuationInterceptor?>()
+        val repository = DefaultProgressionRepository(
+            journeyRepository = FakeJourneyRepository(emptyList()),
+            territoryRepository = object : TerritoryRepository by territoryRepository {
+                override suspend fun getTerritories(): List<Territory> {
+                    usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
+                    return territoryRepository.getTerritories()
+                }
+            },
+            modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            dispatcher = background,
+        )
+
+        repository.observeProgression().first()
+        repository.observeJourneyHistory().first()
+
+        assertEquals(listOf<ContinuationInterceptor?>(background, background), usedDispatchers)
     }
 }
 

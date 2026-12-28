@@ -30,8 +30,11 @@ internal class OngoingJourneySession @Inject constructor(
     private val lock = Mutex()
     private var log: OngoingJourneyLog? = null
 
-    /** The other functions do this on their own. */
-    suspend fun load() = uninterrupted {}
+    /**
+     * Reads the saved journey after an app start, so that [state] is no longer Loading. Only needed
+     * before reading [state]: [begin] and [edit] load the saved journey themselves.
+     */
+    suspend fun load() = onceLoaded { }
 
     private suspend fun loadSaved() {
         val saved = saver.load()
@@ -40,23 +43,25 @@ internal class OngoingJourneySession @Inject constructor(
     }
 
     /** Fails when it cannot be saved, because then it would be lost with the app. */
-    suspend fun begin(new: OngoingJourneyLog) = uninterrupted {
-        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@uninterrupted
+    suspend fun begin(new: OngoingJourneyLog) = onceLoaded {
+        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@onceLoaded
         saver.create(new)
         log = new
         _state.value = OngoingJourneyState.Active(SavedOngoingJourney(new, outcome = null).toOngoingJourney())
     }
 
     /** Runs [block] with the current log, or returns null when there is no **Ongoing Journey**. */
-    suspend fun <T> edit(block: suspend Editor.(OngoingJourneyLog) -> T): T? = uninterrupted {
+    suspend fun <T> edit(block: suspend Editor.(OngoingJourneyLog) -> T): T? = onceLoaded {
         log?.let { Editor(it).block(it) }
     }
 
     /**
+     * Loads the saved journey if that has not happened yet, then runs [block].
+     *
      * Leaving the screen must not stop a change halfway or while it waits for its turn. The work grows
      * with the length of the journey, so it never runs on the caller's thread.
      */
-    private suspend fun <T> uninterrupted(block: suspend () -> T): T = withContext(NonCancellable + dispatcher) {
+    private suspend fun <T> onceLoaded(block: suspend () -> T): T = withContext(NonCancellable + dispatcher) {
         lock.withLock {
             if (_state.value == OngoingJourneyState.Loading) loadSaved()
             block()

@@ -19,7 +19,7 @@ internal data class StorageSnapshot(
 )
 
 /**
- * Manages JSONL field-recording files in [directory]. Thread-safe via synchronization so normal
+ * Manages JSONL field-recording files in one directory. Thread-safe via synchronization so normal
  * background writes and synchronous crash writes never interleave partial lines.
  */
 internal class FieldRecordingStorage(
@@ -27,12 +27,6 @@ internal class FieldRecordingStorage(
     private val maxTotalBytes: Long = DEFAULT_FIELD_RECORDING_MAX_BYTES,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
-    constructor(
-        directory: File,
-        maxTotalBytes: Long = DEFAULT_FIELD_RECORDING_MAX_BYTES,
-        clockMillis: () -> Long = System::currentTimeMillis,
-    ) : this({ directory }, maxTotalBytes, clockMillis)
-
     /** Android reads the disk to find the directory, so the thread that writes has to do it. */
     private val directory by lazy(resolveDirectory)
     private val lock = Any()

@@ -21,7 +21,7 @@ import kotlinx.coroutines.launch
 class HslNavApplication : Application() {
     @Inject lateinit var fieldRecorder: FieldRecorder
 
-    /** Lazy, because it needs the network and location clients, which take a while to create. */
+    /** Lazy, so that starting the app without a screen does not create the network and location clients here. */
     @Inject lateinit var fieldRecordingRunner: Lazy<FieldRecordingRunner>
 
     @Inject

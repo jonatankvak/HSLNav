@@ -111,8 +111,8 @@ Dependency direction is `app -> feature -> data -> {network, database, location}
 
 Existing conventions:
 
-- Injected `@ApplicationScope`, `@IoDispatcher`, and `@DefaultDispatcher` from `:core:common`; no other class creates a process-lived scope or names a dispatcher
-- Repositories are safe to call from the main thread: they switch threads themselves
+- Injected `@ApplicationScope`, `@IoDispatcher`, and `@DefaultDispatcher` from `:core:common`; no other class creates a process-lived scope or names `Dispatchers.IO` or `Dispatchers.Default`
+- Repositories are safe to call from the main thread: they move disk access and progression work to a background thread themselves
 - Immutable `StateFlow` UI state from ViewModels
 - Lifecycle-aware state collection in Compose
 - Sealed UI states for loading, permission, tracking, and error conditions

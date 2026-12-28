@@ -9,10 +9,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 private const val CRASH_READ_TIMEOUT_MILLIS = 1_000L
 
 /** Whether recording is on. Not known until [load] has read the setting from the disk. */
-internal class FieldRecordingSwitch(
-    private val read: suspend () -> Boolean,
-    private val write: suspend (Boolean) -> Unit,
-) {
+internal class FieldRecordingSwitch(private val setting: FieldRecordingSetting) {
     private val state = AtomicReference<Boolean?>(null)
 
     val isOn: Boolean get() = state.get() == true
@@ -24,13 +21,13 @@ internal class FieldRecordingSwitch(
 
     /** A choice the player made in the meantime wins over the saved one. */
     suspend fun load(): Boolean {
-        state.compareAndSet(null, read())
+        state.compareAndSet(null, setting.isEnabled())
         return isOn
     }
 
     suspend fun save(isOn: Boolean) {
         try {
-            write(isOn)
+            setting.setEnabled(isOn)
         } catch (failure: IOException) {
             Log.w("FieldRecorder", "The field recording setting could not be saved", failure)
         }
