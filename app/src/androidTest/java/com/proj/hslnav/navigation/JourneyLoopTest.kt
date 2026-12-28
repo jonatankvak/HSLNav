@@ -88,11 +88,10 @@ class JourneyLoopTest {
         waitForText("Journey complete!")
 
         composeRule.onNodeWithText("Back to map").performClick()
-        // The reveal suggests the same challenge as Explore, so wait until it is gone.
-        waitForNoText("Journey complete!")
-        composeRule.waitForIdle()
+        // The reveal suggests the same challenge as Explore, but only Explore can start a journey.
+        waitForText("Start journey")
+        waitForText("Discover 3 transit locations")
         composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
-        composeRule.onNodeWithText("Discover 3 transit locations").assertIsDisplayed()
         assertNull(runBlocking { ongoingJourneyStore.load() })
         assertEquals(listOf(journey.id), runBlocking { journeyRepository.getJourneys() }.map { it.id })
     }
@@ -153,13 +152,9 @@ class JourneyLoopTest {
         composeRule.onNode(hasText(label) and isSelectable()).performClick()
     }
 
-    private fun waitForText(text: String) = waitUntilShown(text, isShown = true)
-
-    private fun waitForNoText(text: String) = waitUntilShown(text, isShown = false)
-
-    private fun waitUntilShown(text: String, isShown: Boolean) {
+    private fun waitForText(text: String) {
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty() == isShown
+            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }

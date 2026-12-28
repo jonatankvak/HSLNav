@@ -95,7 +95,7 @@ data class JourneyRideVehicle(
     val serviceDate: LocalDate?,
 )
 
-/** @property rides empty for **Journeys** accepted before rides were saved. */
+/** @property rides empty for simulated **Journeys** and those accepted before rides were saved. */
 data class Journey(
     val id: String,
     val title: String,

@@ -46,6 +46,7 @@ import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -301,7 +302,13 @@ class ExploreViewModel @Inject constructor(
             }
             OngoingJourneyAction.DismissEnded -> {
                 localState.update { it.copy(selectedStopId = null) }
-                viewModelScope.launch { ongoingJourneyRepository.dismiss() }
+                val dismissedId = ongoingJourneyState.value.journeyOrNull?.id
+                viewModelScope.launch {
+                    ongoingJourneyRepository.dismiss()
+                    // The reveal now covers Explore, so nothing else updates uiState. Without this,
+                    // coming back would first show the journey that was just dismissed.
+                    uiState.first { it.ongoingJourney?.id != dismissedId }
+                }
             }
             OngoingJourneyAction.RequirePreciseLocation -> localState.update {
                 it.copy(preciseLocationNeededForStart = true)
