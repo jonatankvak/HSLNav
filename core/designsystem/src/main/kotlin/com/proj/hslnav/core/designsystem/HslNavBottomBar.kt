@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -34,9 +35,13 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 
 /** Above this font scale the label no longer fits beside the icon on a small phone, so it goes below. */
-private const val MAX_FONT_SCALE_BESIDE_ICON = 1.2f
+private const val MAX_FONT_SCALE_BESIDE_ICON = 1.15f
+
+/** The label shrinks to this at most, and only when it does not fit on the narrowest screens. */
+private val MinLabelSize = 9.sp
 
 /**
  * **Helsinki Street Tactile** 3-tab bottom navigation bar (`DESIGN.md` §3):
@@ -120,6 +125,9 @@ private fun BottomBarTab(
         .then(pillModifier)
         .selectable(selected = isSelected, onClick = onClick, role = Role.Tab)
         .padding(horizontal = HslNavDimens.Space4, vertical = if (isStacked) HslNavDimens.Space4 else 10.dp)
+    val labelStyle = MaterialTheme.typography.labelSmall.copy(
+        fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
+    )
     val content = @Composable {
         Icon(
             imageVector = tab.icon,
@@ -129,12 +137,15 @@ private fun BottomBarTab(
         )
         Text(
             text = tab.label,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.SemiBold,
-            ),
+            style = labelStyle,
             color = tint,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
+            autoSize = if (isStacked) {
+                TextAutoSize.StepBased(minFontSize = MinLabelSize, maxFontSize = labelStyle.fontSize)
+            } else {
+                null
+            },
         )
     }
     if (isStacked) {

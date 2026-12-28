@@ -27,23 +27,24 @@ class HslNavBottomBarTest {
     val composeRule = createComposeRule()
 
     @Test
-    fun labelsAreComplete_onASmallPhoneWithTheDefaultTextSize() = assertLabelsAreComplete(fontScale = 1f)
+    fun labelsAreComplete_onANarrowScreenWithTheDefaultTextSize() = assertLabelsAreComplete(fontScale = 1f)
 
     @Test
-    fun labelsAreComplete_onASmallPhoneBeforeTheyMoveBelowTheIcon() = assertLabelsAreComplete(fontScale = 1.2f)
+    fun labelsAreComplete_onANarrowScreenBeforeTheyMoveBelowTheIcon() = assertLabelsAreComplete(fontScale = 1.15f)
 
     @Test
-    fun labelsAreComplete_onASmallPhoneWithTheLargestTextSize() = assertLabelsAreComplete(fontScale = 2f)
+    fun labelsAreComplete_onANarrowScreenWithTheLargestTextSize() = assertLabelsAreComplete(fontScale = 2f)
 
     private fun assertLabelsAreComplete(fontScale: Float) {
         composeRule.setContent {
             CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
                 HslNavTheme {
-                    // The selected label is bold, so it is the widest.
+                    // 320 dp is the narrowest that Android's display size setting makes a phone. The
+                    // longest label is selected, because then it is also bold.
                     HslNavBottomBar(
                         selectedTab = HslNavBottomTab.Journeys,
                         onSelectTab = {},
-                        modifier = Modifier.width(360.dp),
+                        modifier = Modifier.width(320.dp),
                     )
                 }
             }
