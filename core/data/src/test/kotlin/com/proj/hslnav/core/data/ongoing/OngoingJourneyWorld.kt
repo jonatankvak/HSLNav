@@ -42,7 +42,8 @@ internal class OngoingJourneyWorld(
     var isOnline = true
     lateinit var repository: DefaultOngoingJourneyRepository
         private set
-    private lateinit var tracker: OngoingJourneyTracker
+    lateinit var tracker: OngoingJourneyTracker
+        private set
     private lateinit var app: Job
     private val locations = FakeLocationRepository()
 

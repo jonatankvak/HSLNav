@@ -63,7 +63,10 @@ class OngoingJourneyService : LifecycleService() {
     /** A journey that is already finished is not paused: [verificationWork] verifies it. */
     private suspend fun stopPaused(startId: Int) {
         tracker.load()
-        if (repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.TRACKING) notifications.showPaused()
+        val journey = repository.state.value.journeyOrNull
+        verificationWork.sync(journey)
+        // A later start may have worked.
+        if (journey?.phase == OngoingJourneyPhase.TRACKING && startId == lastStartId) notifications.showPaused()
         stopSelf(startId)
     }
 

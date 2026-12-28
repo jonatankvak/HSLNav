@@ -25,8 +25,12 @@ class VerifyOngoingJourneyWorker @AssistedInject constructor(
         tracker.load()
         // Otherwise work that is left over would show the same result again.
         if (!isVerifying()) return Result.success()
-        tracker.verify()
-        notifications.syncAlerts(repository.state.value.journeyOrNull, foregroundState.isInForeground)
+        try {
+            tracker.verify()
+        } finally {
+            // Also when WorkManager stops this right after the result was saved.
+            notifications.syncAlerts(repository.state.value.journeyOrNull, foregroundState.isInForeground)
+        }
         return if (isVerifying()) Result.retry() else Result.success()
     }
 

@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Build
+import android.os.SystemClock
 import androidx.core.content.getSystemService
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
@@ -48,6 +49,7 @@ import org.junit.runner.RunWith
 
 private const val JOURNEY_ID = "background-work-test"
 private const val NOTIFICATION_DELAY_MILLIS = 500L
+private const val NOTIFICATION_TIMEOUT_MILLIS = 5_000L
 
 /** What finishes an **Ongoing Journey** without the app's screens or its service. */
 @HiltAndroidTest
@@ -152,13 +154,15 @@ class OngoingJourneyBackgroundWorkTest {
     fun workThatIsLeftOverDoesNotShowTheResultAgain() = runTest {
         val ended = verifying.copy(phase = OngoingJourneyPhase.ENDED)
         notifications.syncAlerts(ended, isInForeground = false)
-        assertTrue(isResultShown())
+        awaitResultShown(true)
         // The player swiped it away and Android closed the app.
         notifications.clearAlerts()
-        assertFalse(isResultShown())
+        awaitResultShown(false)
 
         assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.Active(ended)))
 
+        // Android shows notifications a little later.
+        Thread.sleep(NOTIFICATION_DELAY_MILLIS)
         assertFalse(isResultShown())
     }
 
@@ -190,12 +194,15 @@ class OngoingJourneyBackgroundWorkTest {
             .doWork()
     }
 
-    private fun isResultShown(): Boolean {
-        // Android shows and removes notifications a little later.
-        Thread.sleep(NOTIFICATION_DELAY_MILLIS)
-        return checkNotNull(context.getSystemService<NotificationManager>()).activeNotifications
-            .any { it.id == OngoingJourneyNotifications.REVEAL_ID }
+    private fun awaitResultShown(expected: Boolean) {
+        val giveUpAt = SystemClock.elapsedRealtime() + NOTIFICATION_TIMEOUT_MILLIS
+        while (isResultShown() != expected && SystemClock.elapsedRealtime() < giveUpAt) Thread.sleep(50)
+        assertEquals(expected, isResultShown())
     }
+
+    private fun isResultShown(): Boolean =
+        checkNotNull(context.getSystemService<NotificationManager>()).activeNotifications
+            .any { it.id == OngoingJourneyNotifications.REVEAL_ID }
 
     private fun work(name: String): WorkInfo =
         WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get().single()

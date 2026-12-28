@@ -194,6 +194,19 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun theStateIsKnownAfterVerifyEvenWhileTheTrackerIsAlreadyRunning() = runTest {
+        val world = world(onTram)
+        world.start()
+        world.killApp()
+        world.openApp(isTracking = false)
+
+        backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { world.tracker.run() }
+        world.tracker.verify()
+
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+    }
+
+    @Test
     fun thePathOfARideIsTheSameAfterClosingTheApp() = runTest {
         val world = world(onTram)
         world.start()
