@@ -1,0 +1,50 @@
+# Android team practices that detekt can only check with type information (JON-76).
+# `detekt` runs these on the main and debug sources (`detektDebug`, or `detektMain` without Android).
+# The other rules are in detekt.yml.
+# A justified exception gets a @Suppress with a comment that explains it, never a baseline entry.
+
+coroutines:
+  active: true
+  InjectDispatcher:
+    active: true
+    dispatcherNames:
+      - 'IO'
+      - 'Default'
+      - 'Unconfined'
+  SuspendFunSwallowedCancellation:
+    active: true
+  SleepInsteadOfDelay:
+    active: true
+
+style:
+  active: true
+  ForbiddenMethodCall:
+    active: true
+    methods:
+      - value: 'kotlinx.coroutines.CoroutineScope'
+        reason: 'Work that must outlive its caller uses the injected @ApplicationScope from :core:common. Other work belongs to viewModelScope, lifecycleScope or a suspend function.'
+      - value: 'kotlinx.coroutines.MainScope'
+        reason: 'Use viewModelScope or lifecycleScope, which are cancelled for you.'
+      - value: 'kotlinx.coroutines.runBlocking'
+        reason: 'It blocks the calling thread, often the main thread. Make the caller a suspend function.'
+      - value: 'android.content.Context.getSharedPreferences'
+        reason: 'It reads the disk on the calling thread. Use DataStore, as FieldRecordingSetting does.'
+      - value: 'android.app.Activity.getPreferences'
+        reason: 'It reads the disk on the calling thread. Use DataStore, as FieldRecordingSetting does.'
+      - value: 'android.preference.PreferenceManager.getDefaultSharedPreferences'
+        reason: 'It reads the disk on the calling thread. Use DataStore, as FieldRecordingSetting does.'
+      - value: 'android.app.PendingIntent.getService'
+        reason: 'Project choice: notification buttons use PendingIntent.getBroadcast, so a short action needs no service.'
+      - value: 'android.app.PendingIntent.getForegroundService'
+        reason: 'Project choice: notification buttons use PendingIntent.getBroadcast, so a short action needs no service.'
+  ForbiddenImport:
+    active: true
+    forbiddenImports:
+      - value: 'kotlinx.coroutines.GlobalScope'
+        reason: 'Inject @ApplicationScope from :core:common, which tests can replace.'
+      - value: 'android.app.job.JobService'
+        reason: 'Use WorkManager, which Android recommends for work that must survive the app being closed.'
+      - value: 'android.os.AsyncTask'
+        reason: 'Use coroutines.'
+      - value: 'androidx.compose.runtime.collectAsState'
+        reason: 'It keeps collecting in the background. Use collectAsStateWithLifecycle.'

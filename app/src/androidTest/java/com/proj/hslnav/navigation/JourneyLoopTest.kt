@@ -16,6 +16,7 @@ import androidx.test.espresso.Espresso
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.MainActivity
+import com.proj.hslnav.MainThreadRule
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -43,7 +44,11 @@ class JourneyLoopTest {
         Manifest.permission.ACCESS_FINE_LOCATION,
     )
 
+    // Before the activity, so that opening the app is checked too.
     @get:Rule(order = 2)
+    val mainThreadRule = MainThreadRule()
+
+    @get:Rule(order = 3)
     val composeRule = createAndroidComposeRule<MainActivity>()
 
     @Inject lateinit var journeyRepository: JourneyRepository

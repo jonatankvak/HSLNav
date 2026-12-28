@@ -112,6 +112,7 @@ Dependency direction is `app -> feature -> data -> {network, database, location}
 Existing conventions:
 
 - Injected `@ApplicationScope`, `@IoDispatcher`, and `@DefaultDispatcher` from `:core:common`; no other class creates a process-lived scope or names `Dispatchers.IO` or `Dispatchers.Default`
+- `config/detekt/android-practices.yml` enforces Android team practices with type information. A justified exception gets a `@Suppress` with a comment that explains it, never a baseline entry. What tools cannot check is in `.agents/skills/code-review/references/android-practices.md`
 - Repositories are safe to call from the main thread: they move disk access and progression work to a background thread themselves
 - Immutable `StateFlow` UI state from ViewModels
 - Lifecycle-aware state collection in Compose

@@ -41,6 +41,7 @@ class OngoingJourneyService : Service() {
 
     @Inject lateinit var foregroundState: AppForegroundState
 
+    @Suppress("ForbiddenMethodCall") // JON-74 replaces this with lifecycleScope.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var tracking: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null

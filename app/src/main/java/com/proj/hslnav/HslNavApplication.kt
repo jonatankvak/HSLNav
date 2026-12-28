@@ -29,6 +29,8 @@ class HslNavApplication : Application() {
     lateinit var applicationScope: CoroutineScope
 
     override fun onCreate() {
+        // Before Hilt creates the first singletons in super.onCreate().
+        if (BuildConfig.DEBUG) MainThreadGuard.start()
         super.onCreate()
         installCrashRecorder()
         val startedAt = System.currentTimeMillis()

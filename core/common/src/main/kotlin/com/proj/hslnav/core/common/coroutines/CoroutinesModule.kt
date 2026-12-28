@@ -11,6 +11,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 
 /** The only place that names a dispatcher or creates a scope, so tests can replace all of them. */
+@Suppress("InjectDispatcher", "ForbiddenMethodCall")
 @Module
 @InstallIn(SingletonComponent::class)
 object CoroutinesModule {

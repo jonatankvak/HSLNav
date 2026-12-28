@@ -1,3 +1,5 @@
+@file:Suppress("ForbiddenImport") // JON-74 replaces this with WorkManager.
+
 package com.proj.hslnav.ongoing
 
 import android.annotation.SuppressLint
@@ -33,6 +35,7 @@ class VerifyOngoingJourneyJob : JobService() {
 
     @Inject lateinit var foregroundState: AppForegroundState
 
+    @Suppress("ForbiddenMethodCall") // JON-74 replaces this with WorkManager.
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate)
     private var work: Job? = null
 
