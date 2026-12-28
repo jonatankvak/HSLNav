@@ -7,16 +7,21 @@ import androidx.datastore.preferences.core.emptyPreferences
 import androidx.datastore.preferences.core.intPreferencesKey
 import com.proj.hslnav.core.data.FakeClock
 import java.io.IOException
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.toList
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
+@OptIn(ExperimentalCoroutinesApi::class)
 class DefaultDiagnosticsConsentRepositoryTest {
     private val store = InMemoryStore()
     private var now = 1_000L
@@ -87,6 +92,31 @@ class DefaultDiagnosticsConsentRepositoryTest {
 
         assertEquals(DiagnosticsConsent.Unavailable, open().consent.first())
         assertTrue(open().setGranted(false).isFailure)
+    }
+
+    @Test
+    fun aNoCountsAtOnceEvenWhenItCannotBeSaved() = runTest {
+        val repository = open()
+        repository.setGranted(true).getOrThrow()
+        val granted = repository.consent.first() as DiagnosticsConsent.Granted
+        val seen = mutableListOf<DiagnosticsConsent>()
+        backgroundScope.launch { repository.consent.toList(seen) }
+        runCurrent()
+
+        store.isBroken = true
+        assertTrue(repository.setGranted(false).isFailure)
+        runCurrent()
+        val declined = DiagnosticsConsent.Declined(granted.installId)
+        assertEquals(listOf(granted, declined), seen)
+
+        assertTrue(repository.setGranted(true).isFailure)
+        runCurrent()
+        assertEquals("a yes that was not saved does not count", declined, seen.last())
+
+        store.isBroken = false
+        repository.setGranted(true).getOrThrow()
+        runCurrent()
+        assertTrue(seen.last() is DiagnosticsConsent.Granted)
     }
 
     /** Like the next start of the app: the same file, read again. */

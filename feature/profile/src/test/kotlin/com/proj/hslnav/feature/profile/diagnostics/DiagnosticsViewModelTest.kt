@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -55,21 +56,21 @@ class DiagnosticsViewModelTest {
     }
 
     @Test
-    fun saysWhenTurningOffCouldNotBeSaved() = runTest(dispatcher) {
+    fun turnsOffAtOnceAndSaysWhenItCouldNotBeSaved() = runTest(dispatcher) {
         consents.consent.value = FakeDiagnosticsConsentRepository.SAMPLE_CONSENT
         consents.saveResult = Result.failure(IOException("disk"))
         val viewModel = open()
 
         viewModel.onAnswer(false)
         runCurrent()
-        assertTrue(viewModel.shown().isOn)
-        assertTrue(viewModel.shown().saveFailed)
+        assertFalse(viewModel.shown().isOn)
+        assertEquals(false, viewModel.shown().unsavedAnswer)
 
         consents.saveResult = Result.success(Unit)
         viewModel.onAnswer(false)
         runCurrent()
         assertFalse(viewModel.shown().isOn)
-        assertFalse(viewModel.shown().saveFailed)
+        assertNull(viewModel.shown().unsavedAnswer)
     }
 
     private fun TestScope.open() = DiagnosticsViewModel(consents).also { viewModel ->

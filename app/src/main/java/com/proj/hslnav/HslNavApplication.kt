@@ -8,10 +8,12 @@ import androidx.core.content.getSystemService
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.work.Configuration
 import com.proj.hslnav.core.common.coroutines.ApplicationScope
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.diagnostics.ConsentedDiagnostics
 import dagger.hilt.android.HiltAndroidApp
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.launch
 
@@ -30,12 +32,17 @@ class HslNavApplication :
     @ApplicationScope
     lateinit var applicationScope: CoroutineScope
 
+    @Inject
+    @IoDispatcher
+    lateinit var ioDispatcher: CoroutineDispatcher
+
     override fun onCreate() {
         // Before Hilt creates the first singletons in super.onCreate().
         if (BuildConfig.DEBUG) MainThreadGuard.start()
         super.onCreate()
         applicationScope.launch { diagnostics.followConsent() }
         applicationScope.launch { diagnostics.log(DiagnosticEvent.AppStarted(readLastExitReason())) }
+        applicationScope.launch(ioDispatcher) { deleteOldFieldRecordings() }
     }
 
     private fun readLastExitReason(): String? =

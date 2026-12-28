@@ -11,10 +11,14 @@ import com.proj.hslnav.core.data.DeviceClock
 import java.io.IOException
 import java.util.UUID
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.catch
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 /** EU guidance recommends asking again from time to time, so an old answer does not last forever. */
 internal const val CONSENT_VALID_MILLIS = 365 * 24 * 60 * 60_000L
@@ -30,6 +34,10 @@ internal class DefaultDiagnosticsConsentRepository(
     override val controller: DataController,
     private val clock: DeviceClock,
 ) : DiagnosticsConsentRepository {
+    /** A no counts at once, also while the saved answer is still a yes because the disk failed. */
+    private val isWithdrawn = MutableStateFlow(false)
+    private val answering = Mutex()
+
     override val consent: Flow<DiagnosticsConsent> =
         if (controller.isKnown) {
             store.data
@@ -37,12 +45,24 @@ internal class DefaultDiagnosticsConsentRepository(
                 .catch { failure ->
                     if (failure is IOException) emit(DiagnosticsConsent.Unavailable) else throw failure
                 }
+                .combine(isWithdrawn) { saved, isWithdrawn ->
+                    if (isWithdrawn && saved is DiagnosticsConsent.Granted) {
+                        DiagnosticsConsent.Declined(saved.installId)
+                    } else {
+                        saved
+                    }
+                }
                 .distinctUntilChanged()
         } else {
             flowOf(DiagnosticsConsent.Unavailable)
         }
 
-    override suspend fun setGranted(isGranted: Boolean): Result<Unit> = try {
+    override suspend fun setGranted(isGranted: Boolean): Result<Unit> = answering.withLock {
+        if (!isGranted) isWithdrawn.value = true
+        save(isGranted).onSuccess { if (isGranted) isWithdrawn.value = false }
+    }
+
+    private suspend fun save(isGranted: Boolean): Result<Unit> = try {
         store.edit { saved ->
             saved[IS_GRANTED] = isGranted
             saved[ANSWERED_AT] = clock.nowMillis()

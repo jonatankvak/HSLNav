@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
@@ -18,6 +20,7 @@ import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -236,6 +239,25 @@ class DefaultModeStopCatalogRepositoryTest {
     }
 
     @Test
+    fun bundledStopsInsteadOfCurrentOnesAreLogged() = runTest {
+        val diagnostics = FakeDiagnostics()
+        val repository = createRepository(
+            remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(UnknownHostException())),
+            apiCache = InMemoryModeStopCatalogApiCache(),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 5_000L },
+            diagnostics = diagnostics,
+        )
+
+        repository.getModeStopCatalog(TrackedMode.FERRY).getOrThrow()
+
+        assertEquals(
+            listOf(DiagnosticEvent.TransitDataProblem("mode_stop_catalog", "fallback_bundled", "transport_no_dns")),
+            diagnostics.events,
+        )
+    }
+
+    @Test
     fun failedForceRefreshFallsBackToExistingCacheWithoutClearingIt() = runTest {
         val cache = InMemoryModeStopCatalogApiCache()
         cache.replaceModeStopCatalog(
@@ -366,12 +388,13 @@ private fun createRepository(
     apiCache: ModeStopCatalogApiCache,
     bundledAssetSource: BundledModeStopCatalogAssetSource,
     clock: DeviceClock,
+    diagnostics: Diagnostics = FakeDiagnostics(),
 ) = DefaultModeStopCatalogRepository(
     remoteSource,
     apiCache,
     bundledAssetSource,
     clock,
-    FakeDiagnostics(),
+    diagnostics,
 )
 
 private class FailingModeStopCatalogRemoteSource(

@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
@@ -16,6 +18,7 @@ import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitItem
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -218,6 +221,38 @@ class DefaultNearbyTransitRepositoryTest {
         failure = NetworkFailure.Http(statusCode = 503, retryAfterSeconds = null, cause = IllegalStateException())
         val fromServerError = repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
         assertEquals("HSL:stale-ok", fromServerError.items.single().location.id)
+    }
+
+    @Test
+    fun whatThePlayerGetsInsteadOfCurrentStopsIsLoggedWithoutThePlace() = runTest {
+        var now = 1_000_000L
+        var failure: Throwable? = null
+        val diagnostics = FakeDiagnostics()
+        val repository = createRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
+                failure?.let { throw it }
+                sampleNetworkResponse("HSL:cached")
+            },
+            apiCache = InMemoryNearbyTransitApiCache(),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { now },
+            diagnostics = diagnostics,
+        )
+        repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
+        assertTrue("current stops are no problem", diagnostics.events.isEmpty())
+
+        now += NEARBY_FRESH_TTL_MILLIS + 60_000L
+        failure = NetworkFailure.Transport(SocketTimeoutException())
+        repository.getNearbyTransit(60.3168, 24.9686, 800)
+        repository.getNearbyTransit(60.1699, 24.9384, 800)
+        repository.getNearbyTransit(60.4, 25.1, 800)
+
+        assertEquals(
+            listOf("fallback_stale_cache", "fallback_bundled", "failed").map {
+                DiagnosticEvent.TransitDataProblem("nearby_transit", outcome = it, cause = "transport_timeout")
+            },
+            diagnostics.events,
+        )
     }
 
     @Test
@@ -515,12 +550,13 @@ private fun createRepository(
     apiCache: NearbyTransitApiCache,
     bundledAssetSource: BundledNearbyTransitAssetSource,
     clock: DeviceClock,
+    diagnostics: Diagnostics = FakeDiagnostics(),
 ) = DefaultNearbyTransitRepository(
     remoteSource,
     apiCache,
     bundledAssetSource,
     clock,
-    FakeDiagnostics(),
+    diagnostics,
 )
 
 private data class RecordedNearbyQuery(

@@ -38,6 +38,9 @@ interface DiagnosticsConsentRepository {
 
     val consent: Flow<DiagnosticsConsent>
 
-    /** Saves the player's answer. When this fails, nothing is sent and the player is asked again. */
+    /**
+     * Saves the player's answer. A yes counts only once it is saved. A no counts at once, but when it
+     * could not be saved, an earlier yes counts again after the next start of the app.
+     */
     suspend fun setGranted(isGranted: Boolean): Result<Unit>
 }

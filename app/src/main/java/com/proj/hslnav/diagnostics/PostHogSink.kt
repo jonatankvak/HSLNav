@@ -50,6 +50,7 @@ internal class PostHogSink @Inject constructor(@param:ApplicationContext private
             isStarted = false
         }
         directory.deleteRecursively()
+        // The closing SDK can still write a time into these once more. The next start deletes that too.
         SDK_PREFERENCES.forEach(context::deleteSharedPreferences)
     }
 

@@ -182,11 +182,13 @@ internal suspend fun OngoingJourneySession.saveSteps(
     saver.flush(log.id)
     monitor.update(awaited, clock.nowMillis())
     saver.saveOfflinePeriods(log)
-    val nowOffline = log.isOffline && !monitor.isConnected
-    if (state.value.journeyOrNull?.isOffline != nowOffline) {
-        diagnostics.log(DiagnosticEvent.JourneyConnection(log.id, isOffline = nowOffline))
-    }
-    update { it.copy(isOffline = nowOffline) }
+    showConnection(log.isOffline && !monitor.isConnected, diagnostics)
+}
+
+/** Also logs it, but only when it changed. */
+internal fun OngoingJourneySession.Editor.showConnection(isOffline: Boolean, diagnostics: Diagnostics) = update {
+    if (it.isOffline != isOffline) diagnostics.log(DiagnosticEvent.JourneyConnection(it.id, isOffline))
+    it.copy(isOffline = isOffline)
 }
 
 private fun LocationState.toStatus(): PlayerLocationStatus = when (this) {

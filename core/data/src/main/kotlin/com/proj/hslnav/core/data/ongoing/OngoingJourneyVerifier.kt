@@ -87,7 +87,12 @@ internal class OngoingJourneyVerifier @Inject constructor(
         val matches = match()
         if (matches == null) {
             // Matching fails for this log every time, and it must not block the next journey forever.
-            if (isHoldOver()) session.edit { end(OngoingJourneyOutcome(null, emptyList())) }
+            if (isHoldOver()) {
+                session.edit { log ->
+                    end(OngoingJourneyOutcome(null, emptyList()))
+                    diagnostics.log(DiagnosticEvent.JourneyEnded(log.id, rideCount = 0, stopCount = 0, emptyList()))
+                }
+            }
             return
         }
         session.edit { publish(matches) }
@@ -168,7 +173,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
             if (log.isOffline) {
                 monitor.update(wanted, clock.nowMillis())
                 saver.saveOfflinePeriods(log)
-                update { it.copy(isOffline = log.isOffline && !monitor.isConnected) }
+                showConnection(log.isOffline && !monitor.isConnected, diagnostics)
             }
         }
         coroutineContext.cancelChildren()

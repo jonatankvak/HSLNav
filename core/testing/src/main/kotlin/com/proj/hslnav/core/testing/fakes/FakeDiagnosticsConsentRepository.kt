@@ -14,8 +14,11 @@ class FakeDiagnosticsConsentRepository(
     var saveResult: Result<Unit> = Result.success(Unit)
 
     override suspend fun setGranted(isGranted: Boolean): Result<Unit> {
+        val declined = DiagnosticsConsent.Declined(SAMPLE_CONSENT.installId)
         if (saveResult.isSuccess) {
-            consent.value = if (isGranted) SAMPLE_CONSENT else DiagnosticsConsent.Declined(SAMPLE_CONSENT.installId)
+            consent.value = if (isGranted) SAMPLE_CONSENT else declined
+        } else if (!isGranted && consent.value is DiagnosticsConsent.Granted) {
+            consent.value = declined
         }
         return saveResult
     }

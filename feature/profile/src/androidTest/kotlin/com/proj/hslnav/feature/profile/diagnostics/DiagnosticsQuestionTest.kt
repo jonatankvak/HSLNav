@@ -73,6 +73,26 @@ class DiagnosticsQuestionTest {
 
     @Test
     fun profileTurnsItOffWithOneTap() {
+        openProfile()
+        composeRule.onNode(isToggleable() and hasText("Send reports")).assertIsOn().performClick().assertIsOff()
+        composeRule.onNodeWithText(FakeDiagnosticsConsentRepository.SAMPLE_CONSENT.installId, substring = true)
+            .assertExists()
+    }
+
+    @Test
+    fun aNoThatCouldNotBeSavedCanBeTriedAgain() {
+        consents.saveResult = Result.failure(IOException("disk"))
+        openProfile()
+        composeRule.onNode(isToggleable()).performClick().assertIsOff()
+        composeRule.onNodeWithText("could not be saved", substring = true).assertIsDisplayed()
+
+        consents.saveResult = Result.success(Unit)
+        composeRule.onNodeWithText("Try again").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("could not be saved", substring = true).assertDoesNotExist()
+        composeRule.onNode(isToggleable()).assertIsOff()
+    }
+
+    private fun openProfile() {
         consents.consent.value = FakeDiagnosticsConsentRepository.SAMPLE_CONSENT
         val viewModel = DiagnosticsViewModel(consents)
         composeRule.setContent {
@@ -81,9 +101,6 @@ class DiagnosticsQuestionTest {
                 (state as? DiagnosticsUiState.Shown)?.let { DiagnosticsSection(it, viewModel::onAnswer) }
             }
         }
-        composeRule.onNode(isToggleable() and hasText("Send reports")).assertIsOn().performClick().assertIsOff()
-        composeRule.onNodeWithText(FakeDiagnosticsConsentRepository.SAMPLE_CONSENT.installId, substring = true)
-            .assertExists()
     }
 
     private fun openApp() {

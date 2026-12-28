@@ -22,6 +22,7 @@ import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import com.proj.hslnav.core.designsystem.HslNavDimens
+import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 
 /** Changing the choice takes one tap, just like giving it. */
@@ -45,14 +46,7 @@ internal fun DiagnosticsSection(
         HorizontalDivider(thickness = HslNavDimens.Hairline, color = colors.hairline)
         DiagnosticsSwitch(isOn = state.isOn, onAnswer = onAnswer)
         HorizontalDivider(thickness = HslNavDimens.Hairline, color = colors.hairline)
-        if (state.saveFailed) {
-            Text(
-                text = "Your choice could not be saved. Please try again.",
-                style = MaterialTheme.typography.bodySmall,
-                color = colors.liveOnSoft,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
+        state.unsavedAnswer?.let { answer -> UnsavedAnswer(answer, onRetry = { onAnswer(answer) }) }
         DiagnosticsSummary(state.controller)
         state.installId?.let { id ->
             SelectionContainer {
@@ -63,6 +57,24 @@ internal fun DiagnosticsSection(
                 )
             }
         }
+    }
+}
+
+/** Has its own button, because after a failed no the switch is already off. */
+@Composable
+private fun UnsavedAnswer(answer: Boolean, onRetry: () -> Unit, modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12)) {
+        Text(
+            text = if (answer) {
+                "Your choice could not be saved, so reports stay off."
+            } else {
+                "Reports are off, but this could not be saved. They can turn on again when the app restarts."
+            },
+            style = MaterialTheme.typography.bodySmall,
+            color = HslNavTheme.colors.liveOnSoft,
+            modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
+        )
+        HslNavSecondaryButton(text = "Try again", onClick = onRetry, modifier = Modifier.fillMaxWidth())
     }
 }
 

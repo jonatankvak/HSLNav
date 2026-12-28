@@ -57,4 +57,32 @@ class JourneyDiagnosticsTest {
         assertEquals(listOf(true, false), connection.map { it.isOffline }.takeLast(2))
         assertEquals(listOf(true, false), connection.map { it.isProblem }.takeLast(2))
     }
+
+    @Test
+    fun gettingTheConnectionBackAfterTheJourneyIsLogged() = runTest {
+        val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
+        world.start()
+        world.goTo(tram.leaves(2) + 10)
+        world.isOnline = false
+        world.goTo(tram.arrivesAt(4) + 30)
+        world.finish()
+        world.goTo(tram.arrivesAt(4) + 120)
+        world.isOnline = true
+        world.runAgain()
+        world.goTo(tram.arrivesAt(4) + 180)
+
+        val afterFinish = world.diagnostics.events.dropWhile { it !is DiagnosticEvent.JourneyFinished }
+        assertEquals(
+            listOf(false),
+            afterFinish.filterIsInstance<DiagnosticEvent.JourneyConnection>().map { it.isOffline },
+        )
+        assertTrue(afterFinish.last() is DiagnosticEvent.JourneyEnded)
+    }
+
+    @Test
+    fun lookingForTheFirstLocationIsNotAProblem() {
+        val locating = DiagnosticEvent.LocationQuality("id", PlayerLocationStatus.LOCATING.name, accuracy = null)
+        assertFalse(locating.isProblem)
+        assertTrue(locating.copy(status = PlayerLocationStatus.TURNED_OFF.name).isProblem)
+    }
 }

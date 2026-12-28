@@ -43,7 +43,9 @@ sealed interface DiagnosticEvent {
         override val name get() = "location_quality"
         override val attributes
             get() = attributesOf("journey_id" to journeyId, "status" to status, "accuracy" to accuracy)
-        override val isProblem get() = accuracy == null
+
+        /** Every journey starts with looking for the first location. */
+        override val isProblem get() = accuracy == null && status != "LOCATING"
     }
 
     /**
