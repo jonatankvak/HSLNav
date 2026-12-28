@@ -114,8 +114,8 @@ internal class OngoingJourneyVerifier @Inject constructor(
 
     private suspend fun acceptRides(matches: RideMatches) = session.edit { log ->
         if (session.phase == OngoingJourneyPhase.ENDED) return@edit
-        val rides = matches.rides.withAnswers(log.answers)
-        val questions = rides.filter { it.status == RideStatus.VERIFIED }.questions()
+        val answered = matches.withAnswers(log.answers)
+        val questions = answered.rides.filter { it.status == RideStatus.VERIFIED }.questions()
         if (questions.isNotEmpty() && !isHoldOver(log)) {
             update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = questions) }
             fieldRecorder.record(
@@ -130,14 +130,16 @@ internal class OngoingJourneyVerifier @Inject constructor(
             )
             return@edit
         }
-        val journey = log.toAcceptedJourney(rides, clock.nowMillis())
+        val settled = answered.withoutQuestions()
+        val journey = log.toAcceptedJourney(settled.rides, clock.nowMillis())
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = journey == null ||
             journeys.getJourneyById(journey.id) != null ||
             journeys.saveAcceptedJourney(journey).isSuccess
-        val unconfirmed = rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
+        val rejected = settled.rejected +
+            settled.rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
         if (isSaved) {
-            end(OngoingJourneyOutcome(journey?.id, matches.rejected + unconfirmed))
+            end(OngoingJourneyOutcome(journey?.id, rejected))
             fieldRecorder.record(
                 FieldRecordingEvent.OngoingEvent(
                     ts = clock.nowMillis(),
@@ -147,7 +149,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
                     detail = if (journey != null) {
                         "acceptedId=${journey.id},stops=${journey.visitedStops.size},rides=${journey.rides.size}"
                     } else {
-                        "rejected=${(matches.rejected + unconfirmed).size}"
+                        "rejected=${rejected.size}"
                     },
                 ),
                 flushImmediately = true,

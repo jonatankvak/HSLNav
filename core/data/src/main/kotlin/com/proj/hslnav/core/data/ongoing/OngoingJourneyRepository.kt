@@ -16,7 +16,7 @@ interface OngoingJourneyRepository {
     /** Ends tracking. The **Rides** are verified next. */
     suspend fun finish()
 
-    /** @param vehicleId null for "Not sure", which keeps only the **Stops** all options share. */
+    /** @param vehicleId null for "Not sure", which keeps only what all options share. */
     suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?)
 
     /** Deletes the **Ongoing Journey** once the player has seen how it ended. */

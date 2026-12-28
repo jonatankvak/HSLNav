@@ -77,12 +77,13 @@ internal class OngoingJourneySession @Inject constructor(
         }
 
         fun publish(matches: RideMatches) {
-            val rides = matches.rides.withAnswers(current.answers)
+            val answered = matches.withAnswers(current.answers)
+            val rides = answered.rides
             val vehicle = rides.lastOrNull { it.status == RideStatus.ONGOING }?.options?.first()?.vehicle
             update {
                 it.copy(
                     rides = rides,
-                    rejected = matches.rejected,
+                    rejected = answered.rejected,
                     currentVehicle = vehicle?.let { onBoard -> current.lastSighting(onBoard.id) },
                     questions = rides.questions(),
                     path = current.toPath(rides),

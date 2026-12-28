@@ -4,6 +4,7 @@ import android.database.SQLException
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
+import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.LiveVehicleId
 import java.util.UUID
 import javax.inject.Inject
@@ -66,7 +67,15 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
                 ),
                 flushImmediately = true,
             )
-            update { it.copy(questions = it.questions - question, rides = it.rides.withAnswers(log.answers)) }
+            update { journey ->
+                val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
+                    .withAnswers(log.answers)
+                journey.copy(
+                    questions = journey.questions - question,
+                    rides = answered.rides,
+                    rejected = answered.rejected,
+                )
+            }
             val isLast = session.phase == OngoingJourneyPhase.ASKING &&
                 state.value.journeyOrNull?.questions.isNullOrEmpty()
             // If accepting fails now, it is tried again like any other unverified journey.

@@ -112,7 +112,7 @@ private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy 
  * stops shared by all candidate vehicles so ambiguous stops never light up prematurely.
  */
 fun OngoingJourney.passedStops(): List<VehicleTripStop> {
-    val seenCanonicalIds = hashSetOf<String>()
+    val seenIds = hashSetOf<String>()
     val result = mutableListOf<VehicleTripStop>()
     rides.forEach { ride ->
         val confirmedStops = if (ride.isUndecided) {
@@ -122,8 +122,7 @@ fun OngoingJourney.passedStops(): List<VehicleTripStop> {
         }
         confirmedStops.forEach { rideStop ->
             val stop = rideStop.stop
-            val canonicalId = stop.parentStation?.id ?: stop.location.id
-            if (seenCanonicalIds.add(canonicalId)) {
+            if (seenIds.add(stop.transitLocationId)) {
                 result += stop
             }
         }
@@ -159,6 +158,7 @@ fun RejectedRide.explanationText(): String {
         RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED -> "Offline stretch could not be confirmed"
         RideRejectionReason.TRIP_UNKNOWN -> "HSL timetable did not list this trip's stops"
         RideRejectionReason.FAKE_LOCATION -> "Mock location was ignored"
+        RideRejectionReason.NOTHING_SHARED -> "Could not tell which vehicle, and they shared no stops"
     }
     val vehicleLabel = vehicle?.let { formatVehicleLabel(it.mode, it.routeName) }
     return if (vehicleLabel != null) "$vehicleLabel · $reasonText" else reasonText

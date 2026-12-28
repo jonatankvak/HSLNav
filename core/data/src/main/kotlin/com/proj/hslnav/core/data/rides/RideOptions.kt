@@ -78,9 +78,10 @@ private fun List<RideCandidate.Accepted>.toMatchedRide(): MatchedRide {
             any { it.status == RideStatus.PENDING } -> RideStatus.PENDING
             else -> RideStatus.VERIFIED
         },
-        // Vehicles that count the same stops need no question. Coupled Metro units always do.
+        // Vehicles that count the same Transit Locations need no question, even from different
+        // platforms. Coupled Metro units always do.
         options = bestFirst
-            .distinctBy { candidate -> candidate.ride.stops.map { it.stop.location.id } }
+            .distinctBy { candidate -> candidate.ride.stops.map { it.stop.transitLocationId } }
             .map { it.ride },
     )
 }

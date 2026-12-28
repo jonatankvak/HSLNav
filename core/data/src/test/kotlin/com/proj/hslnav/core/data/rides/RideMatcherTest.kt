@@ -217,6 +217,27 @@ class RideMatcherTest {
     }
 
     @Test
+    fun twoVehiclesWithTheSameStationsNeedNoQuestionWhenThePlatformsDiffer() {
+        val first = TestVehicle(tram.stops.map { it.copy(id = "${it.id}-1", station = it.id) })
+        val second =
+            TestVehicle(tram.stops.map { it.copy(id = "${it.id}-2", station = it.id) }, route = "5", number = 2)
+
+        val result = match(
+            fixes(0..end, at = first.passenger(1, 5)),
+            first.sightings(0..end) + second.sightings(0..end),
+        )
+
+        val ride = result.singleRide()
+        assertFalse(ride.isUndecided)
+        assertEquals(
+            listOf("S1", "S2", "S3", "S4", "S5"),
+            ride.options.single().stops.map {
+                it.stop.transitLocationId
+            },
+        )
+    }
+
+    @Test
     fun aVehicleThatOnlySharesPartOfTheWayIsNotAChoice() {
         val branching = tram.stops.take(4) + stopsEvery(400, 4, prefix = "N", north = 0.0).mapIndexed { index, stop ->
             stop.copy(spot = Spot(tram.stops[3].spot.east, (index + 1) * 400.0))

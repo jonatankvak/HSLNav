@@ -31,7 +31,10 @@ data class StoredJourneyPathPoint(
     val recordedAtEpochMillis: Long,
 )
 
-/** Vehicle details are null when the player was not sure which vehicle it was. */
+/**
+ * Vehicle details are null when the player was not sure which vehicle it was. Only [mode] can still
+ * be known then.
+ */
 data class StoredJourneyRide(
     val mode: String?,
     val routeId: String?,

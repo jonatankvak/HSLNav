@@ -1,8 +1,11 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
+import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import kotlin.math.abs
 
@@ -34,15 +37,41 @@ private val MatchedRide.startedAtEpochMillis: Long
 
 private fun List<Ride>.vehicleIds(): Set<LiveVehicleId> = mapNotNullTo(linkedSetOf()) { it.vehicle?.id }
 
-/** Leaves only the chosen vehicle, or the shared **Stops**. Drops a ride that has none. */
-internal fun List<MatchedRide>.withAnswers(answers: List<VehicleAnswer>): List<MatchedRide> = mapNotNull { ride ->
+/** Leaves only the chosen vehicle, or for "Not sure" what the vehicles share. */
+internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
     val answer = if (ride.isUndecided) answers.lastOrNull { it.answers(ride) } else null
     when {
         answer == null -> ride
-        answer.chosen == null -> ride.sharedRide()?.let { ride.copy(options = listOf(it)) }
+        answer.chosen == null -> ride.whenNotSure()
         else -> ride.copy(options = ride.options.filter { it.vehicle?.id == answer.chosen }.take(1))
     }
 }
+
+/** Treats **Verified Rides** whose question was never answered as "Not sure". */
+internal fun RideMatches.withoutQuestions(): RideMatches = settle { ride ->
+    if (ride.status == RideStatus.VERIFIED) ride.whenNotSure() else ride
+}
+
+private fun MatchedRide.whenNotSure(): MatchedRide? = sharedRide()?.let { copy(options = listOf(it)) }
+
+/** A ride that [change] leaves nothing of is rejected, so that the player is told why. */
+private fun RideMatches.settle(change: (MatchedRide) -> MatchedRide?): RideMatches {
+    val nothingShared = mutableListOf<RejectedRide>()
+    val settled = rides.mapNotNull { ride ->
+        change(ride).also { if (it == null) nothingShared += ride.asNothingShared() }
+    }
+    return copy(
+        rides = settled,
+        rejected = (rejected + nothingShared).sortedBy(RejectedRide::startedAtEpochMillis),
+    )
+}
+
+private fun MatchedRide.asNothingShared() = RejectedRide(
+    vehicle = null,
+    reason = RideRejectionReason.NOTHING_SHARED,
+    startedAtEpochMillis = startedAtEpochMillis,
+    endedAtEpochMillis = endedAtEpochMillis,
+)
 
 /** What is still unclear. A ride that goes on can still become clear by itself. */
 internal fun List<MatchedRide>.questions(): List<VehicleQuestion> =

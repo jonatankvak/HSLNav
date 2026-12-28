@@ -8,6 +8,7 @@ import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.rides.withPositionsOf
 import com.proj.hslnav.core.model.JourneySource
+import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
@@ -362,6 +363,40 @@ class OngoingJourneyTrackerTest {
         val journey = world.journeys.savedJourneys.single()
         assertEquals(shared, journey.visitedStops.map { it.stopId }.toSet())
         assertNull(journey.rides.single().vehicle)
+        assertEquals("both are trams", TransitMode.TRAM, journey.rides.single().mode)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+    }
+
+    @Test
+    fun notSureTellsWhyARideWithNothingSharedDoesNotCount() = runTest {
+        val world = undecidedWorld(sharesStops = false)
+        world.finish()
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+
+        assertNothingSharedIsTheReason(world)
+        world.killApp()
+        world.openApp()
+        assertNothingSharedIsTheReason(world)
+    }
+
+    @Test
+    fun aQuestionThatIsNeverAnsweredCountsAsNotSure() = runTest {
+        val world = undecidedWorld(sharesStops = false)
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+
+        world.killApp()
+        world.goTo(2 * 24 * 3_600)
+        world.openApp()
+        world.runAgain()
+
+        assertNothingSharedIsTheReason(world)
+    }
+
+    private fun assertNothingSharedIsTheReason(world: OngoingJourneyWorld) {
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), world.journey?.rejected?.map { it.reason })
+        assertEquals(0, world.journeys.savedJourneys.size)
     }
 
     @Test
@@ -481,10 +516,11 @@ class OngoingJourneyTrackerTest {
     }
 
     /** Both trams report the same places, but one of them skips stops. */
-    private suspend fun TestScope.undecidedWorld(): OngoingJourneyWorld {
+    private suspend fun TestScope.undecidedWorld(sharesStops: Boolean = true): OngoingJourneyWorld {
         val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")
         val express = TestVehicle(
-            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4]),
+            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4])
+                .map { if (sharesStops) it else it.copy(id = "other-${it.id}") },
             metersPerSecond = 800.0 / (local.arrivesAt(2) - local.leaves(0)),
             route = "10",
             number = 2,

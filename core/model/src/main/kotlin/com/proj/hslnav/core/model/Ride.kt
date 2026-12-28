@@ -23,10 +23,12 @@ data class RideStop(
  *
  * @property vehicle null when the player was not sure which vehicle it was.
  * @property stops every counted **Stop** in travel order, from **Boarding Stop** to **Exit Stop**.
+ * @property mode also known without a [vehicle] when every vehicle it could have been has the same one.
  */
 data class Ride(
     val vehicle: RideVehicle?,
     val stops: List<RideStop>,
+    val mode: TransitMode? = vehicle?.mode,
 ) {
     init {
         require(stops.isNotEmpty()) { "A ride must have at least one stop." }
@@ -51,7 +53,7 @@ enum class RideStatus {
  * A **Ride** the player took, with every vehicle it could have been on.
  *
  * @property options best match first. There is more than one only when the vehicles would count
- * different **Stops**, so the player has to be asked.
+ * different **Transit Locations**, so the player has to be asked.
  */
 data class MatchedRide(
     val status: RideStatus,
@@ -63,16 +65,19 @@ data class MatchedRide(
 
     val isUndecided: Boolean get() = options.size > 1
 
-    /** The answer "Not sure": only the **Stops** every option shares, or null when there are none. */
+    /**
+     * The answer "Not sure": only the **Transit Locations** every option shares, or null when there
+     * are none. Where the platforms differ, it keeps the one of the best match.
+     */
     fun sharedRide(): Ride? {
         if (!isUndecided) return options.single()
         val sharedIds = options
-            .map { option -> option.stops.mapTo(hashSetOf()) { it.stop.location.id } }
+            .map { option -> option.stops.mapTo(hashSetOf()) { it.stop.transitLocationId } }
             .reduce { shared, ids -> shared.apply { retainAll(ids) } }
         return options.first().stops
-            .filter { it.stop.location.id in sharedIds }
+            .filter { it.stop.transitLocationId in sharedIds }
             .takeIf { it.isNotEmpty() }
-            ?.let { Ride(vehicle = null, stops = it) }
+            ?.let { Ride(vehicle = null, stops = it, mode = options.map(Ride::mode).distinct().singleOrNull()) }
     }
 }
 
@@ -115,4 +120,7 @@ enum class RideRejectionReason {
 
     /** Android marked the locations as fake. */
     FAKE_LOCATION,
+
+    /** It is not known which vehicle it was, and the possible ones share no **Transit Location**. */
+    NOTHING_SHARED,
 }
