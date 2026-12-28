@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
@@ -33,27 +34,13 @@ internal const val NEARBY_STALE_TTL_MILLIS: Long = 24L * 60L * 60L * 1_000L
 internal const val NEARBY_MAX_CACHED_BUCKETS: Int = 25
 
 @Singleton
-class DefaultNearbyTransitRepository internal constructor(
+class DefaultNearbyTransitRepository @Inject internal constructor(
     private val remoteSource: NearbyTransitRemoteSource,
     private val apiCache: NearbyTransitApiCache,
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
-    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val clock: DeviceClock,
     private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : NearbyTransitRepository {
-    @Inject
-    constructor(
-        remoteSource: NearbyTransitRemoteSource,
-        apiCache: NearbyTransitApiCache,
-        bundledAssetSource: BundledNearbyTransitAssetSource,
-        fieldRecorder: FieldRecorder,
-    ) : this(
-        remoteSource = remoteSource,
-        apiCache = apiCache,
-        bundledAssetSource = bundledAssetSource,
-        clockMillis = System::currentTimeMillis,
-        fieldRecorder = fieldRecorder,
-    )
-
     override suspend fun getNearbyTransit(
         latitude: Double,
         longitude: Double,
@@ -65,7 +52,7 @@ class DefaultNearbyTransitRepository internal constructor(
 
         val bucket = snapToNearbyTransitBucket(latitude = latitude, longitude = longitude)
         val cacheKey = bucket.cacheKey(radiusMeters)
-        val now = clockMillis()
+        val now = clock.nowMillis()
         val cachedBucket = readCache(
             cacheKey = cacheKey,
             minFetchedAtEpochMillis = now - NEARBY_STALE_TTL_MILLIS,
@@ -107,7 +94,7 @@ class DefaultNearbyTransitRepository internal constructor(
             },
         )
         if (response.cacheable) {
-            val writeTime = clockMillis()
+            val writeTime = clock.nowMillis()
             writeCache(
                 bucket = domainData.toCachedBucket(key = cacheKey, timestampEpochMillis = writeTime),
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
@@ -189,7 +176,7 @@ class DefaultNearbyTransitRepository internal constructor(
     private fun recordRequest(outcome: String, radiusMeters: Int, itemCount: Int?, cause: String?) {
         fieldRecorder.record(
             FieldRecordingEvent.RequestResult(
-                ts = clockMillis(),
+                ts = clock.nowMillis(),
                 api = "nearby_transit",
                 outcome = outcome,
                 target = "r=${radiusMeters}m",

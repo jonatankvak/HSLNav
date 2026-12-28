@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.journey
 
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.proj.hslnav.core.data.catalog.DefaultModeStopCatalogRepository
 import com.proj.hslnav.core.data.catalog.InMemoryModeStopCatalogApiCache
@@ -42,6 +43,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
             },
             apiCache = catalogCache,
             bundledAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined),
+            clock = DeviceClock(),
         )
         val journeyRepository = DefaultJourneyRepository(durableStore = journeyStore)
         val progressionRepository = DefaultProgressionRepository(

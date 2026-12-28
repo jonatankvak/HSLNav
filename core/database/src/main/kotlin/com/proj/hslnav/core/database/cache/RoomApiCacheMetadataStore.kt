@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.database.cache
 
 import android.database.SQLException
-import com.proj.hslnav.core.database.HslNavDatabaseProvider
 import com.proj.hslnav.core.database.cache.internal.ApiCacheMetadataDao
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -14,12 +13,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class RoomApiCacheMetadataStore internal constructor(
+class RoomApiCacheMetadataStore @Inject internal constructor(
     private val apiCacheMetadataDao: ApiCacheMetadataDao,
 ) : ApiCacheMetadataStore {
-    @Inject
-    constructor(databaseProvider: HslNavDatabaseProvider) : this(databaseProvider.apiCacheMetadataDao())
-
     override fun observeCacheTimestamps(): Flow<ApiCacheTimestamps> {
         val catalogFlow = apiCacheMetadataDao.observeLatestModeStopCatalogUpdatedAt()
             .isolateSqlFailure("mode stop catalog cache")

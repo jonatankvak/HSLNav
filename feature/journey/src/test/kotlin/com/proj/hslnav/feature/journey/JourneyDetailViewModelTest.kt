@@ -113,7 +113,7 @@ class JourneyDetailViewModelTest {
     @Test
     fun anOpenedJourneyDoesNotOutliveAResetOfAllProgress() = runTest {
         val history = FakeProgressionRepository(initialJourneys = listOf(tram))
-        val viewModel = JourneyDetailViewModel({ tram.id }, history, dispatcher)
+        val viewModel = JourneyDetailViewModel(tram.id, history, dispatcher)
         viewModel.uiState.first { it is JourneyDetailUiState.Content }
 
         history.setJourneys(emptyList())
@@ -145,5 +145,5 @@ class JourneyDetailViewModelTest {
     }
 
     private suspend fun ProgressionRepository.open(journeyId: String) =
-        JourneyDetailViewModel({ journeyId }, this, dispatcher).uiState.first { it != JourneyDetailUiState.Loading }
+        JourneyDetailViewModel(journeyId, this, dispatcher).uiState.first { it != JourneyDetailUiState.Loading }
 }

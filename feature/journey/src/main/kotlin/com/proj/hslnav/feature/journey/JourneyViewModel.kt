@@ -3,15 +3,15 @@ package com.proj.hslnav.feature.journey
 import androidx.lifecycle.SavedStateHandle
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import androidx.navigation.toRoute
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.model.SimulatedJourney
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.feature.journey.navigation.JourneyDestination
+import dagger.assisted.Assisted
+import dagger.assisted.AssistedFactory
+import dagger.assisted.AssistedInject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.UUID
-import javax.inject.Inject
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -19,27 +19,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-@HiltViewModel
-class JourneyViewModel internal constructor(
+@HiltViewModel(assistedFactory = JourneyViewModel.Factory::class)
+class JourneyViewModel @AssistedInject constructor(
+    @Assisted simulatedJourneyId: String,
     private val savedStateHandle: SavedStateHandle,
-    simulatedJourneyId: String?,
     simulatedJourneySource: BundledSimulatedJourneyAssetSource,
     private val journeyRepository: JourneyRepository,
 ) : ViewModel() {
-    @Inject
-    constructor(
-        savedStateHandle: SavedStateHandle,
-        simulatedJourneySource: BundledSimulatedJourneyAssetSource,
-        journeyRepository: JourneyRepository,
-    ) : this(
-        savedStateHandle = savedStateHandle,
-        simulatedJourneyId = runCatching {
-            savedStateHandle.toRoute<JourneyDestination>().simulatedJourneyId
-        }.getOrNull(),
-        simulatedJourneySource = simulatedJourneySource,
-        journeyRepository = journeyRepository,
-    )
-
     // Fixed for the whole journey, also after process death, so it can only be saved once.
     private val journeyId: String =
         savedStateHandle[JourneyIdKey] ?: UUID.randomUUID().toString().also { savedStateHandle[JourneyIdKey] = it }
@@ -58,7 +44,7 @@ class JourneyViewModel internal constructor(
     }
 
     private suspend fun loadUiState(
-        simulatedJourneyId: String?,
+        simulatedJourneyId: String,
         simulatedJourneySource: BundledSimulatedJourneyAssetSource,
     ): JourneyUiState {
         val matchedJourney = simulatedJourneyId?.let { id ->
@@ -128,6 +114,11 @@ class JourneyViewModel internal constructor(
                 )
             }
         }
+    }
+
+    @AssistedFactory
+    interface Factory {
+        fun create(simulatedJourneyId: String): JourneyViewModel
     }
 
     private companion object {

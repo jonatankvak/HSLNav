@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.database.cache
 
-import com.proj.hslnav.core.database.HslNavDatabaseProvider
 import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheDao
 import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheEntity
 import com.proj.hslnav.core.database.internal.decodeModesCsv
@@ -11,12 +10,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class RoomModeStopCatalogApiCache internal constructor(
+class RoomModeStopCatalogApiCache @Inject internal constructor(
     private val modeStopCatalogCacheDao: ModeStopCatalogCacheDao,
 ) : ModeStopCatalogApiCache {
-    @Inject
-    constructor(databaseProvider: HslNavDatabaseProvider) : this(databaseProvider.modeStopCatalogCacheDao())
-
     override fun observeModeStopCatalogLocations(): Flow<Map<String, List<CachedModeStopCatalogLocation>>> =
         modeStopCatalogCacheDao.observeAllCatalogLocations().map { entities ->
             entities

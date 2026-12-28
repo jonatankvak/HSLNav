@@ -240,7 +240,7 @@ class JourneyViewModelTest {
 
     private fun TestScope.createViewModel(
         handle: SavedStateHandle = savedStateHandle,
-        simulatedJourneyId: String? = metroJourney.id,
+        simulatedJourneyId: String = metroJourney.id,
     ): JourneyViewModel {
         val viewModel = JourneyViewModel(
             savedStateHandle = handle,

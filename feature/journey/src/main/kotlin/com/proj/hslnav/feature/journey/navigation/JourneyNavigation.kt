@@ -3,6 +3,7 @@ package com.proj.hslnav.feature.journey.navigation
 import androidx.navigation.NavController
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.compose.composable
+import androidx.navigation.toRoute
 import com.proj.hslnav.feature.journey.JourneyDetailRoute
 import com.proj.hslnav.feature.journey.JourneyHistoryRoute
 import com.proj.hslnav.feature.journey.JourneyRevealRoute
@@ -66,8 +67,11 @@ fun NavGraphBuilder.journeyDestinations(
     navController: NavController,
     onBackToMap: () -> Unit,
 ) {
-    composable<JourneyDetailDestination> {
-        JourneyDetailRoute(onClose = { navController.popBackStack<JourneyDetailDestination>(inclusive = true) })
+    composable<JourneyDetailDestination> { entry ->
+        JourneyDetailRoute(
+            journeyId = entry.toRoute<JourneyDetailDestination>().journeyId,
+            onClose = { navController.popBackStack<JourneyDetailDestination>(inclusive = true) },
+        )
     }
     composable<StartJourneyDestination> {
         StartJourneyRoute(
@@ -77,8 +81,9 @@ fun NavGraphBuilder.journeyDestinations(
             },
         )
     }
-    composable<JourneyDestination> {
+    composable<JourneyDestination> { entry ->
         JourneyRoute(
+            simulatedJourneyId = entry.toRoute<JourneyDestination>().simulatedJourneyId,
             onDiscard = { navController.popBackStack<StartJourneyDestination>(inclusive = false) },
             onShowReveal = { journeyId ->
                 navController.navigate(JourneyRevealDestination(journeyId)) {
@@ -88,7 +93,12 @@ fun NavGraphBuilder.journeyDestinations(
             },
         )
     }
-    composable<JourneyRevealDestination> {
-        JourneyRevealRoute(onBackToMap = onBackToMap)
+    composable<JourneyRevealDestination> { entry ->
+        val destination = entry.toRoute<JourneyRevealDestination>()
+        JourneyRevealRoute(
+            journeyId = destination.journeyId,
+            droppedRideNotes = destination.droppedRideNotes,
+            onBackToMap = onBackToMap,
+        )
     }
 }

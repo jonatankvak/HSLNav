@@ -1,9 +1,9 @@
 package com.proj.hslnav.core.data.ongoing
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.LiveVehicleId
 import java.util.UUID
 import javax.inject.Inject
@@ -12,15 +12,9 @@ import kotlinx.coroutines.flow.StateFlow
 internal class DefaultOngoingJourneyRepository @Inject constructor(
     private val session: OngoingJourneySession,
     private val verifier: OngoingJourneyVerifier,
-    private val clock: OngoingJourneyClock,
+    private val clock: DeviceClock,
     private val fieldRecorder: FieldRecorder,
 ) : OngoingJourneyRepository {
-    internal constructor(
-        session: OngoingJourneySession,
-        verifier: OngoingJourneyVerifier,
-        clock: OngoingJourneyClock,
-    ) : this(session, verifier, clock, NoOpFieldRecorder)
-
     override val state: StateFlow<OngoingJourneyState> = session.state
 
     override suspend fun start(): Result<Unit> = try {

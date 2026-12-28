@@ -51,10 +51,12 @@ import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 
 @Composable
 internal fun JourneyRoute(
+    simulatedJourneyId: String,
     onDiscard: () -> Unit,
     onShowReveal: (String) -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: JourneyViewModel = hiltViewModel(),
+    viewModel: JourneyViewModel =
+        hiltViewModel<JourneyViewModel, JourneyViewModel.Factory> { it.create(simulatedJourneyId) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val currentOnShowReveal by rememberUpdatedState(onShowReveal)

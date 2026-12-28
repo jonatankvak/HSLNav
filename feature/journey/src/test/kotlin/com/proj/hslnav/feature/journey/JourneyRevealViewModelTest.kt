@@ -31,7 +31,8 @@ class JourneyRevealViewModelTest {
     fun showsTheRewardsOfTheSavedJourney() = runTest {
         val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
         val viewModel = JourneyRevealViewModel(
-            journeyIdProvider = { journey.id },
+            journeyId = journey.id,
+            droppedRideNotes = emptyList(),
             journeyRepository = FakeJourneyRepository(listOf(journey)),
             progressionRepository = progressionRepository,
             computation = dispatcher,
@@ -48,8 +49,8 @@ class JourneyRevealViewModelTest {
         val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
         val notes = listOf("Bus 550 · Offline stretch could not be confirmed")
         val viewModel = JourneyRevealViewModel(
-            journeyIdProvider = { journey.id },
-            droppedRideNotesProvider = { notes },
+            journeyId = journey.id,
+            droppedRideNotes = notes,
             journeyRepository = FakeJourneyRepository(listOf(journey)),
             progressionRepository = progressionRepository,
             computation = dispatcher,
@@ -68,21 +69,10 @@ class JourneyRevealViewModelTest {
     @Test
     fun showsAnErrorWhenTheJourneyIsNotStored() = runTest {
         val viewModel = JourneyRevealViewModel(
-            journeyIdProvider = { journey.id },
+            journeyId = journey.id,
+            droppedRideNotes = emptyList(),
             journeyRepository = FakeJourneyRepository(),
             progressionRepository = FakeProgressionRepository(),
-            computation = dispatcher,
-        )
-
-        assertEquals(JourneyRevealUiState.Error, viewModel.loadedState())
-    }
-
-    @Test
-    fun showsAnErrorWhenJourneyIdArgumentIsMissing() = runTest {
-        val viewModel = JourneyRevealViewModel(
-            journeyIdProvider = { error("Missing journeyId argument") },
-            journeyRepository = FakeJourneyRepository(listOf(journey)),
-            progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey)),
             computation = dispatcher,
         )
 
