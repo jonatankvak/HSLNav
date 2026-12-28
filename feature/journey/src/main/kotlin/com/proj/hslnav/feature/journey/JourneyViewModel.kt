@@ -47,9 +47,7 @@ class JourneyViewModel @AssistedInject constructor(
         simulatedJourneyId: String,
         simulatedJourneySource: BundledSimulatedJourneyAssetSource,
     ): JourneyUiState {
-        val matchedJourney = simulatedJourneyId?.let { id ->
-            simulatedJourneySource.getSimulatedJourneys().firstOrNull { it.id == id }
-        }
+        val matchedJourney = simulatedJourneySource.getSimulatedJourneys().firstOrNull { it.id == simulatedJourneyId }
         if (matchedJourney == null) {
             return JourneyUiState(
                 simulatedJourney = NoSimulatedJourney,

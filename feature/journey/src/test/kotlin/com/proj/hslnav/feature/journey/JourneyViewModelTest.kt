@@ -32,7 +32,7 @@ class JourneyViewModelTest {
     private val metroJourney = simulatedJourneys.first()
     private val metroStopIds = metroJourney.stops.map { it.location.id }
     private val journeyRepository = FakeJourneyRepository()
-    private val savedStateHandle = SavedStateHandle(mapOf("simulatedJourneyId" to metroJourney.id))
+    private val savedStateHandle = SavedStateHandle()
 
     @Before
     fun setUp() = Dispatchers.setMain(StandardTestDispatcher())

@@ -97,7 +97,7 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
     or territory threshold is `0`).
   - Off-by-one checks on TTL boundaries (`<` vs `<=`), LRU caps, distance
     radii, and polygon/coordinate bounds.
-  - Time math: use injectable `clockMillis` / monotonic time appropriately;
+  - Time math: use injectable clock (`DeviceClock` in `:core:data`) / monotonic time appropriately;
     watch for wall-clock jumps or negative elapsed durations.
   - Multi-mode stops & Station Grouping: verify deduplication preserves
     deterministic ordering, merged modes, and nearest distance.

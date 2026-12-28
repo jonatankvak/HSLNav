@@ -8,7 +8,7 @@ Owns Apollo, Digitransit GraphQL operations, HSL's live vehicle feed, generated 
 - `catalog/`: Mode stop catalog remote source (`ModeStopCatalogRemoteSource`, `ApolloModeStopCatalogRemoteSource`) and catalog DTOs (`NetworkModeStopCatalog`).
 - `vehicles/`: Live vehicle feed (`LiveVehicleRemoteSource`, `MqttLiveVehicleRemoteSource`) and the lookup of the trip a vehicle is running (`VehicleTripRemoteSource`, `ApolloVehicleTripRemoteSource`).
 - Root (`com.proj.hslnav.core.network`): Shared transport failures (`NetworkFailure`, `NetworkFailureMapping`) and shared location DTOs (`NetworkTransitLocation`).
-- `di/`: Hilt bindings (`NetworkBindings`), `ApolloClient` provider (`NetworkModule`), and `@DigitransitApiKey`.
+- `di/`: Hilt bindings (`NetworkBindings`), `ApolloClient` and live vehicle feed providers (`NetworkModule`), and `@DigitransitApiKey`.
 
 ## Live vehicle feed
 

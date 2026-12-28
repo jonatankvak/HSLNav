@@ -95,7 +95,7 @@ Check whether the changed code has focused tests covering the relevant flows:
 ### 2. Test Quality Checks
 - **Behavior over implementation**: Tests assert observable outputs/states
   rather than brittle internal call counts or private helpers.
-- **Determinism**: Uses injectable `clockMillis`, `TestDispatcher` / `runTest`,
+- **Determinism**: Uses an injectable clock, `TestDispatcher` / `runTest`,
   and fake stores/sources rather than `Thread.sleep`, real wall-clock waits, or
   live network calls.
 - **No weakened assertions**: Flag tests modified merely to pass (deleted
