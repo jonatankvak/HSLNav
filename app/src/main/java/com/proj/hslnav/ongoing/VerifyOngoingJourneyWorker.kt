@@ -22,9 +22,14 @@ class VerifyOngoingJourneyWorker @AssistedInject constructor(
     private val foregroundState: AppForegroundState,
 ) : CoroutineWorker(context, params) {
     override suspend fun doWork(): Result {
+        tracker.load()
+        // Otherwise work that is left over would show the same result again.
+        if (!isVerifying()) return Result.success()
         tracker.verify()
-        val journey = repository.state.value.journeyOrNull
-        notifications.syncAlerts(journey, foregroundState.isInForeground)
-        return if (journey?.phase == OngoingJourneyPhase.VERIFYING) Result.retry() else Result.success()
+        notifications.syncAlerts(repository.state.value.journeyOrNull, foregroundState.isInForeground)
+        return if (isVerifying()) Result.retry() else Result.success()
     }
+
+    private fun isVerifying(): Boolean =
+        repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.VERIFYING
 }

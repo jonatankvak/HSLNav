@@ -18,8 +18,6 @@ class OngoingJourneyActions @Inject constructor(
     suspend fun finish() {
         repository.finish()
         showResult()
-        // Does nothing while the service runs, because Android keeps the notification of the service.
-        notifications.clearOngoing()
     }
 
     /** @param vehicleId null for "Not sure". */

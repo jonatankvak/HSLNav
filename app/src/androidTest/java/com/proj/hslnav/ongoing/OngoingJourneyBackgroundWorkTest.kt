@@ -1,9 +1,14 @@
 package com.proj.hslnav.ongoing
 
+import android.Manifest
+import android.app.NotificationManager
 import android.content.Context
+import android.os.Build
+import androidx.core.content.getSystemService
 import androidx.hilt.work.HiltWorkerFactory
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import androidx.test.rule.GrantPermissionRule
 import androidx.work.Configuration
 import androidx.work.ListenableWorker
 import androidx.work.NetworkType
@@ -33,6 +38,8 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Rule
@@ -40,13 +47,22 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private const val JOURNEY_ID = "background-work-test"
+private const val NOTIFICATION_DELAY_MILLIS = 500L
 
 /** What finishes an **Ongoing Journey** without the app's screens or its service. */
 @HiltAndroidTest
 @RunWith(AndroidJUnit4::class)
 class OngoingJourneyBackgroundWorkTest {
-    @get:Rule
+    @get:Rule(order = 0)
     val hiltRule = HiltAndroidRule(this)
+
+    @get:Rule(order = 1)
+    val notificationPermissionRule: GrantPermissionRule =
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            GrantPermissionRule.grant(Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            GrantPermissionRule.grant()
+        }
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
 
@@ -60,8 +76,16 @@ class OngoingJourneyBackgroundWorkTest {
 
     @Inject lateinit var foregroundState: AppForegroundState
 
+    @Inject lateinit var verificationWork: JourneyVerificationWork
+
     @Inject lateinit var store: OngoingJourneyStore
 
+    private val verifying = OngoingJourney(
+        id = JOURNEY_ID,
+        startedAtEpochMillis = 0L,
+        finishedAtEpochMillis = System.currentTimeMillis(),
+        phase = OngoingJourneyPhase.VERIFYING,
+    )
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var testDriver: TestDriver
 
@@ -97,7 +121,7 @@ class OngoingJourneyBackgroundWorkTest {
     }
 
     @Test
-    fun withoutInternetTheJourneyEndsWhenTheHoldIsOver() = runBlocking<Unit> {
+    fun theLastAttemptNeedsNoInternet() = runBlocking<Unit> {
         actions.finish()
 
         val lastAttempt = work(JourneyVerificationWork.LAST_ATTEMPT)
@@ -110,9 +134,36 @@ class OngoingJourneyBackgroundWorkTest {
     }
 
     @Test
-    fun workerTriesAgainWhileTheJourneyStillHasToBeVerified() = runTest {
-        val verifying = OngoingJourney(JOURNEY_ID, 0L, 1L, OngoingJourneyPhase.VERIFYING)
+    fun openingTheAppAgainKeepsTheWaitingWork_andAJourneyThatIsOverCancelsIt() {
+        verificationWork.sync(verifying)
+        val online = work(JourneyVerificationWork.ONLINE)
+        val lastAttempt = work(JourneyVerificationWork.LAST_ATTEMPT)
 
+        verificationWork.sync(verifying)
+        assertEquals(online.id, work(JourneyVerificationWork.ONLINE).id)
+        assertNotEquals(lastAttempt.id, work(JourneyVerificationWork.LAST_ATTEMPT).id)
+
+        verificationWork.sync(verifying.copy(phase = OngoingJourneyPhase.ENDED))
+        assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.ONLINE).state)
+        assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.LAST_ATTEMPT).state)
+    }
+
+    @Test
+    fun workThatIsLeftOverDoesNotShowTheResultAgain() = runTest {
+        val ended = verifying.copy(phase = OngoingJourneyPhase.ENDED)
+        notifications.syncAlerts(ended, isInForeground = false)
+        assertTrue(isResultShown())
+        // The player swiped it away and Android closed the app.
+        notifications.clearAlerts()
+        assertFalse(isResultShown())
+
+        assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.Active(ended)))
+
+        assertFalse(isResultShown())
+    }
+
+    @Test
+    fun workerTriesAgainWhileTheJourneyStillHasToBeVerified() = runTest {
         assertEquals(ListenableWorker.Result.retry(), runWorker(OngoingJourneyState.Active(verifying)))
         assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.None))
     }
@@ -137,6 +188,13 @@ class OngoingJourneyBackgroundWorkTest {
             .setWorkerFactory(factory)
             .build()
             .doWork()
+    }
+
+    private fun isResultShown(): Boolean {
+        // Android shows and removes notifications a little later.
+        Thread.sleep(NOTIFICATION_DELAY_MILLIS)
+        return checkNotNull(context.getSystemService<NotificationManager>()).activeNotifications
+            .any { it.id == OngoingJourneyNotifications.REVEAL_ID }
     }
 
     private fun work(name: String): WorkInfo =

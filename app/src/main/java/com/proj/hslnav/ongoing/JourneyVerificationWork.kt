@@ -17,8 +17,8 @@ import javax.inject.Inject
 /**
  * Finishes verifying the **Ongoing Journey** when the app is closed or the phone is offline, also
  * after a restart of the phone. Verifying needs the internet until the 24 hours are over, and
- * WorkManager cannot express that in one request, so there are two. The one that is left when the
- * other has verified the journey does nothing.
+ * WorkManager cannot express that in one request, so there are two. When one has
+ * verified the journey, the other finds nothing to do.
  */
 class JourneyVerificationWork @Inject constructor(
     @param:ApplicationContext private val context: Context,

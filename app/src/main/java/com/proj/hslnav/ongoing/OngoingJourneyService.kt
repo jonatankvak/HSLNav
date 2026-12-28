@@ -48,8 +48,7 @@ class OngoingJourneyService : LifecycleService() {
         lastStartId = startId
         if (!showInForeground()) {
             // Android restarted the app in the background, where it may not use the location.
-            notifications.showPaused()
-            stopSelf(startId)
+            lifecycleScope.launch { stopPaused(startId) }
             return START_NOT_STICKY
         }
         if (tracking?.isActive != true) tracking = lifecycleScope.launch { track(startId) }
@@ -59,6 +58,13 @@ class OngoingJourneyService : LifecycleService() {
     override fun onDestroy() {
         releaseWakeLock()
         super.onDestroy()
+    }
+
+    /** A journey that is already finished is not paused: [verificationWork] verifies it. */
+    private suspend fun stopPaused(startId: Int) {
+        tracker.load()
+        if (repository.state.value.journeyOrNull?.phase == OngoingJourneyPhase.TRACKING) notifications.showPaused()
+        stopSelf(startId)
     }
 
     private suspend fun track(handledStartId: Int) {

@@ -114,12 +114,6 @@ class OngoingJourneyNotifications @Inject constructor(
     @Synchronized
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
-    @Synchronized
-    fun clearOngoing() {
-        shownOngoing = null
-        manager.cancel(ONGOING_ID)
-    }
-
     private fun showQuestion(question: VehicleQuestion) {
         if (shownQuestionKey == question.rideStartedAtEpochMillis) return
         shownQuestionKey = question.rideStartedAtEpochMillis
