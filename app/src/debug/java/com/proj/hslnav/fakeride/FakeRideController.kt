@@ -1,7 +1,5 @@
 package com.proj.hslnav.fakeride
 
-import android.util.Log
-import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.FakeLocationOverride
 import com.proj.hslnav.core.location.LocationState
@@ -10,8 +8,6 @@ import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.VehicleTrip
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
@@ -41,7 +37,6 @@ private val SEARCH_TIMEOUT = 2.minutes
 private val OTHER_TRIPS_TIMEOUT = 10.seconds
 
 /** Debug builds only: puts the player on a real vehicle that is running right now. */
-@Singleton
 class FakeRideController internal constructor(
     private val liveVehicles: LiveVehicleRepository,
     private val fakeLocation: FakeLocationOverride,
@@ -49,19 +44,6 @@ class FakeRideController internal constructor(
     private val clockMillis: () -> Long,
     private val log: (String) -> Unit,
 ) {
-    @Inject
-    constructor(
-        liveVehicles: LiveVehicleRepository,
-        fakeLocation: FakeLocationOverride,
-        @ApplicationScope scope: CoroutineScope,
-    ) : this(
-        liveVehicles = liveVehicles,
-        fakeLocation = fakeLocation,
-        scope = scope,
-        clockMillis = System::currentTimeMillis,
-        log = { Log.i("FakeRide", it) },
-    )
-
     private var ride: Job? = null
 
     fun start(request: FakeRideRequest) = replaceRide {

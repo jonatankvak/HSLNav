@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
 import com.proj.hslnav.core.model.ModeStopCatalogSource
@@ -31,7 +33,7 @@ class DefaultModeStopCatalogRepositoryTest {
     fun emitsBundledOfflineFallbackForAllFourTrackedModesWhenCacheIsEmpty() = runTest {
         val cache = InMemoryModeStopCatalogApiCache()
         val remote = FailingModeStopCatalogRemoteSource(NetworkFailure.Configuration())
-        val repository = DefaultModeStopCatalogRepository(remote, cache, bundledAssetSource)
+        val repository = DefaultModeStopCatalogRepository(remote, cache, bundledAssetSource, DeviceClock())
 
         val catalogs = repository.observeModeStopCatalogs().first()
 
@@ -99,7 +101,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 10_000L },
+            clock = FakeClock { 10_000L },
         )
 
         val catalog = repository.getModeStopCatalog(TrackedMode.METRO).getOrThrow()
@@ -125,7 +127,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val firstFetch = repository.getModeStopCatalog(TrackedMode.METRO).getOrThrow()
@@ -158,7 +160,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         repository.getModeStopCatalog(TrackedMode.METRO).getOrThrow()
@@ -193,7 +195,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val result = repository.getModeStopCatalog(TrackedMode.FERRY).getOrThrow()
@@ -224,7 +226,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Configuration()),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val result = repository.getModeStopCatalog(TrackedMode.FERRY).getOrThrow()
@@ -254,7 +256,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 5_000L },
+            clock = FakeClock { 5_000L },
         )
 
         val result = repository.getModeStopCatalog(TrackedMode.FERRY, forceRefresh = true).getOrThrow()
@@ -292,7 +294,7 @@ class DefaultModeStopCatalogRepositoryTest {
             remoteSource = remote,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val defaultRefresh = repository.refreshAllModeStopCatalogs().getOrThrow()
@@ -328,9 +330,9 @@ class DefaultModeStopCatalogRepositoryTest {
         }
         val offlineRemote = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException()))
 
-        val online = DefaultModeStopCatalogRepository(workingRemote, brokenCache, bundledAssetSource)
+        val online = DefaultModeStopCatalogRepository(workingRemote, brokenCache, bundledAssetSource, DeviceClock())
             .refreshAllModeStopCatalogs().getOrThrow()
-        val offline = DefaultModeStopCatalogRepository(offlineRemote, brokenCache, bundledAssetSource)
+        val offline = DefaultModeStopCatalogRepository(offlineRemote, brokenCache, bundledAssetSource, DeviceClock())
             .refreshAllModeStopCatalogs().getOrThrow()
 
         assertEquals(TrackedMode.entries.size, online.size)

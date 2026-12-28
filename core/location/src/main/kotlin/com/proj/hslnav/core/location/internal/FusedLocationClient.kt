@@ -1,19 +1,15 @@
 package com.proj.hslnav.core.location.internal
 
-import android.content.Context
 import android.location.Location
 import android.os.Build
 import android.os.Looper
 import com.google.android.gms.common.ConnectionResult
-import com.google.android.gms.common.GoogleApiAvailabilityLight
 import com.google.android.gms.location.FusedLocationProviderClient
 import com.google.android.gms.location.LocationAvailability
 import com.google.android.gms.location.LocationCallback
 import com.google.android.gms.location.LocationRequest
 import com.google.android.gms.location.LocationResult
-import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
-import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.channels.BufferOverflow
@@ -22,19 +18,18 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.buffer
 import kotlinx.coroutines.flow.callbackFlow
 
-internal class FusedLocationClient(
-    private val client: FusedLocationProviderClient,
-    private val playServicesStatus: () -> Int,
-) : LocationClient {
-    @Inject
-    constructor(@ApplicationContext context: Context) : this(
-        client = LocationServices.getFusedLocationProviderClient(context),
-        playServicesStatus = { GoogleApiAvailabilityLight.getInstance().isGooglePlayServicesAvailable(context) },
-    )
+internal fun interface PlayServicesStatus {
+    /** One of the [ConnectionResult] codes. */
+    fun code(): Int
+}
 
+internal class FusedLocationClient @Inject constructor(
+    private val client: FusedLocationProviderClient,
+    private val playServicesStatus: PlayServicesStatus,
+) : LocationClient {
     override fun locationUpdates(): Flow<LocationClientEvent> = callbackFlow {
         // When Play Services is missing, disabled or outdated, the request below never completes.
-        val status = playServicesStatus()
+        val status = playServicesStatus.code()
         if (status != ConnectionResult.SUCCESS) {
             throw LocationClientException("Google Play Services is unavailable (status $status).")
         }

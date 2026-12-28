@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.database.cache
 
-import com.proj.hslnav.core.database.HslNavDatabaseProvider
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketEntity
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketWithItems
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
@@ -11,12 +10,9 @@ import javax.inject.Inject
 import javax.inject.Singleton
 
 @Singleton
-class RoomNearbyTransitApiCache internal constructor(
+class RoomNearbyTransitApiCache @Inject internal constructor(
     private val nearbyTransitCacheDao: NearbyTransitCacheDao,
 ) : NearbyTransitApiCache {
-    @Inject
-    constructor(databaseProvider: HslNavDatabaseProvider) : this(databaseProvider.nearbyTransitCacheDao())
-
     override suspend fun getBucket(
         key: NearbyTransitCacheKey,
         minFetchedAtEpochMillis: Long,

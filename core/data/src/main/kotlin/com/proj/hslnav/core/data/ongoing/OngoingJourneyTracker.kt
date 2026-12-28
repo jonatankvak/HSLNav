@@ -1,8 +1,8 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
@@ -37,16 +37,9 @@ class OngoingJourneyTracker @Inject internal constructor(
     private val verifier: OngoingJourneyVerifier,
     private val locations: LocationRepository,
     private val liveVehicles: LiveVehicleRepository,
-    private val clock: OngoingJourneyClock,
+    private val clock: DeviceClock,
     private val fieldRecorder: FieldRecorder,
 ) {
-    internal constructor(
-        session: OngoingJourneySession,
-        verifier: OngoingJourneyVerifier,
-        locations: LocationRepository,
-        liveVehicles: LiveVehicleRepository,
-        clock: OngoingJourneyClock,
-    ) : this(session, verifier, locations, liveVehicles, clock, NoOpFieldRecorder)
     private val running = Mutex()
 
     /** Reads the saved **Ongoing Journey**. Call it when the app starts. */
@@ -168,7 +161,7 @@ class OngoingJourneyTracker @Inject internal constructor(
 internal suspend fun OngoingJourneySession.onVehicles(
     vehicles: LiveVehicles,
     monitor: FeedMonitor,
-    clock: OngoingJourneyClock,
+    clock: DeviceClock,
 ) = edit { log ->
     saver.add(log.addSightings(vehicles.vehicles, clock.nowMillis()))
     monitor.onConnection(vehicles.isConnected, clock.nowMillis())
@@ -180,8 +173,8 @@ internal suspend fun OngoingJourneySession.onVehicles(
 internal suspend fun OngoingJourneySession.saveSteps(
     monitor: FeedMonitor,
     awaited: Set<LiveVehicleId>,
-    clock: OngoingJourneyClock,
-    fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    clock: DeviceClock,
+    fieldRecorder: FieldRecorder,
 ) = edit { log ->
     val previousPeriods = log.offlinePeriods
     val previousOffline = log.isOffline

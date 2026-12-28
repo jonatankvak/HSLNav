@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.vehicles
 
+import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
@@ -391,6 +392,7 @@ class DefaultLiveVehicleRepositoryTest {
         val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
         assertEquals(listOf("found", "reused"), lookups.map { it.outcome })
         assertTrue("a replay needs the stops", lookups.all { it.stops.orEmpty().isNotEmpty() })
+        assertTrue("recordings use the time of day", lookups.all { it.ts == STARTED_AT })
     }
 
     @Test
@@ -683,7 +685,7 @@ class DefaultLiveVehicleRepositoryTest {
     private fun TestScope.repository() = DefaultLiveVehicleRepository(
         vehicleSource = feed,
         tripSource = trips,
-        clockMillis = { currentTime },
+        clock = FakeClock(elapsed = { currentTime }, now = { STARTED_AT }),
         dispatcher = StandardTestDispatcher(testScheduler),
         fieldRecorder = recorder,
     )
@@ -725,6 +727,9 @@ class DefaultLiveVehicleRepositoryTest {
 
     private companion object {
         const val SETTLE_MILLIS = 2 * SNAPSHOT_INTERVAL_MILLIS
+
+        /** 27 December 2026. */
+        const val STARTED_AT = 1_798_329_600_000L
         val HELSINKI = GeoPoint(60.17, 24.94)
     }
 }

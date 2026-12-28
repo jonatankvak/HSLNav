@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
@@ -53,7 +54,7 @@ internal class OngoingJourneyWorld(
     /** How far the player or the network moved the phone's clock. */
     var clockShiftMillis = 0L
 
-    private val clock = object : OngoingJourneyClock() {
+    private val clock = object : DeviceClock() {
         override fun nowMillis(): Long = 0.toMillis() + test.currentTime + clockShiftMillis
 
         override fun elapsedMillis(): Long = test.currentTime
@@ -83,8 +84,8 @@ internal class OngoingJourneyWorld(
         val dispatcher = StandardTestDispatcher(test.testScheduler)
         val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher)
         val verifier = OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, NoOpFieldRecorder)
-        repository = DefaultOngoingJourneyRepository(session, verifier, clock)
-        tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock)
+        repository = DefaultOngoingJourneyRepository(session, verifier, clock, NoOpFieldRecorder)
+        tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock, NoOpFieldRecorder)
         app = test.backgroundScope.launch {
             launch {
                 while (true) {

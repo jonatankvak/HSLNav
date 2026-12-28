@@ -1,9 +1,10 @@
-package com.proj.hslnav.core.data.ongoing
+package com.proj.hslnav.core.data
 
 import android.os.SystemClock
 import javax.inject.Inject
 
-internal open class OngoingJourneyClock @Inject constructor() {
+/** The phone's clock. Tests override it to control time. */
+internal open class DeviceClock @Inject constructor() {
     /** Wall-clock time, like the times of locations and vehicle positions. */
     open fun nowMillis(): Long = System.currentTimeMillis()
 

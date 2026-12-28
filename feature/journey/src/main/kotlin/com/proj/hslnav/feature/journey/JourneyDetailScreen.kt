@@ -53,9 +53,11 @@ import java.util.Locale
 
 @Composable
 internal fun JourneyDetailRoute(
+    journeyId: String,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: JourneyDetailViewModel = hiltViewModel(),
+    viewModel: JourneyDetailViewModel =
+        hiltViewModel<JourneyDetailViewModel, JourneyDetailViewModel.Factory> { it.create(journeyId) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     JourneyDetailScreen(uiState = uiState, onClose = onClose, modifier = modifier)

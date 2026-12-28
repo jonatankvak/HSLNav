@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.ongoing
 
 import android.util.Log
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
@@ -39,7 +40,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
     private val session: OngoingJourneySession,
     private val journeys: JourneyRepository,
     private val liveVehicles: LiveVehicleRepository,
-    private val clock: OngoingJourneyClock,
+    private val clock: DeviceClock,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     private val fieldRecorder: FieldRecorder,
 ) {

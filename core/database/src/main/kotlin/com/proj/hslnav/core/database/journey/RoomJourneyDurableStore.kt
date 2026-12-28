@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.database.journey
 
-import com.proj.hslnav.core.database.HslNavDatabaseProvider
 import com.proj.hslnav.core.database.internal.decodeModesCsv
 import com.proj.hslnav.core.database.internal.encodeModesCsv
 import com.proj.hslnav.core.database.journey.internal.JourneyDao
@@ -15,12 +14,9 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
 @Singleton
-class RoomJourneyDurableStore internal constructor(
+class RoomJourneyDurableStore @Inject internal constructor(
     private val journeyDao: JourneyDao,
 ) : JourneyDurableStore {
-    @Inject
-    constructor(databaseProvider: HslNavDatabaseProvider) : this(databaseProvider.journeyDao())
-
     override fun observeJourneys(): Flow<List<StoredJourney>> =
         journeyDao.observeJourneys().map { rows -> rows.map(JourneyWithDetails::toStoredJourney) }
 

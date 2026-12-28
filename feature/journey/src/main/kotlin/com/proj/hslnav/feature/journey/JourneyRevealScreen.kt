@@ -67,9 +67,13 @@ private const val LastBeatMillis = 600L
 
 @Composable
 internal fun JourneyRevealRoute(
+    journeyId: String,
+    droppedRideNotes: List<String>,
     onBackToMap: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: JourneyRevealViewModel = hiltViewModel(),
+    viewModel: JourneyRevealViewModel = hiltViewModel<JourneyRevealViewModel, JourneyRevealViewModel.Factory> {
+        it.create(journeyId, droppedRideNotes)
+    },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     when (val state = uiState) {

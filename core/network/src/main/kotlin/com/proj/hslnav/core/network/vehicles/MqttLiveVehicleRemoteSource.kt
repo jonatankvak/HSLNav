@@ -1,12 +1,8 @@
 package com.proj.hslnav.core.network.vehicles
 
-import com.proj.hslnav.core.common.coroutines.ApplicationScope
-import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.network.NetworkFailure
 import java.io.IOException
 import java.util.UUID
-import javax.inject.Inject
-import javax.inject.Singleton
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
@@ -38,7 +34,6 @@ import org.eclipse.paho.client.mqttv3.MqttMessage
  * HSL's high-frequency positioning feed. It needs no login or API key, unlike the routing API.
  * See https://digitransit.fi/en/developers/apis/5-realtime-api/vehicle-positions/high-frequency-positioning/
  */
-@Singleton
 class MqttLiveVehicleRemoteSource internal constructor(
     private val brokerUri: String,
     /** Outlives the collectors, because a client that is still connecting cannot be stopped yet. */
@@ -47,12 +42,6 @@ class MqttLiveVehicleRemoteSource internal constructor(
     private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS,
     private val clientFactory: (brokerUri: String, clientId: String) -> MqttAsyncClient = ::FeedMqttClient,
 ) : LiveVehicleRemoteSource {
-    @Inject
-    constructor(
-        @ApplicationScope cleanupScope: CoroutineScope,
-        @IoDispatcher ioDispatcher: CoroutineDispatcher,
-    ) : this("ssl://mqtt.hsl.fi:8883", cleanupScope, ioDispatcher)
-
     override fun observeVehicles(filters: Flow<NetworkVehicleFilter>): Flow<NetworkVehicleFeedEvent> =
         callbackFlow {
             var client: MqttAsyncClient? = null

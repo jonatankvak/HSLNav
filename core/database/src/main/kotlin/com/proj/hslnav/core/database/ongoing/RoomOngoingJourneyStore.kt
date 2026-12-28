@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.database.ongoing
 
-import com.proj.hslnav.core.database.HslNavDatabaseProvider
 import com.proj.hslnav.core.database.ongoing.internal.OngoingJourneyAnswerEntity
 import com.proj.hslnav.core.database.ongoing.internal.OngoingJourneyDao
 import com.proj.hslnav.core.database.ongoing.internal.OngoingJourneyEntity
@@ -15,16 +14,10 @@ import javax.inject.Singleton
 private const val VEHICLE_SEPARATOR = ","
 
 @Singleton
-class RoomOngoingJourneyStore internal constructor(
+class RoomOngoingJourneyStore @Inject internal constructor(
     private val dao: OngoingJourneyDao,
     private val logDao: OngoingJourneyLogDao,
 ) : OngoingJourneyStore {
-    @Inject
-    constructor(databaseProvider: HslNavDatabaseProvider) : this(
-        dao = databaseProvider.ongoingJourneyDao(),
-        logDao = databaseProvider.ongoingJourneyLogDao(),
-    )
-
     override suspend fun load(): StoredOngoingJourney? = dao.getJourney()?.let { saved ->
         StoredOngoingJourney(
             info = StoredOngoingJourneyInfo(

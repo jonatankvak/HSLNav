@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
@@ -33,27 +34,13 @@ import kotlinx.coroutines.flow.map
 internal const val MODE_STOP_CATALOG_FRESH_TTL_MILLIS: Long = 30L * 24L * 60L * 60L * 1_000L
 
 @Singleton
-class DefaultModeStopCatalogRepository internal constructor(
+class DefaultModeStopCatalogRepository @Inject internal constructor(
     private val remoteSource: ModeStopCatalogRemoteSource,
     private val apiCache: ModeStopCatalogApiCache,
     private val bundledAssetSource: BundledModeStopCatalogAssetSource,
-    private val clockMillis: () -> Long = System::currentTimeMillis,
+    private val clock: DeviceClock,
     private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
 ) : ModeStopCatalogRepository {
-    @Inject
-    constructor(
-        remoteSource: ModeStopCatalogRemoteSource,
-        apiCache: ModeStopCatalogApiCache,
-        bundledAssetSource: BundledModeStopCatalogAssetSource,
-        fieldRecorder: FieldRecorder,
-    ) : this(
-        remoteSource = remoteSource,
-        apiCache = apiCache,
-        bundledAssetSource = bundledAssetSource,
-        clockMillis = System::currentTimeMillis,
-        fieldRecorder = fieldRecorder,
-    )
-
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> =
         apiCache.observeModeStopCatalogLocations().map { cachedByMode ->
             TrackedMode.entries.map { mode ->
@@ -71,14 +58,14 @@ class DefaultModeStopCatalogRepository internal constructor(
         forceRefresh: Boolean,
     ): Result<ModeStopCatalog> {
         val cached = readCache(mode)
-        val now = clockMillis()
+        val now = clock.nowMillis()
         if (!forceRefresh && cached.isFreshAt(now)) {
             return Result.success(cached.toCachedModeStopCatalog(mode))
         }
 
         return try {
             val remote = remoteSource.getModeStopCatalog(mode.toNetworkTrackedMode())
-            val writeTime = clockMillis()
+            val writeTime = clock.nowMillis()
             val domainLocations = remote.entries.toGroupedTransitLocations()
             if (domainLocations.isNotEmpty()) {
                 writeCache(mode, domainLocations.map { it.toCachedEntry(mode, writeTime) })
@@ -126,7 +113,7 @@ class DefaultModeStopCatalogRepository internal constructor(
     private fun recordCatalogResult(mode: TrackedMode, outcome: String, itemCount: Int, cause: String?) {
         fieldRecorder.record(
             FieldRecordingEvent.RequestResult(
-                ts = clockMillis(),
+                ts = clock.nowMillis(),
                 api = "mode_stop_catalog",
                 outcome = outcome,
                 target = mode.name,

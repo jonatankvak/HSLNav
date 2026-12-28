@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.data.vehicles
 
-import android.os.SystemClock
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
@@ -61,28 +61,13 @@ private const val HTTP_TOO_MANY_REQUESTS = 429
 private const val MILLIS_PER_SECOND = 1_000L
 
 @Singleton
-class DefaultLiveVehicleRepository internal constructor(
+class DefaultLiveVehicleRepository @Inject internal constructor(
     private val vehicleSource: LiveVehicleRemoteSource,
     private val tripSource: VehicleTripRemoteSource,
-    private val clockMillis: () -> Long,
-    private val dispatcher: CoroutineDispatcher,
+    private val clock: DeviceClock,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
-    private val wallClockMillis: () -> Long = System::currentTimeMillis,
 ) : LiveVehicleRepository {
-    @Inject
-    constructor(
-        vehicleSource: LiveVehicleRemoteSource,
-        tripSource: VehicleTripRemoteSource,
-        fieldRecorder: FieldRecorder,
-        @DefaultDispatcher dispatcher: CoroutineDispatcher,
-    ) : this(
-        vehicleSource = vehicleSource,
-        tripSource = tripSource,
-        clockMillis = SystemClock::elapsedRealtime,
-        dispatcher = dispatcher,
-        fieldRecorder = fieldRecorder,
-    )
-
     /** Shared across all collectors so switching nearby <-> single vehicle honors rate limits and caps. */
     private val lookupLimit = Semaphore(MAX_PARALLEL_TRIP_LOOKUPS)
     private val rateLimitedUntil = AtomicLong(0L)
@@ -145,10 +130,10 @@ class DefaultLiveVehicleRepository internal constructor(
         ).collect { input ->
             when (input) {
                 is Input.FilterChanged -> {
-                    tracker.onFilterChanged(input.filter, clockMillis())
+                    tracker.onFilterChanged(input.filter, clock.elapsedMillis())
                     fieldRecorder.record(
                         FieldRecordingEvent.VehicleFeed(
-                            ts = wallClockMillis(),
+                            ts = clock.nowMillis(),
                             event = "filter_changed",
                             detail = input.filter.describeForLog(),
                         ),
@@ -158,7 +143,7 @@ class DefaultLiveVehicleRepository internal constructor(
                     tracker.isConnected = input.isConnected
                     fieldRecorder.record(
                         FieldRecordingEvent.VehicleFeed(
-                            ts = wallClockMillis(),
+                            ts = clock.nowMillis(),
                             event = if (input.isConnected) "connected" else "disconnected",
                             detail = input.reason,
                         ),
@@ -169,19 +154,19 @@ class DefaultLiveVehicleRepository internal constructor(
                     val pos = input.event.position
                     tracker.onPosition(
                         position = pos,
-                        nowMillis = clockMillis(),
+                        nowMillis = clock.elapsedMillis(),
                         fallbackFilter = latestFilter.value,
                     )
-                    fieldRecorder.record(pos.toRecordingEvent(wallClockMillis()))
+                    fieldRecorder.record(pos.toRecordingEvent(clock.nowMillis()))
                 }
                 is Input.TripLookedUp -> {
                     inFlightLookups = (inFlightLookups - 1).coerceAtLeast(0)
-                    tracker.onTripLookup(input.key, input.result, clockMillis())
+                    tracker.onTripLookup(input.key, input.result, clock.elapsedMillis())
                     recordTripLookup(input.key, input.result)
-                    launchPendingLookups(clockMillis())
+                    launchPendingLookups(clock.elapsedMillis())
                 }
                 Input.Tick -> {
-                    val now = clockMillis()
+                    val now = clock.elapsedMillis()
                     tracker.removeStale(now)
                     launchPendingLookups(now)
                     send(tracker.snapshot())
@@ -212,7 +197,7 @@ class DefaultLiveVehicleRepository internal constructor(
             emit(Input.ConnectionChanged(isConnected = false, reason = cause.diagnosticSummary()))
             fieldRecorder.record(
                 FieldRecordingEvent.VehicleFeed(
-                    ts = wallClockMillis(),
+                    ts = clock.nowMillis(),
                     event = "reconnecting",
                     detail = "delay=${RECONNECT_DELAY_MILLIS}ms:${cause.diagnosticSummary()}",
                 ),
@@ -229,7 +214,7 @@ class DefaultLiveVehicleRepository internal constructor(
         val event = when (result) {
             TripLookup.Pending -> return
             is TripLookup.Found -> FieldRecordingEvent.TripLookup(
-                ts = wallClockMillis(),
+                ts = clock.nowMillis(),
                 routeId = key.routeId,
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
@@ -239,7 +224,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 stops = result.trip.toRecordedStops(),
             )
             is TripLookup.Unavailable -> FieldRecordingEvent.TripLookup(
-                ts = wallClockMillis(),
+                ts = clock.nowMillis(),
                 routeId = key.routeId,
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
@@ -248,7 +233,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 error = result.cause,
             )
             is TripLookup.RateLimited -> FieldRecordingEvent.TripLookup(
-                ts = wallClockMillis(),
+                ts = clock.nowMillis(),
                 routeId = key.routeId,
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
@@ -257,7 +242,7 @@ class DefaultLiveVehicleRepository internal constructor(
                 error = "retryAt=${result.retryAtMillis}",
             )
             is TripLookup.Failed -> FieldRecordingEvent.TripLookup(
-                ts = wallClockMillis(),
+                ts = clock.nowMillis(),
                 routeId = key.routeId,
                 dir = key.directionId,
                 startTime = key.departureSeconds.toString(),
@@ -274,7 +259,7 @@ class DefaultLiveVehicleRepository internal constructor(
         val blockedUntil = rateLimitedUntil.get()
         return when {
             serviceDate == null -> TripLookup.Unavailable("invalid_service_date")
-            clockMillis() < blockedUntil -> TripLookup.RateLimited(blockedUntil)
+            clock.elapsedMillis() < blockedUntil -> TripLookup.RateLimited(blockedUntil)
             else -> executeTripLookup(key, serviceDate)
         }
     }
@@ -300,7 +285,7 @@ class DefaultLiveVehicleRepository internal constructor(
     }
 
     private fun mapTripLookupFailure(failure: NetworkFailure): TripLookup {
-        val now = clockMillis()
+        val now = clock.elapsedMillis()
         val cause = failure.diagnosticSummary()
         return when {
             failure is NetworkFailure.Http && failure.statusCode == HTTP_TOO_MANY_REQUESTS -> {

@@ -35,7 +35,7 @@ HSLNav's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
     (`@Binds` / `@Provides` in module DI packages); no hidden service locators
     or singletons holding short-lived state.
   - Time, dispatchers, and external clocks are injectable for deterministic
-    testing (e.g., `clockMillis: () -> Long`).
+    testing (e.g., `DeviceClock` in `:core:data`).
 
 ## 2. Caching & Storage Tiers (`docs/adr/0003-caching-and-storage-architecture.md`)
 

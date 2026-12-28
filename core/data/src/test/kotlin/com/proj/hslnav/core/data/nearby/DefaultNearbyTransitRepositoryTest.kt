@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
@@ -47,7 +49,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 100_000L },
+            clock = FakeClock { 100_000L },
         )
 
         val item = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow().items.single()
@@ -70,7 +72,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val first = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
@@ -95,7 +97,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         val initial = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
@@ -121,7 +123,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         assertEquals("HSL:v1", repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow().items.single().location.id)
@@ -142,7 +144,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         assertTrue(repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow().items.isEmpty())
@@ -161,7 +163,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         val first = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
@@ -178,7 +180,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Configuration()),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
@@ -200,7 +202,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
@@ -223,7 +225,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
@@ -238,7 +240,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         // Vantaa Airport — outside the bundled central-Helsinki snapshot
@@ -259,7 +261,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
@@ -284,7 +286,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         // Seed cache for central Helsinki
@@ -324,7 +326,7 @@ class DefaultNearbyTransitRepositoryTest {
             ),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
         val badRequestResult = badRequestRepo.getNearbyTransit(60.1699, 24.9384, 800)
         assertTrue(badRequestResult.exceptionOrNull() is NearbyTransitFailure.RequestRejected)
@@ -333,7 +335,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.InvalidPayload("data")),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
         val invalidPayloadResult = invalidPayloadRepo.getNearbyTransit(60.1699, 24.9384, 800)
         assertTrue(invalidPayloadResult.exceptionOrNull() is NearbyTransitFailure.InvalidResponse)
@@ -350,7 +352,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = cache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { now },
+            clock = FakeClock { now },
         )
 
         for (i in 0 until 26) {
@@ -375,6 +377,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = remoteSource,
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
+            clock = DeviceClock(),
         ).getNearbyTransit(Double.NaN, 24.94, 800)
 
         assertTrue(result.exceptionOrNull() is NearbyTransitFailure.InvalidQuery)
@@ -387,6 +390,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(CancellationException()),
             apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
+            clock = DeviceClock(),
         ).getNearbyTransit(60.17, 24.94, 800)
     }
 
@@ -411,7 +415,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:remote-ok") },
             apiCache = throwingReadCache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         val onlineData = onlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
@@ -422,7 +426,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
             apiCache = throwingReadCache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
         val fallbackData = offlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
         assertTrue(fallbackData.isOfflineFallback)
@@ -450,7 +454,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:fresh") },
             apiCache = throwingWriteCache,
             bundledAssetSource = bundledAssetSource,
-            clockMillis = { 1_000_000L },
+            clock = FakeClock { 1_000_000L },
         )
 
         val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
@@ -480,6 +484,7 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:unused") },
             apiCache = cancellingCache,
             bundledAssetSource = bundledAssetSource,
+            clock = DeviceClock(),
         ).getNearbyTransit(60.17, 24.94, 800)
     }
 
