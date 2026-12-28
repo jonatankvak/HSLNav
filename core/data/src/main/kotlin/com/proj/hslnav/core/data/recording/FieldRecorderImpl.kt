@@ -1,8 +1,9 @@
 package com.proj.hslnav.core.data.recording
 
 import android.content.Context
-import android.content.SharedPreferences
 import android.util.Log
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.io.File
 import java.io.IOException
@@ -13,9 +14,7 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,8 +25,6 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.SerializationException
 import kotlinx.serialization.json.Json
 
-private const val PREFS_NAME = "hslnav_field_recorder"
-private const val KEY_ENABLED = "field_recording_enabled"
 private const val PERIODIC_FLUSH_MILLIS = 500L
 private const val SNAPSHOT_REFRESH_MILLIS = 5_000L
 private const val WRITE_QUEUE_CAPACITY = 4_096
@@ -48,50 +45,43 @@ internal val FieldRecordingJson = Json {
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultFieldRecorder internal constructor(
     private val storage: FieldRecordingStorage,
-    private val readEnabledPreference: () -> Boolean,
-    private val writeEnabledPreference: (Boolean) -> Unit,
+    readEnabledPreference: suspend () -> Boolean,
+    writeEnabledPreference: suspend (Boolean) -> Unit,
     private val clockMillis: () -> Long,
     writerDispatcher: CoroutineDispatcher,
-    private val scope: CoroutineScope = CoroutineScope(SupervisorJob() + writerDispatcher),
+    private val scope: CoroutineScope,
 ) : FieldRecorder {
 
     @Inject
     constructor(
         @ApplicationContext context: Context,
+        setting: FieldRecordingSetting,
+        @ApplicationScope scope: CoroutineScope,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
     ) : this(
-        storage = FieldRecordingStorage(resolveRecordingsDirectory(context)),
-        prefs = context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE),
-    )
-
-    private constructor(
-        storage: FieldRecordingStorage,
-        prefs: SharedPreferences,
-    ) : this(
-        storage = storage,
-        readEnabledPreference = { prefs.getBoolean(KEY_ENABLED, true) },
-        writeEnabledPreference = { enabled -> prefs.edit().putBoolean(KEY_ENABLED, enabled).apply() },
+        storage = FieldRecordingStorage(resolveDirectory = { resolveRecordingsDirectory(context) }),
+        readEnabledPreference = setting::isEnabled,
+        writeEnabledPreference = setting::setEnabled,
         clockMillis = System::currentTimeMillis,
-        writerDispatcher = Dispatchers.IO.limitedParallelism(1),
+        writerDispatcher = ioDispatcher.limitedParallelism(1),
+        scope = scope,
     )
 
     private val queue = Channel<QueuedWrite>(capacity = WRITE_QUEUE_CAPACITY)
     private val flushSignal = Channel<Unit>(capacity = Channel.CONFLATED)
     private val hasUnflushedWrites = AtomicBoolean(false)
-    private val enabledFlag = AtomicBoolean(readEnabledPreference())
+    private val switch = FieldRecordingSwitch(readEnabledPreference, writeEnabledPreference)
     private val stoppedByError = AtomicBoolean(false)
 
-    private val _status = MutableStateFlow(
-        FieldRecorderStatus(
-            isEnabled = enabledFlag.get(),
-            isRecording = enabledFlag.get(),
-        ),
-    )
+    private val _status = MutableStateFlow(FieldRecorderStatus(isEnabled = false))
     override val status: StateFlow<FieldRecorderStatus> = _status.asStateFlow()
 
     init {
         scope.launch(writerDispatcher) {
+            val isOn = switch.load()
+            _status.update { it.copy(isEnabled = isOn, isRecording = isOn) }
             refreshSnapshot()
-            if (enabledFlag.get()) {
+            if (isOn) {
                 openSessionFile()
             }
             drainQueue()
@@ -101,7 +91,7 @@ class DefaultFieldRecorder internal constructor(
             for (ignored in flushSignal) {
                 delay(PERIODIC_FLUSH_MILLIS)
                 val flushed = flushPendingIfActive(
-                    isActive = enabledFlag.get() && !stoppedByError.get(),
+                    isActive = switch.isOn && !stoppedByError.get(),
                     hasUnflushedWrites = hasUnflushedWrites,
                     storage = storage,
                     onIoError = ::stopWithError,
@@ -118,8 +108,7 @@ class DefaultFieldRecorder internal constructor(
     }
 
     override fun setEnabled(enabled: Boolean) {
-        writeEnabledPreference(enabled)
-        enabledFlag.set(enabled)
+        switch.set(enabled)
         stoppedByError.set(false)
         _status.update {
             it.copy(
@@ -140,7 +129,7 @@ class DefaultFieldRecorder internal constructor(
         ongoingJourneyId: String?,
         ongoingPhase: String?,
     ): Boolean {
-        if (!enabledFlag.get() || stoppedByError.get()) return false
+        if (switch.isOff || stoppedByError.get()) return false
         val now = clockMillis()
         record(
             event = FieldRecordingEvent.ProblemMark(
@@ -163,7 +152,7 @@ class DefaultFieldRecorder internal constructor(
     }
 
     override fun record(event: FieldRecordingEvent, flushImmediately: Boolean) {
-        if (!enabledFlag.get() || stoppedByError.get()) return
+        if (switch.isOff || stoppedByError.get()) return
         queue.trySend(QueuedWrite.Event(event, flushImmediately))
     }
 
@@ -174,8 +163,12 @@ class DefaultFieldRecorder internal constructor(
         message: String?,
         stackTrace: List<String>,
     ) {
-        if (!enabledFlag.get() || stoppedByError.get()) return
         try {
+            if (!switch.loadBlocking() || stoppedByError.get()) return
+            // The writer has no time left, and what happened just before the crash matters most.
+            generateSequence { queue.tryReceive().getOrNull() }
+                .filterIsInstance<QueuedWrite.Event>()
+                .forEach { writeSerializedEvent(storage, it.event, false, hasUnflushedWrites, flushSignal) {} }
             val crash = FieldRecordingEvent.Crash(
                 ts = clockMillis(),
                 thread = threadName,
@@ -183,8 +176,7 @@ class DefaultFieldRecorder internal constructor(
                 message = sanitizeDiagnosticDetail(message),
                 stackTrace = stackTrace.take(MAX_STACK_TRACE_LINES).mapNotNull(::sanitizeDiagnosticDetail),
             )
-            val line = FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), crash)
-            storage.appendLine(line, flushNow = true, syncToDisk = true)
+            storage.appendLine(crash.toJsonLine(), flushNow = true, syncToDisk = true)
         } catch (_: Throwable) {
             // Never mask the original crash if the disk is full or serialization fails.
         }
@@ -200,14 +192,17 @@ class DefaultFieldRecorder internal constructor(
     private suspend fun drainQueue() {
         for (item in queue) {
             when (item) {
-                is QueuedWrite.Toggle -> if (item.enabled && enabledFlag.get()) {
-                    openSessionFile()
-                } else if (!item.enabled) {
-                    hasUnflushedWrites.set(false)
-                    storage.close()
-                    refreshSnapshot()
+                is QueuedWrite.Toggle -> {
+                    switch.save(item.enabled)
+                    if (item.enabled && switch.isOn) {
+                        openSessionFile()
+                    } else if (!item.enabled) {
+                        hasUnflushedWrites.set(false)
+                        storage.close()
+                        refreshSnapshot()
+                    }
                 }
-                is QueuedWrite.Event -> if (enabledFlag.get() && !stoppedByError.get()) {
+                is QueuedWrite.Event -> if (switch.isOn && !stoppedByError.get()) {
                     writeSerializedEvent(
                         storage = storage,
                         event = item.event,
@@ -233,7 +228,7 @@ class DefaultFieldRecorder internal constructor(
     private fun performDeleteAll(): Result<Unit> = try {
         storage.deleteAll()
         stoppedByError.set(false)
-        val reopen = enabledFlag.get()
+        val reopen = switch.isOn
         if (reopen) {
             openSessionFile()
         }
@@ -259,7 +254,7 @@ class DefaultFieldRecorder internal constructor(
             val snapshot = storage.snapshot()
             _status.update {
                 it.copy(
-                    isRecording = enabledFlag.get(),
+                    isRecording = switch.isOn,
                     stoppedReason = null,
                     fileCount = snapshot.fileCount,
                     totalSizeBytes = snapshot.totalSizeBytes,
@@ -312,6 +307,9 @@ class DefaultFieldRecorder internal constructor(
     }
 }
 
+private fun FieldRecordingEvent.toJsonLine(): String =
+    FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), this)
+
 internal fun resolveRecordingsDirectory(context: Context): File =
     context.getExternalFilesDir(FieldRecordingStorage.DIRECTORY_NAME)
         ?: File(context.filesDir, FieldRecordingStorage.DIRECTORY_NAME)
@@ -349,8 +347,7 @@ private fun writeSerializedEvent(
     onIoError: (IOException) -> Unit,
 ) {
     try {
-        val line = FieldRecordingJson.encodeToString(FieldRecordingEvent.serializer(), event)
-        storage.appendLine(line, flushNow = flushImmediately)
+        storage.appendLine(event.toJsonLine(), flushNow = flushImmediately)
         if (flushImmediately) {
             hasUnflushedWrites.set(false)
         } else {

@@ -1,6 +1,7 @@
 package com.proj.hslnav.fakeride
 
 import android.util.Log
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.FakeLocationOverride
 import com.proj.hslnav.core.location.LocationState
@@ -14,9 +15,7 @@ import javax.inject.Singleton
 import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -51,10 +50,14 @@ class FakeRideController internal constructor(
     private val log: (String) -> Unit,
 ) {
     @Inject
-    constructor(liveVehicles: LiveVehicleRepository, fakeLocation: FakeLocationOverride) : this(
+    constructor(
+        liveVehicles: LiveVehicleRepository,
+        fakeLocation: FakeLocationOverride,
+        @ApplicationScope scope: CoroutineScope,
+    ) : this(
         liveVehicles = liveVehicles,
         fakeLocation = fakeLocation,
-        scope = CoroutineScope(SupervisorJob() + Dispatchers.Default),
+        scope = scope,
         clockMillis = System::currentTimeMillis,
         log = { Log.i("FakeRide", it) },
     )

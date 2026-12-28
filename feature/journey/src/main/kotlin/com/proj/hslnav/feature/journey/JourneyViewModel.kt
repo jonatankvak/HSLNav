@@ -46,29 +46,27 @@ class JourneyViewModel internal constructor(
     private val startedAtEpochMillis: Long =
         savedStateHandle[StartedAtKey] ?: System.currentTimeMillis().also { savedStateHandle[StartedAtKey] = it }
 
-    private val _uiState = MutableStateFlow(createInitialUiState(simulatedJourneyId, simulatedJourneySource))
+    private val _uiState = MutableStateFlow(JourneyUiState(NoSimulatedJourney, isLoading = true))
     val uiState: StateFlow<JourneyUiState> = _uiState.asStateFlow()
 
     private val playback = viewModelScope.launch {
-        if (uiState.value.isJourneyUnavailable) return@launch
+        val loaded = loadUiState(simulatedJourneyId, simulatedJourneySource)
         // The process may have died after the save but before the reveal opened.
-        if (journeyRepository.getJourneyById(journeyId) != null) {
-            _uiState.update { it.copy(acceptedJourneyId = journeyId) }
-        } else if (!uiState.value.isFinished) {
-            play()
-        }
+        val isAlreadySaved = loaded.isReady && journeyRepository.getJourneyById(journeyId) != null
+        _uiState.value = loaded.copy(acceptedJourneyId = journeyId.takeIf { isAlreadySaved })
+        if (loaded.isReady && !isAlreadySaved && !loaded.isFinished) play()
     }
 
-    private fun createInitialUiState(
+    private suspend fun loadUiState(
         simulatedJourneyId: String?,
         simulatedJourneySource: BundledSimulatedJourneyAssetSource,
     ): JourneyUiState {
         val matchedJourney = simulatedJourneyId?.let { id ->
-            simulatedJourneySource.simulatedJourneys.firstOrNull { it.id == id }
+            simulatedJourneySource.getSimulatedJourneys().firstOrNull { it.id == id }
         }
         if (matchedJourney == null) {
             return JourneyUiState(
-                simulatedJourney = UnavailableSimulatedJourney,
+                simulatedJourney = NoSimulatedJourney,
                 isJourneyUnavailable = true,
             )
         }
@@ -91,19 +89,19 @@ class JourneyViewModel internal constructor(
     }
 
     private fun finish() {
-        if (uiState.value.isJourneyUnavailable) return
+        if (!uiState.value.isReady) return
         _uiState.update { it.copy(isFinished = true) }
         savedStateHandle[IsFinishedKey] = true
     }
 
     fun onFinishNow() {
-        if (uiState.value.isJourneyUnavailable) return
+        if (!uiState.value.isReady) return
         playback.cancel()
         finish()
     }
 
     fun onStopKeptChange(stopId: String, isKept: Boolean) {
-        if (uiState.value.isSaving || uiState.value.isJourneyUnavailable) return
+        if (uiState.value.isSaving || !uiState.value.isReady) return
         _uiState.update {
             it.copy(deselectedStopIds = if (isKept) it.deselectedStopIds - stopId else it.deselectedStopIds + stopId)
         }
@@ -112,7 +110,7 @@ class JourneyViewModel internal constructor(
 
     fun onAccept() {
         val state = uiState.value
-        val cannotAccept = state.isJourneyUnavailable ||
+        val cannotAccept = !state.isReady ||
             state.isSaving ||
             state.acceptedJourneyId != null ||
             state.keptStops.isEmpty()
@@ -139,7 +137,7 @@ class JourneyViewModel internal constructor(
         const val IsFinishedKey = "isFinished"
         const val DeselectedStopIdsKey = "deselectedStopIds"
 
-        val UnavailableSimulatedJourney = SimulatedJourney(
+        val NoSimulatedJourney = SimulatedJourney(
             id = "",
             title = "",
             description = "",

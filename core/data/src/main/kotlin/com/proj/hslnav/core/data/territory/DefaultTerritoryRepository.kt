@@ -9,8 +9,8 @@ import javax.inject.Singleton
 class DefaultTerritoryRepository @Inject constructor(
     private val bundledAssetSource: BundledTerritoryAssetSource,
 ) : TerritoryRepository {
-    override fun getTerritories(): List<Territory> = bundledAssetSource.getTerritories()
+    override suspend fun getTerritories(): List<Territory> = bundledAssetSource.getTerritories()
 
-    override fun findTerritory(position: GeoPoint): Territory? =
+    override suspend fun findTerritory(position: GeoPoint): Territory? =
         TerritoryMatcher.findTerritory(position, bundledAssetSource.getTerritories())
 }

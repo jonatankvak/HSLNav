@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.data.simulated
 
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
+import com.proj.hslnav.core.data.BundledFile
 import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.SimulatedJourney
@@ -9,6 +11,7 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
@@ -19,14 +22,14 @@ private const val RESOURCE_PATH = "simulated/simulated_journeys.json"
  * GTFS feed, so discoveries keep the same IDs that Digitransit returns.
  */
 @Singleton
-class BundledSimulatedJourneyAssetSource @Inject constructor() {
-    val simulatedJourneys: List<SimulatedJourney> by lazy {
-        val stream = requireNotNull(
-            BundledSimulatedJourneyAssetSource::class.java.classLoader?.getResourceAsStream(RESOURCE_PATH),
-        ) { "Bundled Simulated Journeys resource not found at '$RESOURCE_PATH'." }
-        val text = stream.bufferedReader(Charsets.UTF_8).use { it.readText() }
+class BundledSimulatedJourneyAssetSource @Inject constructor(
+    @IoDispatcher dispatcher: CoroutineDispatcher,
+) {
+    private val simulatedJourneys = BundledFile(RESOURCE_PATH, dispatcher) { text ->
         Json.decodeFromString<List<SimulatedJourneyDto>>(text).map(SimulatedJourneyDto::toDomain)
     }
+
+    suspend fun getSimulatedJourneys(): List<SimulatedJourney> = simulatedJourneys.get()
 }
 
 @Serializable

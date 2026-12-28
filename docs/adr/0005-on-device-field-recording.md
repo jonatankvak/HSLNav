@@ -13,7 +13,7 @@ HSLNav's general observability policy (`JON-49`) prohibits logging exact user co
 1. **Strictly on-device**: Recordings are stored only in the app's private external files directory (`Android/data/<package>/files/field-recordings/`), so they can be pulled over USB via `adb` from both debug and release builds without root. They are never uploaded, transmitted, or shared by the app.
 2. **Excluded from backups**: `android:allowBackup="false"`, `backup_rules.xml`, and `data_extraction_rules.xml` exclude all file, shared-preference, and external domains from cloud backup and device-to-device transfer.
 3. **No API keys**: Diagnostic messages and errors are sanitized before writing; Digitransit API keys and auth tokens are never recorded.
-4. **Transparent and controllable in Profile**: The **Profile** screen clearly states that field recording is on by default, lets the user turn it off at any time (writing nothing while off), and provides a **Delete recordings** action behind a confirmation dialog.
+4. **Transparent and controllable in Profile**: The **Profile** screen clearly states that field recording is on by default, lets the user turn it off at any time (writing nothing while off), and provides a **Delete recordings** action behind a confirmation dialog. If the saved choice cannot be read, recording stays off.
 5. **Bounded storage**: Total recording size is capped at 20 GiB. Oldest finished recordings are deleted first; the active session file is never deleted. If recording stops due to storage failure, the app displays a notice on Explore and Profile.
 
 ## Sunset / default-off requirement

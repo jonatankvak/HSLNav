@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.vehicles
 
 import android.os.SystemClock
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
@@ -27,7 +28,6 @@ import java.util.concurrent.atomic.AtomicLong
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -65,7 +65,7 @@ class DefaultLiveVehicleRepository internal constructor(
     private val vehicleSource: LiveVehicleRemoteSource,
     private val tripSource: VehicleTripRemoteSource,
     private val clockMillis: () -> Long,
-    private val dispatcher: CoroutineDispatcher = Dispatchers.Default,
+    private val dispatcher: CoroutineDispatcher,
     private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
     private val wallClockMillis: () -> Long = System::currentTimeMillis,
 ) : LiveVehicleRepository {
@@ -74,11 +74,12 @@ class DefaultLiveVehicleRepository internal constructor(
         vehicleSource: LiveVehicleRemoteSource,
         tripSource: VehicleTripRemoteSource,
         fieldRecorder: FieldRecorder,
+        @DefaultDispatcher dispatcher: CoroutineDispatcher,
     ) : this(
         vehicleSource = vehicleSource,
         tripSource = tripSource,
         clockMillis = SystemClock::elapsedRealtime,
-        dispatcher = Dispatchers.Default,
+        dispatcher = dispatcher,
         fieldRecorder = fieldRecorder,
     )
 

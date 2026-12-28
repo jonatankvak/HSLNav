@@ -8,7 +8,12 @@ import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.location.LocationDiagnosticEvent
 import com.proj.hslnav.core.model.RideStatus
 import java.io.File
+import java.io.IOException
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -100,6 +105,86 @@ class FieldRecorderTest {
         recorder.flushPendingForTest()
         assertEquals(sizeBeforeOff, file.length())
     }
+
+    @Test
+    fun eventsWaitUntilTheSettingIsKnown() = runTest {
+        listOf(true, false).forEach { savedSetting ->
+            val dir = tempFolder.newFolder("recordings-early-$savedSetting")
+            val setting = CompletableDeferred<Boolean>()
+            val recorder = recorder(dir, read = setting::await)
+
+            recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+            assertFalse(recorder.status.value.isRecording)
+            assertEquals(emptyList<FieldRecordingEvent>(), dir.recordedEvents())
+
+            setting.complete(savedSetting)
+            recorder.flushPendingForTest()
+            assertEquals(savedSetting, recorder.status.value.isRecording)
+            assertEquals(if (savedSetting) 1 else 0, dir.recordedEvents().size)
+        }
+    }
+
+    @Test
+    fun crashBeforeTheSettingIsKnownKeepsTheEventsBeforeIt() = runTest {
+        listOf(true, false).forEach { savedSetting ->
+            val dir = tempFolder.newFolder("recordings-early-crash-$savedSetting")
+            // The writer never gets to run, as in a crash right after the app starts.
+            val recorder = recorder(dir, read = { savedSetting }, StandardTestDispatcher(testScheduler))
+
+            recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+            recorder.recordCrashSynchronously("main", "RuntimeException", "boom", listOf("at Foo.bar"))
+
+            val types = dir.recordedEvents().map { it::class }
+            val expected = listOf(FieldRecordingEvent.Lifecycle::class, FieldRecordingEvent.Crash::class)
+            assertEquals(if (savedSetting) expected else emptyList<Any>(), types)
+        }
+    }
+
+    @Test
+    fun aChoiceMadeBeforeTheSettingIsKnownWins() = runTest {
+        val dir = tempFolder.newFolder("recordings-early-off")
+        val setting = CompletableDeferred<Boolean>()
+        var saved: Boolean? = null
+        val recorder = recorder(dir, read = setting::await, write = { saved = it })
+
+        recorder.setEnabled(false)
+        setting.complete(true)
+        recorder.flushPendingForTest()
+
+        assertFalse(recorder.status.value.isEnabled)
+        assertEquals(false, saved)
+        assertEquals(0, dir.listFiles().orEmpty().size)
+    }
+
+    @Test
+    fun recordingGoesOnWhenTheSettingCannotBeSaved() = runTest {
+        val dir = tempFolder.newFolder("recordings-setting-fails")
+        val recorder = recorder(dir, read = { false }, write = { throw IOException("disk full") })
+
+        recorder.setEnabled(true)
+        recorder.record(FieldRecordingEvent.Lifecycle(ts = 1_000L, state = "foreground"))
+        recorder.flushPendingForTest()
+
+        assertEquals(1, dir.recordedEvents().size)
+    }
+
+    private fun TestScope.recorder(
+        dir: File,
+        read: suspend () -> Boolean,
+        writerDispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
+        write: suspend (Boolean) -> Unit = {},
+    ) = DefaultFieldRecorder(
+        storage = FieldRecordingStorage(dir, maxTotalBytes = 10 * 1024 * 1024),
+        readEnabledPreference = read,
+        writeEnabledPreference = write,
+        clockMillis = { 1_000L },
+        writerDispatcher = writerDispatcher,
+        scope = backgroundScope,
+    )
+
+    private fun File.recordedEvents(): List<FieldRecordingEvent> = listFiles().orEmpty()
+        .flatMap(File::readLines)
+        .map { FieldRecordingJson.decodeFromString<FieldRecordingEvent>(it) }
 
     @Test
     fun storageLimitDeletesOldestFinishedRecordingFirstAndNeverDeletesActiveFile() = runTest {

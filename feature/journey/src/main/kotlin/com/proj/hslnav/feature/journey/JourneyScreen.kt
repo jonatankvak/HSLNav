@@ -63,6 +63,8 @@ internal fun JourneyRoute(
     }
 
     when {
+        // Only for the few milliseconds it takes to read the bundled journey.
+        uiState.isLoading -> JourneyScreenLayout(modifier = modifier) {}
         uiState.isJourneyUnavailable -> JourneyUnavailableScreen(
             onBack = onDiscard,
             modifier = modifier,

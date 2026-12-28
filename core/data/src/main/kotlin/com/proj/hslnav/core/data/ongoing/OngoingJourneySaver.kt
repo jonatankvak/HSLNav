@@ -21,9 +21,6 @@ import com.proj.hslnav.core.model.VehicleTrip
 import java.time.DateTimeException
 import java.time.LocalDate
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
 
 internal data class SavedOngoingJourney(val log: OngoingJourneyLog, val outcome: OngoingJourneyOutcome?)
 
@@ -32,13 +29,7 @@ internal data class SavedOngoingJourney(val log: OngoingJourneyLog, val outcome:
  * full, tracking goes on in memory. Locations, vehicles and offline periods are tried again with the
  * next step. Not thread-safe.
  */
-internal class OngoingJourneySaver(
-    private val store: OngoingJourneyStore,
-    private val dispatcher: CoroutineDispatcher,
-) {
-    @Inject
-    constructor(store: OngoingJourneyStore) : this(store, Dispatchers.Default)
-
+internal class OngoingJourneySaver @Inject constructor(private val store: OngoingJourneyStore) {
     private val unsavedFixes = mutableListOf<PlayerFix>()
     private val unsavedSightings = mutableListOf<LiveVehicle>()
     private val savedTrips = hashSetOf<Pair<String, LocalDate>>()
@@ -52,12 +43,10 @@ internal class OngoingJourneySaver(
             Log.e("OngoingJourney", "The saved journey cannot be read", failure)
             null
         } ?: return null
-        return withContext(dispatcher) {
-            val outcome = stored.info.outcome?.let { text ->
-                readOrNull { decodeOutcome(text) } ?: OngoingJourneyOutcome(null, emptyList())
-            }
-            SavedOngoingJourney(stored.toLog(), outcome)
+        val outcome = stored.info.outcome?.let { text ->
+            readOrNull { decodeOutcome(text) } ?: OngoingJourneyOutcome(null, emptyList())
         }
+        return SavedOngoingJourney(stored.toLog(), outcome)
     }
 
     suspend fun create(log: OngoingJourneyLog) {

@@ -4,19 +4,24 @@ import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.proj.hslnav.core.data.nearby.BundledNearbyTransitAssetSource
 import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.model.TrackedMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BundledTransitLocationsTest {
-    private val catalogSource = BundledModeStopCatalogAssetSource()
-    private val nearbyLocations = BundledNearbyTransitAssetSource()
-        .getNearbyTransit(latitude = 60.17, longitude = 24.94, radiusMeters = 50_000)
-        .items
-        .map { it.location }
+    private val catalogSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined)
+    private val nearbyLocations = runBlocking {
+        BundledNearbyTransitAssetSource(Dispatchers.Unconfined)
+            .getNearbyTransit(latitude = 60.17, longitude = 24.94, radiusMeters = 50_000)
+            .items
+            .map { it.location }
+    }
 
     @Test
-    fun nearbyStopsAndModeStopCatalogsAgreeOnTheSameStop() {
+    fun nearbyStopsAndModeStopCatalogsAgreeOnTheSameStop() = runTest {
         var sharedStops = 0
         TrackedMode.entries.forEach { mode ->
             val nearbyOfMode = nearbyLocations.filter { mode.transitMode in it.modes }
@@ -31,8 +36,8 @@ class BundledTransitLocationsTest {
     }
 
     @Test
-    fun everySimulatedJourneyStopIsInTheCatalogOfItsMode() {
-        BundledSimulatedJourneyAssetSource().simulatedJourneys.forEach { journey ->
+    fun everySimulatedJourneyStopIsInTheCatalogOfItsMode() = runTest {
+        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys().forEach { journey ->
             val mode = TrackedMode.entries.first { it.transitMode == journey.mode }
             val catalogById = catalogSource.getCatalogLocations(mode).associateBy { it.id }
 
@@ -44,7 +49,7 @@ class BundledTransitLocationsTest {
     }
 
     @Test
-    fun bundledCatalogEntriesHaveUniqueHslIdsAndValidHelsinkiCoordinates() {
+    fun bundledCatalogEntriesHaveUniqueHslIdsAndValidHelsinkiCoordinates() = runTest {
         TrackedMode.entries.forEach { mode ->
             val locations = catalogSource.getCatalogLocations(mode)
             assertTrue("Expected non-empty catalog for $mode", locations.isNotEmpty())

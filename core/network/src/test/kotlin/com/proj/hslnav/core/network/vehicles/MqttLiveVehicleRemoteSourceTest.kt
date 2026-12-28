@@ -4,6 +4,8 @@ import com.proj.hslnav.core.network.NetworkFailure
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.channels.Channel
@@ -115,7 +117,7 @@ class MqttLiveVehicleRemoteSourceTest {
     fun brokerThatNeverRepliesFailsTheFlowAndIsDisconnected() = runFeedTest {
         broker.close()
         broker = FakeMqttBroker(ignoreConnect = true)
-        val source = MqttLiveVehicleRemoteSource(broker.uri, replyTimeoutMillis = 1_500)
+        val source = source(replyTimeoutMillis = 1_500)
 
         assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
         assertEquals("connect", broker.nextCall())
@@ -157,8 +159,7 @@ class MqttLiveVehicleRemoteSourceTest {
 
     @Test
     fun clientConstructionFailureBecomesTransportFailure() = runFeedTest {
-        val source = MqttLiveVehicleRemoteSource(
-            brokerUri = broker.uri,
+        val source = source(
             clientFactory = { _, _ -> throw MqttException(MqttException.REASON_CODE_CLIENT_EXCEPTION.toInt()) },
         )
 
@@ -168,8 +169,7 @@ class MqttLiveVehicleRemoteSourceTest {
     @Test
     fun synchronousConnectThrowCompletesCleanupImmediatelyAndWrapsFailure() = runFeedTest {
         val closed = AtomicBoolean(false)
-        val source = MqttLiveVehicleRemoteSource(
-            brokerUri = broker.uri,
+        val source = source(
             replyTimeoutMillis = 30_000L,
             clientFactory = { uri, clientId ->
                 object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
@@ -193,8 +193,7 @@ class MqttLiveVehicleRemoteSourceTest {
 
     @Test
     fun nonMqttFailureFromActionListenerBecomesTransportFailure() = runFeedTest {
-        val source = MqttLiveVehicleRemoteSource(
-            brokerUri = broker.uri,
+        val source = source(
             clientFactory = { uri, clientId ->
                 object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
                     override fun connect(
@@ -215,8 +214,7 @@ class MqttLiveVehicleRemoteSourceTest {
     @Test
     fun jvmErrorDuringConnectPropagatesWithoutWrappingAsTransportFailure() = runFeedTest {
         val closed = AtomicBoolean(false)
-        val source = MqttLiveVehicleRemoteSource(
-            brokerUri = broker.uri,
+        val source = source(
             replyTimeoutMillis = 30_000L,
             clientFactory = { uri, clientId ->
                 object : MqttAsyncClient(uri, clientId, MemoryPersistence()) {
@@ -241,7 +239,16 @@ class MqttLiveVehicleRemoteSourceTest {
     private fun feedThreads(): List<String> =
         Thread.getAllStackTraces().keys.map { it.name }.filter { "hslnav-" in it }
 
-    private fun source() = MqttLiveVehicleRemoteSource(broker.uri)
+    private fun source(
+        replyTimeoutMillis: Long = 10_000L,
+        clientFactory: (String, String) -> MqttAsyncClient = ::FeedMqttClient,
+    ) = MqttLiveVehicleRemoteSource(
+        brokerUri = broker.uri,
+        cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO),
+        ioDispatcher = Dispatchers.IO,
+        replyTimeoutMillis = replyTimeoutMillis,
+        clientFactory = clientFactory,
+    )
 
     private fun runFeedTest(block: suspend CoroutineScope.() -> Unit) = runBlocking { withTimeout(10_000, block) }
 

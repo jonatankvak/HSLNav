@@ -23,10 +23,18 @@ internal data class StorageSnapshot(
  * background writes and synchronous crash writes never interleave partial lines.
  */
 internal class FieldRecordingStorage(
-    private val directory: File,
+    resolveDirectory: () -> File,
     private val maxTotalBytes: Long = DEFAULT_FIELD_RECORDING_MAX_BYTES,
     private val clockMillis: () -> Long = System::currentTimeMillis,
 ) {
+    constructor(
+        directory: File,
+        maxTotalBytes: Long = DEFAULT_FIELD_RECORDING_MAX_BYTES,
+        clockMillis: () -> Long = System::currentTimeMillis,
+    ) : this({ directory }, maxTotalBytes, clockMillis)
+
+    /** Android reads the disk to find the directory, so the thread that writes has to do it. */
+    private val directory by lazy(resolveDirectory)
     private val lock = Any()
     private var activeFile: File? = null
     private var fileStream: FileOutputStream? = null

@@ -4,6 +4,7 @@ import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
@@ -53,10 +54,15 @@ class ProfileViewModelTest {
     @Test
     fun followsAcceptedJourneysAndReset() = runTest {
         val viewModel = ProfileViewModel(
-            DefaultProgressionRepository(journeyRepository, FakeTerritoryRepository(), FakeModeStopCatalogRepository()),
+            DefaultProgressionRepository(
+                journeyRepository,
+                FakeTerritoryRepository(),
+                FakeModeStopCatalogRepository(),
+                dispatcher,
+            ),
             journeyRepository,
             dataAttributionRepository,
-            dispatcher,
+            NoOpFieldRecorder,
         )
         assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
 
@@ -74,7 +80,7 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             journeyRepository,
             dataAttributionRepository,
-            dispatcher,
+            NoOpFieldRecorder,
         )
 
         journeyRepository.resetFailure = IllegalStateException("database unavailable")
@@ -125,7 +131,7 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             slowJourneyRepository,
             dataAttributionRepository,
-            dispatcher,
+            NoOpFieldRecorder,
         )
 
         viewModel.onResetProgress()
@@ -232,7 +238,7 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             journeyRepository,
             dataAttributionRepository,
-            dispatcher,
+            NoOpFieldRecorder,
         )
         assertNull(viewModel.dataFreshness.value)
 
@@ -253,7 +259,7 @@ class ProfileViewModelTest {
                 override fun observeTransitDataFreshness(): Flow<TransitDataFreshness> =
                     flow { error("cache metadata unavailable") }
             },
-            dispatcher,
+            NoOpFieldRecorder,
         )
         backgroundScope.launch(dispatcher) { failingViewModel.dataFreshness.collect {} }
         assertNull(failingViewModel.dataFreshness.value)
@@ -272,7 +278,7 @@ class ProfileViewModelTest {
                     emit(freshness)
                 }
             },
-            dispatcher,
+            NoOpFieldRecorder,
         )
         backgroundScope.launch(dispatcher) { viewModel.dataFreshness.collect {} }
         assertNull(viewModel.dataFreshness.value)
@@ -294,6 +300,6 @@ class ProfileViewModelTest {
         },
         journeyRepository,
         dataAttributionRepository,
-        dispatcher,
+        NoOpFieldRecorder,
     )
 }

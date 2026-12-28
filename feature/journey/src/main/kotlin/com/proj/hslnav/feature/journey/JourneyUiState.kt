@@ -19,7 +19,10 @@ data class JourneyUiState(
     val saveFailed: Boolean = false,
     val acceptedJourneyId: String? = null,
     val isJourneyUnavailable: Boolean = false,
+    val isLoading: Boolean = false,
 ) {
+    val isReady: Boolean = !isLoading && !isJourneyUnavailable
+
     val elapsedMillis: Long = pathIndex * PathPointIntervalMillis
 
     val detectedStops: List<SimulatedJourneyStop> =

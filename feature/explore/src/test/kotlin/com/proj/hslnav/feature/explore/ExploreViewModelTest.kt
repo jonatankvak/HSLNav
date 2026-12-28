@@ -39,6 +39,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
@@ -92,11 +93,10 @@ class ExploreViewModelTest {
             modeStopCatalogRepository = catalogRepo,
         )
 
-        // Before first coroutine emission, bundled territories are rendered UNCLAIMED (no empty flash).
+        // The bundled territories are read in the background, so the very first state has none.
         assertEquals(NearbyTransitUiState.Loading, viewModel.uiState.value.nearbyTransitState)
         assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
-        assertEquals(2, viewModel.uiState.value.territories.size)
-        assertTrue(viewModel.uiState.value.territories.all { it.status == TerritoryOverlayStatus.UNCLAIMED })
+        assertTrue(viewModel.uiState.value.territories.isEmpty())
         assertEquals(1, viewModel.uiState.value.progress.playerLevel)
         assertEquals(0, viewModel.uiState.value.progress.totalXp)
 
@@ -108,6 +108,8 @@ class ExploreViewModelTest {
         assertEquals(2, state.filteredItems.size)
         assertEquals(2, state.mapItems.size)
         assertTrue(state.mapItems.none { it.discovered })
+        assertEquals(2, state.territories.size)
+        assertTrue(state.territories.all { it.status == TerritoryOverlayStatus.UNCLAIMED })
         assertEquals(1, state.progress.playerLevel)
         assertEquals(0, state.progress.totalXp)
         assertEquals(0, state.progress.discoveredLocationsCount)
@@ -603,7 +605,7 @@ class ExploreViewModelTest {
         progressionRepository: ProgressionRepository = FakeProgressionRepository(
             initialProgression = ProgressionEngine.derive(
                 journeys = emptyList(),
-                territories = territories.getTerritories(),
+                territories = runBlocking { territories.getTerritories() },
                 modeStopCatalogs = emptyList(),
             ),
         ),

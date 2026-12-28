@@ -2,15 +2,17 @@ package com.proj.hslnav.core.data.nearby
 
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class BundledNearbyTransitAssetSourceTest {
 
-    private val assetSource = BundledNearbyTransitAssetSource()
+    private val assetSource = BundledNearbyTransitAssetSource(Dispatchers.Unconfined)
 
     @Test
-    fun centralHelsinki_returnsPopulatedRealStopsSortedByDistance() {
+    fun centralHelsinki_returnsPopulatedRealStopsSortedByDistance() = runTest {
         val data = assetSource.getNearbyTransit(
             latitude = 60.1699,
             longitude = 24.9384,
@@ -36,7 +38,7 @@ class BundledNearbyTransitAssetSourceTest {
     }
 
     @Test
-    fun farAwayCoordinates_returnsEmptyListWithinRadius() {
+    fun farAwayCoordinates_returnsEmptyListWithinRadius() = runTest {
         val data = assetSource.getNearbyTransit(
             latitude = 37.4220,
             longitude = -122.0841,

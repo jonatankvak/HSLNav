@@ -31,11 +31,11 @@ class ExploreLocationResolver @Inject constructor(
     private val territoryRepository: TerritoryRepository,
 ) {
 
-    fun isInsideHslServiceArea(position: GeoPoint): Boolean =
+    suspend fun isInsideHslServiceArea(position: GeoPoint): Boolean =
         territoryRepository.findTerritory(position) != null ||
             TerritoryMatcher.containsPoint(position, HslServiceAreaPolygon)
 
     /** The player's position, or null for City Preview: without a fix or outside the HSL Service Area. */
-    fun resolve(locationState: LocationState): GeoPoint? =
-        (locationState as? LocationState.Fix)?.position?.takeIf(::isInsideHslServiceArea)
+    suspend fun resolve(locationState: LocationState): GeoPoint? =
+        (locationState as? LocationState.Fix)?.position?.takeIf { isInsideHslServiceArea(it) }
 }

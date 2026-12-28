@@ -69,6 +69,7 @@ class FieldRecordingRunnerTest {
             locationRepository = locationRepo,
             liveVehicleRepository = vehicleRepo,
             ongoingJourneyRepository = ongoingRepo,
+            applicationScope = backgroundScope,
         )
 
         val job = backgroundScope.launch { runner.runWhileAppOpen() }

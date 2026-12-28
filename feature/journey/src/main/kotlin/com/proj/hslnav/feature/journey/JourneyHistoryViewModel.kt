@@ -8,15 +8,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
-import kotlinx.coroutines.CoroutineDispatcher
-import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
@@ -31,15 +28,9 @@ sealed interface JourneyHistoryUiState {
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-class JourneyHistoryViewModel internal constructor(
+class JourneyHistoryViewModel @Inject constructor(
     progressionRepository: ProgressionRepository,
-    computation: CoroutineDispatcher,
 ) : ViewModel() {
-    @Inject
-    constructor(
-        progressionRepository: ProgressionRepository,
-    ) : this(progressionRepository, Dispatchers.Default)
-
     private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     // Keeps the last history while the tab is hidden or if loading fails. Retrying or reopening reloads.
@@ -48,7 +39,6 @@ class JourneyHistoryViewModel internal constructor(
         .flatMapLatest {
             progressionRepository.observeJourneyHistory()
                 .map<_, JourneyHistoryUiState>(JourneyHistoryUiState::Content)
-                .flowOn(computation)
                 .catch { error ->
                     logger.log(Level.WARNING, "Could not load journey history", error)
                     if (!hasContent()) emit(JourneyHistoryUiState.Error)

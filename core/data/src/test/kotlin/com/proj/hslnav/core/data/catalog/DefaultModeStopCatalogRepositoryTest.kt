@@ -15,6 +15,7 @@ import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
@@ -24,7 +25,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultModeStopCatalogRepositoryTest {
-    private val bundledAssetSource = BundledModeStopCatalogAssetSource()
+    private val bundledAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined)
 
     @Test
     fun emitsBundledOfflineFallbackForAllFourTrackedModesWhenCacheIsEmpty() = runTest {

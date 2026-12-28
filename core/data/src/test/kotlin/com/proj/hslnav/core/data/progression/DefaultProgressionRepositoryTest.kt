@@ -15,21 +15,24 @@ import com.proj.hslnav.core.model.ModeStopCatalogSource
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class DefaultProgressionRepositoryTest {
-    private val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource())
-    private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource()
+    private val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined))
+    private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined)
     private val catalogs = TrackedMode.entries.map { mode ->
         ModeStopCatalog(
             mode = mode,
-            locations = bundledCatalogAssetSource.getCatalogLocations(mode),
+            locations = runBlocking { bundledCatalogAssetSource.getCatalogLocations(mode) },
             updatedAtEpochMillis = 0L,
             source = ModeStopCatalogSource.OFFLINE_FALLBACK,
         )
@@ -72,6 +75,7 @@ class DefaultProgressionRepositoryTest {
             journeyRepository = journeyRepository,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
         // Summarizing earlierJourney while laterJourney is already persisted must NOT treat laterJourney as prior.
@@ -123,6 +127,7 @@ class DefaultProgressionRepositoryTest {
             journeyRepository = FakeJourneyRepository(listOf(secondById, firstById)),
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            dispatcher = UnconfinedTestDispatcher(testScheduler),
         )
 
         assertEquals(55, progressionRepository.summarizeJourneyRewards(firstById).totalXpEarned)

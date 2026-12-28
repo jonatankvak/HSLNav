@@ -1,9 +1,11 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.RideStatus
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -17,7 +19,10 @@ import kotlinx.coroutines.withContext
  * through [edit], so changes from the screen, the location stream and the feed never overlap.
  */
 @Singleton
-internal class OngoingJourneySession @Inject constructor(private val saver: OngoingJourneySaver) {
+internal class OngoingJourneySession @Inject constructor(
+    private val saver: OngoingJourneySaver,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+) {
     private val _state = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Loading)
     val state: StateFlow<OngoingJourneyState> = _state.asStateFlow()
     val phase: OngoingJourneyPhase? get() = _state.value.journeyOrNull?.phase
@@ -25,8 +30,10 @@ internal class OngoingJourneySession @Inject constructor(private val saver: Ongo
     private val lock = Mutex()
     private var log: OngoingJourneyLog? = null
 
-    suspend fun load() = uninterrupted {
-        if (_state.value != OngoingJourneyState.Loading) return@uninterrupted
+    /** The other functions do this on their own. */
+    suspend fun load() = uninterrupted {}
+
+    private suspend fun loadSaved() {
         val saved = saver.load()
         log = saved?.log
         _state.value = saved?.let { OngoingJourneyState.Active(it.toOngoingJourney()) } ?: OngoingJourneyState.None
@@ -45,9 +52,15 @@ internal class OngoingJourneySession @Inject constructor(private val saver: Ongo
         log?.let { Editor(it).block(it) }
     }
 
-    /** Leaving the screen must not stop a change halfway, with only a part of it saved. */
-    private suspend fun <T> uninterrupted(block: suspend () -> T): T = lock.withLock {
-        withContext(NonCancellable) { block() }
+    /**
+     * Leaving the screen must not stop a change halfway or while it waits for its turn. The work grows
+     * with the length of the journey, so it never runs on the caller's thread.
+     */
+    private suspend fun <T> uninterrupted(block: suspend () -> T): T = withContext(NonCancellable + dispatcher) {
+        lock.withLock {
+            if (_state.value == OngoingJourneyState.Loading) loadSaved()
+            block()
+        }
     }
 
     inner class Editor(private val current: OngoingJourneyLog) {

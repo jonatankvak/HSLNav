@@ -1,6 +1,6 @@
 # Core data
 
-Owns repository contracts and implementations, domain mapping, bundled static classpath assets (`Bundled*AssetSource`), and pure domain progression derivation.
+Owns repository contracts and implementations, domain mapping, bundled static classpath assets (`Bundled*AssetSource`, read once in the background by `BundledFile`), and pure domain progression derivation.
 
 ## Package layout
 

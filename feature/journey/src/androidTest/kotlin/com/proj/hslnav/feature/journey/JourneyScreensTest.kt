@@ -21,6 +21,8 @@ import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.simulated.BundledSimulatedJourneyAssetSource
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,7 +32,9 @@ class JourneyScreensTest {
     @get:Rule
     val composeRule = createComposeRule()
 
-    private val simulatedJourneys = BundledSimulatedJourneyAssetSource().simulatedJourneys
+    private val simulatedJourneys = runBlocking {
+        BundledSimulatedJourneyAssetSource(Dispatchers.Unconfined).getSimulatedJourneys()
+    }
     private val ferryJourney = simulatedJourneys.first { it.stops.size == 2 }
     private val journey = JourneyUiState(ferryJourney, pathIndex = ferryJourney.path.lastIndex).toJourney("journey", 0)
     private val rewards = ProgressionEngine.summarizeJourneyRewards(

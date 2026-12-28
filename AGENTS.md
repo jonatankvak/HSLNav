@@ -99,6 +99,7 @@ HSLNav uses feature and core modules so the first playable can grow without coup
 :core:designsystem  Shared Compose theme and reusable visual primitives
 :core:location      Device location stream over Play Services fused location
 :core:maps          MapLibre Compose wrapper, basemap styling, and map overlays
+:core:common        Coroutine scope and dispatchers injected by every other module
 :core:data          Repositories, ride matching, Ongoing Journey tracking, progression derivation, bundled assets, and mapping
 :core:database      Room durable journey store and local API cache persistence
 :core:network       Apollo, Digitransit operations, the HSL live vehicle feed, and network DTOs
@@ -106,10 +107,12 @@ HSLNav uses feature and core modules so the first playable can grow without coup
 :core:testing       Test-only fake repositories and Helsinki domain fixtures
 ```
 
-Dependency direction is `app -> feature -> data -> {network, database, location}`, with `:core:model` shared downward as needed. Feature modules apply the `hslnav.android.feature` convention plugin and opt into `:core:maps` only when rendering maps. Apollo-generated types never leave `:core:network` and Room types never leave `:core:database`; MQTT client types never leave `:core:network`; Play Services types never leave `:core:location`; feature modules receive Kotlin `Result` values containing domain models and define their own UI state. Run `./gradlew verifyModuleBoundaries` to enforce the approved dependency graph, block `:feature:* -> :feature:*` edges and `:core:network`/`:core:database`/Apollo/Room/MQTT classpath leaks, and keep `:core:testing` strictly in test configurations. Use canonical domain terminology from `GLOSSARY.md` across code, tests, and documentation.
+Dependency direction is `app -> feature -> data -> {network, database, location}`, with `:core:model` and `:core:common` shared downward as needed. Feature modules apply the `hslnav.android.feature` convention plugin and opt into `:core:maps` only when rendering maps. Apollo-generated types never leave `:core:network` and Room types never leave `:core:database`; MQTT client types never leave `:core:network`; Play Services types never leave `:core:location`; feature modules receive Kotlin `Result` values containing domain models and define their own UI state. Run `./gradlew verifyModuleBoundaries` to enforce the approved dependency graph, block `:feature:* -> :feature:*` edges and `:core:network`/`:core:database`/Apollo/Room/MQTT classpath leaks, and keep `:core:testing` strictly in test configurations. Use canonical domain terminology from `GLOSSARY.md` across code, tests, and documentation.
 
 Existing conventions:
 
+- Injected `@ApplicationScope`, `@IoDispatcher`, and `@DefaultDispatcher` from `:core:common`; no other class creates a process-lived scope or names a dispatcher
+- Repositories are safe to call from the main thread: they switch threads themselves
 - Immutable `StateFlow` UI state from ViewModels
 - Lifecycle-aware state collection in Compose
 - Sealed UI states for loading, permission, tracking, and error conditions

@@ -4,7 +4,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Territory
 
 interface TerritoryRepository {
-    fun getTerritories(): List<Territory>
+    suspend fun getTerritories(): List<Territory>
 
-    fun findTerritory(position: GeoPoint): Territory?
+    suspend fun findTerritory(position: GeoPoint): Territory?
 }

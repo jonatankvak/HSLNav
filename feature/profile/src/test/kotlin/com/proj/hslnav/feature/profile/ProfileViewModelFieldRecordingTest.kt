@@ -43,7 +43,6 @@ class ProfileViewModelFieldRecordingTest {
             progressionRepository = FakeProgressionRepository(),
             journeyRepository = FakeJourneyRepository(),
             dataAttributionRepository = FakeDataAttributionRepository(),
-            computation = testDispatcher,
             fieldRecorder = recorder,
         )
 

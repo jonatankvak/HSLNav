@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.network.vehicles
 
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
+import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.network.NetworkFailure
 import java.io.IOException
 import java.util.UUID
@@ -9,10 +11,9 @@ import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.channels.ProducerScope
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
@@ -40,14 +41,17 @@ import org.eclipse.paho.client.mqttv3.MqttMessage
 @Singleton
 class MqttLiveVehicleRemoteSource internal constructor(
     private val brokerUri: String,
+    /** Outlives the collectors, because a client that is still connecting cannot be stopped yet. */
+    private val cleanupScope: CoroutineScope,
+    private val ioDispatcher: CoroutineDispatcher,
     private val replyTimeoutMillis: Long = REPLY_TIMEOUT_MILLIS,
     private val clientFactory: (brokerUri: String, clientId: String) -> MqttAsyncClient = ::FeedMqttClient,
 ) : LiveVehicleRemoteSource {
     @Inject
-    constructor() : this("ssl://mqtt.hsl.fi:8883")
-
-    /** Outlives the collectors, because a client that is still connecting cannot be stopped yet. */
-    private val cleanupScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    constructor(
+        @ApplicationScope cleanupScope: CoroutineScope,
+        @IoDispatcher ioDispatcher: CoroutineDispatcher,
+    ) : this("ssl://mqtt.hsl.fi:8883", cleanupScope, ioDispatcher)
 
     override fun observeVehicles(filters: Flow<NetworkVehicleFilter>): Flow<NetworkVehicleFeedEvent> =
         callbackFlow {
@@ -83,7 +87,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
         }
             // A slow collector loses the newest positions instead of blocking the connection.
             .buffer(POSITION_BUFFER_SIZE)
-            .flowOn(Dispatchers.IO)
+            .flowOn(ioDispatcher)
 
     private suspend fun MqttAsyncClient.replaceTopics(current: Set<String>, wanted: Set<String>) {
         val added = (wanted - current).toTypedArray()
@@ -99,7 +103,7 @@ class MqttLiveVehicleRemoteSource internal constructor(
 
     /** Stopping the client while it connects would leave its threads or its connection behind. */
     private fun MqttAsyncClient.shutDownAfter(connectEnded: Deferred<Unit>) {
-        cleanupScope.launch {
+        cleanupScope.launch(ioDispatcher) {
             withTimeoutOrNull(replyTimeoutMillis) { connectEnded.await() }
             shutDown()
         }

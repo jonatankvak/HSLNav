@@ -10,7 +10,6 @@ import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
 import com.proj.hslnav.core.database.ongoing.StoredVehicleSighting
 import com.proj.hslnav.core.database.ongoing.StoredVehicleTrip
 import com.proj.hslnav.core.model.LiveVehicleId
-import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -61,7 +60,7 @@ class OngoingJourneyLogTest {
     @Test
     fun theSavedLogIsTheSameAfterARestart() = runTest {
         val store = InMemoryOngoingJourneyStore()
-        val saver = OngoingJourneySaver(store, StandardTestDispatcher(testScheduler))
+        val saver = OngoingJourneySaver(store)
         val answer = VehicleAnswer(100.toMillis(), setOf(tram.id, LiveVehicleId(90, 7)), tram.id)
         saver.create(log)
         listOf(101, 106).map(::fix).forEach {
@@ -77,7 +76,7 @@ class OngoingJourneyLogTest {
         log.answers = listOf(answer)
         saver.saveAnswer(log.id, answer)
 
-        val loaded = checkNotNull(OngoingJourneySaver(store, StandardTestDispatcher(testScheduler)).load())
+        val loaded = checkNotNull(OngoingJourneySaver(store).load())
 
         assertEquals(log.toRideLog(0), loaded.log.toRideLog(0))
         assertEquals(listOf(answer), loaded.log.answers)
@@ -99,7 +98,7 @@ class OngoingJourneyLogTest {
             trips = listOf(StoredVehicleTrip("trip", "2026-12-27", "broken")),
         )
 
-        val loaded = checkNotNull(OngoingJourneySaver(store, StandardTestDispatcher(testScheduler)).load())
+        val loaded = checkNotNull(OngoingJourneySaver(store).load())
 
         assertEquals(OngoingJourneyOutcome(null, emptyList()), loaded.outcome)
         assertEquals(listOf(null), loaded.log.toRideLog(0).vehicleSightings.map { it.trip })

@@ -10,9 +10,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
@@ -27,8 +29,9 @@ internal fun StartJourneyRoute(
     modifier: Modifier = Modifier,
     viewModel: StartJourneyViewModel = hiltViewModel(),
 ) {
+    val simulatedJourneys by viewModel.simulatedJourneys.collectAsStateWithLifecycle()
     StartJourneyScreen(
-        simulatedJourneys = viewModel.simulatedJourneys,
+        simulatedJourneys = simulatedJourneys,
         onClose = onClose,
         onStartSimulatedJourney = onStartSimulatedJourney,
         modifier = modifier,
