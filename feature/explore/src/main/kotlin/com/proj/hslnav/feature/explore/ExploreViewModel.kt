@@ -67,7 +67,7 @@ internal sealed interface OngoingJourneyAction {
 
     data object Finish : OngoingJourneyAction
 
-    data class Answer(val question: VehicleQuestion, val vehicleId: LiveVehicleId?) : OngoingJourneyAction
+    data class Answer(val question: VehicleQuestion, val vehicleIds: List<LiveVehicleId>) : OngoingJourneyAction
 
     data object DismissEnded : OngoingJourneyAction
 
@@ -289,7 +289,7 @@ class ExploreViewModel @Inject constructor(
             OngoingJourneyAction.Start -> startLiveJourney()
             OngoingJourneyAction.Finish -> viewModelScope.launch { ongoingJourneyRepository.finish() }
             is OngoingJourneyAction.Answer -> viewModelScope.launch {
-                ongoingJourneyRepository.answer(action.question, action.vehicleId)
+                ongoingJourneyRepository.answer(action.question, action.vehicleIds)
             }
             OngoingJourneyAction.DismissEnded -> {
                 localState.update { it.copy(selectedStopId = null) }

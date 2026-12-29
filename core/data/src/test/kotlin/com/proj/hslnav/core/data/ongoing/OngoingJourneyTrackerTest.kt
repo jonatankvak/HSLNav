@@ -168,7 +168,7 @@ class OngoingJourneyTrackerTest {
         val world = undecidedWorld()
         world.finish()
         world.journeys.saveFailure = IllegalStateException("disk full")
-        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleIds = emptyList())
         assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
 
         world.journeys.saveFailure = null
@@ -346,7 +346,7 @@ class OngoingJourneyTrackerTest {
         assertEquals("asked again after a restart", OngoingJourneyPhase.ASKING, world.journey?.phase)
 
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
-        world.repository.answer(checkNotNull(world.journey).questions.single(), chosen?.id)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), listOfNotNull(chosen?.id))
 
         assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
@@ -359,7 +359,7 @@ class OngoingJourneyTrackerTest {
         val shared = question.options.map { option -> option.stops.map { it.stop.location.id }.toSet() }
             .reduce(Set<String>::intersect)
 
-        world.repository.answer(question, vehicleId = null)
+        world.repository.answer(question, vehicleIds = emptyList())
         world.finish()
 
         val journey = world.journeys.savedJourneys.single()
@@ -389,7 +389,7 @@ class OngoingJourneyTrackerTest {
     }
 
     private suspend fun assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
-        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleIds = emptyList())
 
         listOf("at once", "after the next match").forEach { moment ->
             val journey = checkNotNull(world.journey)
@@ -408,7 +408,7 @@ class OngoingJourneyTrackerTest {
         val question = before.questions.single()
         val other = checkNotNull(question.options.first { it.vehicle?.id != before.currentVehicle?.id }.vehicle)
 
-        world.repository.answer(question, other.id)
+        world.repository.answer(question, listOf(other.id))
 
         assertEquals(other.id, world.journey?.currentVehicle?.id)
     }
@@ -420,7 +420,7 @@ class OngoingJourneyTrackerTest {
         world.goTo(world.second + 45)
         assertNotEquals(seen, checkNotNull(world.journey).questions.single())
 
-        world.repository.answer(seen, vehicleId = null)
+        world.repository.answer(seen, vehicleIds = emptyList())
 
         assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
     }
@@ -428,7 +428,7 @@ class OngoingJourneyTrackerTest {
     @Test
     fun anOfflineRideWithNothingSharedIsDroppedAfter24HoursBecauseOfItsOfflinePart() = runTest {
         val world = undecidedWorld(sharesStops = false, isOnBoard = true)
-        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleIds = emptyList())
         world.isOnline = false
         val finishedAt = world.second + 90
         world.goTo(finishedAt)
@@ -466,8 +466,9 @@ class OngoingJourneyTrackerTest {
         (5..real.leaves(5) + 120 step 5).forEach { second ->
             world.goTo(second)
             checkNotNull(world.journey).questions.forEach { question ->
+                val answer = if (asked.isEmpty()) question.vehicleIdsOf(question.options.first()) else emptyList()
                 asked += question.options.map { it.vehicle?.routeName }
-                world.repository.answer(question, turnsOff.id.takeIf { asked.size == 1 })
+                world.repository.answer(question, answer)
             }
         }
         world.finish()
@@ -509,7 +510,7 @@ class OngoingJourneyTrackerTest {
     fun notSureTellsWhyARideWithNothingSharedDoesNotCount() = runTest {
         val world = undecidedWorld(sharesStops = false)
         world.finish()
-        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleIds = emptyList())
 
         assertNothingSharedIsTheReason(world)
         world.killApp()
@@ -610,7 +611,7 @@ class OngoingJourneyTrackerTest {
         assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
         val question = checkNotNull(world.journey).questions.single()
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
-        world.repository.answer(question, chosen?.id)
+        world.repository.answer(question, listOfNotNull(chosen?.id))
 
         assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)

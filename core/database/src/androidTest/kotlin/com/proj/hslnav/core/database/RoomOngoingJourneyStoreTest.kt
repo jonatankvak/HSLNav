@@ -58,8 +58,13 @@ class RoomOngoingJourneyStoreTest {
     fun everythingAppendedIsLoadedAgain() = runTest {
         val unknownTrip = sighting.copy(tripId = null, serviceDate = null, atEpochMillis = 1_500L)
         val answers = listOf(
-            StoredVehicleAnswer(1_000L, listOf(listOf("40/447"), listOf("40/446")), chosenVehicle = null),
-            StoredVehicleAnswer(2_000L, listOf(listOf("40/447", "40/446"), listOf("40/12")), chosenVehicle = "40/12"),
+            StoredVehicleAnswer(1_000L, listOf(listOf("40/447"), listOf("40/446")), chosenVehicles = emptyList()),
+            StoredVehicleAnswer(
+                rideStartedAtEpochMillis = 2_000L,
+                offeredVehicles = listOf(listOf("40/447", "40/446"), listOf("40/12")),
+                chosenVehicles = listOf("40/447", "40/446"),
+            ),
+            StoredVehicleAnswer(3_000L, listOf(listOf("40/447"), listOf("40/12")), chosenVehicles = listOf("40/12")),
         )
 
         store.create(info)
