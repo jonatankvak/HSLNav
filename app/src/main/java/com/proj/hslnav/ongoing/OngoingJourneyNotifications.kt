@@ -133,7 +133,7 @@ class OngoingJourneyNotifications @Inject constructor(
             )
             .setAutoCancel(true)
             // Also when the player has swiped the question away, which setOnlyAlertOnce does not cover.
-            .setSilent(shownKey?.rideStartedAtEpochMillis == key.rideStartedAtEpochMillis)
+            .setSilent(shownKey?.sharesVehicleWith(key) == true)
             .setOnlyAlertOnce(true)
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.options.take(MAX_VEHICLE_ACTIONS).forEach { option ->
@@ -170,7 +170,11 @@ class OngoingJourneyNotifications @Inject constructor(
     private data class QuestionKey(
         val rideStartedAtEpochMillis: Long,
         val choices: Set<Set<LiveVehicleId>>,
-    )
+    ) {
+        /** Tells whether it is the same ride. Its start can move when a vehicle is no longer possible. */
+        fun sharesVehicleWith(other: QuestionKey): Boolean =
+            choices.flatten().any(other.choices.flatten()::contains)
+    }
 
     private data class OngoingSnapshot(
         val title: String,

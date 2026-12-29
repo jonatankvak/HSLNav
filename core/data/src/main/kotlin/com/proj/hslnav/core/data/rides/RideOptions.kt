@@ -17,8 +17,9 @@ internal fun List<RideCandidate.Accepted>.toMatchedRides(): List<MatchedRide> {
             val previous = groups.lastOrNull()
             when {
                 previous == null -> groups += mutableListOf(candidate)
-                previous.any { it.overlaps(candidate) } && candidate.isAlternativeTo(previous.first()) ->
-                    previous += candidate
+                previous.any { it.overlaps(candidate) } &&
+                    previous.none { it.hasSameVehicleAs(candidate) } &&
+                    candidate.isAlternativeTo(previous.first()) -> previous += candidate
                 // On short rides, two trams close together barely overlap.
                 previous.any { candidate.arrivesWhereItEnded(it) } -> Unit
                 previous.none { it.overlaps(candidate) } -> groups += mutableListOf(candidate)
@@ -37,6 +38,10 @@ private fun RideCandidate.Accepted.outlasts(other: RideCandidate.Accepted): Bool
 
 private fun RideCandidate.Accepted.isAlternativeTo(other: RideCandidate.Accepted): Boolean =
     !(hasStopsBefore(other) || hasStopsAfter(other)) && !(other.hasStopsBefore(this) || other.hasStopsAfter(this))
+
+/** Two stretches with one vehicle are never a choice, even when another vehicle was close all the time. */
+private fun RideCandidate.Accepted.hasSameVehicleAs(other: RideCandidate.Accepted): Boolean =
+    ride.vehicle?.id == other.ride.vehicle?.id
 
 private fun RideCandidate.Accepted.overlaps(other: RideCandidate.Accepted): Boolean {
     val shared = minOf(onBoard.last, other.onBoard.last) - maxOf(onBoard.first, other.onBoard.first)

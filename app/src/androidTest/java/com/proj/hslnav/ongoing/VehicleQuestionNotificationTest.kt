@@ -95,7 +95,8 @@ class VehicleQuestionNotificationTest {
 
     @Test
     fun aQuestionThatWasSwipedAwayComesBackWithoutSound() {
-        show(tram("4", "A", "B"), tram("10", "A", "C"))
+        // Without tram 10, the ride starts a little later.
+        show(tram("4", "A", "B"), tram("10", "A", "C", startMillis = -5_000L))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
         assertFalse(isSilent())
 
@@ -162,7 +163,7 @@ class VehicleQuestionNotificationTest {
     /** Only the summary of a group makes a sound then, and there is none. */
     private fun isSilent(): Boolean = shown()?.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
-    private fun tram(route: String, vararg stops: String) = Ride(
+    private fun tram(route: String, vararg stops: String, startMillis: Long = 0L) = Ride(
         vehicle = RideVehicle(
             id = LiveVehicleId(operatorId = 40, vehicleNumber = route.toInt()),
             mode = TransitMode.TRAM,
@@ -172,7 +173,9 @@ class VehicleQuestionNotificationTest {
             tripId = null,
             serviceDate = null,
         ),
-        stops = stops.mapIndexed { index, stop -> RideStop(VehicleTripStop(location(stop), null), index * 60_000L) },
+        stops = stops.mapIndexed { index, stop ->
+            RideStop(VehicleTripStop(location(stop), null), startMillis + index * 60_000L)
+        },
     )
 
     private fun location(id: String) = TransitLocation(
