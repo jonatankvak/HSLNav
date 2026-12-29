@@ -60,9 +60,8 @@ class VehicleQuestionNotificationTest {
 
     @Test
     fun theButtonsNameEveryRouteAndChangeWhenTheVehiclesGoDifferentWays() {
-        val tram10 = tram("10", "A", "C")
-
-        show(tram("4", "A", "B"), tram10, tram("7", "A", "B"))
+        // The best match comes first, but the buttons have a fixed order.
+        show(tram("10", "A", "C"), tram("4", "A", "B"), tram("7", "A", "B"))
         awaitButtons("Tram 4 or 7", "Tram 10", "Not sure")
 
         show(tram("4", "A", "B", "D"), tram("7", "A", "B", "E"))
@@ -169,6 +168,17 @@ class VehicleQuestionNotificationTest {
     }
 
     @Test
+    fun theLastTimeMakesASoundAlsoAfterAndroidClosedTheApp() {
+        val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
+        showQuestions(listOf(rides))
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+
+        val afterRestart = OngoingJourneyNotifications(context)
+        showQuestions(listOf(rides), OngoingJourneyPhase.ASKING, afterRestart)
+        await(true, ::makesSoundAgain)
+    }
+
+    @Test
     fun buttonsStartWithTheStopWhenTheRouteIsTheSame() {
         show(tram("4", "A", "B"), tram("4", "A", "C", number = 41))
 
@@ -189,7 +199,11 @@ class VehicleQuestionNotificationTest {
     private fun show(vararg rides: Ride) = showQuestions(listOfNotNull(rides.toList().takeIf { it.isNotEmpty() }))
 
     /** @param rides one list for each ride with a question. */
-    private fun showQuestions(rides: List<List<Ride>>, phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING) {
+    private fun showQuestions(
+        rides: List<List<Ride>>,
+        phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING,
+        notifications: OngoingJourneyNotifications = this.notifications,
+    ) {
         Thread.sleep(PAUSE_MILLIS)
         notifications.syncAlerts(
             OngoingJourney(

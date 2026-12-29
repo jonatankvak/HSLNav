@@ -125,8 +125,7 @@ class OngoingJourneyNotifications @Inject constructor(
             journey.questions.map { QuestionKey(it, isLastTime = journey.phase == OngoingJourneyPhase.ASKING) }
         val key = openQuestions.last()
         if (before.lastOrNull() == key) return
-        val isLastTime = key.isLastTime && before.none(QuestionKey::isLastTime)
-        val wasAsked = !isLastTime && before.any { it.findSameRide(openQuestions) == key }
+        val wasAsked = before.any { it.isLastTime == key.isLastTime && it.findSameRide(openQuestions) == key }
         val hasRoomForAll = question.options.size <= MAX_VEHICLE_ACTIONS
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
@@ -139,8 +138,8 @@ class OngoingJourneyNotifications @Inject constructor(
             )
             .setAutoCancel(true)
             .setSilent(wasAsked)
-            // It can still be on the screen from before Android closed the app.
-            .setOnlyAlertOnce(before.isEmpty())
+            // After Android closed the app, the notification can still be on the screen from before.
+            .setOnlyAlertOnce(before.isEmpty() && !key.isLastTime)
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(

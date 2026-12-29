@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -98,11 +99,14 @@ internal fun ExploreOngoingJourneyOverlay(
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
         ) {
             if (activeQuestion != null) {
-                VehicleQuestionBanner(
-                    question = activeQuestion,
-                    isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
-                    onAnswer = { vehicleIds -> onAnswerQuestion(activeQuestion, vehicleIds) },
-                )
+                // Without the key, a press that began on one ride would answer for the next one.
+                key(activeQuestion.rideStartedAtEpochMillis) {
+                    VehicleQuestionBanner(
+                        question = activeQuestion,
+                        isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
+                        onAnswer = { vehicleIds -> onAnswerQuestion(activeQuestion, vehicleIds) },
+                    )
+                }
             }
 
             when (journey.phase) {

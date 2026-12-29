@@ -2,18 +2,24 @@ package com.proj.hslnav.feature.explore
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
@@ -153,52 +159,79 @@ class ExploreOngoingJourneyScreenTest {
         composeRule.onNodeWithText("Tram").assertIsDisplayed()
     }
 
-    @Test
-    fun vehicleQuestionBanner_answersChoiceAndNotSure() {
-        val tram4Id = LiveVehicleId(1, 401)
-        val tram10Id = LiveVehicleId(1, 410)
-        val tram4 = Ride(
-            RideVehicle(tram4Id, TransitMode.TRAM, "HSL:1004", "4", 0, "t4", LocalDate.of(2026, 12, 27)),
-            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
-        )
-        val tram10 = Ride(
-            RideVehicle(tram10Id, TransitMode.TRAM, "HSL:1010", "10", 0, "t10", LocalDate.of(2026, 12, 27)),
-            listOf(RideStop(stopA, 1_000L)),
-        )
-        val tram7Id = LiveVehicleId(1, 407)
-        val tram7 = tram4.copy(vehicle = tram4.vehicle?.copy(id = tram7Id, routeId = "HSL:1007", routeName = "7"))
-        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10, tram7)))
-        val answers = mutableListOf<List<LiveVehicleId>>()
+    private fun tram(route: String, startMillis: Long, vararg stops: VehicleTripStop) = Ride(
+        RideVehicle(LiveVehicleId(1, route.toInt()), TransitMode.TRAM, "HSL:$route", route, 0, null, null),
+        stops.mapIndexed { index, stop -> RideStop(stop, startMillis + index * 60_000L) },
+    )
 
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        ongoingJourney = OngoingJourney(
-                            id = "live-1",
-                            startedAtEpochMillis = 1_000L,
-                            finishedAtEpochMillis = 60_000L,
-                            phase = OngoingJourneyPhase.ASKING,
-                            questions = listOf(question),
-                            location = PlayerLocationStatus.AVAILABLE,
-                        ),
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                    onAnswerVehicleQuestion = { _, ids -> answers.add(ids) },
-                    mapContent = {},
-                )
-            }
-        }
+    private fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
+
+    @Composable
+    private fun Questions(
+        questions: List<VehicleQuestion>,
+        onAnswer: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
+    ) = HslNavTheme {
+        ExploreScreen(
+            uiState = ExploreUiState(
+                ongoingJourney = OngoingJourney(
+                    id = "live-1",
+                    startedAtEpochMillis = 1_000L,
+                    finishedAtEpochMillis = 60_000L,
+                    phase = OngoingJourneyPhase.ASKING,
+                    questions = questions,
+                    location = PlayerLocationStatus.AVAILABLE,
+                ),
+            ),
+            onSelectModeFilter = {},
+            onSelectStop = {},
+            onRecenterMap = {},
+            onRetry = {},
+            onStartJourney = {},
+            onAnswerVehicleQuestion = onAnswer,
+            mapContent = {},
+        )
+    }
+
+    @Test
+    fun vehicleQuestionBanner_answersChoiceAndNotSureForTheLatestRide() {
+        val before = question(tram("1", 1_000L, stopA, stopB), tram("3", 1_000L, stopA))
+        // The best match comes first, but the choices have a fixed order.
+        val latest = question(
+            tram("10", 900_000L, stopA),
+            tram("4", 900_000L, stopA, stopB),
+            tram("7", 900_000L, stopA, stopB),
+        )
+        val answers = mutableListOf<Pair<VehicleQuestion, List<LiveVehicleId>>>()
+        composeRule.setContent { Questions(listOf(before, latest)) { question, ids -> answers += question to ids } }
 
         composeRule.onNodeWithText("Which vehicle were you on?").assertIsDisplayed()
-        composeRule.onNodeWithText("Tram 10").assertIsDisplayed()
-        composeRule.onNodeWithText("Tram 4 or 7").assertHeightIsAtLeast(48.dp).performClick()
+        val tram10 = composeRule.onNodeWithText("Tram 10").assertIsDisplayed()
+        val tram4Or7 = composeRule.onNodeWithText("Tram 4 or 7").assertHeightIsAtLeast(48.dp)
+        assertTrue(tram4Or7.getUnclippedBoundsInRoot().top < tram10.getUnclippedBoundsInRoot().top)
+        tram4Or7.performClick()
         composeRule.onNodeWithText("Not sure").assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(listOf(listOf(tram4Id, tram7Id), emptyList()), answers)
+        assertEquals(
+            listOf(latest to listOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7)), latest to emptyList()),
+            answers,
+        )
+    }
+
+    @Test
+    fun vehicleQuestionBanner_dropsAPressWhenItAsksAboutAnotherRide() {
+        val first = question(tram("4", 1_000L, stopA, stopB), tram("10", 1_000L, stopA))
+        val wayBack = question(tram("4", 900_000L, stopB, stopA), tram("10", 900_000L, stopB))
+        var questions by mutableStateOf(listOf(first))
+        val answered = mutableListOf<VehicleQuestion>()
+        composeRule.setContent { Questions(questions) { question, _ -> answered += question } }
+
+        composeRule.onNodeWithText("Tram 4").performTouchInput { down(center) }
+        questions = listOf(first, wayBack)
+        composeRule.onNodeWithText("Tram 4").performTouchInput { up() }
+        composeRule.waitForIdle()
+        assertEquals(emptyList<VehicleQuestion>(), answered)
+
+        composeRule.onNodeWithText("Tram 4").performClick()
+        assertEquals(listOf(wayBack), answered)
     }
 
     @Test
