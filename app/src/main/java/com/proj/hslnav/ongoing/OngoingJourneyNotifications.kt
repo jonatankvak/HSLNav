@@ -5,10 +5,10 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
-import androidx.core.os.bundleOf
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -141,7 +141,7 @@ class OngoingJourneyNotifications @Inject constructor(
             .setSilent(wasAsked)
             // After Android closed the app, only the notification on the screen tells what was asked before.
             .setOnlyAlertOnce(before.isEmpty() && key.isLastTime == isLastTimeOnScreen())
-            .addExtras(bundleOf(LAST_TIME_EXTRA to key.isLastTime))
+            .addExtras(Bundle().apply { putBoolean(LAST_TIME_EXTRA, key.isLastTime) })
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
