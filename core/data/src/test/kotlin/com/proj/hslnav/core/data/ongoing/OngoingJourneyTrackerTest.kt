@@ -371,13 +371,27 @@ class OngoingJourneyTrackerTest {
     fun notSureDuringTheRideStillShowsThatThePlayerIsOnBoard() = runTest {
         val world = undecidedWorld(isOnBoard = true)
         world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
-        world.goTo((testScheduler.currentTime / 1_000).toInt() + 5)
 
-        val journey = checkNotNull(world.journey)
-        assertEquals(RideStatus.ONGOING, journey.rides.single().status)
-        assertEquals(emptyList<VehicleQuestion>(), journey.questions)
-        assertEquals("On your ride", journey.statusCopy().title)
-        assertEquals(TransitMode.TRAM, journey.currentMode)
+        listOf("at once", "after the next match").forEach { moment ->
+            val journey = checkNotNull(world.journey)
+            assertEquals(moment, RideStatus.ONGOING, journey.rides.single().status)
+            assertEquals(moment, emptyList<VehicleQuestion>(), journey.questions)
+            assertEquals(moment, "On your ride", journey.statusCopy().title)
+            assertEquals(moment, TransitMode.TRAM, journey.currentMode)
+            world.goTo((testScheduler.currentTime / 1_000).toInt() + 6)
+        }
+    }
+
+    @Test
+    fun theChosenVehicleIsShownAtOnce() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val before = checkNotNull(world.journey)
+        val question = before.questions.single()
+        val other = checkNotNull(question.options.first { it.vehicle?.id != before.currentVehicle?.id }.vehicle)
+
+        world.repository.answer(question, other.id)
+
+        assertEquals(other.id, world.journey?.currentVehicle?.id)
     }
 
     @Test

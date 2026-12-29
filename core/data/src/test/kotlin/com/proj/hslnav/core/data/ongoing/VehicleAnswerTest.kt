@@ -134,6 +134,21 @@ class VehicleAnswerTest {
     }
 
     @Test
+    fun anAnswerIsNotUsedForTheNextRideWhenItsOwnRideHasBecomeClear() {
+        val asked = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val clear = ride(train("K", "Pasila", "Kapyla"))
+        val next = ride(
+            train("K", "Pasila", "Kapyla", startMinute = 8),
+            train("I", "Pasila", "Ilmala", startMinute = 8),
+        )
+        val matches = RideMatches(listOf(clear, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+
+        val answered = matches.withAnswers(listOf(VehicleAnswer(question(asked), chosen = null)))
+
+        assertEquals(listOf(clear, next), answered.rides)
+    }
+
+    @Test
     fun aTrainThatIsOnlyBehindIsNotReportedAsUndecidedDuringTheRide() {
         fun undecidedCount(ride: MatchedRide) = RideMatches(listOf(ride), emptyList(), emptySet())
             .toDiagnosticEvent("id", "TRACKING", RideLog(emptyList(), emptyList(), emptyList(), 0L, false), 0L)

@@ -45,11 +45,7 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
                 // The earlier answers are already in these rides, and their ride may be gone by now.
                 val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
                     .withAnswers(listOf(answer))
-                journey.copy(
-                    questions = journey.questions - question,
-                    rides = answered.rides,
-                    rejected = answered.rejected,
-                )
+                journey.withRides(answered).copy(questions = journey.questions - question)
             }
             val isLast = session.phase == OngoingJourneyPhase.ASKING &&
                 state.value.journeyOrNull?.questions.isNullOrEmpty()
