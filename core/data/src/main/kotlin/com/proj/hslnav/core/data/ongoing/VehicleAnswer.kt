@@ -35,10 +35,16 @@ internal data class VehicleAnswer(
 
     /** The next ride can start soon and have the same vehicles, so only the closest one counts. */
     fun isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean =
-        rides.minByOrNull(::millisFrom) == ride && millisFrom(ride) <= SAME_RIDE_MILLIS
+        rides.filter(::canBeAbout).minByOrNull(::millisFromStartOf) == ride
+
+    /** When its own ride no longer counts, the closest one can be the ride that ended just before it. */
+    private fun canBeAbout(ride: MatchedRide): Boolean {
+        val fromEnd = abs(ride.endedAtEpochMillis - rideStartedAtEpochMillis)
+        return millisFromStartOf(ride) <= minOf(fromEnd, SAME_RIDE_MILLIS)
+    }
 
     /** From the closest vehicle, because the one that started the ride may be turned down already. */
-    private fun millisFrom(ride: MatchedRide): Long =
+    private fun millisFromStartOf(ride: MatchedRide): Long =
         ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
 
     fun hasChosenOneOf(ride: MatchedRide): Boolean = chosen != null && ride.options.any { it.vehicle?.id == chosen }
@@ -92,20 +98,26 @@ internal val MatchedRide.startedAtEpochMillis: Long
  */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
     val aboutRide = answers.filter { it.isAbout(ride, rides) }
-    val left = ride.without(aboutRide.turnedDown())
+    val left = ride.leftBy(aboutRide)
     val answer = left?.let {
         aboutRide.lastOrNull { it.hasChosenOneOf(left) } ?: aboutRide.lastOrNull { it.stillAnswers(left) }
     }
-    if (answer == null) ride else answer.applyTo(left)
+    if (answer == null) left ?: ride else answer.applyTo(left)
 }
 
-/** The player can change their mind when they are asked again, so the last answer about a vehicle counts. */
-private fun List<VehicleAnswer>.turnedDown(): Set<LiveVehicleId> =
-    fold(emptySet()) { vehicles, answer -> vehicles - answer.offered.flatten().toSet() + answer.turnedDown }
-
-/** Null when nothing is left. */
-private fun MatchedRide.without(vehicleIds: Set<LiveVehicleId>): MatchedRide? =
-    options.filterNot { it.vehicle?.id in vehicleIds }.takeIf { it.isNotEmpty() }?.let { copy(options = it) }
+/**
+ * Without the vehicles the player has turned down. They can change their mind when they are asked
+ * again, so the last answer about a vehicle counts. Null when none of the vehicles they were asked
+ * about is left, because then the answers were wrong and turn down nothing.
+ */
+private fun MatchedRide.leftBy(answers: List<VehicleAnswer>): MatchedRide? {
+    val turnedDown = answers.fold(emptySet<LiveVehicleId>()) { vehicles, answer ->
+        vehicles - answer.offered.flatten().toSet() + answer.turnedDown
+    }
+    val left = options.filterNot { it.vehicle?.id in turnedDown }
+    val offered = answers.flatMap { it.offered.flatten() }
+    return if (left.any { it.vehicle?.id in offered }) copy(options = left) else null
+}
 
 /** Treats **Verified Rides** whose question was never answered as "Not sure". */
 internal fun RideMatches.withoutQuestions(): RideMatches = settle { ride ->

@@ -294,6 +294,38 @@ class VehicleAnswerTest {
     }
 
     @Test
+    fun anAnswerIsNotUsedForTheRideBeforeWhenItsOwnRideNoLongerCounts() {
+        val first = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val matches = RideMatches(listOf(first), rejected = emptyList(), vehiclesToFollow = emptySet())
+        fun nextRide(startMinute: Int, vararg routes: String) =
+            ride(*routes.map { train(it, "Kapyla", "Station of $it", startMinute = startMinute) }.toTypedArray())
+        val nextAnswers = listOf(1, 8).flatMap { startMinute ->
+            listOf(
+                VehicleAnswer(question(nextRide(startMinute, "T", "K")), vehicleId("T")),
+                VehicleAnswer(question(nextRide(startMinute, "K", "I")), vehicleId("I")),
+            )
+        }
+
+        nextAnswers.forEach { next ->
+            listOf(vehicleId("K"), null).forEach { chosen ->
+                val answer = VehicleAnswer(question(first), chosen)
+                assertEquals(matches.withAnswers(listOf(answer)), matches.withAnswers(listOf(answer, next)))
+            }
+        }
+    }
+
+    @Test
+    fun aTurnedDownTrainIsOnlyAskedAboutAgainWhenNoOtherTrainOfTheAnswersIsLeft() {
+        val i = train("I", "Pasila", "Ilmala")
+        val p = train("P", "Pasila", "Huopalahti")
+        val withNewTrain = ride(i, train("T", "Pasila", "Kapyla"), p)
+        val notSureAboutTOrP = VehicleAnswer(question(withNewTrain.answered(choseKNotI())), chosen = null)
+
+        assertEquals("P", ride(i, p).answered(choseKNotI(), notSureAboutTOrP).routeName())
+        assertEquals("P was never offered", ride(i, p), ride(i, p).answered(choseKNotI()))
+    }
+
+    @Test
     fun anAnswerIsNotUsedForTheNextRideWhenItsOwnRideHasBecomeClear() {
         val asked = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
         val clear = ride(train("K", "Pasila", "Kapyla"))
