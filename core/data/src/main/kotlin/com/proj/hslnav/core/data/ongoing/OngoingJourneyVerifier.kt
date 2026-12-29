@@ -182,13 +182,13 @@ internal class OngoingJourneyVerifier @Inject constructor(
 }
 
 /** Says how matching went, but not which vehicles, routes or stops were involved. */
-private fun RideMatches.toDiagnosticEvent(journeyId: String, phase: String, log: RideLog, durationMillis: Long) =
+internal fun RideMatches.toDiagnosticEvent(journeyId: String, phase: String, log: RideLog, durationMillis: Long) =
     DiagnosticEvent.RidesMatched(
         journeyId = journeyId,
         phase = phase,
         rides = rides.map { it.status.name },
         modes = rides.mapNotNull { it.options.first().vehicle?.mode?.name },
-        undecidedCount = rides.count(MatchedRide::isUndecided),
+        undecidedCount = rides.count(MatchedRide::needsAnswer),
         rejected = rejected.map { it.reason.name },
         locationCount = log.fixes.size,
         vehiclePositionCount = log.vehicleSightings.size,

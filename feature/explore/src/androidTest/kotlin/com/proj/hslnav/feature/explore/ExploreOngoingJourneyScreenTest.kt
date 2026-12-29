@@ -19,9 +19,11 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
 import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.model.TransitLocation
@@ -111,6 +113,37 @@ class ExploreOngoingJourneyScreenTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(finished)
+    }
+
+    @Test
+    fun ongoingTracking_afterNotSureShowsModeWithoutVehicle() {
+        val notSure = Ride(vehicle = null, stops = listOf(RideStop(stopA, 1_000L)), mode = TransitMode.TRAM)
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        ongoingJourney = OngoingJourney(
+                            id = "live-1",
+                            startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
+                            finishedAtEpochMillis = null,
+                            phase = OngoingJourneyPhase.TRACKING,
+                            rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(notSure))),
+                            location = PlayerLocationStatus.AVAILABLE,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("On your ride").assertIsDisplayed()
+        composeRule.onNodeWithText("1 stop passed").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram").assertIsDisplayed()
     }
 
     @Test

@@ -234,6 +234,22 @@ class JourneyPathTest {
     }
 
     @Test
+    fun theBestMatchIsFollowedWhenAnotherVehicleHasTheSameStops() {
+        val fixes = fixes(0..end) { train.passenger(1, 4)(it).copy(north = 30.0) }
+        val log = log(fixes, train.sightings(0..end))
+        val ride = matchedRides(log).single()
+        val option = ride.options.single()
+        val coupledUnit = option.copy(vehicle = option.vehicle?.copy(id = LiveVehicleId(40, 99)))
+
+        val path = log.toPath(listOf(ride.copy(options = listOf(option, coupledUnit))))
+
+        assertEquals(log.toPath(listOf(ride)), path)
+        val ownPositions = fixes.mapTo(hashSetOf()) { it.position }
+        val inTunnel = train.leaves(2).toMillis()..train.arrivesAt(3).toMillis()
+        assertTrue(path.filter { it.recordedAtEpochMillis in inTunnel }.none { it.position in ownPositions })
+    }
+
+    @Test
     fun twoRidesAndTheWalkBetweenThemAreOnePath() {
         val north = stopsEvery(spacing = 1_200, count = 6, prefix = "N", north = 300.0)
         val next = TestVehicle(

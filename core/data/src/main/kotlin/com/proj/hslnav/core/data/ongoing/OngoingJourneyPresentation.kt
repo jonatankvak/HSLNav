@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
@@ -70,13 +71,18 @@ private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when
     PlayerLocationStatus.LOCATING, PlayerLocationStatus.AVAILABLE -> activeTrackingStatusCopy()
 }
 
+private val OngoingJourney.currentRide: MatchedRide? get() = rides.lastOrNull { it.status == RideStatus.ONGOING }
+
+/** The **Transport Mode** the player is on. After "Not sure" the vehicles can still share it. */
+val OngoingJourney.currentMode: TransitMode? get() = currentVehicle?.mode ?: currentRide?.sharedRide()?.mode
+
 private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy {
     val vehicle = currentVehicle
     val stopCount = passedStops().size
     val completedRides = rides.count { it.status != RideStatus.ONGOING }
     return when {
-        vehicle != null -> OngoingJourneyStatusCopy(
-            title = vehicle.statusLabel(),
+        vehicle != null || currentRide != null -> OngoingJourneyStatusCopy(
+            title = vehicle?.statusLabel() ?: "On your ride",
             subtitle = when {
                 isOffline -> "No internet · Recording offline"
                 stopCount == 0 -> null

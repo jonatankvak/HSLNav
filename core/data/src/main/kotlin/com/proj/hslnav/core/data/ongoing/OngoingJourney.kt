@@ -36,7 +36,7 @@ enum class OngoingJourneyPhase {
  *
  * @property finishedAtEpochMillis null while [phase] is [OngoingJourneyPhase.TRACKING].
  * @property rides in travel order. Answered questions leave only the chosen vehicle.
- * @property currentVehicle the vehicle the player is on, as it was last seen.
+ * @property currentVehicle the vehicle the player is on, as it was last seen. Null after "Not sure".
  * @property isOffline true while **Live Vehicles** cannot be seen.
  * @property acceptedJourneyId set when it ended as a **Journey**. Null in
  * [OngoingJourneyPhase.ENDED] means that no **Ride** was verified.

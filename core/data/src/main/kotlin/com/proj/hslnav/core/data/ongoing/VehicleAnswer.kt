@@ -25,18 +25,29 @@ internal data class VehicleAnswer(
     )
 
     /**
-     * False when the player now has something else to choose from. An answer still counts when the
-     * vehicles turn out to serve the same **Transit Locations**, because it also decides the route.
+     * The ride it was about, or null when the player now has something else to choose from. The next
+     * ride can start soon and have the same vehicles, so only the closest one counts.
      */
-    fun answers(ride: MatchedRide): Boolean =
-        abs(ride.startedAtEpochMillis - rideStartedAtEpochMillis) <= SAME_RIDE_MILLIS &&
-            if (chosen == null) leavesUnsure(ride) else chosen in ride.options.vehicleIds()
+    fun rideIn(rides: List<MatchedRide>): MatchedRide? = rides.minByOrNull(::millisFrom)
+        ?.takeIf { millisFrom(it) <= SAME_RIDE_MILLIS && stillAnswers(it) }
+
+    private fun millisFrom(ride: MatchedRide): Long = abs(ride.startedAtEpochMillis - rideStartedAtEpochMillis)
+
+    /**
+     * An answer still counts when the vehicles turn out to serve the same **Transit Locations**,
+     * because it also decides the route.
+     */
+    private fun stillAnswers(ride: MatchedRide): Boolean =
+        if (chosen == null) leavesUnsure(ride) else chosen in ride.options.vehicleIds()
 
     /** "Not sure" means nothing once only one of the offered vehicles is left. */
     private fun leavesUnsure(ride: MatchedRide): Boolean {
         val stillPossible = ride.options.filter { it.vehicle?.id in offered }
-        val offeredChoices = stillPossible.map(Ride::transitLocationIds)
-        return stillPossible.size > 1 && ride.choices.all { it.transitLocationIds in offeredChoices }
+        val isOver = ride.status != RideStatus.ONGOING
+        fun wasOffered(choice: Ride) = stillPossible.any {
+            if (isOver) it.transitLocationIds == choice.transitLocationIds else it.canStillMatch(choice)
+        }
+        return stillPossible.size > 1 && ride.choices.all(::wasOffered)
     }
 }
 
@@ -48,7 +59,7 @@ private fun List<Ride>.vehicleIds(): Set<LiveVehicleId> = mapNotNullTo(linkedSet
 
 /** Leaves only the chosen vehicle, or for "Not sure" what the vehicles share. */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
-    val answer = answers.lastOrNull { it.answers(ride) }
+    val answer = answers.lastOrNull { it.rideIn(rides) == ride }
     when {
         answer == null -> ride
         answer.chosen == null -> ride.whenNotSure()
@@ -82,19 +93,22 @@ private fun MatchedRide.asNothingShared() = RejectedRide(
     endedAtEpochMillis = endedAtEpochMillis,
 )
 
-/** What is still unclear. A ride that goes on can still become clear by itself. */
+/** What only the player can tell. The unseen part of a **Pending Ride** is checked first. */
 internal fun List<MatchedRide>.questions(): List<VehicleQuestion> =
-    filter { ride ->
-        when (ride.status) {
-            RideStatus.ONGOING -> ride.isUndecided && ride.hasDiverged()
-            RideStatus.PENDING -> false
-            RideStatus.VERIFIED -> ride.isUndecided
-        }
-    }.map { VehicleQuestion(it.startedAtEpochMillis, it.choices) }
+    filter { it.status != RideStatus.PENDING && it.needsAnswer() }
+        .map { VehicleQuestion(it.startedAtEpochMillis, it.choices) }
 
-/** False while some vehicles are only behind the others, and may still serve the same **Transit Locations**. */
-private fun MatchedRide.hasDiverged(): Boolean {
-    val visited = choices.map { it.transitLocationIds.toList() }
-    val furthest = visited.maxBy { it.size }
-    return visited.any { it != furthest.take(it.size) }
+/** False while the ride goes on and some vehicles are only behind: that can still become clear by itself. */
+internal fun MatchedRide.needsAnswer(): Boolean {
+    if (status != RideStatus.ONGOING) return isUndecided
+    val furthest = choices.maxBy { it.transitLocationIds.size }
+    return choices.any { !it.canStillMatch(furthest) }
+}
+
+/** True while one vehicle is at most behind the other, so that both may still serve the same **Transit Locations**. */
+private fun Ride.canStillMatch(other: Ride): Boolean {
+    val visited = transitLocationIds.toList()
+    val otherVisited = other.transitLocationIds.toList()
+    val both = minOf(visited.size, otherVisited.size)
+    return visited.take(both) == otherVisited.take(both)
 }

@@ -42,8 +42,9 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
             saver.saveAnswer(log.id, answer)
             diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleId != null))
             update { journey ->
+                // The earlier answers are already in these rides, and their ride may be gone by now.
                 val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
-                    .withAnswers(log.answers)
+                    .withAnswers(listOf(answer))
                 journey.copy(
                     questions = journey.questions - question,
                     rides = answered.rides,

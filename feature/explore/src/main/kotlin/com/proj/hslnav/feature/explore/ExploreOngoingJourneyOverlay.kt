@@ -34,6 +34,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
+import com.proj.hslnav.core.data.ongoing.currentMode
 import com.proj.hslnav.core.data.ongoing.explanationText
 import com.proj.hslnav.core.data.ongoing.formatOngoingElapsed
 import com.proj.hslnav.core.data.ongoing.optionLabel
@@ -174,9 +175,7 @@ private fun LiveTransitPassCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HslNavLivePill(label = "LIVE", pulsing = true)
-            journey.currentVehicle?.let { vehicle ->
-                OngoingModePill(mode = vehicle.mode)
-            }
+            journey.currentMode?.let { OngoingModePill(mode = it) }
         }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
         OngoingElapsedTimer(

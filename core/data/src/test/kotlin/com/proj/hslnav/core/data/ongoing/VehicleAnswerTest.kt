@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -87,9 +88,69 @@ class VehicleAnswerTest {
     }
 
     @Test
+    fun aTrainThatIsOnlyBehindOneOfTheOfferedTrainsIsNoReasonToAskAgainDuringTheRide() {
+        val asked = ride(
+            train("K", "Pasila", "Kapyla"),
+            train("T", "Pasila", "Kapyla"),
+            train("I", "Pasila", "Ilmala"),
+            status = RideStatus.ONGOING,
+        )
+        val notSure = VehicleAnswer(question(asked), chosen = null)
+
+        val later = ride(
+            train("K", "Pasila", "Kapyla", "Oulunkyla"),
+            train("T", "Pasila", "Kapyla"),
+            train("I", "Pasila", "Ilmala", "Huopalahti"),
+            status = RideStatus.ONGOING,
+        )
+        val ahead = later.copy(options = later.options + train("P", "Pasila", "Kapyla", "Oulunkyla", "Malmi"))
+        val elsewhere = later.copy(options = later.options + train("P", "Pasila", "Leppavaara"))
+
+        listOf(later, ahead).forEach {
+            assertEquals(emptyList<VehicleQuestion>(), listOf(it.answered(notSure)).questions())
+        }
+        assertEquals(1, listOf(elsewhere.answered(notSure)).questions().size)
+        val finished = later.copy(status = RideStatus.VERIFIED)
+        assertEquals("the ride is over", 1, listOf(finished.answered(notSure)).questions().size)
+    }
+
+    @Test
+    fun anAnswerIsNotUsedForTheNextRideWithTheSameTrains() {
+        val first = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val next = ride(
+            train("K", "Pasila", "Kapyla", startMinute = 8),
+            train("I", "Pasila", "Ilmala", startMinute = 8),
+        )
+        val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+
+        listOf(null, vehicleId("I")).forEach { chosen ->
+            val firstAnswered = matches.withAnswers(listOf(VehicleAnswer(question(first), chosen)))
+            assertEquals(listOf(question(next)), firstAnswered.rides.questions())
+            assertEquals(next, firstAnswered.rides.last())
+
+            val nextAnswered = matches.withAnswers(listOf(VehicleAnswer(question(next), chosen)))
+            assertEquals(listOf(question(first)), nextAnswered.rides.questions())
+        }
+    }
+
+    @Test
+    fun aTrainThatIsOnlyBehindIsNotReportedAsUndecidedDuringTheRide() {
+        fun undecidedCount(ride: MatchedRide) = RideMatches(listOf(ride), emptyList(), emptySet())
+            .toDiagnosticEvent("id", "TRACKING", RideLog(emptyList(), emptyList(), emptyList(), 0L, false), 0L)
+            .undecidedCount
+        val behind = ride(train("K", "Pasila", "Ilmala"), train("I", "Pasila"), status = RideStatus.ONGOING)
+        val elsewhere = ride(train("K", "Pasila", "Ilmala"), train("I", "Kapyla"), status = RideStatus.ONGOING)
+
+        assertEquals(0, undecidedCount(behind))
+        assertEquals(1, undecidedCount(elsewhere))
+        assertEquals(1, undecidedCount(behind.copy(status = RideStatus.PENDING)))
+        assertEquals(1, undecidedCount(behind.copy(status = RideStatus.VERIFIED)))
+    }
+
+    @Test
     fun aRideWithNothingSharedIsDroppedDuringTheJourneyAndTheOthersStay() {
         val sure = ride(train("U", "Kamppi", "Pasila"))
-        val unsure = ride(train("K", "Kapyla"), train("I", "Ilmala"))
+        val unsure = ride(train("K", "Kapyla", startMinute = 9), train("I", "Ilmala", startMinute = 9))
         val matches = RideMatches(listOf(sure, unsure), rejected = emptyList(), vehiclesToFollow = emptySet())
 
         val answered = matches.withAnswers(listOf(VehicleAnswer(question(unsure), chosen = null)))
@@ -112,7 +173,7 @@ class VehicleAnswerTest {
     private fun ride(vararg options: Ride, status: RideStatus = RideStatus.VERIFIED) =
         MatchedRide(status, options.toList())
 
-    private fun train(route: String, vararg stations: String) = Ride(
+    private fun train(route: String, vararg stations: String, startMinute: Int = 0) = Ride(
         vehicle = RideVehicle(
             id = vehicleId(route),
             mode = TransitMode.COMMUTER_RAIL,
@@ -122,7 +183,9 @@ class VehicleAnswerTest {
             tripId = null,
             serviceDate = null,
         ),
-        stops = stations.mapIndexed { index, station -> RideStop(platform(route, station), index * 60_000L) },
+        stops = stations.mapIndexed { index, station ->
+            RideStop(platform(route, station), (startMinute + index) * 60_000L)
+        },
     )
 
     private fun vehicleId(route: String) = LiveVehicleId(operatorId = 90, vehicleNumber = route.single().code)

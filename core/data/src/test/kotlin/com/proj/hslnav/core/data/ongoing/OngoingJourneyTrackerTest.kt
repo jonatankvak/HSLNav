@@ -368,6 +368,19 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun notSureDuringTheRideStillShowsThatThePlayerIsOnBoard() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.goTo((testScheduler.currentTime / 1_000).toInt() + 5)
+
+        val journey = checkNotNull(world.journey)
+        assertEquals(RideStatus.ONGOING, journey.rides.single().status)
+        assertEquals(emptyList<VehicleQuestion>(), journey.questions)
+        assertEquals("On your ride", journey.statusCopy().title)
+        assertEquals(TransitMode.TRAM, journey.currentMode)
+    }
+
+    @Test
     fun trainsWithTheSameStationsAreNeverAskedAboutWhenOneIsSlightlyBehind() = runTest {
         fun train(platform: Int, startSecond: Int, route: String) = TestVehicle(
             stops = stopsEvery(spacing = 1_000, count = 6).map { it.copy(id = "${it.id}-$platform", station = it.id) },
@@ -544,7 +557,10 @@ class OngoingJourneyTrackerTest {
     }
 
     /** Both trams report the same places, but one of them skips stops. */
-    private suspend fun TestScope.undecidedWorld(sharesStops: Boolean = true): OngoingJourneyWorld {
+    private suspend fun TestScope.undecidedWorld(
+        sharesStops: Boolean = true,
+        isOnBoard: Boolean = false,
+    ): OngoingJourneyWorld {
         val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")
         val express = TestVehicle(
             stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4])
@@ -559,7 +575,7 @@ class OngoingJourneyTrackerTest {
             player = local.passenger(boarding = 0, exit = 4),
         )
         world.start()
-        world.goTo(local.leaves(4) + 120)
+        world.goTo(if (isOnBoard) local.leaves(3) + 10 else local.leaves(4) + 120)
         return world
     }
 
