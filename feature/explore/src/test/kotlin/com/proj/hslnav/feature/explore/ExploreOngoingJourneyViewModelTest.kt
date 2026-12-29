@@ -204,7 +204,7 @@ class ExploreOngoingJourneyViewModelTest {
                 ),
             ),
         )
-        val question = VehicleQuestion(1_000L, listOf(ride))
+        val question = VehicleQuestion(MatchedRide(RideStatus.VERIFIED, listOf(ride)))
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish)
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, vehicleId))

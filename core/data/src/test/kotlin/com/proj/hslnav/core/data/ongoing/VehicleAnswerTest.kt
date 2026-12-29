@@ -60,10 +60,35 @@ class VehicleAnswerTest {
     }
 
     @Test
-    fun notSureNoLongerMattersWhenOnlyOneOfTheOfferedTrainsIsLeft() {
-        val notSure = VehicleAnswer(question(ride(train("K", "Pasila"), train("I", "Ilmala"))), chosen = null)
+    fun aTrainWithTheSameStationsStandsInWhenTheOfferedOneIsNoLongerPossible() {
+        val question = question(
+            ride(train("K", "Pasila", "Kapyla"), train("T", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala")),
+        )
+        assertEquals(listOf("K", "I"), question.options.map { it.vehicle?.routeName })
 
-        assertEquals("K", ride(train("K", "Pasila", "Kapyla")).answered(notSure).routeName())
+        listOf(RideStatus.ONGOING, RideStatus.VERIFIED).forEach { status ->
+            val later = ride(
+                train("I", "Pasila", "Ilmala"),
+                train("T", "Pasila", "Kapyla", "Oulunkyla"),
+                status = status,
+            )
+
+            val notSure = later.answered(VehicleAnswer(question, chosen = null))
+            assertEquals(emptyList<VehicleQuestion>(), listOf(notSure).questions())
+            assertEquals(setOf("Pasila"), notSure.options.single().transitLocationIds)
+            assertEquals("T", later.answered(VehicleAnswer(question, vehicleId("K"))).routeName())
+            assertEquals("I", later.answered(VehicleAnswer(question, vehicleId("I"))).routeName())
+        }
+    }
+
+    @Test
+    fun notSureNoLongerMattersWhenOnlyOneChoiceIsLeft() {
+        val k = train("K", "Pasila", "Kapyla")
+        val t = train("T", "Pasila", "Kapyla")
+        val notSure = VehicleAnswer(question(ride(k, t, train("I", "Pasila", "Ilmala"))), chosen = null)
+
+        assertEquals("K", ride(k).answered(notSure).routeName())
+        assertEquals("both had the same stations", "K", ride(k, t).answered(notSure).routeName())
     }
 
     @Test
@@ -172,6 +197,31 @@ class VehicleAnswerTest {
 
         assertEquals(listOf(sure), answered.rides)
         assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), answered.rejected.map { it.reason })
+    }
+
+    @Test
+    fun aRideWithNothingSharedYetIsKeptUntilItIsOver() {
+        val asked = ride(train("K", "Kapyla"), train("I", "Ilmala"), status = RideStatus.ONGOING)
+        val notSure = VehicleAnswer(question(asked), chosen = null)
+
+        val onBoard = asked.answered(notSure)
+        assertEquals(RideStatus.ONGOING, onBoard.status)
+        assertNull("no station counts yet", onBoard.sharedRide())
+        assertTrue(onBoard.options.all { it.vehicle == null })
+        assertEquals(TransitMode.COMMUTER_RAIL, onBoard.sharedMode)
+        assertEquals(emptyList<VehicleQuestion>(), listOf(onBoard).questions())
+
+        val shared = ride(
+            train("K", "Kapyla", "Huopalahti"),
+            train("I", "Ilmala", "Huopalahti"),
+            status = RideStatus.ONGOING,
+        )
+        assertEquals(setOf("Huopalahti"), shared.answered(notSure).options.single().transitLocationIds)
+
+        val over = RideMatches(listOf(asked.copy(status = RideStatus.VERIFIED)), emptyList(), emptySet())
+            .withAnswers(listOf(notSure))
+        assertEquals(emptyList<MatchedRide>(), over.rides)
+        assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), over.rejected.map { it.reason })
     }
 
     private fun question(ride: MatchedRide): VehicleQuestion = listOf(ride).questions().single()

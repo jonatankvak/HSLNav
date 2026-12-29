@@ -74,6 +74,9 @@ data class MatchedRide(
     /** An **Undecided Ride**. */
     val isUndecided: Boolean get() = choices.size > 1
 
+    /** Null when the vehicles have different ones. */
+    val sharedMode: TransitMode? get() = options.map(Ride::mode).distinct().singleOrNull()
+
     /** What counts without an answer: the best match, or for an **Undecided Ride** [unsureRide]. */
     fun sharedRide(): Ride? = if (isUndecided) unsureRide() else options.first()
 
@@ -86,7 +89,7 @@ data class MatchedRide(
         return options.first().stops
             .filter { it.stop.transitLocationId in sharedIds }
             .takeIf { it.isNotEmpty() }
-            ?.let { Ride(vehicle = null, stops = it, mode = options.map(Ride::mode).distinct().singleOrNull()) }
+            ?.let { Ride(vehicle = null, stops = it, mode = sharedMode) }
     }
 }
 

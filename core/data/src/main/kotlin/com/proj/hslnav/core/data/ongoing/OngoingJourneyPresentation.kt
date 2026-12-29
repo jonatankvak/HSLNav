@@ -74,7 +74,7 @@ private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when
 private val OngoingJourney.currentRide: MatchedRide? get() = rides.lastOrNull { it.status == RideStatus.ONGOING }
 
 /** The **Transport Mode** the player is on. After "Not sure" the vehicles can still share it. */
-val OngoingJourney.currentMode: TransitMode? get() = currentVehicle?.mode ?: currentRide?.sharedRide()?.mode
+val OngoingJourney.currentMode: TransitMode? get() = currentVehicle?.mode ?: currentRide?.sharedMode
 
 private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy {
     val vehicle = currentVehicle

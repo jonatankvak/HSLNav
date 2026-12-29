@@ -12,6 +12,7 @@ import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehicleTripStop
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
@@ -369,7 +370,24 @@ class OngoingJourneyTrackerTest {
 
     @Test
     fun notSureDuringTheRideStillShowsThatThePlayerIsOnBoard() = runTest {
-        val world = undecidedWorld(isOnBoard = true)
+        assertStillOnBoardAfterNotSure(undecidedWorld(isOnBoard = true))
+    }
+
+    @Test
+    fun notSureKeepsThePlayerOnBoardUntilARideWithNothingSharedIsOver() = runTest {
+        val world = undecidedWorld(sharesStops = false, isOnBoard = true)
+        assertStillOnBoardAfterNotSure(world)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+        assertEquals(emptyList<VehicleTripStop>(), world.journey?.passedStops())
+
+        world.goTo((testScheduler.currentTime / 1_000).toInt() + 300)
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+        world.finish()
+
+        assertNothingSharedIsTheReason(world)
+    }
+
+    private suspend fun TestScope.assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
         world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
 
         listOf("at once", "after the next match").forEach { moment ->

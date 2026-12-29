@@ -81,7 +81,7 @@ class OngoingJourneyPresentationTest {
     fun vehicleQuestionFormatsNaturalTwoVehiclePromptAndDisambiguatesSameRoute() {
         val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
         val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
-        val question = VehicleQuestion(1L, listOf(tram4, tram10))
+        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
 
         assertEquals("Tram 4 or tram 10?", question.promptTitle())
         assertEquals("Tram 4", tram4.optionLabel(question.options))

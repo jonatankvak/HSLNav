@@ -101,7 +101,7 @@ internal class OngoingJourneySaver @Inject constructor(private val store: Ongoin
             journeyId = journeyId,
             answer = StoredVehicleAnswer(
                 rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
-                offeredVehicles = answer.offered.mapTo(linkedSetOf(), LiveVehicleId::toText),
+                offeredVehicles = answer.offered.map { alike -> alike.map(LiveVehicleId::toText) },
                 chosenVehicle = answer.chosen?.toText(),
             ),
         )
@@ -150,7 +150,7 @@ private fun StoredOngoingJourney.toLog(): OngoingJourneyLog {
             readOrNull {
                 VehicleAnswer(
                     rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
-                    offered = answer.offeredVehicles.mapTo(linkedSetOf(), String::toVehicleId),
+                    offered = answer.offeredVehicles.map { alike -> alike.map(String::toVehicleId) },
                     chosen = answer.chosenVehicle?.toVehicleId(),
                 )
             }

@@ -67,7 +67,9 @@ enum class PlayerLocationStatus {
 }
 
 /** Asks which vehicle the player was on, because the answer changes which **Transit Locations** count. */
-data class VehicleQuestion(
-    val rideStartedAtEpochMillis: Long,
-    val options: List<Ride>,
-)
+data class VehicleQuestion(val ride: MatchedRide) {
+    val rideStartedAtEpochMillis: Long = ride.startedAtEpochMillis
+
+    /** One for each choice, although several vehicles can be behind it. */
+    val options: List<Ride> = ride.choices
+}

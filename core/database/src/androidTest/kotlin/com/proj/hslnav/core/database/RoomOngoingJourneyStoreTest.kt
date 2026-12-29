@@ -57,7 +57,10 @@ class RoomOngoingJourneyStoreTest {
     @Test
     fun everythingAppendedIsLoadedAgain() = runTest {
         val unknownTrip = sighting.copy(tripId = null, serviceDate = null, atEpochMillis = 1_500L)
-        val answer = StoredVehicleAnswer(1_000L, setOf("40/446", "40/447"), chosenVehicle = null)
+        val answers = listOf(
+            StoredVehicleAnswer(1_000L, listOf(listOf("40/447"), listOf("40/446")), chosenVehicle = null),
+            StoredVehicleAnswer(2_000L, listOf(listOf("40/447", "40/446"), listOf("40/12")), chosenVehicle = "40/12"),
+        )
 
         store.create(info)
         store.append("live", fixes.take(1), listOf(unknownTrip), emptyList())
@@ -65,7 +68,7 @@ class RoomOngoingJourneyStoreTest {
         store.append("live", emptyList(), emptyList(), listOf(trip))
         store.replaceOfflinePeriods("live", listOf(StoredOfflinePeriod(3_000L, null)))
         store.replaceOfflinePeriods("live", listOf(StoredOfflinePeriod(3_000L, 4_000L)))
-        store.addAnswer("live", answer)
+        answers.forEach { store.addAnswer("live", it) }
         store.updateInfo(info.copy(finishedAtEpochMillis = 9_000L))
 
         assertEquals(
@@ -75,7 +78,7 @@ class RoomOngoingJourneyStoreTest {
                 sightings = listOf(unknownTrip, sighting),
                 trips = listOf(trip),
                 offlinePeriods = listOf(StoredOfflinePeriod(3_000L, 4_000L)),
-                answers = listOf(answer),
+                answers = answers,
             ),
             store.load(),
         )
