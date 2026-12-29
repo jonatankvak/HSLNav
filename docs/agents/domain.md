@@ -20,7 +20,6 @@ Single-context repo:
         ├── 0002-stops-only-v1-domain-model.md
         ├── 0003-caching-and-storage-architecture.md
         ├── 0004-ride-based-journeys.md
-        ├── 0005-on-device-field-recording.md
         └── 0006-diagnostics-with-consent.md
 ```
 
@@ -36,4 +35,6 @@ If a proposal contradicts an existing ADR, surface it explicitly instead of sile
 
 > _Contradicts ADR-0003 (caching and storage architecture), but worth reopening because…_
 
-When an ADR is superseded, confirm with the maintainer before deleting an existing ADR file; HSLNav currently keeps historical superseded ADRs (such as `ADR-0005`) with `status: superseded by ADR-NNNN` frontmatter and a cross-link banner unless the maintainer chooses to delete them.
+## When an ADR is superseded
+
+When a decision changes, write a new ADR for the new decision, note the old approach in its `Considered options` section ("we did this, and dropped it, because..."), and delete the superseded ADR file. Git history keeps it.
