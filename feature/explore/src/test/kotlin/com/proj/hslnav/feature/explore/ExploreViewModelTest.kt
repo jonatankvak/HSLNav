@@ -24,9 +24,12 @@ import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
+import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
+import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
@@ -622,6 +625,9 @@ class ExploreViewModelTest {
             computation = testDispatcher,
             io = testDispatcher,
         ),
+        ongoingJourneyRepository = FakeOngoingJourneyRepository(),
+        diagnostics = FakeDiagnostics(),
+        diagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
     )
 
     private fun sampleCatalogs(): List<ModeStopCatalog> = TrackedMode.entries.map { mode ->

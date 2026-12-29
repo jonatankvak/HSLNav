@@ -1,12 +1,10 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
-import com.proj.hslnav.core.data.recording.diagnosticSummary
-import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
+import com.proj.hslnav.core.data.diagnosticKind
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -39,7 +37,7 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
     private val apiCache: ModeStopCatalogApiCache,
     private val bundledAssetSource: BundledModeStopCatalogAssetSource,
     private val clock: DeviceClock,
-    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    private val diagnostics: Diagnostics,
 ) : ModeStopCatalogRepository {
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> =
         apiCache.observeModeStopCatalogLocations().map { cachedByMode ->
@@ -69,7 +67,6 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
             val domainLocations = remote.entries.toGroupedTransitLocations()
             if (domainLocations.isNotEmpty()) {
                 writeCache(mode, domainLocations.map { it.toCachedEntry(mode, writeTime) })
-                recordCatalogResult(mode, "remote_ok", domainLocations.size, cause = null)
                 Result.success(
                     ModeStopCatalog(
                         mode = mode,
@@ -80,49 +77,27 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
                 )
             } else {
                 val fallback = fallbackCatalog(mode, cached)
-                recordCatalogResult(mode, fallback.fallbackOutcome(), fallback.locations.size, cause = "empty_remote")
+                logProblem(fallback.fallbackOutcome(), cause = "empty_remote")
                 Result.success(fallback)
             }
         } catch (error: CancellationException) {
             throw error
         } catch (error: NetworkFailure.Configuration) {
-            val bundled = bundledModeStopCatalog(mode)
-            recordCatalogResult(mode, "fallback_bundled", bundled.locations.size, cause = error.diagnosticSummary())
-            Result.success(bundled)
+            logProblem("fallback_bundled", error.diagnosticKind())
+            Result.success(bundledModeStopCatalog(mode))
         } catch (error: NetworkFailure) {
             val fallback = fallbackCatalog(mode, cached)
-            recordCatalogResult(
-                mode = mode,
-                outcome = fallback.fallbackOutcome(),
-                itemCount = fallback.locations.size,
-                cause = error.diagnosticSummary(),
-            )
+            logProblem(fallback.fallbackOutcome(), error.diagnosticKind())
             Result.success(fallback)
-        } catch (error: IllegalArgumentException) {
+        } catch (_: IllegalArgumentException) {
             val fallback = fallbackCatalog(mode, cached)
-            recordCatalogResult(
-                mode = mode,
-                outcome = fallback.fallbackOutcome(),
-                itemCount = fallback.locations.size,
-                cause = "invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}",
-            )
+            logProblem(fallback.fallbackOutcome(), cause = "invalid_response")
             Result.success(fallback)
         }
     }
 
-    private fun recordCatalogResult(mode: TrackedMode, outcome: String, itemCount: Int, cause: String?) {
-        fieldRecorder.record(
-            FieldRecordingEvent.RequestResult(
-                ts = clock.nowMillis(),
-                api = "mode_stop_catalog",
-                outcome = outcome,
-                target = mode.name,
-                itemCount = itemCount,
-                cause = cause,
-            ),
-            flushImmediately = cause != null,
-        )
-    }
+    private fun logProblem(outcome: String, cause: String) =
+        diagnostics.log(DiagnosticEvent.TransitDataProblem("mode_stop_catalog", outcome, cause))
 
     private fun ModeStopCatalog.fallbackOutcome(): String =
         if (source == ModeStopCatalogSource.CACHE) "fallback_stale_cache" else "fallback_bundled"

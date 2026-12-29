@@ -31,13 +31,15 @@ import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.proj.hslnav.core.data.recording.FieldRecorderStatus
 import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
+import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsSection
+import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsUiState
+import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsViewModel
 
 /** The fade ends a little below the status bar. */
 private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
@@ -46,14 +48,13 @@ private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
 internal fun ProfileRoute(
     modifier: Modifier = Modifier,
     viewModel: ProfileViewModel = hiltViewModel(),
+    diagnosticsViewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
     val isResetting by viewModel.isResetting.collectAsStateWithLifecycle()
     val dataFreshness by viewModel.dataFreshness.collectAsStateWithLifecycle()
-    val fieldRecorderStatus by viewModel.fieldRecorderStatus.collectAsStateWithLifecycle()
-    val isDeletingRecordings by viewModel.isDeletingRecordings.collectAsStateWithLifecycle()
-    val deleteRecordingsFailed by viewModel.deleteRecordingsFailed.collectAsStateWithLifecycle()
+    val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
     ProfileScreen(
         uiState = uiState,
         resetFailed = resetFailed,
@@ -62,11 +63,8 @@ internal fun ProfileRoute(
         onResetProgress = viewModel::onResetProgress,
         modifier = modifier,
         dataFreshness = dataFreshness,
-        fieldRecorderStatus = fieldRecorderStatus,
-        isDeletingRecordings = isDeletingRecordings,
-        deleteRecordingsFailed = deleteRecordingsFailed,
-        onToggleFieldRecording = viewModel::onToggleFieldRecording,
-        onDeleteRecordings = viewModel::onDeleteRecordings,
+        diagnostics = diagnosticsState,
+        onAnswerDiagnostics = diagnosticsViewModel::onAnswer,
     )
 }
 
@@ -80,11 +78,8 @@ internal fun ProfileScreen(
     onRetry: () -> Unit = {},
     dataFreshness: TransitDataFreshness? = null,
     onOpenUrl: ((String) -> Boolean)? = null,
-    fieldRecorderStatus: FieldRecorderStatus? = null,
-    isDeletingRecordings: Boolean = false,
-    deleteRecordingsFailed: Boolean = false,
-    onToggleFieldRecording: (Boolean) -> Unit = {},
-    onDeleteRecordings: () -> Unit = {},
+    diagnostics: DiagnosticsUiState = DiagnosticsUiState.Hidden,
+    onAnswerDiagnostics: (Boolean) -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -113,14 +108,8 @@ internal fun ProfileScreen(
             dataFreshness = dataFreshness,
             onOpenUrl = onOpenUrl,
         )
-        if (fieldRecorderStatus != null) {
-            FieldRecordingSection(
-                status = fieldRecorderStatus,
-                isDeleting = isDeletingRecordings,
-                deleteFailed = deleteRecordingsFailed,
-                onToggle = onToggleFieldRecording,
-                onDeleteRecordings = onDeleteRecordings,
-            )
+        if (diagnostics is DiagnosticsUiState.Shown) {
+            DiagnosticsSection(state = diagnostics, onAnswer = onAnswerDiagnostics)
         }
         if (uiState is ProfileUiState.Content && uiState.progression.journeysCount > 0) {
             ResetProgress(

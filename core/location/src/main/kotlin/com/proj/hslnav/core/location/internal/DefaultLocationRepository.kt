@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.location.internal
 
 import com.proj.hslnav.core.common.coroutines.ApplicationScope
-import com.proj.hslnav.core.location.LocationDiagnosticEvent
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
@@ -14,7 +13,6 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.emitAll
@@ -35,11 +33,6 @@ internal class DefaultLocationRepository @Inject constructor(
 ) : LocationRepository {
     private val refreshRequests =
         MutableSharedFlow<Unit>(extraBufferCapacity = 1, onBufferOverflow = BufferOverflow.DROP_OLDEST)
-    private val diagnostics =
-        MutableSharedFlow<LocationDiagnosticEvent>(
-            extraBufferCapacity = DIAGNOSTICS_BUFFER_CAPACITY,
-            onBufferOverflow = BufferOverflow.DROP_OLDEST,
-        )
 
     private val sharedLocation: Flow<LocationState> = createUpstreamFlow()
         .shareIn(
@@ -58,8 +51,6 @@ internal class DefaultLocationRepository @Inject constructor(
     override fun hasPrecisePermission(): Boolean = accessChecker.hasPrecisePermission()
 
     override fun observeLocation(): Flow<LocationState> = sharedLocation
-
-    override fun observeDiagnostics(): Flow<LocationDiagnosticEvent> = diagnostics.asSharedFlow()
 
     @OptIn(ExperimentalCoroutinesApi::class)
     private fun createUpstreamFlow(): Flow<LocationState> = flow {
@@ -86,14 +77,8 @@ internal class DefaultLocationRepository @Inject constructor(
             sessions
                 .flatMapLatest { session ->
                     when {
-                        !session.access.hasPermission -> {
-                            emitStatus("permission_required")
-                            flowOf(LocationState.PermissionRequired)
-                        }
-                        !session.access.isLocationEnabled -> {
-                            emitStatus("provider_disabled")
-                            flowOf(LocationState.ProviderDisabled)
-                        }
+                        !session.access.hasPermission -> flowOf(LocationState.PermissionRequired)
+                        !session.access.isLocationEnabled -> flowOf(LocationState.ProviderDisabled)
                         else -> locationUpdates(
                             hasPrecisePermission = session.access.hasPrecisePermission,
                             needsRestart = needsRestart,
@@ -124,7 +109,6 @@ internal class DefaultLocationRepository @Inject constructor(
             .retryWhen { cause, _ ->
                 if (cause is LocationClientException) {
                     needsRestart.set(true)
-                    emitStatus("client_error", cause.message)
                     emit(LocationState.ProviderDisabled)
                     awaitRetryEligibility()
                 } else {
@@ -134,7 +118,6 @@ internal class DefaultLocationRepository @Inject constructor(
             .catch { cause ->
                 if (cause !is SecurityException) throw cause
                 needsRestart.set(true)
-                emitStatus("permission_revoked", cause.message)
                 emit(LocationState.PermissionRequired)
             }
             .onStart { emit(LocationState.Locating) }
@@ -146,18 +129,10 @@ internal class DefaultLocationRepository @Inject constructor(
     ): LocationState? = when (event) {
         LocationClientEvent.Started -> {
             needsRestart.set(false)
-            emitStatus("updates_started", if (hasPrecisePermission) "precise" else "approximate")
             LocationState.Locating
         }
-        is LocationClientEvent.AvailabilityChanged -> {
-            emitStatus("availability_changed", "available=${event.isAvailable}")
-            handleAvailabilityChange(event.isAvailable, needsRestart)
-        }
-        is LocationClientEvent.Reading -> event.toFixOrNull(
-            hasPrecisePermission = hasPrecisePermission,
-            allowMock = mockLocationPolicy.allowMockLocations(),
-            onDiagnostic = diagnostics::tryEmit,
-        )?.also {
+        is LocationClientEvent.AvailabilityChanged -> handleAvailabilityChange(event.isAvailable, needsRestart)
+        is LocationClientEvent.Reading -> event.toFixOrNull(hasPrecisePermission)?.also {
             needsRestart.set(false)
         }
     }
@@ -191,14 +166,22 @@ internal class DefaultLocationRepository @Inject constructor(
         }
     }
 
-    private fun emitStatus(kind: String, detail: String? = null) {
-        diagnostics.tryEmit(
-            LocationDiagnosticEvent.Status(
-                recordedAtEpochMillis = System.currentTimeMillis(),
-                kind = kind,
-                detail = detail,
-            ),
-        )
+    /** Drops readings that are mock (when disallowed), malformed, or missing valid accuracy/time. */
+    private fun LocationClientEvent.Reading.toFixOrNull(hasPrecisePermission: Boolean): LocationState.Fix? {
+        if (isMock && !mockLocationPolicy.allowMockLocations()) return null
+        val accuracy = accuracyMeters
+        val hasValidAccuracy = accuracy != null && accuracy.isFinite() && accuracy >= 0f
+        val hasValidPosition = latitude in -90.0..90.0 && longitude in -180.0..180.0
+        return if (hasValidAccuracy && hasValidPosition && timestampMillis > 0L) {
+            LocationState.Fix(
+                position = GeoPoint(latitude, longitude),
+                accuracyMeters = accuracy,
+                timestampMillis = timestampMillis,
+                hasPrecisePermission = hasPrecisePermission,
+            )
+        } else {
+            null
+        }
     }
 
     private data class AccessState(
@@ -214,48 +197,5 @@ internal class DefaultLocationRepository @Inject constructor(
 
     internal companion object {
         const val CLIENT_RETRY_DELAY_MILLIS = 30_000L
-        private const val DIAGNOSTICS_BUFFER_CAPACITY = 64
-    }
-}
-
-private fun LocationClientEvent.Reading.toFixOrNull(
-    hasPrecisePermission: Boolean,
-    allowMock: Boolean,
-    onDiagnostic: (LocationDiagnosticEvent) -> Unit,
-): LocationState.Fix? {
-    val rejectReason = rejectionReason(allowMock = allowMock)
-    onDiagnostic(
-        LocationDiagnosticEvent.Reading(
-            recordedAtEpochMillis = System.currentTimeMillis(),
-            latitude = latitude,
-            longitude = longitude,
-            accuracyMeters = accuracyMeters,
-            fixTimestampMillis = timestampMillis,
-            isMock = isMock,
-            hasPrecisePermission = hasPrecisePermission,
-            accepted = rejectReason == null,
-            rejectReason = rejectReason,
-        ),
-    )
-    return if (rejectReason == null) {
-        LocationState.Fix(
-            position = GeoPoint(latitude, longitude),
-            accuracyMeters = requireNotNull(accuracyMeters),
-            timestampMillis = timestampMillis,
-            hasPrecisePermission = hasPrecisePermission,
-        )
-    } else {
-        null
-    }
-}
-
-private fun LocationClientEvent.Reading.rejectionReason(allowMock: Boolean): String? {
-    val accuracy = accuracyMeters
-    return when {
-        isMock && !allowMock -> "mock_disallowed"
-        accuracy == null || !accuracy.isFinite() || accuracy < 0f -> "invalid_accuracy"
-        latitude !in -90.0..90.0 || longitude !in -180.0..180.0 -> "invalid_coordinates"
-        timestampMillis <= 0L -> "invalid_timestamp"
-        else -> null
     }
 }

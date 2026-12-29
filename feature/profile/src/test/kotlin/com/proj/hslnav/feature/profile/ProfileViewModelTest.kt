@@ -4,7 +4,6 @@ import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
@@ -62,7 +61,6 @@ class ProfileViewModelTest {
             ),
             journeyRepository,
             dataAttributionRepository,
-            NoOpFieldRecorder,
         )
         assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
 
@@ -80,7 +78,6 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             journeyRepository,
             dataAttributionRepository,
-            NoOpFieldRecorder,
         )
 
         journeyRepository.resetFailure = IllegalStateException("database unavailable")
@@ -131,7 +128,6 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             slowJourneyRepository,
             dataAttributionRepository,
-            NoOpFieldRecorder,
         )
 
         viewModel.onResetProgress()
@@ -238,7 +234,6 @@ class ProfileViewModelTest {
             FakeProgressionRepository(),
             journeyRepository,
             dataAttributionRepository,
-            NoOpFieldRecorder,
         )
         assertNull(viewModel.dataFreshness.value)
 
@@ -259,7 +254,6 @@ class ProfileViewModelTest {
                 override fun observeTransitDataFreshness(): Flow<TransitDataFreshness> =
                     flow { error("cache metadata unavailable") }
             },
-            NoOpFieldRecorder,
         )
         backgroundScope.launch(dispatcher) { failingViewModel.dataFreshness.collect {} }
         assertNull(failingViewModel.dataFreshness.value)
@@ -278,7 +272,6 @@ class ProfileViewModelTest {
                     emit(freshness)
                 }
             },
-            NoOpFieldRecorder,
         )
         backgroundScope.launch(dispatcher) { viewModel.dataFreshness.collect {} }
         assertNull(viewModel.dataFreshness.value)
@@ -300,6 +293,5 @@ class ProfileViewModelTest {
         },
         journeyRepository,
         dataAttributionRepository,
-        NoOpFieldRecorder,
     )
 }

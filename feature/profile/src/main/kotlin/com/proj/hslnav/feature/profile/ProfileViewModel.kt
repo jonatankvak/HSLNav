@@ -5,8 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecorderStatus
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -40,7 +38,6 @@ class ProfileViewModel @Inject constructor(
     progressionRepository: ProgressionRepository,
     private val journeyRepository: JourneyRepository,
     dataAttributionRepository: DataAttributionRepository,
-    private val fieldRecorder: FieldRecorder,
 ) : ViewModel() {
     private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
@@ -73,33 +70,8 @@ class ProfileViewModel @Inject constructor(
     private val _isResetting = MutableStateFlow(false)
     val isResetting: StateFlow<Boolean> = _isResetting.asStateFlow()
 
-    val fieldRecorderStatus: StateFlow<FieldRecorderStatus> = fieldRecorder.status
-
-    private val _isDeletingRecordings = MutableStateFlow(false)
-    val isDeletingRecordings: StateFlow<Boolean> = _isDeletingRecordings.asStateFlow()
-
-    private val _deleteRecordingsFailed = MutableStateFlow(false)
-    val deleteRecordingsFailed: StateFlow<Boolean> = _deleteRecordingsFailed.asStateFlow()
-
     fun onRetry() {
         retryTrigger.tryEmit(Unit)
-    }
-
-    fun onToggleFieldRecording(enabled: Boolean) {
-        fieldRecorder.setEnabled(enabled)
-    }
-
-    fun onDeleteRecordings() {
-        if (!_isDeletingRecordings.compareAndSet(expect = false, update = true)) return
-        _deleteRecordingsFailed.value = false
-        viewModelScope.launch {
-            try {
-                val result = fieldRecorder.deleteAllRecordings()
-                _deleteRecordingsFailed.value = result.isFailure
-            } finally {
-                _isDeletingRecordings.value = false
-            }
-        }
     }
 
     fun onResetProgress() {

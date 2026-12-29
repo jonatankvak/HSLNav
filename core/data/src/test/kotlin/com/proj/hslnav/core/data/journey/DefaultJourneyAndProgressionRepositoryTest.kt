@@ -23,6 +23,7 @@ import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -47,6 +48,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
             apiCache = catalogCache,
             bundledAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined),
             clock = DeviceClock(),
+            diagnostics = FakeDiagnostics(),
         )
         val journeyRepository = DefaultJourneyRepository(durableStore = journeyStore)
         val progressionRepository = DefaultProgressionRepository(

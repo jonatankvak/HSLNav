@@ -64,8 +64,7 @@ internal fun ExploreOngoingJourneyOverlay(
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     modifier: Modifier = Modifier,
-    isFieldRecordingActive: Boolean = false,
-    lastProblemMarkEpochMillis: Long? = null,
+    canMarkProblem: Boolean = false,
     onMarkProblem: () -> Unit = {},
 ) {
     Column(
@@ -79,11 +78,8 @@ internal fun ExploreOngoingJourneyOverlay(
             horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8, Alignment.End),
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            if (isFieldRecordingActive) {
-                MarkProblemPill(
-                    lastMarkEpochMillis = lastProblemMarkEpochMillis,
-                    onClick = onMarkProblem,
-                )
+            if (canMarkProblem) {
+                MarkProblemPill(onClick = onMarkProblem)
             }
             HslNavRecenterFab(
                 onClick = onRecenterMap,

@@ -1,9 +1,9 @@
 package com.proj.hslnav.core.data.ongoing
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.LiveVehicleId
 import java.util.UUID
@@ -14,41 +14,24 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     private val session: OngoingJourneySession,
     private val verifier: OngoingJourneyVerifier,
     private val clock: DeviceClock,
-    private val fieldRecorder: FieldRecorder,
+    private val diagnostics: Diagnostics,
 ) : OngoingJourneyRepository {
     override val state: StateFlow<OngoingJourneyState> = session.state
 
     override suspend fun start(): Result<Unit> = try {
         val id = UUID.randomUUID().toString()
-        val now = clock.nowMillis()
-        session.begin(OngoingJourneyLog(id = id, startedAtEpochMillis = now))
-        fieldRecorder.record(
-            FieldRecordingEvent.OngoingEvent(
-                ts = now,
-                journeyId = state.value.journeyOrNull?.id ?: id,
-                action = "start",
-                phase = state.value.journeyOrNull?.phase?.name,
-            ),
-            flushImmediately = true,
-        )
+        session.begin(OngoingJourneyLog(id = id, startedAtEpochMillis = clock.nowMillis()))
+        diagnostics.log(DiagnosticEvent.JourneyStarted(state.value.journeyOrNull?.id ?: id))
         Result.success(Unit)
     } catch (failure: SQLException) {
+        diagnostics.report(failure)
         Result.failure(failure)
     }
 
     override suspend fun finish() {
         session.edit { log ->
-            val now = clock.nowMillis()
-            fieldRecorder.record(
-                FieldRecordingEvent.OngoingEvent(
-                    ts = now,
-                    journeyId = log.id,
-                    action = "finish",
-                    phase = OngoingJourneyPhase.VERIFYING.name,
-                ),
-                flushImmediately = true,
-            )
-            finishTracking(atMillis = now)
+            diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = false))
+            finishTracking(atMillis = clock.nowMillis())
         }
     }
 
@@ -57,16 +40,7 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
             val answer = VehicleAnswer(question, vehicleId)
             log.answers += answer
             saver.saveAnswer(log.id, answer)
-            fieldRecorder.record(
-                FieldRecordingEvent.OngoingEvent(
-                    ts = clock.nowMillis(),
-                    journeyId = log.id,
-                    action = "answer",
-                    phase = session.phase?.name,
-                    detail = vehicleId?.let { "${it.operatorId}/${it.vehicleNumber}" } ?: "not_sure",
-                ),
-                flushImmediately = true,
-            )
+            diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleId != null))
             update { journey ->
                 val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
                     .withAnswers(log.answers)
@@ -86,19 +60,8 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     }
 
     override suspend fun dismiss() {
-        session.edit { log ->
-            if (session.phase == OngoingJourneyPhase.ENDED) {
-                fieldRecorder.record(
-                    FieldRecordingEvent.OngoingEvent(
-                        ts = clock.nowMillis(),
-                        journeyId = log.id,
-                        action = "dismiss",
-                        phase = OngoingJourneyPhase.ENDED.name,
-                    ),
-                    flushImmediately = true,
-                )
-                delete()
-            }
+        session.edit {
+            if (session.phase == OngoingJourneyPhase.ENDED) delete()
         }
     }
 }

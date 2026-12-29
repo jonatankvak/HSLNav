@@ -1,9 +1,7 @@
 package com.proj.hslnav.core.data.vehicles
 
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.FakeClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
@@ -23,6 +21,7 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleTrip
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleTripStop
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
+import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.io.IOException
 import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
@@ -54,7 +53,7 @@ class DefaultLiveVehicleRepositoryTest {
     private val trips = FakeVehicleTripRemoteSource()
     private val playerPositions = MutableSharedFlow<GeoPoint>(replay = 1)
     private val states = mutableListOf<LiveVehicles>()
-    private val recorder = EventRecorder()
+    private val diagnostics = FakeDiagnostics()
 
     @Test
     fun nearbyVehiclesCarryTheirTripAndOrderedStops() = runTest {
@@ -352,8 +351,6 @@ class DefaultLiveVehicleRepositoryTest {
         assertEquals(1, trips.requests.size)
         assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
         assertEquals("trip-76800", otherStates.last().vehicles.single().trip?.id)
-        val outcomes = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>().map { it.outcome }
-        assertEquals(listOf("found", "reused"), outcomes.sorted())
     }
 
     @Test
@@ -380,25 +377,10 @@ class DefaultLiveVehicleRepositoryTest {
     }
 
     @Test
-    fun recordingsTellReusedTripsFromRequests() = runTest {
-        collectNearby()
-        feed.connect()
-        feed.report(position(vehicleNumber = 1))
-        settle()
-        advanceTimeBy(VEHICLE_STALE_AFTER_MILLIS + 2 * TRIP_CACHE_GRACE_MILLIS)
-        feed.report(position(vehicleNumber = 1, recordedAt = 2))
-        settle()
-
-        val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
-        assertEquals(listOf("found", "reused"), lookups.map { it.outcome })
-        assertTrue("a replay needs the stops", lookups.all { it.stops.orEmpty().isNotEmpty() })
-        assertTrue("recordings use the time of day", lookups.all { it.ts == STARTED_AT })
-    }
-
-    @Test
-    fun eachRequestIsRecordedOnceWhenSeveralEndTogether() = runTest {
+    fun eachFailedRequestIsLoggedOnceWithOnlyItsKind() = runTest {
         val gate = CompletableDeferred<Unit>()
         trips.gate = gate
+        trips.failure = NetworkFailure.Http(404, retryAfterSeconds = null, IOException("private message"))
         collectNearby()
         feed.connect()
         repeat(3) { feed.report(position(vehicleNumber = it, departureSeconds = 80_000 + it)) }
@@ -407,10 +389,8 @@ class DefaultLiveVehicleRepositoryTest {
         gate.complete(Unit)
         settle()
 
-        val lookups = recorder.events.filterIsInstance<FieldRecordingEvent.TripLookup>()
-        assertEquals(3, trips.requests.size)
-        assertEquals(listOf("found", "found", "found"), lookups.map { it.outcome })
-        assertEquals(3, lookups.distinctBy { it.startTime }.size)
+        val failures = diagnostics.events.filterIsInstance<DiagnosticEvent.TripLookupFailed>()
+        assertEquals(List(3) { DiagnosticEvent.TripLookupFailed("unavailable", "http_404") }, failures)
     }
 
     @Test
@@ -687,7 +667,7 @@ class DefaultLiveVehicleRepositoryTest {
         tripSource = trips,
         clock = FakeClock(elapsed = { currentTime }, now = { STARTED_AT }),
         dispatcher = StandardTestDispatcher(testScheduler),
-        fieldRecorder = recorder,
+        diagnostics = diagnostics,
     )
 
     private suspend fun TestScope.collectNearby() {
@@ -802,13 +782,5 @@ private class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
         } finally {
             inFlight -= 1
         }
-    }
-}
-
-private class EventRecorder : FieldRecorder by NoOpFieldRecorder {
-    val events = mutableListOf<FieldRecordingEvent>()
-
-    override fun record(event: FieldRecordingEvent, flushImmediately: Boolean) {
-        events += event
     }
 }

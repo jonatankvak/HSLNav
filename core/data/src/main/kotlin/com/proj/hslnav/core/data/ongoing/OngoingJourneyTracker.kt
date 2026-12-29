@@ -1,9 +1,10 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
 import com.proj.hslnav.core.data.rides.PlayerFix
+import com.proj.hslnav.core.data.rides.RideLimits
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.LocationRepository
@@ -30,6 +31,8 @@ internal const val MATCH_INTERVAL_MILLIS = 5_000L
 /** Vehicles are asked for within 300 meters, so a location this inaccurate cannot say where. */
 private const val MAX_NEARBY_ACCURACY_METERS = 500f
 
+private const val GOOD_ACCURACY_METERS = 25f
+
 /** Records the **Ongoing Journey** while [run] is running, and then verifies it. */
 @Singleton
 class OngoingJourneyTracker @Inject internal constructor(
@@ -38,9 +41,10 @@ class OngoingJourneyTracker @Inject internal constructor(
     private val locations: LocationRepository,
     private val liveVehicles: LiveVehicleRepository,
     private val clock: DeviceClock,
-    private val fieldRecorder: FieldRecorder,
+    private val diagnostics: Diagnostics,
 ) {
     private val running = Mutex()
+    private var lastLocationQuality: DiagnosticEvent.LocationQuality? = null
 
     /** Reads the saved **Ongoing Journey**. Call it when the app starts. */
     suspend fun load() = session.load()
@@ -115,7 +119,7 @@ class OngoingJourneyTracker @Inject internal constructor(
             withTimeoutOrNull(MATCH_INTERVAL_MILLIS) {
                 session.state.first { it.journeyOrNull?.phase != OngoingJourneyPhase.TRACKING }
             }
-            session.saveSteps(monitor, awaited = followed.value, clock, fieldRecorder)
+            session.saveSteps(monitor, awaited = followed.value, clock, diagnostics)
             if (session.phase != OngoingJourneyPhase.TRACKING) break
             verifier.match()?.let { matches ->
                 followed.value = matches.vehiclesToFollow
@@ -130,6 +134,7 @@ class OngoingJourneyTracker @Inject internal constructor(
             val fix = PlayerFix(location.position, location.accuracyMeters, location.timestampMillis)
             if (log.addFix(fix)) saver.add(fix)
         }
+        logQuality(location.toQuality(log.id))
         update { it.copy(location = location.toStatus(), path = log.toPath(it.rides)) }
     }
 
@@ -143,18 +148,16 @@ class OngoingJourneyTracker @Inject internal constructor(
         publish(matches)
         if (log.toRideLog(now).endsByItself(matches, log.startedAtEpochMillis)) {
             val endAt = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now
-            fieldRecorder.record(
-                FieldRecordingEvent.OngoingEvent(
-                    ts = now,
-                    journeyId = log.id,
-                    action = "auto_end",
-                    phase = OngoingJourneyPhase.VERIFYING.name,
-                    detail = "endAt=$endAt,rides=${matches.rides.size}",
-                ),
-                flushImmediately = true,
-            )
+            diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = true))
             finishTracking(atMillis = endAt)
         }
+    }
+
+    /** A new location arrives every few seconds, so only a change is worth logging. */
+    private fun logQuality(quality: DiagnosticEvent.LocationQuality) {
+        if (quality == lastLocationQuality) return
+        lastLocationQuality = quality
+        diagnostics.log(quality)
     }
 }
 
@@ -174,29 +177,18 @@ internal suspend fun OngoingJourneySession.saveSteps(
     monitor: FeedMonitor,
     awaited: Set<LiveVehicleId>,
     clock: DeviceClock,
-    fieldRecorder: FieldRecorder,
+    diagnostics: Diagnostics,
 ) = edit { log ->
-    val previousPeriods = log.offlinePeriods
-    val previousOffline = log.isOffline
     saver.flush(log.id)
     monitor.update(awaited, clock.nowMillis())
     saver.saveOfflinePeriods(log)
-    val nowOffline = log.isOffline && !monitor.isConnected
-    if (log.offlinePeriods != previousPeriods || log.isOffline != previousOffline) {
-        val latest = log.offlinePeriods.lastOrNull()
-        fieldRecorder.record(
-            FieldRecordingEvent.OfflinePeriod(
-                ts = clock.nowMillis(),
-                journeyId = log.id,
-                isOffline = nowOffline,
-                startedAtMs = latest?.startedAtEpochMillis,
-                endedAtMs = latest?.endedAtEpochMillis,
-                periodCount = log.offlinePeriods.size,
-            ),
-            flushImmediately = true,
-        )
-    }
-    update { it.copy(isOffline = nowOffline) }
+    showConnection(log.isOffline && !monitor.isConnected, diagnostics)
+}
+
+/** Also logs it, but only when it changed. */
+internal fun OngoingJourneySession.Editor.showConnection(isOffline: Boolean, diagnostics: Diagnostics) = update {
+    if (it.isOffline != isOffline) diagnostics.log(DiagnosticEvent.JourneyConnection(it.id, isOffline))
+    it.copy(isOffline = isOffline)
 }
 
 private fun LocationState.toStatus(): PlayerLocationStatus = when (this) {
@@ -206,3 +198,16 @@ private fun LocationState.toStatus(): PlayerLocationStatus = when (this) {
     is LocationState.Fix ->
         if (hasPrecisePermission) PlayerLocationStatus.AVAILABLE else PlayerLocationStatus.APPROXIMATE_ONLY
 }
+
+/** Only a rough accuracy, because it is enough to see that the phone could not locate itself. */
+private fun LocationState.toQuality(journeyId: String) = DiagnosticEvent.LocationQuality(
+    journeyId = journeyId,
+    status = toStatus().name,
+    accuracy = (this as? LocationState.Fix)?.accuracyMeters?.let { meters ->
+        when {
+            meters <= GOOD_ACCURACY_METERS -> "good"
+            meters <= RideLimits.MAX_ACCURACY_METERS -> "usable"
+            else -> "too_inaccurate"
+        }
+    },
+)

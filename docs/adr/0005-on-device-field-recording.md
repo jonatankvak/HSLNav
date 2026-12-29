@@ -1,14 +1,16 @@
 ---
-status: accepted
+status: superseded by ADR-0006
 ---
 
 # On-device field recording for debugging real trips
+
+> The recorder was removed in `JON-49`. [ADR-0006](0006-diagnostics-with-consent.md) replaces it with diagnostics that are sent only with the player's consent and contain no locations. When the app starts, it deletes recordings that older versions left on the phone. The text below describes how it worked.
 
 During developer field testing of live ride matching (`JON-56`, `JON-57`, `JON-58`), HSLNav writes a continuous on-device JSONL recording of location readings, nearby HSL vehicle positions, trip lookups, feed status, API fallbacks, ride-matcher runs, screen/lifecycle transitions, user problem marks, and crashes (`JON-66`).
 
 ## Exception to coordinate-logging policy (`JON-49`)
 
-HSLNav's general observability policy (`JON-49`) prohibits logging exact user coordinates. This ADR records a temporary, scoped exception for developer field testing under strict safeguards:
+The diagnostics that HSLNav sends (`JON-49`, [ADR 0006](0006-diagnostics-with-consent.md)) contain no coordinates. This ADR records a temporary, scoped exception for developer field testing under strict safeguards:
 
 1. **Strictly on-device**: Recordings are stored only in the app's private external files directory (`Android/data/<package>/files/field-recordings/`), so they can be pulled over USB via `adb` from both debug and release builds without root. They are never uploaded, transmitted, or shared by the app.
 2. **Excluded from backups**: `android:allowBackup="false"`, `backup_rules.xml`, and `data_extraction_rules.xml` exclude all file, shared-preference, and external domains from cloud backup and device-to-device transfer.

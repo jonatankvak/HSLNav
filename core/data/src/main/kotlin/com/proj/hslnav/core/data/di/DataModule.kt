@@ -12,8 +12,6 @@ import com.proj.hslnav.core.data.ongoing.DefaultOngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.recording.DefaultFieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecorder
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.data.vehicles.DefaultLiveVehicleRepository
@@ -74,10 +72,4 @@ abstract class DataModule {
     abstract fun bindDataAttributionRepository(
         implementation: DefaultDataAttributionRepository,
     ): DataAttributionRepository
-
-    @Binds
-    @Singleton
-    internal abstract fun bindFieldRecorder(
-        implementation: DefaultFieldRecorder,
-    ): FieldRecorder
 }
