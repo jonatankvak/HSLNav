@@ -14,7 +14,7 @@ private const val SAME_RIDE_MILLIS = 10 * 60_000L
 
 /**
  * @property offered the vehicles behind each choice, the shown one first. The others had served the
- * same **Transit Locations**, so the first one that is still possible stands for the choice.
+ * same **Transit Locations**, so they can stand in for it.
  * @property chosen null for "Not sure".
  */
 internal data class VehicleAnswer(
@@ -45,9 +45,19 @@ internal data class VehicleAnswer(
     private fun stillAnswers(ride: MatchedRide): Boolean =
         if (chosen == null) leavesUnsure(ride) else chosenIn(ride) != null
 
-    /** Null for "Not sure", and when nothing of the choice is left. */
+    /** Null for "Not sure", and when the choice does not tell which vehicle it was any more. */
     fun chosenIn(ride: MatchedRide): Ride? = chosen?.let { id ->
-        ride.firstOptionOf(listOf(id) + offered.firstOrNull { id in it }.orEmpty())
+        ride.firstOptionOf(listOf(id)) ?: standInFor(id, ride)
+    }
+
+    /**
+     * Another vehicle of the same choice. When the vehicles the player did not turn down went
+     * different ways, only the player can tell which of them it was.
+     */
+    private fun standInFor(id: LiveVehicleId, ride: MatchedRide): Ride? {
+        val (alike, turnedDown) = offered.partition { id in it }
+        val left = ride.options.filterNot { it.vehicle?.id in turnedDown.flatten() }
+        return ride.firstOptionOf(alike.flatten())?.takeUnless { ride.copy(options = left).needsAnswer() }
     }
 
     /** "Not sure" means nothing once only one of the choices is left. */
@@ -85,14 +95,14 @@ internal fun RideMatches.withoutQuestions(): RideMatches = settle { ride ->
 }
 
 /**
- * Null when the vehicles share nothing. While the ride goes on, they can still come to a shared
- * **Transit Location**, so only the vehicles are forgotten.
+ * Null when the vehicles share nothing. Before the ride is verified, they can still come to a shared
+ * **Transit Location** and its offline part can still fail, so only the vehicles are forgotten.
  */
 private fun MatchedRide.whenNotSure(): MatchedRide? {
     val shared = unsureRide()
     return when {
         shared != null -> copy(options = listOf(shared))
-        status == RideStatus.ONGOING -> copy(options = options.map { it.copy(vehicle = null) })
+        status != RideStatus.VERIFIED -> copy(options = options.map { it.copy(vehicle = null) })
         else -> null
     }
 }

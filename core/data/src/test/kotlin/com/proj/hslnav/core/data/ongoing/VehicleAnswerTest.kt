@@ -82,6 +82,47 @@ class VehicleAnswerTest {
     }
 
     @Test
+    fun thePlayerIsAskedAgainWhenTheTrainsThatAreLeftWentDifferentWays() {
+        val question = question(
+            ride(
+                train("K", "Pasila", "Kapyla"),
+                train("T", "Pasila", "Kapyla"),
+                train("U", "Pasila", "Kapyla"),
+                train("I", "Pasila", "Ilmala"),
+            ),
+        )
+        val choseK = VehicleAnswer(question, vehicleId("K"))
+        val turnedDown = train("I", "Pasila", "Ilmala")
+        val t = train("T", "Pasila", "Kapyla", "Oulunkyla")
+        val sameWay = ride(t, train("U", "Pasila", "Kapyla", "Oulunkyla"), turnedDown)
+        val otherWay = ride(t, train("U", "Pasila", "Kapyla", "Malmi"), turnedDown)
+        val newTrain = ride(t, train("P", "Pasila", "Huopalahti"), turnedDown)
+
+        listOf(RideStatus.ONGOING, RideStatus.VERIFIED).forEach { status ->
+            assertEquals("T", sameWay.copy(status = status).answered(choseK).routeName())
+            listOf(otherWay, newTrain).map { it.copy(status = status) }.forEach {
+                assertEquals(it, it.answered(choseK))
+                assertEquals(1, listOf(it).questions().size)
+            }
+        }
+    }
+
+    @Test
+    fun aTrainThatIsOnlyBehindStandsInUntilTheRideIsOver() {
+        val asked = ride(train("K", "Pasila", "Kapyla"), train("T", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val choseK = VehicleAnswer(question(asked), vehicleId("K"))
+        val behind = train("T", "Pasila", "Kapyla")
+        val ahead = train("P", "Pasila", "Kapyla", "Oulunkyla")
+        val onBoard = ride(behind, ahead, status = RideStatus.ONGOING)
+
+        assertEquals("T", onBoard.answered(choseK).routeName())
+        val over = onBoard.copy(status = RideStatus.VERIFIED)
+        assertEquals(over, over.answered(choseK))
+        val aheadOnDifferentWays = onBoard.copy(options = onBoard.options + train("U", "Pasila", "Kapyla", "Malmi"))
+        assertEquals(aheadOnDifferentWays, aheadOnDifferentWays.answered(choseK))
+    }
+
+    @Test
     fun notSureNoLongerMattersWhenOnlyOneChoiceIsLeft() {
         val k = train("K", "Pasila", "Kapyla")
         val t = train("T", "Pasila", "Kapyla")
@@ -204,12 +245,14 @@ class VehicleAnswerTest {
         val asked = ride(train("K", "Kapyla"), train("I", "Ilmala"), status = RideStatus.ONGOING)
         val notSure = VehicleAnswer(question(asked), chosen = null)
 
-        val onBoard = asked.answered(notSure)
-        assertEquals(RideStatus.ONGOING, onBoard.status)
-        assertNull("no station counts yet", onBoard.sharedRide())
-        assertTrue(onBoard.options.all { it.vehicle == null })
-        assertEquals(TransitMode.COMMUTER_RAIL, onBoard.sharedMode)
-        assertEquals(emptyList<VehicleQuestion>(), listOf(onBoard).questions())
+        listOf(RideStatus.ONGOING, RideStatus.PENDING).forEach { status ->
+            val kept = asked.copy(status = status).answered(notSure)
+            assertEquals(status, kept.status)
+            assertNull("no station counts yet", kept.sharedRide())
+            assertTrue(kept.options.all { it.vehicle == null })
+            assertEquals(TransitMode.COMMUTER_RAIL, kept.sharedMode)
+            assertEquals(emptyList<VehicleQuestion>(), listOf(kept).questions())
+        }
 
         val shared = ride(
             train("K", "Kapyla", "Huopalahti"),

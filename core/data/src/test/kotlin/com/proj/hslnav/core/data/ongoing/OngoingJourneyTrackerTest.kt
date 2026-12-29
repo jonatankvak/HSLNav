@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -380,14 +381,14 @@ class OngoingJourneyTrackerTest {
         assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
         assertEquals(emptyList<VehicleTripStop>(), world.journey?.passedStops())
 
-        world.goTo((testScheduler.currentTime / 1_000).toInt() + 300)
+        world.goTo(world.second + 300)
         assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
         world.finish()
 
         assertNothingSharedIsTheReason(world)
     }
 
-    private suspend fun TestScope.assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
+    private suspend fun assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
         world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
 
         listOf("at once", "after the next match").forEach { moment ->
@@ -396,7 +397,7 @@ class OngoingJourneyTrackerTest {
             assertEquals(moment, emptyList<VehicleQuestion>(), journey.questions)
             assertEquals(moment, "On your ride", journey.statusCopy().title)
             assertEquals(moment, TransitMode.TRAM, journey.currentMode)
-            world.goTo((testScheduler.currentTime / 1_000).toInt() + 6)
+            world.goTo(world.second + 6)
         }
     }
 
@@ -410,6 +411,40 @@ class OngoingJourneyTrackerTest {
         world.repository.answer(question, other.id)
 
         assertEquals(other.id, world.journey?.currentVehicle?.id)
+    }
+
+    @Test
+    fun anAnsweredQuestionIsGoneAtOnceAlsoWhenItHasChangedSinceThePlayerSawIt() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val seen = checkNotNull(world.journey).questions.single()
+        world.goTo(world.second + 45)
+        assertNotEquals(seen, checkNotNull(world.journey).questions.single())
+
+        world.repository.answer(seen, vehicleId = null)
+
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+    }
+
+    @Test
+    fun anOfflineRideWithNothingSharedIsDroppedAfter24HoursBecauseOfItsOfflinePart() = runTest {
+        val world = undecidedWorld(sharesStops = false, isOnBoard = true)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.isOnline = false
+        val finishedAt = world.second + 90
+        world.goTo(finishedAt)
+        world.finish()
+        world.goTo(finishedAt + 120)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertEquals(RideStatus.PENDING, world.journey?.rides?.single()?.status)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+
+        world.goTo(finishedAt + 24 * 3_600)
+        world.runAgain()
+        world.goTo(finishedAt + 24 * 3_600 + 120)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        val reasons = world.journey?.rejected?.map { it.reason }
+        assertEquals(listOf(RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED), reasons)
+        assertEquals(0, world.journeys.savedJourneys.size)
     }
 
     @Test
