@@ -24,10 +24,12 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
         when (intent.action) {
             ACTION_FINISH -> handle { actions.finish() }
 
-            ACTION_ANSWER -> if (intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
-                val rideStartedAt = intent.getLongExtra(EXTRA_RIDE_STARTED_AT, 0L)
+            ACTION_ANSWER -> {
                 val vehicleIds = answeredVehicleIds(intent)
-                handle { actions.answer(rideStartedAt, vehicleIds) }
+                if (vehicleIds != null && intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
+                    val rideStartedAt = intent.getLongExtra(EXTRA_RIDE_STARTED_AT, 0L)
+                    handle { actions.answer(rideStartedAt, vehicleIds) }
+                }
             }
         }
     }
@@ -45,18 +47,25 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
         fun finishIntent(context: Context): Intent =
             Intent(context, OngoingJourneyActionReceiver::class.java).setAction(ACTION_FINISH)
 
-        /** @param vehicleIds every vehicle behind the button, or none for "Not sure". */
+        /**
+         * Every answer has its own identity. Without it, Android would use the vehicles of a new question
+         * also for the buttons that are still on the screen from the one before.
+         *
+         * @param vehicleIds every vehicle behind the button, or none for "Not sure".
+         */
         fun answerIntent(context: Context, rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>): Intent =
             Intent(context, OngoingJourneyActionReceiver::class.java)
                 .setAction(ACTION_ANSWER)
+                .setIdentifier("$rideStartedAtEpochMillis:$vehicleIds")
                 .putExtra(EXTRA_RIDE_STARTED_AT, rideStartedAtEpochMillis)
                 .putExtra(EXTRA_OPERATOR_IDS, vehicleIds.map(LiveVehicleId::operatorId).toIntArray())
                 .putExtra(EXTRA_VEHICLE_NUMBERS, vehicleIds.map(LiveVehicleId::vehicleNumber).toIntArray())
 
-        internal fun answeredVehicleIds(answerIntent: Intent): List<LiveVehicleId> {
-            val operatorIds = answerIntent.getIntArrayExtra(EXTRA_OPERATOR_IDS) ?: intArrayOf()
-            val vehicleNumbers = answerIntent.getIntArrayExtra(EXTRA_VEHICLE_NUMBERS) ?: intArrayOf()
-            return operatorIds.zip(vehicleNumbers, ::LiveVehicleId)
+        /** Null when the intent does not say what was answered. That must not count as "Not sure". */
+        internal fun answeredVehicleIds(answerIntent: Intent): List<LiveVehicleId>? {
+            val operatorIds = answerIntent.getIntArrayExtra(EXTRA_OPERATOR_IDS)
+            val vehicleNumbers = answerIntent.getIntArrayExtra(EXTRA_VEHICLE_NUMBERS)
+            return vehicleNumbers?.let { operatorIds?.zip(it, ::LiveVehicleId) }
         }
     }
 }

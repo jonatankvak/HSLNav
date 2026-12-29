@@ -320,6 +320,8 @@ private fun VehicleQuestionBanner(
                     text = question.optionLabel(option),
                     onClick = { onAnswer(question.vehicleIdsOf(option)) },
                     modifier = Modifier.fillMaxWidth(),
+                    // The end of a long label is what tells the choices apart. The banner scrolls.
+                    maxLines = Int.MAX_VALUE,
                 )
             }
             HslNavSecondaryButton(

@@ -31,9 +31,12 @@ internal data class VehicleAnswer(
     val turnedDown: List<LiveVehicleId>
         get() = if (chosen.isEmpty()) emptyList() else offered.flatten().filterNot(chosen::contains)
 
-    /** The next ride can start soon and have the same vehicles, so only the closest one counts. */
+    /**
+     * The next ride can start soon and have the same vehicles, so only the closest one counts. When two
+     * start at the same time, it is the one whose vehicles are most like those in the question.
+     */
     fun isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean =
-        rides.filter(::canBeAbout).minByOrNull(::millisFromStartOf) == ride
+        rides.filter(::canBeAbout).minWithOrNull(compareBy(::millisFromStartOf, ::otherVehiclesIn)) == ride
 
     /** When its own ride no longer counts, the closest one can be the ride that ended just before it. */
     private fun canBeAbout(ride: MatchedRide): Boolean {
@@ -44,6 +47,13 @@ internal data class VehicleAnswer(
     /** From the closest vehicle, because the one that started the ride may be turned down already. */
     private fun millisFromStartOf(ride: MatchedRide): Long =
         ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+
+    /** How many vehicles are only in [ride] or only in the question. */
+    private fun otherVehiclesIn(ride: MatchedRide): Int {
+        val inRide = ride.options.mapNotNull { it.vehicle?.id }.toSet()
+        val inQuestion = offered.flatten().toSet()
+        return (inRide - inQuestion).size + (inQuestion - inRide).size
+    }
 
     /** The rides of the chosen vehicles that are still possible. */
     fun chosenIn(ride: MatchedRide): List<Ride> = ride.options.filter { it.vehicle?.id in chosen }
@@ -90,9 +100,9 @@ internal val MatchedRide.startedAtEpochMillis: Long
 /** The last answer that still fits decides, among the vehicles that the answers have left. */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
     val aboutRide = answers.filter { it.isAbout(ride, rides) }
-    val left = ride.leftBy(aboutRide)
-    val answer = left?.let { aboutRide.lastOrNull { it.stillAnswers(left) } }
-    if (answer == null) left ?: ride else answer.applyTo(left)
+    val left = ride.leftBy(aboutRide) ?: return@settle ride
+    val answer = aboutRide.lastOrNull { it.stillAnswers(left) } ?: return@settle left
+    answer.applyTo(left)
 }
 
 /**

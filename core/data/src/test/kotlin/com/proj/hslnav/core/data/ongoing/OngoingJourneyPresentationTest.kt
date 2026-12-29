@@ -109,11 +109,13 @@ class OngoingJourneyPresentationTest {
         assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.options.map(twoRoutes::optionLabel))
         assertEquals(listOf(1, 3), twoRoutes.vehicleIdsOf(tram4).map { it.vehicleNumber })
 
+        val otherMatchFirst = question(tram7, tram10, tram4)
+        assertEquals("Tram 4 or 7", otherMatchFirst.optionLabel(tram7))
         assertEquals(
-            "Tram 4, 10 or 7",
+            "Tram 4, 7 or 10",
             question(tram4, toKauppatori(TransitMode.TRAM, "10", 6), tram7).optionLabel(tram4),
         )
-        assertEquals("Tram 4 or bus 20", question(tram4, bus20, tram10).optionLabel(tram4))
+        assertEquals("Bus 20 or tram 4", question(tram4, bus20, tram10).optionLabel(tram4))
 
         val sameRouteTwice = question(tram4, coupled, tram10)
         assertEquals("Tram 4 or tram 10?", sameRouteTwice.promptTitle())
@@ -124,6 +126,29 @@ class OngoingJourneyPresentationTest {
         assertEquals(
             listOf("Tram 4 or 7 · to Kauppatori", "Tram 7 · to Katajanokka"),
             alsoElsewhere.options.map(alsoElsewhere::optionLabel),
+        )
+    }
+
+    @Test
+    fun vehicleQuestionNamesTheFirstStopWhenTheSameRouteHasTheSameLastStop() {
+        fun tram(route: String, number: Int, vararg stops: VehicleTripStop) = Ride(
+            rideVehicle(TransitMode.TRAM, route, number),
+            stops.mapIndexed { index, stop -> RideStop(stop, index * 60_000L) },
+        )
+        val fromStart = tram("4", 1, stopA, stopB, stopC)
+        val fromSecondStop = tram("4", 2, stopB, stopC)
+        val elsewhere = tram("4", 3, stopA, stopB)
+        val question = VehicleQuestion(
+            MatchedRide(RideStatus.ONGOING, listOf(fromStart, fromSecondStop, tram("7", 4, stopB, stopC), elsewhere)),
+        )
+
+        assertEquals(
+            listOf(
+                "Tram 4 · from Lasipalatsi to Katajanokka",
+                "Tram 4 or 7 · from Kauppatori to Katajanokka",
+                "Tram 4 · to Kauppatori",
+            ),
+            question.options.map(question::optionLabel),
         )
     }
 

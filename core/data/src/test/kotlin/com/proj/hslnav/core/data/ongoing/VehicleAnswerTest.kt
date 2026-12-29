@@ -249,6 +249,18 @@ class VehicleAnswerTest {
         }
     }
 
+    @Test
+    fun theLaterAnswerCountsWhenTheTrainOfTheFirstOneIsPossibleAgain() {
+        val i = train("I", "Pasila", "Ilmala")
+        val k = train("K", "Pasila", "Kapyla")
+        val t = train("T", "Pasila", "Malmi")
+        val p = train("P", "Pasila", "Huopalahti")
+        val choseK = chose("K", question(ride(k, i)))
+        val choseT = chose("T", question(ride(i, t, p).answered(choseK)))
+
+        assertEquals("T", ride(k, i, t, p).answered(choseK, choseT).routeName())
+    }
+
     /** K, T and U had served the same stations, so they were one choice. */
     private fun choseKNotI() = chose(
         "K",
@@ -381,6 +393,43 @@ class VehicleAnswerTest {
                 assertEquals(matches.withAnswers(listOf(answer)), matches.withAnswers(listOf(answer, next)))
             }
         }
+    }
+
+    @Test
+    fun anAnswerIsForTheRideWithTheSameTrainsWhenTwoRidesStartAtTheSameTime() {
+        val asked = ride(train("K", "Pasila", "Kapyla"), train("T", "Pasila", "Malmi"))
+        val oneTrainShared = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val oneTrainMore = asked.copy(options = asked.options + train("I", "Pasila", "Ilmala"))
+        val oneTrainLess = ride(train("K", "Pasila", "Kapyla"))
+
+        listOf(oneTrainShared, oneTrainMore, oneTrainLess).forEach { other ->
+            listOf(listOf(other, asked), listOf(asked, other)).forEach { rides ->
+                val answered = RideMatches(rides, rejected = emptyList(), vehiclesToFollow = emptySet())
+                    .withAnswers(listOf(chose("T", question(asked))))
+
+                assertEquals(other, answered.rides[rides.indexOf(other)])
+                assertEquals("T", answered.rides[rides.indexOf(asked)].routeName())
+            }
+        }
+    }
+
+    @Test
+    fun anAnswerStillCountsWhenTheStartOfItsRideMovesALittle() {
+        fun longRide(startMinute: Int) = ride(
+            train("K", "Pasila", *Array(40) { "K$it" }, startMinute = startMinute),
+            train("I", "Pasila", *Array(40) { "I$it" }, startMinute = startMinute),
+        )
+        val chosen = chose("K", question(longRide(startMinute = 20)))
+
+        listOf(10, 30).forEach { assertEquals("K", longRide(startMinute = it).answered(chosen).routeName()) }
+        listOf(9, 31).forEach { assertEquals(longRide(it), longRide(it).answered(chosen)) }
+
+        val rideBefore = ride(
+            train("K", "Pasila", "Kapyla", startMinute = 18),
+            train("I", "Pasila", "Ilmala", startMinute = 18),
+        )
+        val matches = RideMatches(listOf(rideBefore, longRide(startMinute = 23)), emptyList(), emptySet())
+        assertEquals(listOf(question(rideBefore)), matches.withAnswers(listOf(chosen)).rides.questions())
     }
 
     @Test

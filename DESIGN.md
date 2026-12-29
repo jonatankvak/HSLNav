@@ -219,7 +219,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
   - Top row: Pulsing `live` coral dot (`#D93829`) + **LIVE** pill + mode icon when recognized.
   - Center: Large Space Grotesk tabular elapsed timer (`displaySmall`, `tnum`).
   - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state). After "Not sure": *"On your ride"*, with the mode when it is known.
-- **Vehicle question**: A banner that stays until answered, with "Not sure" and one large choice for each group of vehicles that have made the same stops so far. A choice names every route behind it (*"Tram 4 or 7"*).
+- **Vehicle question**: A banner that stays until answered, with "Not sure" and one large choice for each group of vehicles that have made the same stops so far. A choice names every route behind it (*"Tram 4 or 7"*). When two choices have the same route, they also name the last stop, and the first one if needed (*"Tram 4 · to Katajanokka"*). The notification has room for two choices and "Not sure". When there are more, it says so and opens the app.
 - Bottom anchor: Prominent tactile **Finish Journey** CTA.
 
 ### 7.3 Journey Results / Reveal (*Celebration Peak*)

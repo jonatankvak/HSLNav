@@ -55,7 +55,7 @@ data class StoredOfflinePeriod(
 )
 
 /**
- * @property offeredVehicles the vehicles behind each choice, the one the player saw first.
+ * @property offeredVehicles the vehicles behind each choice.
  * @property chosenVehicles the vehicles behind the player's choice, empty for "Not sure". Older versions
  * saved only the one the player saw.
  */

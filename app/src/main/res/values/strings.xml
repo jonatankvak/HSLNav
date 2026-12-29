@@ -7,5 +7,6 @@
     <string name="journey_paused_hint">Open HSLNav to continue it.</string>
     <string name="journey_alerts_channel">Journey alerts</string>
     <string name="vehicle_question_hint">Choose your ride so the right stops count.</string>
+    <string name="vehicle_question_more_choices">Open the app to see all %1$d choices.</string>
     <string name="vehicle_question_not_sure">Not sure</string>
 </resources>

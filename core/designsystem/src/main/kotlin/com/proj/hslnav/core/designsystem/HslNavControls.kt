@@ -47,6 +47,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.constrainHeight
@@ -70,6 +71,7 @@ fun HslNavPrimaryButton(
     variant: HslNavButtonVariant = HslNavButtonVariant.Action,
     leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
+    maxLines: Int = 1,
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -164,6 +166,7 @@ fun HslNavPrimaryButton(
             shape = innerShape,
             leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
+            maxLines = maxLines,
         )
     }
 }
@@ -176,6 +179,7 @@ private fun PrimaryButtonFaceRow(
     shape: RoundedCornerShape,
     leadingIcon: ImageVector?,
     trailingIcon: ImageVector?,
+    maxLines: Int,
 ) {
     Row(
         modifier = Modifier
@@ -200,7 +204,8 @@ private fun PrimaryButtonFaceRow(
             text = text,
             style = MaterialTheme.typography.labelLarge,
             color = contentColor,
-            maxLines = 1,
+            textAlign = TextAlign.Center,
+            maxLines = maxLines,
             overflow = TextOverflow.Ellipsis,
         )
         if (trailingIcon != null) {

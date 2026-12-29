@@ -118,33 +118,35 @@ class OngoingJourneyNotifications @Inject constructor(
         // Without the order, so that the buttons do not swap while the player reaches for one.
         val choices = question.options.map { question.vehicleIdsOf(it).toSet() }.toSet()
         val key = QuestionKey(question.rideStartedAtEpochMillis, choices)
-        if (shownQuestionKey == key) return
+        val shownKey = shownQuestionKey
+        if (shownKey == key) return
         shownQuestionKey = key
+        val hasRoomForAll = question.options.size <= MAX_VEHICLE_ACTIONS
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
-            .setContentText(context.getString(R.string.vehicle_question_hint))
+            .setContentText(
+                if (hasRoomForAll) {
+                    context.getString(R.string.vehicle_question_hint)
+                } else {
+                    context.getString(R.string.vehicle_question_more_choices, question.options.size)
+                },
+            )
             .setAutoCancel(true)
+            // Also when the player has swiped the question away, which setOnlyAlertOnce does not cover.
+            .setSilent(shownKey?.rideStartedAtEpochMillis == key.rideStartedAtEpochMillis)
             .setOnlyAlertOnce(true)
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
-        question.options.take(MAX_VEHICLE_ACTIONS).forEachIndexed { index, option ->
+        question.options.take(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
                 0,
                 question.optionLabel(option),
-                context.answerQuestionIntent(
-                    requestCode = QUESTION_ACTION_REQUEST_BASE + index,
-                    rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                    vehicleIds = question.vehicleIdsOf(option),
-                ),
+                context.answerQuestionIntent(question.rideStartedAtEpochMillis, question.vehicleIdsOf(option)),
             )
         }
         builder.addAction(
             0,
             context.getString(R.string.vehicle_question_not_sure),
-            context.answerQuestionIntent(
-                requestCode = QUESTION_ACTION_NOT_SURE_REQUEST,
-                rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                vehicleIds = emptyList(),
-            ),
+            context.answerQuestionIntent(question.rideStartedAtEpochMillis, vehicleIds = emptyList()),
         )
         show(QUESTION_ID, builder.build())
     }
@@ -191,8 +193,7 @@ private const val MAX_VEHICLE_ACTIONS = 2
 private const val OPEN_APP_REQUEST = 0
 private const val FINISH_REQUEST = 1
 private const val OPEN_RESULT_REQUEST = 2
-private const val QUESTION_ACTION_REQUEST_BASE = 10
-private const val QUESTION_ACTION_NOT_SURE_REQUEST = 20
+private const val ANSWER_REQUEST = 3
 
 private fun NotificationManagerCompat.createChannels(context: Context) {
     createNotificationChannel(
@@ -240,12 +241,11 @@ private fun Context.finishJourneyIntent() = PendingIntent.getBroadcast(
 )
 
 private fun Context.answerQuestionIntent(
-    requestCode: Int,
     rideStartedAtEpochMillis: Long,
     vehicleIds: List<LiveVehicleId>,
 ) = PendingIntent.getBroadcast(
     this,
-    requestCode,
+    ANSWER_REQUEST,
     OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleIds),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )

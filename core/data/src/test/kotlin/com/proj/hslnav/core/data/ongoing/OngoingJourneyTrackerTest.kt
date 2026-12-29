@@ -466,17 +466,9 @@ class OngoingJourneyTrackerTest {
         (5..real.leaves(5) + 120 step 5).forEach { second ->
             world.goTo(second)
             checkNotNull(world.journey).questions.forEach { question ->
+                val answer = if (asked.isEmpty()) question.vehicleIdsOf(question.options.first()) else emptyList()
                 asked += question.options.map { it.vehicle?.routeName }
-                world.repository.answer(
-                    question,
-                    if (asked.size ==
-                        1
-                    ) {
-                        question.vehicleIdsOf(question.options.first())
-                    } else {
-                        emptyList()
-                    },
-                )
+                world.repository.answer(question, answer)
             }
         }
         world.finish()

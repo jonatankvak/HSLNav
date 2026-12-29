@@ -2,13 +2,20 @@ package com.proj.hslnav.feature.explore
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
+import androidx.compose.ui.text.TextLayoutResult
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -34,6 +41,7 @@ import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.model.VehicleTripStop
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -288,6 +296,55 @@ class ExploreOngoingJourneyScreenTest {
             .assertHeightIsAtLeast(48.dp)
             .performClick()
         assertTrue(finished)
+    }
+
+    @Test
+    fun vehicleQuestionBanner_showsLongLabelsCompletelyWithLargeText() {
+        fun tram(route: String, number: Int, vararg stops: VehicleTripStop) = Ride(
+            RideVehicle(LiveVehicleId(1, number), TransitMode.TRAM, "HSL:$route", route, 0, null, null),
+            stops.mapIndexed { index, stop -> RideStop(stop, index * 60_000L) },
+        )
+        val question = VehicleQuestion(
+            MatchedRide(
+                RideStatus.ONGOING,
+                listOf(tram("4", 1, stopA, stopB), tram("7", 2, stopA, stopB), tram("4", 3, stopB)),
+            ),
+        )
+        composeRule.setContent {
+            HslNavTheme {
+                CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale = 2f)) {
+                    Box(modifier = Modifier.size(width = 360.dp, height = 640.dp)) {
+                        ExploreScreen(
+                            uiState = ExploreUiState(
+                                ongoingJourney = OngoingJourney(
+                                    id = "live-1",
+                                    startedAtEpochMillis = 1_000L,
+                                    finishedAtEpochMillis = 60_000L,
+                                    phase = OngoingJourneyPhase.ASKING,
+                                    questions = listOf(question),
+                                    location = PlayerLocationStatus.AVAILABLE,
+                                ),
+                            ),
+                            onSelectModeFilter = {},
+                            onSelectStop = {},
+                            onRecenterMap = {},
+                            onRetry = {},
+                            onStartJourney = {},
+                            mapContent = {},
+                        )
+                    }
+                }
+            }
+        }
+
+        val label = composeRule.onNodeWithText("Tram 4 or 7 · from Lasipalatsi to Kauppatori", useUnmergedTree = true)
+            .performScrollTo()
+            .assertIsDisplayed()
+        val layouts = mutableListOf<TextLayoutResult>()
+        label.performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        val layout = layouts.single()
+        assertTrue("needs more than one line", layout.lineCount > 1)
+        assertFalse(layout.hasVisualOverflow)
     }
 
     @Test
