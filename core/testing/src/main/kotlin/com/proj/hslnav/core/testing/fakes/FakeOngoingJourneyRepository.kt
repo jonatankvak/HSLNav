@@ -23,7 +23,7 @@ class FakeOngoingJourneyRepository(
         private set
     var dismissCount: Int = 0
         private set
-    val recordedAnswers: MutableList<Pair<VehicleQuestion, LiveVehicleId?>> = mutableListOf()
+    val recordedAnswers: MutableList<Pair<VehicleQuestion, List<LiveVehicleId>>> = mutableListOf()
 
     fun setState(nextState: OngoingJourneyState) {
         mutableState.value = nextState
@@ -55,8 +55,8 @@ class FakeOngoingJourneyRepository(
         )
     }
 
-    override suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?) {
-        recordedAnswers += question to vehicleId
+    override suspend fun answer(question: VehicleQuestion, vehicleIds: List<LiveVehicleId>) {
+        recordedAnswers += question to vehicleIds
         val current = (mutableState.value as? OngoingJourneyState.Active)?.journey ?: return
         mutableState.value = OngoingJourneyState.Active(
             current.copy(questions = current.questions - question),

@@ -35,12 +35,12 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
         }
     }
 
-    override suspend fun answer(question: VehicleQuestion, vehicleId: LiveVehicleId?) {
+    override suspend fun answer(question: VehicleQuestion, vehicleIds: List<LiveVehicleId>) {
         val isLastAnswer = session.edit { log ->
-            val answer = VehicleAnswer(question, vehicleId)
+            val answer = VehicleAnswer(question, vehicleIds)
             log.answers += answer
             saver.saveAnswer(log.id, answer)
-            diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleId != null))
+            diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleIds.isNotEmpty()))
             update { journey ->
                 // The earlier answers are already in these rides, and their ride may be gone by now.
                 val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())

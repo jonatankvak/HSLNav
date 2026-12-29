@@ -20,15 +20,15 @@ class OngoingJourneyActions @Inject constructor(
         showResult()
     }
 
-    /** @param vehicleId null for "Not sure". */
-    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleId: LiveVehicleId?) {
+    /** @param vehicleIds every vehicle behind the button, or none for "Not sure". */
+    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
         tracker.load()
         // Questions are not saved, so after a restart of the app they have to be found again.
         val question = question(rideStartedAtEpochMillis) ?: run {
             tracker.refreshLocalQuestions()
             question(rideStartedAtEpochMillis)
         }
-        if (question != null) repository.answer(question, vehicleId)
+        if (question != null) repository.answer(question, vehicleIds)
         showResult()
     }
 

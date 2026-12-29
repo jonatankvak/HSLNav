@@ -28,7 +28,7 @@ class OngoingJourneyNotifications @Inject constructor(
 ) {
     private val manager = NotificationManagerCompat.from(context)
     private var shownOngoing: OngoingSnapshot? = null
-    private var shownQuestionKey: Long? = null
+    private var shownQuestionKey: QuestionKey? = null
     private var shownRevealKey: String? = null
 
     init {
@@ -115,8 +115,11 @@ class OngoingJourneyNotifications @Inject constructor(
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
     private fun showQuestion(question: VehicleQuestion) {
-        if (shownQuestionKey == question.rideStartedAtEpochMillis) return
-        shownQuestionKey = question.rideStartedAtEpochMillis
+        // Without the order, so that the buttons do not swap while the player reaches for one.
+        val choices = question.options.map { question.vehicleIdsOf(it).toSet() }.toSet()
+        val key = QuestionKey(question.rideStartedAtEpochMillis, choices)
+        if (shownQuestionKey == key) return
+        shownQuestionKey = key
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
             .setContentText(context.getString(R.string.vehicle_question_hint))
@@ -124,14 +127,13 @@ class OngoingJourneyNotifications @Inject constructor(
             .setOnlyAlertOnce(true)
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.options.take(MAX_VEHICLE_ACTIONS).forEachIndexed { index, option ->
-            val vehicle = option.vehicle ?: return@forEachIndexed
             builder.addAction(
                 0,
-                option.optionLabel(question.options),
+                question.optionLabel(option),
                 context.answerQuestionIntent(
                     requestCode = QUESTION_ACTION_REQUEST_BASE + index,
                     rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                    vehicleId = vehicle.id,
+                    vehicleIds = question.vehicleIdsOf(option),
                 ),
             )
         }
@@ -141,7 +143,7 @@ class OngoingJourneyNotifications @Inject constructor(
             context.answerQuestionIntent(
                 requestCode = QUESTION_ACTION_NOT_SURE_REQUEST,
                 rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                vehicleId = null,
+                vehicleIds = emptyList(),
             ),
         )
         show(QUESTION_ID, builder.build())
@@ -162,6 +164,11 @@ class OngoingJourneyNotifications @Inject constructor(
     // Without the permission Android drops the notification, which is fine.
     @SuppressLint("MissingPermission")
     private fun show(id: Int, notification: Notification) = manager.notify(id, notification)
+
+    private data class QuestionKey(
+        val rideStartedAtEpochMillis: Long,
+        val choices: Set<Set<LiveVehicleId>>,
+    )
 
     private data class OngoingSnapshot(
         val title: String,
@@ -235,10 +242,10 @@ private fun Context.finishJourneyIntent() = PendingIntent.getBroadcast(
 private fun Context.answerQuestionIntent(
     requestCode: Int,
     rideStartedAtEpochMillis: Long,
-    vehicleId: LiveVehicleId?,
+    vehicleIds: List<LiveVehicleId>,
 ) = PendingIntent.getBroadcast(
     this,
     requestCode,
-    OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleId),
+    OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleIds),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )

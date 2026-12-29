@@ -26,8 +26,8 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
 
             ACTION_ANSWER -> if (intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
                 val rideStartedAt = intent.getLongExtra(EXTRA_RIDE_STARTED_AT, 0L)
-                val vehicleId = intent.vehicleId()
-                handle { actions.answer(rideStartedAt, vehicleId) }
+                val vehicleIds = answeredVehicleIds(intent)
+                handle { actions.answer(rideStartedAt, vehicleIds) }
             }
         }
     }
@@ -35,37 +35,29 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
     private fun handle(action: suspend () -> Unit) =
         applicationScope.launchFromReceiver(onReceiverDone = goAsync()::finish, action)
 
-    private fun Intent.vehicleId(): LiveVehicleId? =
-        if (hasExtra(EXTRA_OPERATOR_ID) && hasExtra(EXTRA_VEHICLE_NUMBER)) {
-            LiveVehicleId(
-                operatorId = getIntExtra(EXTRA_OPERATOR_ID, 0),
-                vehicleNumber = getIntExtra(EXTRA_VEHICLE_NUMBER, 0),
-            )
-        } else {
-            null
-        }
-
     companion object {
         private const val ACTION_FINISH = "com.proj.hslnav.FINISH_JOURNEY"
         private const val ACTION_ANSWER = "com.proj.hslnav.ANSWER_VEHICLE_QUESTION"
         private const val EXTRA_RIDE_STARTED_AT = "ride_started_at"
-        private const val EXTRA_OPERATOR_ID = "operator_id"
-        private const val EXTRA_VEHICLE_NUMBER = "vehicle_number"
+        private const val EXTRA_OPERATOR_IDS = "operator_ids"
+        private const val EXTRA_VEHICLE_NUMBERS = "vehicle_numbers"
 
         fun finishIntent(context: Context): Intent =
             Intent(context, OngoingJourneyActionReceiver::class.java).setAction(ACTION_FINISH)
 
-        /** @param vehicleId null for "Not sure". */
-        fun answerIntent(context: Context, rideStartedAtEpochMillis: Long, vehicleId: LiveVehicleId?): Intent =
+        /** @param vehicleIds every vehicle behind the button, or none for "Not sure". */
+        fun answerIntent(context: Context, rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>): Intent =
             Intent(context, OngoingJourneyActionReceiver::class.java)
                 .setAction(ACTION_ANSWER)
                 .putExtra(EXTRA_RIDE_STARTED_AT, rideStartedAtEpochMillis)
-                .apply {
-                    if (vehicleId != null) {
-                        putExtra(EXTRA_OPERATOR_ID, vehicleId.operatorId)
-                        putExtra(EXTRA_VEHICLE_NUMBER, vehicleId.vehicleNumber)
-                    }
-                }
+                .putExtra(EXTRA_OPERATOR_IDS, vehicleIds.map(LiveVehicleId::operatorId).toIntArray())
+                .putExtra(EXTRA_VEHICLE_NUMBERS, vehicleIds.map(LiveVehicleId::vehicleNumber).toIntArray())
+
+        internal fun answeredVehicleIds(answerIntent: Intent): List<LiveVehicleId> {
+            val operatorIds = answerIntent.getIntArrayExtra(EXTRA_OPERATOR_IDS) ?: intArrayOf()
+            val vehicleNumbers = answerIntent.getIntArrayExtra(EXTRA_VEHICLE_NUMBERS) ?: intArrayOf()
+            return operatorIds.zip(vehicleNumbers, ::LiveVehicleId)
+        }
     }
 }
 

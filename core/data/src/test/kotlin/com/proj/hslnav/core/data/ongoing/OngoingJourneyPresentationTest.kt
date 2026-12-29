@@ -84,13 +84,47 @@ class OngoingJourneyPresentationTest {
         val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
 
         assertEquals("Tram 4 or tram 10?", question.promptTitle())
-        assertEquals("Tram 4", tram4.optionLabel(question.options))
-        assertEquals("Tram 10", tram10.optionLabel(question.options))
+        assertEquals("Tram 4", question.optionLabel(tram4))
+        assertEquals("Tram 10", question.optionLabel(tram10))
 
         val tram4Alt = Ride(rideVehicle(TransitMode.TRAM, "4", 3), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
-        val sameRoute = listOf(tram4, tram4Alt)
-        assertEquals("Tram 4 · to Kauppatori", tram4.optionLabel(sameRoute))
-        assertEquals("Tram 4 · to Katajanokka", tram4Alt.optionLabel(sameRoute))
+        val sameRoute = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram4Alt)))
+        assertEquals("Tram 4 · to Kauppatori", sameRoute.optionLabel(tram4))
+        assertEquals("Tram 4 · to Katajanokka", sameRoute.optionLabel(tram4Alt))
+    }
+
+    @Test
+    fun vehicleQuestionNamesEveryRouteBehindAChoice() {
+        fun toKauppatori(mode: TransitMode, route: String, number: Int) =
+            Ride(rideVehicle(mode, route, number), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
+        val tram4 = toKauppatori(TransitMode.TRAM, "4", 1)
+        val coupled = toKauppatori(TransitMode.TRAM, "4", 2)
+        val tram7 = toKauppatori(TransitMode.TRAM, "7", 3)
+        val bus20 = toKauppatori(TransitMode.BUS, "20", 4)
+        val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 5), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
+        fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
+
+        val twoRoutes = question(tram4, tram10, tram7)
+        assertEquals("Which vehicle were you on?", twoRoutes.promptTitle())
+        assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.options.map(twoRoutes::optionLabel))
+        assertEquals(listOf(1, 3), twoRoutes.vehicleIdsOf(tram4).map { it.vehicleNumber })
+
+        assertEquals(
+            "Tram 4, 10 or 7",
+            question(tram4, toKauppatori(TransitMode.TRAM, "10", 6), tram7).optionLabel(tram4),
+        )
+        assertEquals("Tram 4 or bus 20", question(tram4, bus20, tram10).optionLabel(tram4))
+
+        val sameRouteTwice = question(tram4, coupled, tram10)
+        assertEquals("Tram 4 or tram 10?", sameRouteTwice.promptTitle())
+        assertEquals("Tram 4", sameRouteTwice.optionLabel(tram4))
+
+        val alsoElsewhere = question(tram4, tram7, tram10.copy(vehicle = rideVehicle(TransitMode.TRAM, "7", 8)))
+        assertEquals("Which vehicle were you on?", alsoElsewhere.promptTitle())
+        assertEquals(
+            listOf("Tram 4 or 7 · to Kauppatori", "Tram 7 · to Katajanokka"),
+            alsoElsewhere.options.map(alsoElsewhere::optionLabel),
+        )
     }
 
     @Test

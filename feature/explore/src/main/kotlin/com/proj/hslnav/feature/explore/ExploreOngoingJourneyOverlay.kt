@@ -60,7 +60,7 @@ internal fun ExploreOngoingJourneyOverlay(
     journey: OngoingJourney,
     onRecenterMap: () -> Unit,
     onFinishJourney: () -> Unit,
-    onAnswerQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit,
+    onAnswerQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
@@ -100,7 +100,7 @@ internal fun ExploreOngoingJourneyOverlay(
                 VehicleQuestionBanner(
                     question = activeQuestion,
                     isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
-                    onAnswer = { vehicleId -> onAnswerQuestion(activeQuestion, vehicleId) },
+                    onAnswer = { vehicleIds -> onAnswerQuestion(activeQuestion, vehicleIds) },
                 )
             }
 
@@ -286,7 +286,7 @@ private fun VerifyingJourneyCard(
 private fun VehicleQuestionBanner(
     question: VehicleQuestion,
     isBeforeReveal: Boolean,
-    onAnswer: (LiveVehicleId?) -> Unit,
+    onAnswer: (List<LiveVehicleId>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -316,16 +316,15 @@ private fun VehicleQuestionBanner(
                 color = colors.inkSecondary,
             )
             question.options.forEach { option ->
-                val vehicle = option.vehicle ?: return@forEach
                 HslNavPrimaryButton(
-                    text = option.optionLabel(question.options),
-                    onClick = { onAnswer(vehicle.id) },
+                    text = question.optionLabel(option),
+                    onClick = { onAnswer(question.vehicleIdsOf(option)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
             HslNavSecondaryButton(
                 text = "Not sure",
-                onClick = { onAnswer(null) },
+                onClick = { onAnswer(emptyList()) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.VehicleQuestionNotSureButton),

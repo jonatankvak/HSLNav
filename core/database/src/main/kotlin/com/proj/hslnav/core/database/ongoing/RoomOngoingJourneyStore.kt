@@ -41,7 +41,7 @@ class RoomOngoingJourneyStore @Inject internal constructor(
                         .split(CHOICE_SEPARATOR)
                         .filter(String::isNotBlank)
                         .map { it.split(VEHICLE_SEPARATOR) },
-                    chosenVehicle = answer.chosenVehicle,
+                    chosenVehicles = answer.chosenVehicle?.split(VEHICLE_SEPARATOR).orEmpty(),
                 )
             },
         )
@@ -88,7 +88,7 @@ class RoomOngoingJourneyStore @Inject internal constructor(
             rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
             offeredVehiclesCsv = answer.offeredVehicles
                 .joinToString(CHOICE_SEPARATOR) { it.joinToString(VEHICLE_SEPARATOR) },
-            chosenVehicle = answer.chosenVehicle,
+            chosenVehicle = answer.chosenVehicles.joinToString(VEHICLE_SEPARATOR).ifEmpty { null },
         ),
     )
 

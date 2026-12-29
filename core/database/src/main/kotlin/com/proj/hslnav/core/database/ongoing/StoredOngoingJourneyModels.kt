@@ -56,10 +56,11 @@ data class StoredOfflinePeriod(
 
 /**
  * @property offeredVehicles the vehicles behind each choice, the one the player saw first.
- * @property chosenVehicle null when the player answered "Not sure".
+ * @property chosenVehicles the vehicles behind the player's choice, empty for "Not sure". Older versions
+ * saved only the one the player saw.
  */
 data class StoredVehicleAnswer(
     val rideStartedAtEpochMillis: Long,
     val offeredVehicles: List<List<String>>,
-    val chosenVehicle: String?,
+    val chosenVehicles: List<String>,
 )

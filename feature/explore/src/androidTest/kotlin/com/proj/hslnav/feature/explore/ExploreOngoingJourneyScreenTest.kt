@@ -34,7 +34,6 @@ import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.model.VehicleTripStop
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -158,8 +157,10 @@ class ExploreOngoingJourneyScreenTest {
             RideVehicle(tram10Id, TransitMode.TRAM, "HSL:1010", "10", 0, "t10", LocalDate.of(2026, 12, 27)),
             listOf(RideStop(stopA, 1_000L)),
         )
-        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
-        val answers = mutableListOf<LiveVehicleId?>()
+        val tram7Id = LiveVehicleId(1, 407)
+        val tram7 = tram4.copy(vehicle = tram4.vehicle?.copy(id = tram7Id, routeId = "HSL:1007", routeName = "7"))
+        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10, tram7)))
+        val answers = mutableListOf<List<LiveVehicleId>>()
 
         composeRule.setContent {
             HslNavTheme {
@@ -179,17 +180,17 @@ class ExploreOngoingJourneyScreenTest {
                     onRecenterMap = {},
                     onRetry = {},
                     onStartJourney = {},
-                    onAnswerVehicleQuestion = { _, id -> answers += id },
+                    onAnswerVehicleQuestion = { _, ids -> answers.add(ids) },
                     mapContent = {},
                 )
             }
         }
 
-        composeRule.onNodeWithText("Tram 4 or tram 10?").assertIsDisplayed()
-        composeRule.onNodeWithText("Tram 4").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("Which vehicle were you on?").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram 10").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram 4 or 7").assertHeightIsAtLeast(48.dp).performClick()
         composeRule.onNodeWithText("Not sure").assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(tram4Id, answers[0])
-        assertNull(answers[1])
+        assertEquals(listOf(listOf(tram4Id, tram7Id), emptyList()), answers)
     }
 
     @Test

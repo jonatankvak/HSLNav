@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
@@ -70,6 +71,12 @@ enum class PlayerLocationStatus {
 data class VehicleQuestion(val ride: MatchedRide) {
     val rideStartedAtEpochMillis: Long = ride.startedAtEpochMillis
 
-    /** One for each choice, although several vehicles can be behind it. */
+    /** One for each choice: the best match of the vehicles behind it. */
     val options: List<Ride> = ride.choices
+
+    /** Every ride behind the choice [option]. They count the same **Transit Locations**. */
+    fun ridesOf(option: Ride): List<Ride> = ride.options.filter { it.transitLocationIds == option.transitLocationIds }
+
+    /** What to answer when the player picks [option]. */
+    fun vehicleIdsOf(option: Ride): List<LiveVehicleId> = ridesOf(option).mapNotNull { it.vehicle?.id }
 }
