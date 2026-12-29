@@ -213,7 +213,26 @@ class RideMatcherTest {
         )
 
         assertFalse(result.singleRide().isUndecided)
-        assertEquals("4", result.singleRide().options.single().vehicle?.routeName)
+        assertEquals(listOf("4", "5"), result.singleRide().options.map { it.vehicle?.routeName })
+    }
+
+    @Test
+    fun twoVehiclesWithTheSameStationsNeedNoQuestionWhenThePlatformsDiffer() {
+        val first = TestVehicle(tram.stops.map { it.copy(id = "${it.id}-1", station = it.id) })
+        val second =
+            TestVehicle(tram.stops.map { it.copy(id = "${it.id}-2", station = it.id) }, route = "5", number = 2)
+
+        val result = match(
+            fixes(0..end, at = first.passenger(1, 5)),
+            first.sightings(0..end) + second.sightings(0..end),
+        )
+
+        val ride = result.singleRide()
+        assertFalse(ride.isUndecided)
+        assertEquals(
+            listOf("S1", "S2", "S3", "S4", "S5"),
+            ride.options.first().transitLocationIds.toList(),
+        )
     }
 
     @Test

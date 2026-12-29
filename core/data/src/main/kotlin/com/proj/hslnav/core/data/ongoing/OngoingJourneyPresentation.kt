@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
@@ -70,13 +71,18 @@ private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when
     PlayerLocationStatus.LOCATING, PlayerLocationStatus.AVAILABLE -> activeTrackingStatusCopy()
 }
 
+private val OngoingJourney.currentRide: MatchedRide? get() = rides.lastOrNull { it.status == RideStatus.ONGOING }
+
+/** The **Transport Mode** the player is on. After "Not sure" the vehicles can still share it. */
+val OngoingJourney.currentMode: TransitMode? get() = currentVehicle?.mode ?: currentRide?.sharedMode
+
 private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy {
     val vehicle = currentVehicle
     val stopCount = passedStops().size
     val completedRides = rides.count { it.status != RideStatus.ONGOING }
     return when {
-        vehicle != null -> OngoingJourneyStatusCopy(
-            title = vehicle.statusLabel(),
+        vehicle != null || currentRide != null -> OngoingJourneyStatusCopy(
+            title = vehicle?.statusLabel() ?: "On your ride",
             subtitle = when {
                 isOffline -> "No internet · Recording offline"
                 stopCount == 0 -> null
@@ -108,22 +114,16 @@ private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy 
 }
 
 /**
- * Distinct stops passed so far in this **Ongoing Journey**. Undecided rides contribute only the
- * stops shared by all candidate vehicles so ambiguous stops never light up prematurely.
+ * Distinct stops passed so far in this **Ongoing Journey**. An **Undecided Ride** adds only
+ * the **Transit Locations** that every possible vehicle served, so that none lights up too early.
  */
 fun OngoingJourney.passedStops(): List<VehicleTripStop> {
-    val seenCanonicalIds = hashSetOf<String>()
+    val seenIds = hashSetOf<String>()
     val result = mutableListOf<VehicleTripStop>()
     rides.forEach { ride ->
-        val confirmedStops = if (ride.isUndecided) {
-            ride.sharedRide()?.stops.orEmpty()
-        } else {
-            ride.options.first().stops
-        }
-        confirmedStops.forEach { rideStop ->
+        ride.sharedRide()?.stops.orEmpty().forEach { rideStop ->
             val stop = rideStop.stop
-            val canonicalId = stop.parentStation?.id ?: stop.location.id
-            if (seenCanonicalIds.add(canonicalId)) {
+            if (seenIds.add(stop.transitLocationId)) {
                 result += stop
             }
         }
@@ -159,6 +159,7 @@ fun RejectedRide.explanationText(): String {
         RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED -> "Offline stretch could not be confirmed"
         RideRejectionReason.TRIP_UNKNOWN -> "HSL timetable did not list this trip's stops"
         RideRejectionReason.FAKE_LOCATION -> "Mock location was ignored"
+        RideRejectionReason.NOTHING_SHARED -> "Could not tell which vehicle, and they shared no stops"
     }
     val vehicleLabel = vehicle?.let { formatVehicleLabel(it.mode, it.routeName) }
     return if (vehicleLabel != null) "$vehicleLabel · $reasonText" else reasonText

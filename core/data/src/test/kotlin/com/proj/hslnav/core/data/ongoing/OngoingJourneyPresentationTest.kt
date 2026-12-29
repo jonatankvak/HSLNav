@@ -81,7 +81,7 @@ class OngoingJourneyPresentationTest {
     fun vehicleQuestionFormatsNaturalTwoVehiclePromptAndDisambiguatesSameRoute() {
         val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
         val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
-        val question = VehicleQuestion(1L, listOf(tram4, tram10))
+        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
 
         assertEquals("Tram 4 or tram 10?", question.promptTitle())
         assertEquals("Tram 4", tram4.optionLabel(question.options))
@@ -100,6 +100,27 @@ class OngoingJourneyPresentationTest {
         val journey = baseJourney(rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10))))
 
         assertEquals(listOf("HSL:1"), journey.passedStops().map { it.location.id })
+    }
+
+    @Test
+    fun afterNotSureThePlayerIsStillOnTheirRide() {
+        val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
+        val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
+        val bus = tram10.copy(vehicle = rideVehicle(TransitMode.BUS, "20", 3), mode = TransitMode.BUS)
+        fun notSure(vararg options: Ride, status: RideStatus = RideStatus.ONGOING) =
+            baseJourney(
+                rides = listOf(MatchedRide(status, listOfNotNull(MatchedRide(status, options.toList()).unsureRide()))),
+            )
+
+        val onBoard = notSure(tram4, tram10)
+        assertEquals(OngoingJourneyStatusCopy("On your ride", "1 stop passed"), onBoard.statusCopy())
+        assertEquals("No internet · Recording offline", onBoard.copy(isOffline = true).statusCopy().subtitle)
+        assertEquals(TransitMode.TRAM, onBoard.currentMode)
+        assertEquals("a tram or a bus", null, notSure(tram4, bus).currentMode)
+
+        val gotOff = notSure(tram4, tram10, status = RideStatus.VERIFIED)
+        assertEquals("Looking for your next ride", gotOff.statusCopy().title)
+        assertEquals(null, gotOff.currentMode)
     }
 
     @Test

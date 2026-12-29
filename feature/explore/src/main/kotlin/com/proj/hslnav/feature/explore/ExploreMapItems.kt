@@ -10,6 +10,7 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
+import com.proj.hslnav.core.model.VehicleTripStop
 import com.proj.hslnav.core.model.groupNearbyByStation
 
 internal fun List<NearbyTransitItem>.toExploreMapItems(
@@ -21,7 +22,7 @@ internal fun List<NearbyTransitItem>.toGroupedExploreMapItems(
     ongoingJourney: OngoingJourney? = null,
 ): List<TransitMapItem> {
     val passedStops = ongoingJourney?.passedStops().orEmpty()
-    val passedIds = passedStops.mapTo(hashSetOf()) { stop -> stop.parentStation?.id ?: stop.location.id }
+    val passedIds = passedStops.mapTo(hashSetOf(), VehicleTripStop::transitLocationId)
     val baseItems = map { item ->
         val isPassed = item.location.id in passedIds
         val wasDiscovered = item.location.id in discoveredLocationIds

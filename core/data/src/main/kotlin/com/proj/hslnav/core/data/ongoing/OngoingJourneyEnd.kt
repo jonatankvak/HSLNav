@@ -21,7 +21,7 @@ internal const val MAX_IDLE_MILLIS = 60 * 60_000L
 private const val MIN_UNSEEN_MILLIS = 2 * 60_000L
 
 internal val MatchedRide.endedAtEpochMillis: Long
-    get() = options.maxOf { it.exitStop.visitedAtEpochMillis }
+    get() = choices.maxOf { it.exitStop.visitedAtEpochMillis }
 
 /**
  * True about 15 minutes after the last **Ride**. Any other fast travel also delays the end: it may

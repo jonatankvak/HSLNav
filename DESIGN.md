@@ -218,7 +218,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - High-contrast **Live Transit Pass** ticket card (`surface`, `1.5dp` ink border) designed for minimal attention while riding:
   - Top row: Pulsing `live` coral dot (`#D93829`) + **LIVE** pill + mode icon when recognized.
   - Center: Large Space Grotesk tabular elapsed timer (`displaySmall`, `tnum`).
-  - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state).
+  - Lower row: Current ride and next stop (or a calm *"Looking for your ride"* state). After "Not sure": *"On your ride"*, with the mode when it is known.
 - **Vehicle question**: A banner that stays until answered, with one large choice per vehicle and "Not sure".
 - Bottom anchor: Prominent tactile **Finish Journey** CTA.
 

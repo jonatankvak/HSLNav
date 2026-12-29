@@ -24,7 +24,8 @@ internal data class Spot(val east: Double, val north: Double = 0.0) {
     )
 }
 
-internal data class TestStop(val id: String, val spot: Spot)
+/** @property station the **Station** it is a platform of. */
+internal data class TestStop(val id: String, val spot: Spot, val station: String? = null)
 
 /** Stops named after the line, [spacing] meters apart along a straight street. */
 internal fun stopsEvery(spacing: Int, count: Int, prefix: String = "S", north: Double = 0.0): List<TestStop> =
@@ -52,17 +53,14 @@ internal class TestVehicle(
         serviceDate = LocalDate.of(2026, 12, 26),
         stops = stops.map { stop ->
             VehicleTripStop(
-                location = TransitLocation(
-                    id = stop.id,
-                    name = stop.id,
-                    position = stop.spot.toGeoPoint(),
-                    kind = TransitLocationKind.STOP,
-                    modes = setOf(mode),
-                ),
-                parentStation = null,
+                location = location(stop.id, stop.spot, TransitLocationKind.STOP),
+                parentStation = stop.station?.let { location(it, stop.spot, TransitLocationKind.STATION) },
             )
         },
     )
+
+    private fun location(id: String, spot: Spot, kind: TransitLocationKind) =
+        TransitLocation(id = id, name = id, position = spot.toGeoPoint(), kind = kind, modes = setOf(mode))
 
     private val arrivals: List<Int> = stops.zipWithNext().runningFold(startSecond) { arrival, (from, to) ->
         arrival + dwellSeconds + (distance(from.spot, to.spot) / metersPerSecond).toInt()

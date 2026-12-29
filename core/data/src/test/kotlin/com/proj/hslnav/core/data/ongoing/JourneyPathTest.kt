@@ -12,6 +12,7 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
 import org.junit.Assert.assertEquals
@@ -221,7 +222,7 @@ class JourneyPathTest {
         val log = log(fixes, train.sightings(0..end))
         val ride = matchedRides(log).single()
         val option = ride.options.single()
-        val other = option.copy(vehicle = option.vehicle?.copy(id = LiveVehicleId(40, 99)))
+        val other = Ride(option.vehicle?.copy(id = LiveVehicleId(40, 99)), option.stops.dropLast(1))
 
         val undecided = log.toPath(listOf(ride.copy(options = listOf(option, other))))
         val answered = log.toPath(listOf(ride))
@@ -230,6 +231,22 @@ class JourneyPathTest {
         val ownPositions = fixes.mapTo(hashSetOf()) { it.position }
         assertTrue(undecided.isNotEmpty() && undecided.all { it.position in ownPositions })
         assertTrue(answered.filter { it.recordedAtEpochMillis in inTunnel }.none { it.position in ownPositions })
+    }
+
+    @Test
+    fun theBestMatchIsFollowedWhenAnotherVehicleHasTheSameStops() {
+        val fixes = fixes(0..end) { train.passenger(1, 4)(it).copy(north = 30.0) }
+        val log = log(fixes, train.sightings(0..end))
+        val ride = matchedRides(log).single()
+        val option = ride.options.single()
+        val coupledUnit = option.copy(vehicle = option.vehicle?.copy(id = LiveVehicleId(40, 99)))
+
+        val path = log.toPath(listOf(ride.copy(options = listOf(option, coupledUnit))))
+
+        assertEquals(log.toPath(listOf(ride)), path)
+        val ownPositions = fixes.mapTo(hashSetOf()) { it.position }
+        val inTunnel = train.leaves(2).toMillis()..train.arrivesAt(3).toMillis()
+        assertTrue(path.filter { it.recordedAtEpochMillis in inTunnel }.none { it.position in ownPositions })
     }
 
     @Test

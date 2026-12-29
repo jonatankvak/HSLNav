@@ -77,17 +77,23 @@ internal class OngoingJourneySession @Inject constructor(
         }
 
         fun publish(matches: RideMatches) {
-            val rides = matches.rides.withAnswers(current.answers)
-            val vehicle = rides.lastOrNull { it.status == RideStatus.ONGOING }?.options?.first()?.vehicle
+            val answered = matches.withAnswers(current.answers)
             update {
-                it.copy(
-                    rides = rides,
-                    rejected = matches.rejected,
-                    currentVehicle = vehicle?.let { onBoard -> current.lastSighting(onBoard.id) },
-                    questions = rides.questions(),
-                    path = current.toPath(rides),
+                it.withRides(answered).copy(
+                    questions = answered.rides.questions(),
+                    path = current.toPath(answered.rides),
                 )
             }
+        }
+
+        /** The vehicle always belongs to the rides, so that an answer shows at once. */
+        fun OngoingJourney.withRides(answered: RideMatches): OngoingJourney {
+            val vehicle = answered.rides.lastOrNull { it.status == RideStatus.ONGOING }?.options?.first()?.vehicle
+            return copy(
+                rides = answered.rides,
+                rejected = answered.rejected,
+                currentVehicle = vehicle?.let { current.lastSighting(it.id) },
+            )
         }
 
         suspend fun finishTracking(atMillis: Long) {

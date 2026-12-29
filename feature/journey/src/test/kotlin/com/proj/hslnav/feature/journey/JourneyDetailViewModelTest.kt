@@ -22,7 +22,6 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -68,13 +67,14 @@ class JourneyDetailViewModelTest {
 
     @Test
     fun aRideOnAnUnknownVehicleIsShownWithoutARoute() = runTest {
-        val journey = tram.copy(rides = listOf(tramRide.copy(vehicle = null)))
+        val rides = listOf(TransitMode.TRAM, null).map { mode -> tramRide.copy(vehicle = null, mode = mode) }
+        val journey = tram.copy(rides = rides)
 
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
-        val ride = (state as JourneyDetailUiState.Content).rides.single()
-        assertNull(ride.routeName)
-        assertNull("the mode would be a guess", ride.mode)
+        val shown = (state as JourneyDetailUiState.Content).rides
+        assertEquals(listOf(null, null), shown.map { it.routeName })
+        assertEquals("null when the mode would be a guess", listOf(TransitMode.TRAM, null), shown.map { it.mode })
     }
 
     @Test

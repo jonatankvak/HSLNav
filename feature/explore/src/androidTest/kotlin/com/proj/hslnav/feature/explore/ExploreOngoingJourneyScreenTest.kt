@@ -19,9 +19,11 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
 import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.model.TransitLocation
@@ -114,6 +116,37 @@ class ExploreOngoingJourneyScreenTest {
     }
 
     @Test
+    fun ongoingTracking_afterNotSureShowsModeWithoutVehicle() {
+        val notSure = Ride(vehicle = null, stops = listOf(RideStop(stopA, 1_000L)), mode = TransitMode.TRAM)
+        composeRule.setContent {
+            HslNavTheme {
+                ExploreScreen(
+                    uiState = ExploreUiState(
+                        ongoingJourney = OngoingJourney(
+                            id = "live-1",
+                            startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
+                            finishedAtEpochMillis = null,
+                            phase = OngoingJourneyPhase.TRACKING,
+                            rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(notSure))),
+                            location = PlayerLocationStatus.AVAILABLE,
+                        ),
+                    ),
+                    onSelectModeFilter = {},
+                    onSelectStop = {},
+                    onRecenterMap = {},
+                    onRetry = {},
+                    onStartJourney = {},
+                    mapContent = {},
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("On your ride").assertIsDisplayed()
+        composeRule.onNodeWithText("1 stop passed").assertIsDisplayed()
+        composeRule.onNodeWithText("Tram").assertIsDisplayed()
+    }
+
+    @Test
     fun vehicleQuestionBanner_answersChoiceAndNotSure() {
         val tram4Id = LiveVehicleId(1, 401)
         val tram10Id = LiveVehicleId(1, 410)
@@ -123,9 +156,9 @@ class ExploreOngoingJourneyScreenTest {
         )
         val tram10 = Ride(
             RideVehicle(tram10Id, TransitMode.TRAM, "HSL:1010", "10", 0, "t10", LocalDate.of(2026, 12, 27)),
-            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+            listOf(RideStop(stopA, 1_000L)),
         )
-        val question = VehicleQuestion(1_000L, listOf(tram4, tram10))
+        val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
         val answers = mutableListOf<LiveVehicleId?>()
 
         composeRule.setContent {
@@ -218,7 +251,7 @@ class ExploreOngoingJourneyScreenTest {
                 "t10",
                 LocalDate.of(2026, 12, 27),
             ),
-            listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
+            listOf(RideStop(stopA, 1_000L)),
         )
         composeRule.setContent {
             HslNavTheme {
@@ -230,7 +263,9 @@ class ExploreOngoingJourneyScreenTest {
                                 startedAtEpochMillis = System.currentTimeMillis() - 30_000L,
                                 finishedAtEpochMillis = null,
                                 phase = OngoingJourneyPhase.TRACKING,
-                                questions = listOf(VehicleQuestion(1_000L, listOf(tram4, tram10))),
+                                questions = listOf(
+                                    VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10))),
+                                ),
                                 location = PlayerLocationStatus.AVAILABLE,
                             ),
                         ),

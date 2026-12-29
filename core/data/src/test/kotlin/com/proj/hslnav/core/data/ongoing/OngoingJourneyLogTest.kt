@@ -61,7 +61,12 @@ class OngoingJourneyLogTest {
     fun theSavedLogIsTheSameAfterARestart() = runTest {
         val store = InMemoryOngoingJourneyStore()
         val saver = OngoingJourneySaver(store)
-        val answer = VehicleAnswer(100.toMillis(), setOf(tram.id, LiveVehicleId(90, 7)), tram.id)
+        val answer =
+            VehicleAnswer(
+                100.toMillis(),
+                listOf(listOf(tram.id, LiveVehicleId(90, 7)), listOf(LiveVehicleId(90, 8))),
+                tram.id,
+            )
         saver.create(log)
         listOf(101, 106).map(::fix).forEach {
             log.addFix(it)

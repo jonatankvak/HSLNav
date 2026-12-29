@@ -29,7 +29,10 @@ sealed interface JourneyDetailUiState {
     ) : JourneyDetailUiState
 }
 
-/** @property mode null, like [routeName], when the player was not sure which vehicle it was. */
+/**
+ * @property mode null when the vehicles it could have been have different modes.
+ * @property routeName null when the player was not sure which vehicle it was.
+ */
 data class JourneyDetailRide(
     val mode: TransitMode?,
     val routeName: String?,
@@ -71,7 +74,7 @@ private fun Journey.toDetailRide(ride: JourneyRide): JourneyDetailRide? {
     val to = visitedStops.findLast { it.stopId == ride.exitStopId }
     if (from == null || to == null) return null
     return JourneyDetailRide(
-        mode = ride.vehicle?.mode,
+        mode = ride.mode,
         routeName = ride.vehicle?.routeName,
         fromName = from.toTransitLocation().name,
         toName = to.toTransitLocation().name,

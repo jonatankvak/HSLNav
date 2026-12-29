@@ -100,28 +100,29 @@ internal class OngoingJourneyVerifier @Inject constructor(
         if (!isPending || isHoldOver()) acceptRides(matches)
     }
 
-    /** Asks the player first when the answer still changes which **Stops** count. */
+    /** Asks the player first when the answer still changes which **Transit Locations** count. */
     suspend fun acceptRides() {
         match()?.let { acceptRides(it) }
     }
 
     private suspend fun acceptRides(matches: RideMatches) = session.edit { log ->
         if (session.phase == OngoingJourneyPhase.ENDED) return@edit
-        val rides = matches.rides.withAnswers(log.answers)
-        val questions = rides.filter { it.status == RideStatus.VERIFIED }.questions()
+        val answered = matches.withAnswers(log.answers)
+        val questions = answered.rides.filter { it.status == RideStatus.VERIFIED }.questions()
         if (questions.isNotEmpty() && !isHoldOver(log)) {
             update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = questions) }
             diagnostics.log(DiagnosticEvent.QuestionsAsked(log.id, questions.size))
             return@edit
         }
-        val journey = log.toAcceptedJourney(rides, clock.nowMillis())
+        val settled = answered.withoutQuestions()
+        val journey = log.toAcceptedJourney(settled.rides, clock.nowMillis())
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = journey == null ||
             journeys.getJourneyById(journey.id) != null ||
             journeys.saveAcceptedJourney(journey).onFailure(diagnostics::report).isSuccess
-        val unconfirmed = rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
+        val rejected = settled.rejected +
+            settled.rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
         if (isSaved) {
-            val rejected = matches.rejected + unconfirmed
             end(OngoingJourneyOutcome(journey?.id, rejected))
             diagnostics.log(
                 DiagnosticEvent.JourneyEnded(
@@ -181,13 +182,13 @@ internal class OngoingJourneyVerifier @Inject constructor(
 }
 
 /** Says how matching went, but not which vehicles, routes or stops were involved. */
-private fun RideMatches.toDiagnosticEvent(journeyId: String, phase: String, log: RideLog, durationMillis: Long) =
+internal fun RideMatches.toDiagnosticEvent(journeyId: String, phase: String, log: RideLog, durationMillis: Long) =
     DiagnosticEvent.RidesMatched(
         journeyId = journeyId,
         phase = phase,
         rides = rides.map { it.status.name },
         modes = rides.mapNotNull { it.options.first().vehicle?.mode?.name },
-        undecidedCount = rides.count(MatchedRide::isUndecided),
+        undecidedCount = rides.count(MatchedRide::needsAnswer),
         rejected = rejected.map { it.reason.name },
         locationCount = log.fixes.size,
         vehiclePositionCount = log.vehicleSightings.size,
