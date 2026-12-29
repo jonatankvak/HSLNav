@@ -263,6 +263,9 @@ jobs:
       base_sha: ${{ needs.fast-checks.outputs.base_sha }}
     secrets:
       DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+      POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+      PRIVACY_CONTROLLER_NAME: ${{ secrets.PRIVACY_CONTROLLER_NAME }}
+      PRIVACY_CONTACT_EMAIL: ${{ secrets.PRIVACY_CONTACT_EMAIL }}
       RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
       RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
       RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}

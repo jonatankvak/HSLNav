@@ -8,6 +8,9 @@ present it as a preference.
 
 - **One constructor** (project preference). An injected class has a single `@Inject` constructor. Tests pass fakes to it.
   Do not add a second constructor only for tests.
+- **No test code in production** (project preference). Production code has nothing that only tests use: no fake or
+  no-op implementation, and no default argument that spares tests from passing a dependency. A forgotten
+  dependency then fails to compile instead of silently doing nothing. Detekt only catches the class names.
 - **Main-safe data layer.** A `suspend` function in a repository or data source can be called from
   the main thread. The class that does the slow work switches the dispatcher, not the caller.
   <https://developer.android.com/kotlin/coroutines/coroutines-best-practices>

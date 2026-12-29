@@ -11,6 +11,13 @@ on:
     secrets:
       DIGITRANSIT_API_KEY:
         required: true
+      # Without all three, the app sends no diagnostics and does not ask for consent (ADR 0006).
+      POSTHOG_PROJECT_TOKEN:
+        required: false
+      PRIVACY_CONTROLLER_NAME:
+        required: false
+      PRIVACY_CONTACT_EMAIL:
+        required: false
       RELEASE_KEYSTORE_BASE64:
         required: true
       RELEASE_KEYSTORE_PASSWORD:
@@ -129,6 +136,19 @@ jobs:
             exit 1
           fi
 
+      - name: Warn when diagnostics are off
+        env:
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+          PRIVACY_CONTROLLER_NAME: ${{ secrets.PRIVACY_CONTROLLER_NAME }}
+          PRIVACY_CONTACT_EMAIL: ${{ secrets.PRIVACY_CONTACT_EMAIL }}
+        run: |
+          set -euo pipefail
+          for var in POSTHOG_PROJECT_TOKEN PRIVACY_CONTROLLER_NAME PRIVACY_CONTACT_EMAIL; do
+            if [[ -z "${!var}" ]]; then
+              echo "::warning::${var} is not set, so this release sends no diagnostics."
+            fi
+          done
+
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
@@ -149,6 +169,9 @@ jobs:
       - name: Build signed release APK, SHA-256 checksum, and mapping.txt
         env:
           DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
+          POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}
+          PRIVACY_CONTROLLER_NAME: ${{ secrets.PRIVACY_CONTROLLER_NAME }}
+          PRIVACY_CONTACT_EMAIL: ${{ secrets.PRIVACY_CONTACT_EMAIL }}
           RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
           RELEASE_KEYSTORE_PASSWORD: ${{ secrets.RELEASE_KEYSTORE_PASSWORD }}
           RELEASE_KEY_ALIAS: ${{ secrets.RELEASE_KEY_ALIAS }}

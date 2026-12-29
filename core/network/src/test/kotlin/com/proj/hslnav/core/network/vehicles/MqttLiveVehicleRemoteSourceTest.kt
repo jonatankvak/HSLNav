@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.network.vehicles
 
 import com.proj.hslnav.core.network.NetworkFailure
+import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -110,7 +111,8 @@ class MqttLiveVehicleRemoteSourceTest {
         broker.close()
         broker = FakeMqttBroker(refuseSubscriptions = true)
 
-        assertTrue(failureOf { source().observeVehicles(filters).collect() } is NetworkFailure.Transport)
+        val failure = failureOf { source().observeVehicles(filters).collect() } as NetworkFailure.Transport
+        assertEquals(MqttException.REASON_CODE_SUBSCRIBE_FAILED.toInt(), failure.mqttReasonCode)
     }
 
     @Test
@@ -119,7 +121,8 @@ class MqttLiveVehicleRemoteSourceTest {
         broker = FakeMqttBroker(ignoreConnect = true)
         val source = source(replyTimeoutMillis = 1_500)
 
-        assertTrue(failureOf { source.observeVehicles(filters).collect() } is NetworkFailure.Transport)
+        val failure = failureOf { source.observeVehicles(filters).collect() } as NetworkFailure.Transport
+        assertTrue(failure.cause is SocketTimeoutException)
         assertEquals("connect", broker.nextCall())
         assertEquals("closed", broker.nextCall())
         assertNull("must not connect again", broker.nextCallOrNull(timeoutMillis = 1_000))

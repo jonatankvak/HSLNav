@@ -16,6 +16,18 @@ complexity:
       - 'Preview'
 
 naming:
+  # Test doubles belong in :core:testing or a test source set.
+  ForbiddenClassName:
+    active: true
+    forbiddenName:
+      - '*Fake*'
+      - '*NoOp*'
+      - '*Stub*'
+      - '*Dummy*'
+    excludes:
+      - '**/core/testing/**'
+      - '**/test/**'
+      - '**/androidTest/**'
   FunctionNaming:
     ignoreAnnotated:
       - 'Composable'

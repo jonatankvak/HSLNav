@@ -6,7 +6,9 @@ sealed class NetworkFailure(
 ) : Exception(message, cause) {
     class Configuration : NetworkFailure("The Digitransit API key is missing.")
 
-    class Transport(cause: Throwable) : NetworkFailure("The Digitransit request failed.", cause)
+    /** @property mqttReasonCode why the vehicle feed failed, when the MQTT library says so. */
+    class Transport(cause: Throwable, val mqttReasonCode: Int? = null) :
+        NetworkFailure("The Digitransit request failed.", cause)
 
     class Http(
         val statusCode: Int,

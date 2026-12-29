@@ -87,7 +87,7 @@ val allowedProjectDependencies = mapOf(
     ":core:location" to setOf(":core:common", ":core:model"),
     ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),
-    ":core:testing" to setOf(":core:model", ":core:data", ":core:location"),
+    ":core:testing" to setOf(":core:common", ":core:model", ":core:data", ":core:location"),
 )
 
 val allowedTestOnlyProjectDependencies = mapOf(
@@ -224,6 +224,7 @@ tasks.register("verifyModuleBoundaries") {
             "org.maplibre" to ":core:maps",
             "com.google.android.gms" to ":core:location",
             "org.eclipse.paho" to ":core:network",
+            "com.posthog" to ":app",
         )
         fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
             this == ownedGroup || startsWith("$ownedGroup.")

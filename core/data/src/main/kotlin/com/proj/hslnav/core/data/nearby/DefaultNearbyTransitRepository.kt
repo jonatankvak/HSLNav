@@ -1,12 +1,10 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.recording.FieldRecorder
-import com.proj.hslnav.core.data.recording.FieldRecordingEvent
-import com.proj.hslnav.core.data.recording.NoOpFieldRecorder
-import com.proj.hslnav.core.data.recording.diagnosticSummary
-import com.proj.hslnav.core.data.recording.sanitizeDiagnosticDetail
+import com.proj.hslnav.core.data.diagnosticKind
 import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.data.toTransitLocationKind
 import com.proj.hslnav.core.data.toTransitModeOrNull
@@ -39,7 +37,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
     private val apiCache: NearbyTransitApiCache,
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
     private val clock: DeviceClock,
-    private val fieldRecorder: FieldRecorder = NoOpFieldRecorder,
+    private val diagnostics: Diagnostics,
 ) : NearbyTransitRepository {
     override suspend fun getNearbyTransit(
         latitude: Double,
@@ -60,9 +58,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         )
 
         return if (!forceRefresh && cachedBucket != null && cachedBucket.isFreshAt(now)) {
-            val domain = cachedBucket.toDomain()
-            recordRequest("cache_fresh", radiusMeters, domain.items.size, cause = null)
-            Result.success(domain)
+            Result.success(cachedBucket.toDomain())
         } else {
             fetchFromRemoteOrFallback(
                 bucket = bucket,
@@ -100,7 +96,6 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
             )
         }
-        recordRequest("remote_ok", radiusMeters, domainData.items.size, cause = null)
         Result.success(domainData)
     } catch (error: CancellationException) {
         throw error
@@ -110,7 +105,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             longitude = bucket.snappedLongitude,
             radiusMeters = radiusMeters,
         )
-        recordRequest("fallback_bundled", radiusMeters, bundled.items.size, cause = error.diagnosticSummary())
+        logProblem("fallback_bundled", error.diagnosticKind())
         Result.success(bundled)
     } catch (error: NetworkFailure) {
         resolveNetworkFailure(
@@ -120,12 +115,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             cachedBucket = cachedBucket,
         )
     } catch (error: IllegalArgumentException) {
-        recordRequest(
-            "failed",
-            radiusMeters,
-            itemCount = null,
-            cause = "invalid_response:${sanitizeDiagnosticDetail(error.message).orEmpty()}",
-        )
+        logProblem("failed", cause = "invalid_response")
         Result.failure(NearbyTransitFailure.InvalidResponse(error))
     }
 
@@ -139,13 +129,12 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             (error is NetworkFailure.Http && error.statusCode >= 500)
         val allowsStaleCache = error is NetworkFailure.Http &&
             (error.statusCode == 401 || error.statusCode == 403 || error.statusCode == 429)
-        val cause = error.diagnosticSummary()
+        val cause = error.diagnosticKind()
 
         return when {
             isTransientFailure && cachedBucket != null -> {
-                val cached = cachedBucket.toDomain()
-                recordRequest("fallback_stale_cache", radiusMeters, cached.items.size, cause)
-                Result.success(cached)
+                logProblem("fallback_stale_cache", cause)
+                Result.success(cachedBucket.toDomain())
             }
             isTransientFailure -> {
                 val bundled = bundledAssetSource.getNearbyTransit(
@@ -154,38 +143,26 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
                     radiusMeters = radiusMeters,
                 )
                 if (bundled.items.isNotEmpty()) {
-                    recordRequest("fallback_bundled", radiusMeters, bundled.items.size, cause)
+                    logProblem("fallback_bundled", cause)
                     Result.success(bundled)
                 } else {
-                    recordRequest("failed", radiusMeters, itemCount = 0, cause = cause)
+                    logProblem("failed", cause)
                     Result.failure(NearbyTransitFailure.Connection(error))
                 }
             }
             allowsStaleCache && cachedBucket != null -> {
-                val cached = cachedBucket.toDomain()
-                recordRequest("fallback_stale_cache", radiusMeters, cached.items.size, cause)
-                Result.success(cached)
+                logProblem("fallback_stale_cache", cause)
+                Result.success(cachedBucket.toDomain())
             }
             else -> {
-                recordRequest("failed", radiusMeters, itemCount = null, cause = cause)
+                logProblem("failed", cause)
                 Result.failure(error.toDataFailure())
             }
         }
     }
 
-    private fun recordRequest(outcome: String, radiusMeters: Int, itemCount: Int?, cause: String?) {
-        fieldRecorder.record(
-            FieldRecordingEvent.RequestResult(
-                ts = clock.nowMillis(),
-                api = "nearby_transit",
-                outcome = outcome,
-                target = "r=${radiusMeters}m",
-                itemCount = itemCount,
-                cause = cause,
-            ),
-            flushImmediately = cause != null,
-        )
-    }
+    private fun logProblem(outcome: String, cause: String) =
+        diagnostics.log(DiagnosticEvent.TransitDataProblem("nearby_transit", outcome, cause))
 
     // The API cache is disposable (ADR-0003): storage failures must not fail a nearby transit read.
     private suspend fun readCache(

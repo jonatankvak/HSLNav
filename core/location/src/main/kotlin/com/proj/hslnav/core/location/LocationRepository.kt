@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.location
 
 import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.emptyFlow
 
 interface LocationRepository {
     /**
@@ -11,12 +10,6 @@ interface LocationRepository {
      * collected.
      */
     fun observeLocation(): Flow<LocationState>
-
-    /**
-     * Emits every raw location reading (including rejected ones with their reason) and provider
-     * status transitions while [observeLocation] is active.
-     */
-    fun observeDiagnostics(): Flow<LocationDiagnosticEvent> = emptyFlow()
 
     /**
      * Re-checks location access and updates active collectors when permission, precision, or
