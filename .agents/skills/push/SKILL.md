@@ -100,7 +100,10 @@ table.
 
 #### PR description format
 
-Keep the PR description short and easy to understand:
+Keep the PR description short and easy to understand. For changes that alter
+architecture, data flow, or non-trivial state transitions, include the smallest
+visual in `## Summary` that makes the change clear (a compact Mermaid diagram,
+component/call diff tree, or state-flow sketch):
 
 ```markdown
 ## Summary
@@ -112,6 +115,10 @@ Keep the PR description short and easy to understand:
 
 ## Verification
 - `./gradlew verifyLocal`
+
+## Merge Danger
+- **Door**: `Two-way` (easy to revert) | `One-way` (hard to reverse, e.g., Room schema/durable data migration, release signing, consent/telemetry change)
+- **Blast radius**: <Concise scope of impact, e.g., Explore map overlay, live ride matching, docs/skills only>
 
 ## Screenshots
 <!-- Include Before/After table only for UI changes; omit this section otherwise -->

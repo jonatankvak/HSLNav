@@ -49,6 +49,44 @@ ignore `@Composable` functions, so pay special attention to Compose bloat.)*
   concept has a clear single owner and changing it in one place without the
   other would cause drift or bugs.
 
+### 4. Code Smell Baseline (Judgement Calls)
+
+Apply Fowler's code-smell heuristics across the diff as **judgement calls**
+(label as `Should Fix` or `Suggestion`, never as a mechanical rule violation).
+Two rules bind this baseline: **documented HSLNav standards and ADRs override**
+whenever they endorse a pattern, and **skip anything ktlint, Detekt, or
+`verifyModuleBoundaries` already enforces**.
+
+- **Mysterious Name**: a function, property, or type whose name hides what it
+  does or holds → rename it; if no honest name comes, the design is murky.
+- **Duplicated Code**: the same logic shape recurs across hunks or files →
+  extract the shared owner and call it from both.
+- **Feature Envy**: a function reaches into another object's properties more
+  than its own → move the behavior onto the data it envies.
+- **Data Clumps**: the same group of parameters or fields travels together
+  repeatedly → bundle into a domain value type.
+- **Primitive Obsession**: raw `String`/`Int`/`Double` standing in for a domain
+  concept (IDs, coordinates, durations, statuses) → use or introduce a focused
+  type when it prevents mix-ups.
+- **Repeated Switches**: the same `when`/`if` cascade on a type or mode recurs
+  in multiple places → centralize via polymorphism, sealed hierarchy method, or
+  one shared lookup.
+- **Shotgun Surgery**: one logical change forces scattered small edits across
+  many files → gather what changes together into a deeper module.
+- **Divergent Change**: one class or file changes for several unrelated reasons
+  → split along cohesion boundaries.
+- **Speculative Generality**: abstractions, parameters, or extension hooks added
+  for hypothetical future needs not in the ticket/spec → delete and inline until
+  a real second use case exists.
+- **Message Chains**: long `a.b.c.d()` navigation coupling a caller to deep
+  internal structure → hide the walk behind one method on the owning object.
+- **Middle Man**: a class or wrapper that mostly forwards calls onward without
+  hiding real complexity (fails the deletion test) → remove it and call the real
+  target directly.
+- **Refused Bequest**: a subtype or implementer ignores or throws on most of an
+  inherited contract → replace inheritance with composition or narrow the
+  interface.
+
 ---
 
 ## Pass 5: Test Coverage of Important Flows
