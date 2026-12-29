@@ -77,6 +77,7 @@ data class JourneyPathPoint(
  * What a **Journey** keeps about one of its **Ride**s. No reward uses it yet.
  *
  * @property vehicle null when the player was not sure which vehicle it was.
+ * @property mode also known without a [vehicle] when every vehicle it could have been has the same one.
  */
 data class JourneyRide(
     val vehicle: JourneyRideVehicle?,
@@ -84,6 +85,7 @@ data class JourneyRide(
     val boardedAtEpochMillis: Long,
     val exitStopId: String,
     val exitedAtEpochMillis: Long,
+    val mode: TransitMode? = vehicle?.mode,
 )
 
 data class JourneyRideVehicle(

@@ -86,7 +86,7 @@ private fun Journey.toStored(): StoredJourney = StoredJourney(
 )
 
 private fun JourneyRide.toStored() = StoredJourneyRide(
-    mode = vehicle?.mode?.name,
+    mode = mode?.name,
     routeId = vehicle?.routeId,
     routeName = vehicle?.routeName,
     directionId = vehicle?.directionId,
@@ -120,6 +120,7 @@ private fun StoredJourneyRide.toDomain() = JourneyRide(
     boardedAtEpochMillis = boardedAtEpochMillis,
     exitStopId = exitStopId,
     exitedAtEpochMillis = exitedAtEpochMillis,
+    mode = mode?.toTransitModeOrNull(),
 )
 
 private fun StoredJourneyRide.toVehicleOrNull(): JourneyRideVehicle? {

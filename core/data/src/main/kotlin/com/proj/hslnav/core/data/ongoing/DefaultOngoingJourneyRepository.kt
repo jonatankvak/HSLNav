@@ -4,6 +4,7 @@ import android.database.SQLException
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.LiveVehicleId
 import java.util.UUID
 import javax.inject.Inject
@@ -40,7 +41,13 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
             log.answers += answer
             saver.saveAnswer(log.id, answer)
             diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleId != null))
-            update { it.copy(questions = it.questions - question, rides = it.rides.withAnswers(log.answers)) }
+            update { journey ->
+                // The earlier answers are already in these rides, and their ride may be gone by now.
+                val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
+                    .withAnswers(listOf(answer))
+                // Found again, because a new match can have changed this one since the player saw it.
+                journey.withRides(answered).copy(questions = answered.rides.questions())
+            }
             val isLast = session.phase == OngoingJourneyPhase.ASKING &&
                 state.value.journeyOrNull?.questions.isNullOrEmpty()
             // If accepting fails now, it is tried again like any other unverified journey.

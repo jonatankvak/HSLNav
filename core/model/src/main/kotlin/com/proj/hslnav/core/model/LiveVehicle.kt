@@ -60,7 +60,10 @@ data class VehicleTrip(
 data class VehicleTripStop(
     val location: TransitLocation,
     val parentStation: TransitLocation?,
-)
+) {
+    /** The **Transit Location** that counts: the **Station**, or the **Stop** itself when it has none. */
+    val transitLocationId: String get() = parentStation?.id ?: location.id
+}
 
 /**
  * The vehicles known right now. While [isConnected] is false, [vehicles] keeps the last known ones

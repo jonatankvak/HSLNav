@@ -63,4 +63,5 @@ private fun Ride.toJourneyRide() = JourneyRide(
     boardedAtEpochMillis = boardingStop.visitedAtEpochMillis,
     exitStopId = exitStop.stop.location.id,
     exitedAtEpochMillis = exitStop.visitedAtEpochMillis,
+    mode = mode,
 )

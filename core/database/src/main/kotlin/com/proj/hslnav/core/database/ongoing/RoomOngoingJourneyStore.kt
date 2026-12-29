@@ -11,7 +11,10 @@ import com.proj.hslnav.core.database.ongoing.internal.OngoingJourneyTripEntity
 import javax.inject.Inject
 import javax.inject.Singleton
 
-private const val VEHICLE_SEPARATOR = ","
+private const val CHOICE_SEPARATOR = ","
+
+/** Answers saved by older app versions do not have it: they list only the vehicles the player saw. */
+private const val VEHICLE_SEPARATOR = "+"
 
 @Singleton
 class RoomOngoingJourneyStore @Inject internal constructor(
@@ -35,9 +38,9 @@ class RoomOngoingJourneyStore @Inject internal constructor(
                 StoredVehicleAnswer(
                     rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
                     offeredVehicles = answer.offeredVehiclesCsv
-                        .split(VEHICLE_SEPARATOR)
+                        .split(CHOICE_SEPARATOR)
                         .filter(String::isNotBlank)
-                        .toSet(),
+                        .map { it.split(VEHICLE_SEPARATOR) },
                     chosenVehicle = answer.chosenVehicle,
                 )
             },
@@ -83,7 +86,8 @@ class RoomOngoingJourneyStore @Inject internal constructor(
         OngoingJourneyAnswerEntity(
             journeyId = journeyId,
             rideStartedAtEpochMillis = answer.rideStartedAtEpochMillis,
-            offeredVehiclesCsv = answer.offeredVehicles.sorted().joinToString(VEHICLE_SEPARATOR),
+            offeredVehiclesCsv = answer.offeredVehicles
+                .joinToString(CHOICE_SEPARATOR) { it.joinToString(VEHICLE_SEPARATOR) },
             chosenVehicle = answer.chosenVehicle,
         ),
     )

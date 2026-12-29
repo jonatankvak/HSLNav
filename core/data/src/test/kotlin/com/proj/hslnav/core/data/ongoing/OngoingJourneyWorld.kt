@@ -49,7 +49,7 @@ internal class OngoingJourneyWorld(
     private lateinit var app: Job
     private val locations = FakeLocationRepository()
 
-    private val second: Int get() = (test.currentTime / 1_000).toInt()
+    val second: Int get() = (test.currentTime / 1_000).toInt()
     val journey: OngoingJourney? get() = repository.state.value.journeyOrNull
 
     /** How far the player or the network moved the phone's clock. */

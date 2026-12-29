@@ -8,14 +8,17 @@ import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.rides.withPositionsOf
 import com.proj.hslnav.core.model.JourneySource
+import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehicleTripStop
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -362,6 +365,176 @@ class OngoingJourneyTrackerTest {
         val journey = world.journeys.savedJourneys.single()
         assertEquals(shared, journey.visitedStops.map { it.stopId }.toSet())
         assertNull(journey.rides.single().vehicle)
+        assertEquals("both are trams", TransitMode.TRAM, journey.rides.single().mode)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+    }
+
+    @Test
+    fun notSureDuringTheRideStillShowsThatThePlayerIsOnBoard() = runTest {
+        assertStillOnBoardAfterNotSure(undecidedWorld(isOnBoard = true))
+    }
+
+    @Test
+    fun notSureKeepsThePlayerOnBoardUntilARideWithNothingSharedIsOver() = runTest {
+        val world = undecidedWorld(sharesStops = false, isOnBoard = true)
+        assertStillOnBoardAfterNotSure(world)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+        assertEquals(emptyList<VehicleTripStop>(), world.journey?.passedStops())
+
+        world.goTo(world.second + 300)
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+        world.finish()
+
+        assertNothingSharedIsTheReason(world)
+    }
+
+    private suspend fun assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+
+        listOf("at once", "after the next match").forEach { moment ->
+            val journey = checkNotNull(world.journey)
+            assertEquals(moment, RideStatus.ONGOING, journey.rides.single().status)
+            assertEquals(moment, emptyList<VehicleQuestion>(), journey.questions)
+            assertEquals(moment, "On your ride", journey.statusCopy().title)
+            assertEquals(moment, TransitMode.TRAM, journey.currentMode)
+            world.goTo(world.second + 6)
+        }
+    }
+
+    @Test
+    fun theChosenVehicleIsShownAtOnce() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val before = checkNotNull(world.journey)
+        val question = before.questions.single()
+        val other = checkNotNull(question.options.first { it.vehicle?.id != before.currentVehicle?.id }.vehicle)
+
+        world.repository.answer(question, other.id)
+
+        assertEquals(other.id, world.journey?.currentVehicle?.id)
+    }
+
+    @Test
+    fun anAnsweredQuestionIsGoneAtOnceAlsoWhenItHasChangedSinceThePlayerSawIt() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val seen = checkNotNull(world.journey).questions.single()
+        world.goTo(world.second + 45)
+        assertNotEquals(seen, checkNotNull(world.journey).questions.single())
+
+        world.repository.answer(seen, vehicleId = null)
+
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+    }
+
+    @Test
+    fun anOfflineRideWithNothingSharedIsDroppedAfter24HoursBecauseOfItsOfflinePart() = runTest {
+        val world = undecidedWorld(sharesStops = false, isOnBoard = true)
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+        world.isOnline = false
+        val finishedAt = world.second + 90
+        world.goTo(finishedAt)
+        world.finish()
+        world.goTo(finishedAt + 120)
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertEquals(RideStatus.PENDING, world.journey?.rides?.single()?.status)
+        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+
+        world.goTo(finishedAt + 24 * 3_600)
+        world.runAgain()
+        world.goTo(finishedAt + 24 * 3_600 + 120)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        val reasons = world.journey?.rejected?.map { it.reason }
+        assertEquals(listOf(RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED), reasons)
+        assertEquals(0, world.journeys.savedJourneys.size)
+    }
+
+    @Test
+    fun notSureAfterBeingAskedAgainKeepsStopsThatOnlyTheTurnedDownVehicleDidNotServe() = runTest {
+        val stops = stopsEvery(spacing = 400, count = 7)
+        fun tram(number: Int, sharedStops: Int) = TestVehicle(
+            stops = stops.mapIndexed { index, stop -> if (index < sharedStops) stop else stop.copy("$number-$index") },
+            startSecond = 61,
+            route = "$number",
+            number = number,
+        )
+        val turnsOff = TestVehicle(stops.take(3) + TestStop("away", Spot(east = 800.0, north = 400.0)), route = "1")
+        val real = tram(number = 2, sharedStops = 7)
+        val player = TestVehicle(stops).passenger(boarding = 0, exit = 5)
+        val world = world(player, turnsOff, real, tram(number = 3, sharedStops = 5), tram(number = 4, sharedStops = 1))
+        world.start()
+
+        val asked = mutableListOf<List<String?>>()
+        (5..real.leaves(5) + 120 step 5).forEach { second ->
+            world.goTo(second)
+            checkNotNull(world.journey).questions.forEach { question ->
+                asked += question.options.map { it.vehicle?.routeName }
+                world.repository.answer(question, turnsOff.id.takeIf { asked.size == 1 })
+            }
+        }
+        world.finish()
+
+        assertEquals(listOf(listOf("1", "4"), listOf("2", "3")), asked)
+        val saved = world.journeys.savedJourneys.single()
+        assertEquals(listOf("S0", "S1", "S2", "S3", "S4"), saved.visitedStops.map { it.stopId })
+    }
+
+    @Test
+    fun trainsWithTheSameStationsAreNeverAskedAboutWhenOneIsSlightlyBehind() = runTest {
+        fun train(platform: Int, startSecond: Int, route: String) = TestVehicle(
+            stops = stopsEvery(spacing = 1_000, count = 6).map { it.copy(id = "${it.id}-$platform", station = it.id) },
+            startSecond = startSecond,
+            metersPerSecond = 15.0,
+            mode = TransitMode.COMMUTER_RAIL,
+            route = route,
+            number = platform,
+        )
+        val ahead = train(platform = 1, startSecond = 60, route = "K")
+        val behind = train(platform = 2, startSecond = 66, route = "I")
+        val world = world(ahead.passenger(boarding = 0, exit = 4), ahead, behind)
+        world.start()
+
+        val mostVehicles = (5..ahead.leaves(4) + 120 step 5).maxOf { second ->
+            world.goTo(second)
+            val journey = checkNotNull(world.journey)
+            assertEquals("asked at $second s", emptyList<VehicleQuestion>(), journey.questions)
+            journey.rides.maxOfOrNull { it.options.size } ?: 0
+        }
+        world.finish()
+
+        assertEquals("both trains were possible", 2, mostVehicles)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals("K", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
+    }
+
+    @Test
+    fun notSureTellsWhyARideWithNothingSharedDoesNotCount() = runTest {
+        val world = undecidedWorld(sharesStops = false)
+        world.finish()
+        world.repository.answer(checkNotNull(world.journey).questions.single(), vehicleId = null)
+
+        assertNothingSharedIsTheReason(world)
+        world.killApp()
+        world.openApp()
+        assertNothingSharedIsTheReason(world)
+    }
+
+    @Test
+    fun aQuestionThatIsNeverAnsweredCountsAsNotSure() = runTest {
+        val world = undecidedWorld(sharesStops = false)
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+
+        world.killApp()
+        world.goTo(2 * 24 * 3_600)
+        world.openApp()
+        world.runAgain()
+
+        assertNothingSharedIsTheReason(world)
+    }
+
+    private fun assertNothingSharedIsTheReason(world: OngoingJourneyWorld) {
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), world.journey?.rejected?.map { it.reason })
+        assertEquals(0, world.journeys.savedJourneys.size)
     }
 
     @Test
@@ -481,10 +654,14 @@ class OngoingJourneyTrackerTest {
     }
 
     /** Both trams report the same places, but one of them skips stops. */
-    private suspend fun TestScope.undecidedWorld(): OngoingJourneyWorld {
+    private suspend fun TestScope.undecidedWorld(
+        sharesStops: Boolean = true,
+        isOnBoard: Boolean = false,
+    ): OngoingJourneyWorld {
         val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")
         val express = TestVehicle(
-            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4]),
+            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4])
+                .map { if (sharesStops) it else it.copy(id = "other-${it.id}") },
             metersPerSecond = 800.0 / (local.arrivesAt(2) - local.leaves(0)),
             route = "10",
             number = 2,
@@ -495,7 +672,7 @@ class OngoingJourneyTrackerTest {
             player = local.passenger(boarding = 0, exit = 4),
         )
         world.start()
-        world.goTo(local.leaves(4) + 120)
+        world.goTo(if (isOnBoard) local.leaves(3) + 10 else local.leaves(4) + 120)
         return world
     }
 
