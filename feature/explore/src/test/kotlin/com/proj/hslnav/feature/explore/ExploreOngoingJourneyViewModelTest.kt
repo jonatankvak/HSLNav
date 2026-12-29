@@ -44,6 +44,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -213,6 +214,54 @@ class ExploreOngoingJourneyViewModelTest {
         assertEquals(1, ongoingRepo.finishCount)
         assertEquals(listOf(question to vehicleId), ongoingRepo.recordedAnswers)
         assertEquals(1, ongoingRepo.dismissCount)
+    }
+
+    @Test
+    fun dismissingWhileExploreIsNotShown_leavesNoOldJourneyForTheNextVisit() = runTest(testDispatcher) {
+        val ended = OngoingJourney(
+            id = "ended",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+            acceptedJourneyId = "ended",
+        )
+        val viewModel = createViewModel(
+            FakeLocationRepository(),
+            FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+        )
+        assertEquals(ended, viewModel.uiState.value.ongoingJourney)
+
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+        advanceUntilIdle()
+
+        assertNull(viewModel.uiState.value.ongoingJourney)
+    }
+
+    @Test
+    fun dismissingTwice_doesNotKeepLocationUpdatesRunning() = runTest(testDispatcher) {
+        val ended = OngoingJourney(
+            id = "ended",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+        )
+        val locationRepository = FakeLocationRepository()
+        val viewModel = createViewModel(
+            locationRepository,
+            FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+        )
+        val explore = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertTrue(locationRepository.isObserved)
+
+        repeat(2) {
+            viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+            advanceUntilIdle()
+        }
+        explore.cancel()
+        advanceUntilIdle()
+
+        assertFalse(locationRepository.isObserved)
     }
 
     @Test

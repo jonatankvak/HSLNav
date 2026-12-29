@@ -20,9 +20,9 @@ import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import com.proj.hslnav.core.testing.fixtures.sampleJourney
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
+import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import com.proj.hslnav.core.testing.fixtures.sampleModeStopCatalog
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
-import com.proj.hslnav.core.testing.fixtures.sampleSimulatedMetroJourney
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -83,7 +83,7 @@ class CoreTestingFakesAndFixturesTest {
     @Test
     fun fakeProgressionRepository_deduplicatesRepeatVisitsIsIdempotentPreAndPostSaveAndSupportsOverride() =
         runTest {
-            val metroJourney = sampleSimulatedMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
+            val metroJourney = sampleMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
             val tramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
             val repository = FakeProgressionRepository(initialJourneys = listOf(metroJourney))
 
@@ -133,7 +133,7 @@ class CoreTestingFakesAndFixturesTest {
 
     @Test
     fun fakeProgressionRepository_summarizeJourneyRewardsExcludesLaterJourneys() = runTest {
-        val earlierMetroJourney = sampleSimulatedMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
+        val earlierMetroJourney = sampleMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
         val laterTramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
         val repository = FakeProgressionRepository(initialJourneys = listOf(earlierMetroJourney, laterTramJourney))
 

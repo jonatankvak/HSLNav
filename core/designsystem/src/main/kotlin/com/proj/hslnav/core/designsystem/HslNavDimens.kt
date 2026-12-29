@@ -22,17 +22,15 @@ object HslNavDimens {
     val TactileLip = 3.dp
     val TactileChipLip = 2.dp
     val ChallengeStripeWidth = 8.dp
-    val CheckboxBorder = 1.5.dp
     val MinTouchTarget = 48.dp
 
     val ProgressTrackHeight = 8.dp
     val MiniProgressTrackHeight = 6.dp
     val LiveDotSize = 8.dp
-    val CheckboxVisualSize = 22.dp
     val BottomBarContentHeight = 68.dp
     val BottomBarIconSize = 20.dp
 
-    val RadiusCheckbox = 6.dp
+    val RadiusSmall = 6.dp
     val RadiusCardInner = 12.dp
     val RadiusButton = 14.dp
     val RadiusCard = 18.dp
@@ -41,7 +39,7 @@ object HslNavDimens {
 }
 
 val HslNavShapes = Shapes(
-    extraSmall = RoundedCornerShape(HslNavDimens.RadiusCheckbox),
+    extraSmall = RoundedCornerShape(HslNavDimens.RadiusSmall),
     small = RoundedCornerShape(HslNavDimens.RadiusCardInner),
     medium = RoundedCornerShape(HslNavDimens.RadiusCard),
     large = RoundedCornerShape(HslNavDimens.RadiusSheet),

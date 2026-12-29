@@ -53,7 +53,7 @@ Gradle/CI unless they are bypassed, suppressed, or newly baselined:
   dispatchers, own `CoroutineScope`s, `GlobalScope`, `runBlocking`, swallowed
   cancellation, `SharedPreferences`, `JobService`, and `PendingIntent.getService`
 - Disk use on the main thread directly by our own code, from `MainActivity` to the
-  end of a simulated journey (`MainThreadRule` in `JourneyLoopTest`, on `main`).
+  end of the Reward Reveal (`MainThreadRule` in `JourneyLoopTest`, on `main`).
   Still check calls into libraries that use the disk, `HslNavApplication.onCreate`,
   live journeys and `src/release`
 - Raw `Color(0x...)` outside `:core:designsystem` and banned M3 containers
@@ -139,7 +139,7 @@ Before writing the final report, challenge **every** candidate finding:
    a framework guarantee (for example, `remember(list)` uses structural
    equality on `data class` elements).
 2. **Respect intentional milestone stubs**: Check KDoc, `AGENTS.md`, and
-   `FIRST_PLAYABLE.md` before flagging simulated data or unwired future hooks
+   `FIRST_PLAYABLE.md` before flagging unwired future hooks
    as bugs. Only flag them if they violate a current contract or break an
    active flow.
 3. **Score confidence (0–100)**:

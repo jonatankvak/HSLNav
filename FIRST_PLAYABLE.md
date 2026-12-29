@@ -4,7 +4,7 @@
 
 The first playable should answer one question:
 
-> Does completing a real or simulated public-transport journey and revealing new parts of the network feel rewarding enough to make the player want another journey?
+> Does completing a real public-transport journey and revealing new parts of the network feel rewarding enough to make the player want another journey?
 
 It is a product prototype, not a complete transit application.
 
@@ -12,10 +12,10 @@ It is a product prototype, not a complete transit application.
 
 1. Open the exploration map.
 2. Start a journey.
-3. Ride any HSL vehicles, or run a simulated journey.
+3. Ride any HSL vehicles.
 4. Finish the journey, or let it end by itself.
 5. Reveal newly discovered stops and stations, and update Territory and Mode Stop Catalog progress.
-6. Award XP, unlock achievements, and complete any suggested challenges.
+6. Award XP, unlock achievements, and complete any challenges.
 7. Suggest one understandable challenge for a future journey.
 
 ## Primary screens
@@ -49,8 +49,6 @@ It shows:
 
 A notification shows the same state while the app is in the background. Explore does not show turn-by-turn directions, departure times, or live vehicles during a journey.
 
-Simulated journeys keep their own playback and review screen.
-
 ### Journey results
 
 The reward moment after finishing a journey. If rides still need checking, it waits until they are done.
@@ -80,7 +78,7 @@ It shows:
 
 ### Journeys
 
-The history of accepted journeys, newest first, and a way to start another one. Opening a journey shows its path on a map, its rides and stops with times, and the XP it earned. Explore does not draw past journeys.
+The history of accepted journeys, newest first. New journeys start on Explore. Opening a journey shows its path on a map, its rides and stops with times, and the XP it earned. Explore does not draw past journeys.
 
 ## Initial progression rules
 
@@ -95,7 +93,7 @@ Exact values will be tuned after trying the prototype.
 | Unlock a Bronze achievement | 25 XP |
 | Unlock a Silver achievement | 50 XP |
 | Unlock a Gold achievement | 100 XP |
-| Complete a suggested challenge | 20–75 XP, listed below |
+| Complete a challenge | 20–75 XP, listed below |
 
 Rewards should favor breadth of exploration over repeatedly farming one commute.
 
@@ -133,16 +131,16 @@ The first playable uses a small set whose progress is easy to understand.
 | Explore *Territory* (one per Territory) | Reach the Territory Milestone | Bronze |
 | Claim *Territory* (one per Territory) | Reach the Territory Claim | Gold |
 
-## Suggested challenges
+## Challenges
 
-The player sees the first unfinished challenge in this list. A later challenge can be completed early and still awards its XP.
+The suggested challenge is the first unfinished one in this list. A later challenge can be completed early and still awards its XP.
 
 | Order | Challenge | Requirement | Reward |
 |---:|---|---|---:|
 | 1 | Take your first journey | Complete 1 journey | 20 XP |
 | 2 | Discover 3 transit locations | Discover 3 unique stops or stations | 25 XP |
 | 3 | Reach a territory milestone | Reach the Milestone in any Territory | 35 XP |
-| 4 | Explore a second territory | Discover stops or stations in 2 Territories | 35 XP |
+| 4 | Reach a second territory | Discover stops or stations in 2 Territories | 35 XP |
 | 5 | Discover 8 transit locations | Discover 8 unique stops or stations | 40 XP |
 | 6 | Venture across 4 territories | Discover stops or stations in 4 Territories | 50 XP |
 | 7 | Claim a Helsinki territory | Reach the Claim threshold in any Territory | 75 XP |
@@ -160,7 +158,7 @@ The player taps **Start journey** once and travels. The app works out which vehi
 - A ride needs a live match at some point. Parts travelled offline are checked once the phone is online, for up to 24 hours.
 - Each ride saves its mode, route, direction, boarding stop, and exit stop for future use. No reward uses them yet.
 
-During development, the first playable must also support simulated journeys. This allows the reward loop and map reveal to be tested repeatedly without physically traveling for every iteration. Their long-term role is being decided in `JON-53`.
+Debug builds can put the player on a real HSL vehicle with a fake location, so the whole loop can be tested without travelling; see [the app module](app/README.md).
 
 Detecting a journey without tapping Start is deferred until the core experience proves enjoyable.
 
@@ -175,18 +173,17 @@ For the first playable:
 - Accepted journeys cannot be edited or deleted individually. The only removal is a full progress reset, which clears all journeys.
 - Discoveries, XP, levels, and achievements are derived from the stored journeys, so a full reset clears them too.
 
-When the app is unsure which vehicle the player rode, it asks one question instead of listing every stop. Simulated journeys keep their stop-by-stop review.
+When the app is unsure which vehicle the player rode, it asks one question instead of listing every stop.
 
 ## Prototype boundaries
 
 Included:
 
 - Live journeys that start with one tap and match rides to vehicles.
-- Simulated journey data.
 - Personal discovery state.
 - Map progress visualization.
 - Journey results and reward reveal.
-- XP, levels, starter achievements, and suggested challenges.
+- XP, levels, starter achievements, and challenges.
 - A basic profile and journey history.
 
 Not included:
@@ -217,6 +214,6 @@ After using the first playable, we should be able to answer:
 
 The first playable is successful when a test journey can move through the entire core loop and update persistent player progress:
 
-`Explore -> Start -> Ride or simulate -> Finish -> Verify or review -> Reveal rewards -> Updated map and profile`
+`Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map and profile`
 
 Visual polish matters at the reveal moment, but production-grade ride matching does not.

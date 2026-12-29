@@ -12,16 +12,16 @@ Earlier product documents promised route and segment discovery, but an accepted 
 
 ## Domain rules
 
-`ProgressionEngine` in `:core:data` and `Progression.kt` in `:core:model` implement these rules. `FIRST_PLAYABLE.md` lists the current XP values, **Achievements**, **Suggested Challenges**, and **Territory** thresholds.
+`ProgressionEngine` in `:core:data` and `Progression.kt` in `:core:model` implement these rules. `FIRST_PLAYABLE.md` lists the current XP values, **Achievements**, **Challenges**, and **Territory** thresholds.
 
 | Concept | v1 rule |
 |---|---|
 | **Discovery** | Created the first time a **Transit Location** appears in an accepted **Journey**. **Station Grouping** applies, so several platforms of one **Station** count once. |
 | **Territory** progress | Each **Discovery** counts toward the one **Territory** whose boundary contains it. A **Discovery** outside every **Territory** still earns XP. |
 | **Mode Stop Catalog** progress | The number of a **Tracked Mode**'s catalog locations that are discovered. It is a progress measure only and awards no XP or **Achievements**. Bus has no catalog. |
-| XP | The sum of discovery XP, repeat-**Journey** XP, unlocked **Achievements**, and completed **Suggested Challenges**. |
+| XP | The sum of discovery XP, repeat-**Journey** XP, unlocked **Achievements**, and completed **Challenges**. |
 | Level | Calculated from total XP. |
-| **Journey** | Immutable once accepted. Any check or correction happens before acceptance: ADR-0004 covers live **Journeys**, and **Simulated Journeys** use a review step. |
+| **Journey** | Immutable once accepted. Any check or correction happens before acceptance, as described in ADR-0004. |
 | Reset | Removes all accepted **Journeys** at once, which returns every derived value to its starting state. |
 
 ## Considered Options
@@ -47,7 +47,7 @@ Earlier product documents promised route and segment discovery, but an accepted 
 
 Adding routes and segments later would involve:
 
-1. Identifying each leg's route, pattern, and **Transport Mode** during recording and simulation, with a way for the player to correct uncertain matches before acceptance.
+1. Identifying each leg's route, pattern, and **Transport Mode** during recording, with a way for the player to correct uncertain matches before acceptance.
 2. Adding legs with stable HSL identifiers to the **Journey** model and to the **Durable Store**, with a Room migration that preserves existing **Journeys**.
 3. Fetching and caching route and pattern data under the ADR-0003 rules, and defining a segment's identity, including direction and pattern changes.
 4. Extending `ProgressionEngine` with route, segment, and mode rules, then updating the reward summary, map, Journey Results, and Profile.

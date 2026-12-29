@@ -45,6 +45,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.explanationText
+import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
@@ -83,7 +84,9 @@ internal fun ExploreRoute(
         onPauseOrDispose {}
     }
 
-    val endedJourney = uiState.ongoingJourney?.takeIf {
+    // Not from uiState: it can still hold a dismissed journey, which would open its reveal again.
+    val ongoingJourneyState by viewModel.ongoingJourneyState.collectAsStateWithLifecycle()
+    val endedJourney = ongoingJourneyState.journeyOrNull?.takeIf {
         it.phase == OngoingJourneyPhase.ENDED && it.acceptedJourneyId != null
     }
     LaunchedEffect(endedJourney?.id, endedJourney?.acceptedJourneyId) {

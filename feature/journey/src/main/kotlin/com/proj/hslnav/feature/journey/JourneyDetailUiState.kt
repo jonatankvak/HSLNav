@@ -15,7 +15,7 @@ sealed interface JourneyDetailUiState {
 
     data object Error : JourneyDetailUiState
 
-    /** @property rides empty for **Simulated Journeys** and those accepted before rides were saved. */
+    /** @property rides empty for simulated **Journeys** and those accepted before rides were saved. */
     data class Content(
         val title: String,
         val isSimulated: Boolean,

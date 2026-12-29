@@ -59,7 +59,7 @@ enum class TopLevelDestination(
  * visible for a given [NavDestination].
  *
  * Only registered top-level tab destinations display the bottom bar; full-screen non-tab flows
- * (such as Start journey -> Review -> Reveal) automatically hide it.
+ * (such as the Reward Reveal) automatically hide it.
  */
 object HslNavBottomBarPolicy {
     fun shouldShowBottomBar(destination: NavDestination?): Boolean =

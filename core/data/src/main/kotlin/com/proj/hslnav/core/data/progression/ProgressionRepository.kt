@@ -30,7 +30,7 @@ interface ProgressionRepository {
     /**
      * Derives the reward delta for [journey] against all accepted journeys strictly preceding it
      * in chronological order ([ProgressionEngine.JourneyOrder]). Idempotent whether called before
-     * [JourneyRepository.saveAcceptedJourney] (review preview) or after saving (reward reveal).
+     * [JourneyRepository.saveAcceptedJourney] or after saving.
      */
     suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary
 }

@@ -27,15 +27,14 @@ import com.proj.hslnav.core.model.GeoPoint
 import kotlin.math.cos
 
 /**
- * Draws a journey's shape and stops without a basemap, so playback and the reveal animation never
- * wait for map tiles.
+ * Draws a journey's shape and stops without a basemap, so the reveal animation never waits for map
+ * tiles.
  */
 @Composable
 internal fun JourneyPathMap(
     path: List<GeoPoint>,
     stops: List<JourneyMapStop>,
     modifier: Modifier = Modifier,
-    showPosition: Boolean = false,
     pathFraction: () -> Float = { 1f },
     stopScale: (index: Int) -> Float = { 1f },
 ) {
@@ -62,14 +61,12 @@ internal fun JourneyPathMap(
                 val surfaceStroke = Stroke(6.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val actionStroke = Stroke(4.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
                 val trailPath = Path()
-                val positionHaloRadius = 9.dp.toPx()
-                val positionDotRadius = 6.dp.toPx()
                 val stopBaseRadius = 7.dp.toPx()
                 val stopBorderExtra = 1.5.dp.toPx()
                 val stopInnerInset = 2.dp.toPx()
 
                 onDrawBehind {
-                    val tip = drawTrail(
+                    drawTrail(
                         points = projectedPoints,
                         fraction = pathFraction().coerceIn(0f, 1f),
                         trailPath = trailPath,
@@ -88,10 +85,6 @@ internal fun JourneyPathMap(
                             innerInset = stopInnerInset,
                             colors = colors,
                         )
-                    }
-                    if (showPosition && tip != null) {
-                        drawCircle(colors.surface, radius = positionHaloRadius, center = tip)
-                        drawCircle(colors.live, radius = positionDotRadius, center = tip)
                     }
                 }
             },
@@ -119,7 +112,7 @@ private fun fitInside(points: List<GeoPoint>, size: Size): (GeoPoint) -> Offset 
     }
 }
 
-/** Draws the first [fraction] of the trail using the cached [trailPath] and returns its end. */
+/** Draws the first [fraction] of the trail using the cached [trailPath]. */
 private fun DrawScope.drawTrail(
     points: List<Offset>,
     fraction: Float,
@@ -128,14 +121,13 @@ private fun DrawScope.drawTrail(
     surfaceStroke: Stroke,
     actionStroke: Stroke,
     colors: HslNavColors,
-): Offset? = when (points.size) {
-    0 -> null
+) = when (points.size) {
+    0 -> Unit
     1 -> {
         val first = points.first()
         drawCircle(colors.borderStrong, radius = borderStroke.width / 2f, center = first)
         drawCircle(colors.surface, radius = surfaceStroke.width / 2f, center = first)
         drawCircle(colors.action, radius = actionStroke.width / 2f, center = first)
-        first
     }
     else -> {
         val first = points.first()
@@ -158,7 +150,6 @@ private fun DrawScope.drawTrail(
         drawPath(trailPath, colors.borderStrong, style = borderStroke)
         drawPath(trailPath, colors.surface, style = surfaceStroke)
         drawPath(trailPath, colors.action, style = actionStroke)
-        tip
     }
 }
 
@@ -176,15 +167,13 @@ private fun DrawScope.drawStop(
     if (stop.isNewDiscovery) {
         drawCircle(colors.reward, radius * 2, center, alpha = 0.4f)
     }
-    drawCircle(if (stop.isKept) colors.borderStrong else colors.undiscoveredPin, radius + borderExtra, center)
+    drawCircle(colors.borderStrong, radius + borderExtra, center)
     drawCircle(colors.surface, radius, center)
-    if (stop.isKept) {
-        drawCircle(
-            color = colors.modeColors(stop.mode.toModeTone()).fill,
-            radius = (radius - innerInset * scale).coerceAtLeast(0f),
-            center = center,
-        )
-    }
+    drawCircle(
+        color = colors.modeColors(stop.mode.toModeTone()).fill,
+        radius = (radius - innerInset * scale).coerceAtLeast(0f),
+        center = center,
+    )
 }
 
 /** About 500 m, so a stop beside a very short path still lands inside the map. */

@@ -10,6 +10,7 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
@@ -45,6 +46,7 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -210,6 +212,9 @@ class ExploreViewModel @Inject constructor(
             .onEach(::updateNearbyTransitPosition)
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocationState.Locating)
 
+    /** Never out of date, unlike [uiState], which keeps its last value while Explore is not shown. */
+    internal val ongoingJourneyState: StateFlow<OngoingJourneyState> = ongoingJourneyRepository.state
+
     private val ongoingJourney: StateFlow<OngoingJourney?> =
         ongoingJourneyRepository.state
             .map { it.journeyOrNull }
@@ -288,7 +293,14 @@ class ExploreViewModel @Inject constructor(
             }
             OngoingJourneyAction.DismissEnded -> {
                 localState.update { it.copy(selectedStopId = null) }
-                viewModelScope.launch { ongoingJourneyRepository.dismiss() }
+                val dismissedId = ongoingJourneyState.value.journeyOrNull?.id
+                viewModelScope.launch {
+                    ongoingJourneyRepository.dismiss()
+                    // Nothing may be collecting uiState while the reveal covers Explore. Without this,
+                    // coming back could first show the journey that was just dismissed. A second tap
+                    // has nothing to wait for, and waiting would keep the location updates running.
+                    if (dismissedId != null) uiState.first { it.ongoingJourney?.id != dismissedId }
+                }
             }
             OngoingJourneyAction.RequirePreciseLocation -> localState.update {
                 it.copy(preciseLocationNeededForStart = true)

@@ -53,7 +53,7 @@ _Avoid_: Remote mode, remote exploration, exploring remotely
 ### Exploration & Progression
 
 **Journey**:
-A completed and accepted public-transport outing—made of one or more **Verified Rides**, or simulated—containing visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
+A completed and accepted public-transport outing, made of one or more **Verified Rides**, with its visited **Stops** and a recorded path. It cannot be edited or deleted individually once accepted; only a full progress reset removes it.
 _Avoid_: Trip, session
 
 **Ongoing Journey**:
@@ -73,16 +73,16 @@ The last **Stop** of a **Ride**, where the player leaves the vehicle.
 _Avoid_: Destination, end stop, arrival stop
 
 **Verified Ride**:
-A **Ride** with enough evidence that the player travelled on that vehicle. Only **Verified Rides** become part of a live **Journey**.
+A **Ride** with enough evidence that the player travelled on that vehicle, or on one of the vehicles of an **Undecided Ride**. Only **Verified Rides** become part of a live **Journey**.
 _Avoid_: Confirmed trip, valid ride
 
 **Pending Ride**:
 A **Ride** already matched to a vehicle, with offline parts that still need checking before it can become a **Verified Ride**.
 _Avoid_: Offline ride, unverified ride
 
-**Simulated Journey**:
-A curated route along real **Stops** that the player can play back without travelling. Once accepted it counts as a **Journey** like any other.
-_Avoid_: Demo journey, fake trip, test ride
+**Undecided Ride**:
+A **Ride** that fits more than one **Live Vehicle**, where the choice changes which **Transit Locations** count. The player is asked which vehicle it was.
+_Avoid_: Ambiguous ride, uncertain ride
 
 **Discovery**:
 The record, derived from accepted **Journeys**, that the player has visited a **Transit Location** at least once.
@@ -100,6 +100,10 @@ _Avoid_: Mode catalog, mode list, network catalog
 A named geographic area within the **HSL Service Area**, defined by polygon boundaries, that tracks local **Discovery** progress.
 _Avoid_: District, zone, neighborhood
 
+**Visited Territory**:
+A **Territory** with at least one **Discovery**. It only counts as explored once it reaches its **Territory Milestone**.
+_Avoid_: Explored territory, entered territory
+
 **Territory Milestone**:
 The initial **Discovery** threshold in a **Territory**, marking the **Territory** as explored and unlocking its exploration **Achievement**.
 _Avoid_: Exploration goal, target count
@@ -112,12 +116,16 @@ _Avoid_: Territory completion, capture, conquer
 A tiered exploration milestone unlocked by meeting overall or **Territory**-specific criteria.
 _Avoid_: Badge, trophy
 
-**Suggested Challenge**:
-The single next-step exploration goal currently offered to guide the player toward their next **Journey**.
+**Challenge**:
+A goal from one fixed, ordered list that awards XP once, when it is completed. It can be completed before it is suggested.
 _Avoid_: Quest, mission, daily task
 
+**Suggested Challenge**:
+The first unfinished **Challenge** in the list, offered to guide the player toward their next **Journey**.
+_Avoid_: Current challenge, active challenge
+
 **Progression**:
-The derived summary of a player's **Discoveries**, XP, level, **Territory** progress, **Mode Stop Catalog** progress, **Achievements**, and **Suggested Challenge** computed from accepted **Journeys**.
+The derived summary of a player's **Discoveries**, XP, level, **Territory** progress, **Mode Stop Catalog** progress, **Achievements**, and **Challenges** computed from accepted **Journeys**.
 _Avoid_: Profile state, player stats
 
 ### Data & Storage Roles
