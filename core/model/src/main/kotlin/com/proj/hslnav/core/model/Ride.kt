@@ -36,6 +36,9 @@ data class Ride(
 
     val boardingStop: RideStop get() = stops.first()
     val exitStop: RideStop get() = stops.last()
+
+    /** The **Transit Locations** that count, in the order the player first reached them. */
+    val transitLocationIds: Set<String> get() = stops.mapTo(linkedSetOf()) { it.stop.transitLocationId }
 }
 
 enum class RideStatus {
@@ -52,8 +55,7 @@ enum class RideStatus {
 /**
  * A **Ride** the player took, with every vehicle it could have been on.
  *
- * @property options best match first. There is more than one only when the vehicles would count
- * different **Transit Locations**, so the player has to be asked.
+ * @property options best match first, also when the vehicles count the same **Transit Locations**.
  */
 data class MatchedRide(
     val status: RideStatus,
@@ -63,17 +65,24 @@ data class MatchedRide(
         require(options.isNotEmpty()) { "A matched ride must have at least one option." }
     }
 
-    val isUndecided: Boolean get() = options.size > 1
+    /**
+     * What the player can choose from: the best match of each group of vehicles that count the same
+     * **Transit Locations**, even from different platforms. Coupled Metro units always do.
+     */
+    val choices: List<Ride> get() = options.distinctBy(Ride::transitLocationIds)
+
+    /** An **Undecided Ride**. */
+    val isUndecided: Boolean get() = choices.size > 1
+
+    /** What counts without an answer: the best match, or for an **Undecided Ride** [unsureRide]. */
+    fun sharedRide(): Ride? = if (isUndecided) unsureRide() else options.first()
 
     /**
      * The answer "Not sure": only the **Transit Locations** every option shares, or null when there
      * are none. Where the platforms differ, it keeps the one of the best match.
      */
-    fun sharedRide(): Ride? {
-        if (!isUndecided) return options.single()
-        val sharedIds = options
-            .map { option -> option.stops.mapTo(hashSetOf()) { it.stop.transitLocationId } }
-            .reduce { shared, ids -> shared.apply { retainAll(ids) } }
+    fun unsureRide(): Ride? {
+        val sharedIds = options.map(Ride::transitLocationIds).reduce(Set<String>::intersect)
         return options.first().stops
             .filter { it.stop.transitLocationId in sharedIds }
             .takeIf { it.isNotEmpty() }

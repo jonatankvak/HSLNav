@@ -50,7 +50,7 @@ class MetroRideMatcherTest {
         val ride = matcher.match(rideLog(fixes, sightings, end)).singleRide()
 
         assertFalse(ride.isUndecided)
-        assertEquals("HSL:trip-M1-220", ride.options.single().vehicle?.tripId)
+        assertEquals("HSL:trip-M1-220", ride.options.first().vehicle?.tripId)
     }
 
     @Test
@@ -61,7 +61,7 @@ class MetroRideMatcherTest {
 
         val ride = matcher.match(rideLog(fixes, sightings, end)).singleRide()
 
-        assertEquals("HSL:trip-M1-100", ride.options.single().vehicle?.tripId)
+        assertEquals("HSL:trip-M1-100", ride.options.first().vehicle?.tripId)
     }
 
     @Test

@@ -100,7 +100,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
         if (!isPending || isHoldOver()) acceptRides(matches)
     }
 
-    /** Asks the player first when the answer still changes which **Stops** count. */
+    /** Asks the player first when the answer still changes which **Transit Locations** count. */
     suspend fun acceptRides() {
         match()?.let { acceptRides(it) }
     }

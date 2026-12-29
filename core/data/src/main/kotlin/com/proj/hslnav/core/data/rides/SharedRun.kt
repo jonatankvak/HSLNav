@@ -113,7 +113,7 @@ internal fun VehicleTrack.contactAt(fix: PlayerFix): Contact {
     }
 }
 
-/** Average distance to the vehicle, to pick the better of two that count the same **Stops**. */
+/** Average distance to the vehicle, to pick the better of two that count the same **Transit Locations**. */
 internal fun VehicleTrack.averageDistance(fixes: List<PlayerFix>): Double = fixes
     .mapNotNull { fix -> positionAt(fix.atEpochMillis)?.distanceMetersTo(fix.position) }
     .takeIf { it.isNotEmpty() }

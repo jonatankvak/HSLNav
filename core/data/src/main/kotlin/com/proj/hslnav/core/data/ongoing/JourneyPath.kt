@@ -86,11 +86,11 @@ private class RidePath(val stretches: List<VehiclePath>, private val onBoardUnti
 }
 
 private fun MatchedRide.onBoardUntilMillis(): Long =
-    if (status == RideStatus.ONGOING) Long.MAX_VALUE else options.maxOf { it.exitStop.visitedAtEpochMillis }
+    if (status == RideStatus.ONGOING) Long.MAX_VALUE else endedAtEpochMillis
 
 /** Empty while it is not certain which vehicle it was. */
 private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<VehiclePath> {
-    val option = ride.options.singleOrNull()
+    val option = if (ride.isUndecided) null else ride.options.first()
     val sightings = option?.vehicle?.id?.let(::sightingsOf)
     if (option == null || sightings.isNullOrEmpty()) return emptyList()
     val boardedAt = option.boardingStop.visitedAtEpochMillis

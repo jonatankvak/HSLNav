@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.model
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -35,6 +36,28 @@ class MatchedRideTest {
         val other = ride(TransitMode.TRAM, stop("C"), stop("D"))
 
         assertNull(undecided(tram, other).sharedRide())
+    }
+
+    @Test
+    fun notSureKeepsNoModeWhenOnlyAVehicleThatIsNotOfferedHasAnotherOne() {
+        val tram = ride(TransitMode.TRAM, stop("A1", "A"), stop("B1", "B"))
+        val busAlongside = ride(TransitMode.BUS, stop("A2", "A"), stop("B2", "B"))
+        val otherTram = ride(TransitMode.TRAM, stop("A1", "A"), stop("C1", "C"))
+        val matched = undecided(tram, busAlongside, otherTram)
+
+        assertEquals(listOf(tram, otherTram), matched.choices)
+        assertNull(checkNotNull(matched.sharedRide()).mode)
+    }
+
+    @Test
+    fun aTrainThatStopsAtTwoPlatformsOfAStationIsNoOtherChoice() {
+        val once = ride(TransitMode.COMMUTER_RAIL, stop("P1", "Pasila"), stop("K1", "Kapyla"))
+        val twice = ride(TransitMode.COMMUTER_RAIL, stop("P1", "Pasila"), stop("P2", "Pasila"), stop("K1", "Kapyla"))
+
+        val matched = undecided(once, twice)
+
+        assertFalse(matched.isUndecided)
+        assertEquals("the best match counts", once, matched.sharedRide())
     }
 
     private fun undecided(vararg options: Ride) = MatchedRide(RideStatus.VERIFIED, options.toList())

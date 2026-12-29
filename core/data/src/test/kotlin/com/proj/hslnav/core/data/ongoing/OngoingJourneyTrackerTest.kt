@@ -368,6 +368,34 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun trainsWithTheSameStationsAreNeverAskedAboutWhenOneIsSlightlyBehind() = runTest {
+        fun train(platform: Int, startSecond: Int, route: String) = TestVehicle(
+            stops = stopsEvery(spacing = 1_000, count = 6).map { it.copy(id = "${it.id}-$platform", station = it.id) },
+            startSecond = startSecond,
+            metersPerSecond = 15.0,
+            mode = TransitMode.COMMUTER_RAIL,
+            route = route,
+            number = platform,
+        )
+        val ahead = train(platform = 1, startSecond = 60, route = "K")
+        val behind = train(platform = 2, startSecond = 66, route = "I")
+        val world = world(ahead.passenger(boarding = 0, exit = 4), ahead, behind)
+        world.start()
+
+        val mostVehicles = (5..ahead.leaves(4) + 120 step 5).maxOf { second ->
+            world.goTo(second)
+            val journey = checkNotNull(world.journey)
+            assertEquals("asked at $second s", emptyList<VehicleQuestion>(), journey.questions)
+            journey.rides.maxOfOrNull { it.options.size } ?: 0
+        }
+        world.finish()
+
+        assertEquals("both trains were possible", 2, mostVehicles)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals("K", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
+    }
+
+    @Test
     fun notSureTellsWhyARideWithNothingSharedDoesNotCount() = runTest {
         val world = undecidedWorld(sharesStops = false)
         world.finish()

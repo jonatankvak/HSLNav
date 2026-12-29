@@ -24,14 +24,23 @@ internal data class VehicleAnswer(
         chosen = chosen,
     )
 
-    /** False when the player now has other vehicles to choose from. */
-    fun answers(ride: MatchedRide): Boolean {
-        val options = ride.options.vehicleIds()
-        return abs(ride.startedAtEpochMillis - rideStartedAtEpochMillis) <= SAME_RIDE_MILLIS &&
-            if (chosen == null) offered.containsAll(options) else chosen in options
+    /**
+     * False when the player now has something else to choose from. An answer still counts when the
+     * vehicles turn out to serve the same **Transit Locations**, because it also decides the route.
+     */
+    fun answers(ride: MatchedRide): Boolean =
+        abs(ride.startedAtEpochMillis - rideStartedAtEpochMillis) <= SAME_RIDE_MILLIS &&
+            if (chosen == null) leavesUnsure(ride) else chosen in ride.options.vehicleIds()
+
+    /** "Not sure" means nothing once only one of the offered vehicles is left. */
+    private fun leavesUnsure(ride: MatchedRide): Boolean {
+        val stillPossible = ride.options.filter { it.vehicle?.id in offered }
+        val offeredChoices = stillPossible.map(Ride::transitLocationIds)
+        return stillPossible.size > 1 && ride.choices.all { it.transitLocationIds in offeredChoices }
     }
 }
 
+/** From every option, so that a question keeps its time when another vehicle becomes the best match. */
 private val MatchedRide.startedAtEpochMillis: Long
     get() = options.minOf { it.boardingStop.visitedAtEpochMillis }
 
@@ -39,7 +48,7 @@ private fun List<Ride>.vehicleIds(): Set<LiveVehicleId> = mapNotNullTo(linkedSet
 
 /** Leaves only the chosen vehicle, or for "Not sure" what the vehicles share. */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
-    val answer = if (ride.isUndecided) answers.lastOrNull { it.answers(ride) } else null
+    val answer = answers.lastOrNull { it.answers(ride) }
     when {
         answer == null -> ride
         answer.chosen == null -> ride.whenNotSure()
@@ -49,10 +58,10 @@ internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches 
 
 /** Treats **Verified Rides** whose question was never answered as "Not sure". */
 internal fun RideMatches.withoutQuestions(): RideMatches = settle { ride ->
-    if (ride.status == RideStatus.VERIFIED) ride.whenNotSure() else ride
+    if (ride.status == RideStatus.VERIFIED && ride.isUndecided) ride.whenNotSure() else ride
 }
 
-private fun MatchedRide.whenNotSure(): MatchedRide? = sharedRide()?.let { copy(options = listOf(it)) }
+private fun MatchedRide.whenNotSure(): MatchedRide? = unsureRide()?.let { copy(options = listOf(it)) }
 
 /** A ride that [change] leaves nothing of is rejected, so that the player is told why. */
 private fun RideMatches.settle(change: (MatchedRide) -> MatchedRide?): RideMatches {
@@ -75,5 +84,17 @@ private fun MatchedRide.asNothingShared() = RejectedRide(
 
 /** What is still unclear. A ride that goes on can still become clear by itself. */
 internal fun List<MatchedRide>.questions(): List<VehicleQuestion> =
-    filter { it.isUndecided && it.status != RideStatus.PENDING }
-        .map { VehicleQuestion(it.startedAtEpochMillis, it.options) }
+    filter { ride ->
+        when (ride.status) {
+            RideStatus.ONGOING -> ride.isUndecided && ride.hasDiverged()
+            RideStatus.PENDING -> false
+            RideStatus.VERIFIED -> ride.isUndecided
+        }
+    }.map { VehicleQuestion(it.startedAtEpochMillis, it.choices) }
+
+/** False while some vehicles are only behind the others, and may still serve the same **Transit Locations**. */
+private fun MatchedRide.hasDiverged(): Boolean {
+    val visited = choices.map { it.transitLocationIds.toList() }
+    val furthest = visited.maxBy { it.size }
+    return visited.any { it != furthest.take(it.size) }
+}

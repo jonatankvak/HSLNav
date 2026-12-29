@@ -66,7 +66,7 @@ enum class PlayerLocationStatus {
     TURNED_OFF,
 }
 
-/** Asks which vehicle the player was on, because the answer changes which **Stops** count. */
+/** Asks which vehicle the player was on, because the answer changes which **Transit Locations** count. */
 data class VehicleQuestion(
     val rideStartedAtEpochMillis: Long,
     val options: List<Ride>,

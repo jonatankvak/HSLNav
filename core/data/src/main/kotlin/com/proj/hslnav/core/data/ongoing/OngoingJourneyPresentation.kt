@@ -108,19 +108,14 @@ private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy 
 }
 
 /**
- * Distinct stops passed so far in this **Ongoing Journey**. Undecided rides contribute only the
- * stops shared by all candidate vehicles so ambiguous stops never light up prematurely.
+ * Distinct stops passed so far in this **Ongoing Journey**. An **Undecided Ride** adds only
+ * the **Transit Locations** that every possible vehicle served, so that none lights up too early.
  */
 fun OngoingJourney.passedStops(): List<VehicleTripStop> {
     val seenIds = hashSetOf<String>()
     val result = mutableListOf<VehicleTripStop>()
     rides.forEach { ride ->
-        val confirmedStops = if (ride.isUndecided) {
-            ride.sharedRide()?.stops.orEmpty()
-        } else {
-            ride.options.first().stops
-        }
-        confirmedStops.forEach { rideStop ->
+        ride.sharedRide()?.stops.orEmpty().forEach { rideStop ->
             val stop = rideStop.stop
             if (seenIds.add(stop.transitLocationId)) {
                 result += stop

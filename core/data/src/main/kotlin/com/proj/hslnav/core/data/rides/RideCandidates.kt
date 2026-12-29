@@ -14,7 +14,7 @@ internal sealed interface RideCandidate {
      * @property onBoard from leaving the **Boarding Stop** to reaching the **Exit Stop**. The
      * player can only be on board one vehicle at a time, but can stand beside several.
      * @property onwardNeed what has to be true for the exit to count, or null when it is proven.
-     * @property mismatch lower is better, to choose between vehicles that count the same **Stops**.
+     * @property mismatch lower is better, to choose between vehicles that count the same **Transit Locations**.
      * @property otherwise what the parts of a joined run give when its [onwardNeed] is not met.
      */
     data class Accepted(

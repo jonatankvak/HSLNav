@@ -213,7 +213,7 @@ class RideMatcherTest {
         )
 
         assertFalse(result.singleRide().isUndecided)
-        assertEquals("4", result.singleRide().options.single().vehicle?.routeName)
+        assertEquals(listOf("4", "5"), result.singleRide().options.map { it.vehicle?.routeName })
     }
 
     @Test
@@ -231,9 +231,7 @@ class RideMatcherTest {
         assertFalse(ride.isUndecided)
         assertEquals(
             listOf("S1", "S2", "S3", "S4", "S5"),
-            ride.options.single().stops.map {
-                it.stop.transitLocationId
-            },
+            ride.options.first().transitLocationIds.toList(),
         )
     }
 

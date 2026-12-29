@@ -70,18 +70,11 @@ private fun RideCandidate.Accepted.after(previousEndMillis: Long): RideCandidate
     }
 }
 
-private fun List<RideCandidate.Accepted>.toMatchedRide(): MatchedRide {
-    val bestFirst = sortedBy { it.mismatch }
-    return MatchedRide(
-        status = when {
-            any { it.status == RideStatus.ONGOING } -> RideStatus.ONGOING
-            any { it.status == RideStatus.PENDING } -> RideStatus.PENDING
-            else -> RideStatus.VERIFIED
-        },
-        // Vehicles that count the same Transit Locations need no question, even from different
-        // platforms. Coupled Metro units always do.
-        options = bestFirst
-            .distinctBy { candidate -> candidate.ride.stops.map { it.stop.transitLocationId } }
-            .map { it.ride },
-    )
-}
+private fun List<RideCandidate.Accepted>.toMatchedRide() = MatchedRide(
+    status = when {
+        any { it.status == RideStatus.ONGOING } -> RideStatus.ONGOING
+        any { it.status == RideStatus.PENDING } -> RideStatus.PENDING
+        else -> RideStatus.VERIFIED
+    },
+    options = sortedBy { it.mismatch }.map { it.ride },
+)
