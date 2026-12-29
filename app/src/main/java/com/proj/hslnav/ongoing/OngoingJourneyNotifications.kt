@@ -8,6 +8,7 @@ import android.content.Intent
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.os.bundleOf
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -138,8 +139,9 @@ class OngoingJourneyNotifications @Inject constructor(
             )
             .setAutoCancel(true)
             .setSilent(wasAsked)
-            // After Android closed the app, the notification can still be on the screen from before.
-            .setOnlyAlertOnce(before.isEmpty() && !key.isLastTime)
+            // After Android closed the app, only the notification on the screen tells what was asked before.
+            .setOnlyAlertOnce(before.isEmpty() && key.isLastTime == isLastTimeOnScreen())
+            .addExtras(bundleOf(LAST_TIME_EXTRA to key.isLastTime))
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
         question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
@@ -155,6 +157,9 @@ class OngoingJourneyNotifications @Inject constructor(
         )
         show(QUESTION_ID, builder.build())
     }
+
+    private fun isLastTimeOnScreen(): Boolean =
+        manager.activeNotifications.any { it.id == QUESTION_ID && it.notification.extras.getBoolean(LAST_TIME_EXTRA) }
 
     private fun showEnded(journey: OngoingJourney) {
         val key = "${journey.id}:${journey.acceptedJourneyId}"
@@ -214,6 +219,7 @@ class OngoingJourneyNotifications @Inject constructor(
 private const val CHANNEL_ID = "ongoing_journey"
 private const val ALERT_CHANNEL_ID = "ongoing_journey_alerts"
 private const val MAX_VEHICLE_ACTIONS = 2
+private const val LAST_TIME_EXTRA = "com.proj.hslnav.LAST_TIME"
 private const val OPEN_APP_REQUEST = 0
 private const val FINISH_REQUEST = 1
 private const val OPEN_RESULT_REQUEST = 2

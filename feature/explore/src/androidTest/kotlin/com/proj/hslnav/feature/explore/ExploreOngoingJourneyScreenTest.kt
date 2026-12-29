@@ -235,6 +235,38 @@ class ExploreOngoingJourneyScreenTest {
     }
 
     @Test
+    fun vehicleQuestionBanner_keepsAPressOnlyWhileTheChoiceIsTheSame() {
+        val tram4 = tram("4", 1_000L, stopA, stopB)
+        val tram7 = tram("7", 1_000L, stopA, stopB)
+        val tram10 = tram("10", 1_000L, stopA)
+        val together = question(tram4, tram7, tram10)
+        val otherMatchFirst = question(tram7, tram4, tram10)
+        val split = question(tram4, tram7.copy(stops = tram7.stops.drop(1)), tram10)
+        var questions by mutableStateOf(listOf(together))
+        val answers = mutableListOf<Set<LiveVehicleId>>()
+        composeRule.setContent { Questions(questions) { _, ids -> answers += ids.toSet() } }
+        fun answersOfPress(pressed: String, next: VehicleQuestion, released: String): List<Set<LiveVehicleId>> {
+            answers.clear()
+            questions = listOf(together)
+            composeRule.onNodeWithText(pressed).performTouchInput { down(center) }
+            questions = listOf(next)
+            composeRule.onNodeWithText(released).performTouchInput { up() }
+            composeRule.waitForIdle()
+            return answers.toList()
+        }
+
+        assertEquals(emptyList<Any>(), answersOfPress("Tram 4 or 7", split, released = "Tram 4"))
+        assertEquals(
+            listOf(setOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7))),
+            answersOfPress("Tram 4 or 7", otherMatchFirst, released = "Tram 4 or 7"),
+        )
+        assertEquals(
+            listOf(setOf(LiveVehicleId(1, 10))),
+            answersOfPress("Tram 10", split, released = "Tram 10"),
+        )
+    }
+
+    @Test
     fun endedWithNoRides_explainsReasonAndDismisses() {
         var dismissed = false
         composeRule.setContent {

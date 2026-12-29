@@ -321,13 +321,17 @@ private fun VehicleQuestionBanner(
                 color = colors.inkSecondary,
             )
             question.optionsToShow().forEach { option ->
-                HslNavPrimaryButton(
-                    text = question.optionLabel(option),
-                    onClick = { onAnswer(question.vehicleIdsOf(option)) },
-                    modifier = Modifier.fillMaxWidth(),
-                    // The end of a long label is what tells the choices apart. The banner scrolls.
-                    maxLines = Int.MAX_VALUE,
-                )
+                val vehicleIds = question.vehicleIdsOf(option)
+                // Without the key, a press that began on one choice would answer with the one that takes its place.
+                key(vehicleIds.toSet()) {
+                    HslNavPrimaryButton(
+                        text = question.optionLabel(option),
+                        onClick = { onAnswer(vehicleIds) },
+                        modifier = Modifier.fillMaxWidth(),
+                        // The end of a long label is what tells the choices apart. The banner scrolls.
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
             }
             HslNavSecondaryButton(
                 text = "Not sure",

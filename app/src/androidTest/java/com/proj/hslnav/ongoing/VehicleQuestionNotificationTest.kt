@@ -168,14 +168,26 @@ class VehicleQuestionNotificationTest {
     }
 
     @Test
-    fun theLastTimeMakesASoundAlsoAfterAndroidClosedTheApp() {
+    fun afterAndroidClosedTheApp_onlyTheLastTimeMakesASoundAgain() {
+        fun showAfterRestart(rides: List<Ride>, phase: OngoingJourneyPhase) =
+            showQuestions(listOf(rides), phase, OngoingJourneyNotifications(context))
         val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
+        val changed = listOf(tram("4", "A", "B"), tram("7", "A", "C"))
         showQuestions(listOf(rides))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
 
-        val afterRestart = OngoingJourneyNotifications(context)
-        showQuestions(listOf(rides), OngoingJourneyPhase.ASKING, afterRestart)
-        await(true, ::makesSoundAgain)
+        showAfterRestart(changed, OngoingJourneyPhase.VERIFYING)
+        awaitButtons("Tram 4", "Tram 7", "Not sure")
+        assertFalse(makesSoundAgain())
+
+        showAfterRestart(rides, OngoingJourneyPhase.ASKING)
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+        assertTrue(makesSoundAgain())
+
+        // The next question, after an answer from the notification.
+        showAfterRestart(changed, OngoingJourneyPhase.ASKING)
+        awaitButtons("Tram 4", "Tram 7", "Not sure")
+        assertFalse(makesSoundAgain())
     }
 
     @Test
