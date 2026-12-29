@@ -238,6 +238,33 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
+    fun dismissingTwice_doesNotKeepLocationUpdatesRunning() = runTest(testDispatcher) {
+        val ended = OngoingJourney(
+            id = "ended",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+        )
+        val locationRepository = FakeLocationRepository()
+        val viewModel = createViewModel(
+            locationRepository,
+            FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+        )
+        val explore = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertTrue(locationRepository.isObserved)
+
+        repeat(2) {
+            viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+            advanceUntilIdle()
+        }
+        explore.cancel()
+        advanceUntilIdle()
+
+        assertFalse(locationRepository.isObserved)
+    }
+
+    @Test
     fun markingAProblem_isOfferedAndLoggedOnlyWhileReportsAreOn() = runTest(testDispatcher) {
         val consent = FakeDiagnosticsConsentRepository()
         val diagnostics = FakeDiagnostics()

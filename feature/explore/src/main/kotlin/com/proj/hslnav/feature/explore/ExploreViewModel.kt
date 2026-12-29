@@ -296,9 +296,10 @@ class ExploreViewModel @Inject constructor(
                 val dismissedId = ongoingJourneyState.value.journeyOrNull?.id
                 viewModelScope.launch {
                     ongoingJourneyRepository.dismiss()
-                    // The reveal now covers Explore, so nothing else updates uiState. Without this,
-                    // coming back would first show the journey that was just dismissed.
-                    uiState.first { it.ongoingJourney?.id != dismissedId }
+                    // Nothing may be collecting uiState while the reveal covers Explore. Without this,
+                    // coming back could first show the journey that was just dismissed. A second tap
+                    // has nothing to wait for, and waiting would keep the location updates running.
+                    if (dismissedId != null) uiState.first { it.ongoingJourney?.id != dismissedId }
                 }
             }
             OngoingJourneyAction.RequirePreciseLocation -> localState.update {

@@ -19,6 +19,10 @@ class FakeLocationRepository(
     val refreshCallCount: Int
         get() = refreshCalls.value
 
+    /** The real location updates only stop when nobody observes them. */
+    val isObserved: Boolean
+        get() = stateFlow.subscriptionCount.value > 0
+
     fun setState(state: LocationState) {
         stateFlow.value = state
     }
