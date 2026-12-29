@@ -29,35 +29,43 @@ internal data class VehicleAnswer(
         chosen = chosen,
     )
 
-    /**
-     * The ride it was about, or null when the player now has something else to choose from. The next
-     * ride can start soon and have the same vehicles, so only the closest one counts.
-     */
-    fun rideIn(rides: List<MatchedRide>): MatchedRide? = rides.minByOrNull(::millisFrom)
-        ?.takeIf { millisFrom(it) <= SAME_RIDE_MILLIS && stillAnswers(it) }
+    /** The vehicles of the other choices. "Not sure" turns down none. */
+    val turnedDown: List<LiveVehicleId>
+        get() = if (chosen == null) emptyList() else offered.filterNot { chosen in it }.flatten()
 
-    private fun millisFrom(ride: MatchedRide): Long = abs(ride.startedAtEpochMillis - rideStartedAtEpochMillis)
+    /** The next ride can start soon and have the same vehicles, so only the closest one counts. */
+    fun isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean =
+        rides.minByOrNull(::millisFrom) == ride && millisFrom(ride) <= SAME_RIDE_MILLIS
+
+    /** From the closest vehicle, because the one that started the ride may be turned down already. */
+    private fun millisFrom(ride: MatchedRide): Long =
+        ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+
+    fun hasChosenOneOf(ride: MatchedRide): Boolean = chosen != null && ride.options.any { it.vehicle?.id == chosen }
 
     /**
-     * An answer still counts when the vehicles turn out to serve the same **Transit Locations**,
-     * because it also decides the route.
+     * False when the player now has something else to choose from. An answer still counts when the
+     * vehicles turn out to serve the same **Transit Locations**, because it also decides the route.
      */
-    private fun stillAnswers(ride: MatchedRide): Boolean =
+    fun stillAnswers(ride: MatchedRide): Boolean =
         if (chosen == null) leavesUnsure(ride) else chosenIn(ride) != null
 
-    /** Null for "Not sure", and when the choice does not tell which vehicle it was any more. */
-    fun chosenIn(ride: MatchedRide): Ride? = chosen?.let { id ->
-        ride.firstOptionOf(listOf(id)) ?: standInFor(id, ride)
+    /**
+     * Leaves only the chosen vehicle, or for "Not sure" what the vehicles share. When the chosen one
+     * is no longer possible and the others went different ways, only the player can tell which it was.
+     */
+    fun applyTo(ride: MatchedRide): MatchedRide? {
+        val choice = chosenIn(ride)
+        return when {
+            choice == null -> ride.whenNotSure()
+            choice.vehicle?.id != chosen && ride.needsAnswer() -> ride
+            else -> ride.copy(options = listOf(choice))
+        }
     }
 
-    /**
-     * Another vehicle of the same choice. When the vehicles the player did not turn down went
-     * different ways, only the player can tell which of them it was.
-     */
-    private fun standInFor(id: LiveVehicleId, ride: MatchedRide): Ride? {
-        val (alike, turnedDown) = offered.partition { id in it }
-        val left = ride.options.filterNot { it.vehicle?.id in turnedDown.flatten() }
-        return ride.firstOptionOf(alike.flatten())?.takeUnless { ride.copy(options = left).needsAnswer() }
+    /** The chosen vehicle, or else another one of the same choice. Null for "Not sure". */
+    private fun chosenIn(ride: MatchedRide): Ride? = chosen?.let { id ->
+        ride.firstOptionOf(listOf(id) + offered.filter { id in it }.flatten())
     }
 
     /** "Not sure" means nothing once only one of the choices is left. */
@@ -78,16 +86,26 @@ private fun MatchedRide.firstOptionOf(vehicleIds: List<LiveVehicleId>): Ride? =
 internal val MatchedRide.startedAtEpochMillis: Long
     get() = options.minOf { it.boardingStop.visitedAtEpochMillis }
 
-/** Leaves only the chosen vehicle, or for "Not sure" what the vehicles share. */
+/**
+ * Decides among the vehicles that no answer has turned down. A chosen vehicle can be impossible for
+ * a while. When it is back, it counts more than a "Not sure" about the others.
+ */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->
-    val answer = answers.lastOrNull { it.rideIn(rides) == ride }
-    val chosen = answer?.chosenIn(ride)
-    when {
-        answer == null -> ride
-        chosen == null -> ride.whenNotSure()
-        else -> ride.copy(options = listOf(chosen))
+    val aboutRide = answers.filter { it.isAbout(ride, rides) }
+    val left = ride.without(aboutRide.turnedDown())
+    val answer = left?.let {
+        aboutRide.lastOrNull { it.hasChosenOneOf(left) } ?: aboutRide.lastOrNull { it.stillAnswers(left) }
     }
+    if (answer == null) ride else answer.applyTo(left)
 }
+
+/** The player can change their mind when they are asked again, so the last answer about a vehicle counts. */
+private fun List<VehicleAnswer>.turnedDown(): Set<LiveVehicleId> =
+    fold(emptySet()) { vehicles, answer -> vehicles - answer.offered.flatten().toSet() + answer.turnedDown }
+
+/** Null when nothing is left. */
+private fun MatchedRide.without(vehicleIds: Set<LiveVehicleId>): MatchedRide? =
+    options.filterNot { it.vehicle?.id in vehicleIds }.takeIf { it.isNotEmpty() }?.let { copy(options = it) }
 
 /** Treats **Verified Rides** whose question was never answered as "Not sure". */
 internal fun RideMatches.withoutQuestions(): RideMatches = settle { ride ->

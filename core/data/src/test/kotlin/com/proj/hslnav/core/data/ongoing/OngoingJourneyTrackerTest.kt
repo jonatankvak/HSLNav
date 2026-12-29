@@ -448,6 +448,36 @@ class OngoingJourneyTrackerTest {
     }
 
     @Test
+    fun notSureAfterBeingAskedAgainKeepsStopsThatOnlyTheTurnedDownVehicleDidNotServe() = runTest {
+        val stops = stopsEvery(spacing = 400, count = 7)
+        fun tram(number: Int, sharedStops: Int) = TestVehicle(
+            stops = stops.mapIndexed { index, stop -> if (index < sharedStops) stop else stop.copy("$number-$index") },
+            startSecond = 61,
+            route = "$number",
+            number = number,
+        )
+        val turnsOff = TestVehicle(stops.take(3) + TestStop("away", Spot(east = 800.0, north = 400.0)), route = "1")
+        val real = tram(number = 2, sharedStops = 7)
+        val player = TestVehicle(stops).passenger(boarding = 0, exit = 5)
+        val world = world(player, turnsOff, real, tram(number = 3, sharedStops = 5), tram(number = 4, sharedStops = 1))
+        world.start()
+
+        val asked = mutableListOf<List<String?>>()
+        (5..real.leaves(5) + 120 step 5).forEach { second ->
+            world.goTo(second)
+            checkNotNull(world.journey).questions.forEach { question ->
+                asked += question.options.map { it.vehicle?.routeName }
+                world.repository.answer(question, turnsOff.id.takeIf { asked.size == 1 })
+            }
+        }
+        world.finish()
+
+        assertEquals(listOf(listOf("1", "4"), listOf("2", "3")), asked)
+        val saved = world.journeys.savedJourneys.single()
+        assertEquals(listOf("S0", "S1", "S2", "S3", "S4"), saved.visitedStops.map { it.stopId })
+    }
+
+    @Test
     fun trainsWithTheSameStationsAreNeverAskedAboutWhenOneIsSlightlyBehind() = runTest {
         fun train(platform: Int, startSecond: Int, route: String) = TestVehicle(
             stops = stopsEvery(spacing = 1_000, count = 6).map { it.copy(id = "${it.id}-$platform", station = it.id) },
