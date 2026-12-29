@@ -37,6 +37,10 @@ Identify what is being reviewed based on the user's request:
 Always read full surrounding context of changed files (and key callers/tests) —
 never judge a diff hunk in isolation.
 
+When reviewing a `jon-<id>-*` branch, a PR, or work tied to a Linear issue or
+spec, also pull the originating issue (`read_issue` / Linear MCP) or spec so
+Pass 6 can verify spec and scope fidelity against its acceptance criteria.
+
 ## Step 2: Skip what automated checks already enforce
 
 Do **not** waste review space on issues already caught deterministically by
@@ -104,7 +108,7 @@ android skills add jetpack-compose-performance && android skills add anr-audit-a
 
 ## Step 4: Execute isolated review passes
 
-Run these five passes distinctly — do not collapse them into a single skim:
+Run these six passes distinctly — do not collapse them into a single skim:
 
 1. **Architecture, Domain & Platform Hygiene** — Android UDF/Clean Architecture
    alignment, module responsibilities, `ADR-0003` durability/cache tiers,
@@ -118,17 +122,28 @@ Run these five passes distinctly — do not collapse them into a single skim:
    reads, `collectAsStateWithLifecycle`, MapLibre GeoJSON/layer rebuilds,
    main-thread I/O, ANR and memory-leak risks.
 4. **Readability, Consistency & Reusability** — Clarity, SRP, oversized
-   composables, naming consistency, duplicated domain/mapping logic, and proper
-   reuse across `:core:designsystem`, `:core:model`, and `:feature:*`.
+   composables, naming consistency, duplicated domain/mapping logic, proper
+   reuse across `:core:designsystem`, `:core:model`, and `:feature:*`, and the
+   Fowler code-smell judgement baseline in `readability-reusability-tests.md`.
 5. **Test Coverage of Important Flows** — Whether unit/UI/instrumented tests
    actually cover happy paths, failure/fallback ladders, concurrency/edge cases,
    and state transitions without brittle mocks or weakened assertions.
+6. **Spec & Scope Fidelity** *(when a linked `JON-*` issue or spec exists)* —
+   Verify the diff independently against the originating ticket/spec:
+   - Missing or partially implemented requirements / done-when criteria.
+   - Scope creep: behavior not requested by the ticket or touching deferred
+     features (`AGENTS.md`).
+   - Requirements implemented differently than specified.
+   Quote the exact issue/spec line for every finding. Skip cleanly with *"No
+   linked issue/spec"* when reviewing ad-hoc changes with no spec.
 
 ### Optional parallel fan-out for large reviews
 
 When a diff exceeds ~400 changed lines or spans 3+ modules, you may fan out
-read-only subagents (one per pass or per module group) using the loaded
-checklists, then synthesize and deduplicate their findings in Step 5.
+read-only subagents (one per pass or per module group — keeping **Spec & Scope
+Fidelity** isolated from standards/bug passes so neither axis masks the other)
+using the loaded checklists, then synthesize and deduplicate their findings in
+Step 5.
 
 ## Step 5: Self-refutation & confidence gate (mandatory)
 
@@ -181,6 +196,11 @@ fixes. Never pad with generic praise or empty categories.
 ### Suggestions / Nits (Optional)
 <!-- Minor readability improvements or polish; omit section if none -->
 - **[Category] `path/to/File.kt:15`** — <Concise note>
+
+### Spec & Scope Fidelity
+<!-- Omit if no linked JON-* issue or spec applies -->
+- **Source**: `JON-<id>` / `<spec path>`
+- **Status**: <All acceptance criteria satisfied | Missing requirements / scope creep / mismatches with quoted spec lines>
 
 ### Test Coverage Assessment
 - **Covered**: <Key flows verified by existing/new tests>

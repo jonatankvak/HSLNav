@@ -88,6 +88,16 @@ Active implementation work is tracked in Notion rather than an in-repository che
 
 Check the tracker before starting a new feature and keep task status aligned with completed work.
 
+## Agent skills
+
+### Issue tracker
+
+Linear team `JON` (PRs live on GitHub). See `docs/agents/issue-tracker.md`.
+
+### Domain docs
+
+Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agents/domain.md`.
+
 ## Architecture
 
 HSLNav uses feature and core modules so the first playable can grow without coupling transport, persistence, and UI concerns. Keep module APIs narrow and introduce another module only when it has clear ownership and a useful build boundary.

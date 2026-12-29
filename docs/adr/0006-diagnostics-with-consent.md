@@ -29,7 +29,7 @@ After a real trip, it has to be possible to see how the app behaved without conn
 
 - **Sentry or Firebase Crashlytics**: Both report crashes well. PostHog's free plan also covers logs, which journeys need, and has room for usage statistics later. Its data can be searched by an AI agent, which is how problems are investigated here.
 - **Asking for forgiveness: on by default with a switch**: Not valid consent, because silence and pre-ticked choices do not count.
-- **Only the field recorder on the phone (ADR 0005)**: It had every detail, but needed a cable, and it stored exact locations on every phone without asking. It was removed when these diagnostics were added.
+- **Only the field recorder on the phone (formerly ADR 0005)**: It had every detail, but needed a cable, and it stored exact locations on every phone without asking. It was removed when these diagnostics were added.
 - **Our own server**: Full control, but it has to be run, secured, and paid for.
 
 ## Consequences
