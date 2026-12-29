@@ -39,7 +39,11 @@ private fun RideCandidate.Accepted.outlasts(other: RideCandidate.Accepted): Bool
 private fun RideCandidate.Accepted.isAlternativeTo(other: RideCandidate.Accepted): Boolean =
     !(hasStopsBefore(other) || hasStopsAfter(other)) && !(other.hasStopsBefore(this) || other.hasStopsAfter(this))
 
-/** Two stretches with one vehicle are never a choice, even when another vehicle was close all the time. */
+/**
+ * One vehicle is never a choice with itself. It can have two candidates for the same time: a **Ride**
+ * seen next to a Metro train that lost the player underground is also found from station to station.
+ * Two stretches with a vehicle can both overlap another one that was close all the time.
+ */
 private fun RideCandidate.Accepted.hasSameVehicleAs(other: RideCandidate.Accepted): Boolean =
     ride.vehicle?.id == other.ride.vehicle?.id
 

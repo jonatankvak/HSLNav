@@ -39,6 +39,9 @@ import org.junit.runner.RunWith
 
 private const val NOTIFICATION_TIMEOUT_MILLIS = 5_000L
 
+/** Android drops updates of a notification when an app sends more than five in a second. */
+private const val PAUSE_MILLIS = 250L
+
 @RunWith(AndroidJUnit4::class)
 class VehicleQuestionNotificationTest {
     @get:Rule
@@ -114,6 +117,65 @@ class VehicleQuestionNotificationTest {
     }
 
     @Test
+    fun aQuestionAboutOtherVehiclesMakesASound() {
+        show(tram("4", "A", "B"), tram("10", "A", "C"))
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+
+        show(tram("1", "C", "D"), tram("3", "C", "E"))
+        awaitButtons("Tram 1", "Tram 3", "Not sure")
+        assertTrue(makesSoundAgain())
+    }
+
+    @Test
+    fun theNextRideIsAskedAboutWhileTheQuestionBeforeIsOpen() {
+        val first = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
+        // The way back, with the same trams.
+        val next = listOf(
+            tram("4", "B", "A", startMillis = 600_000L),
+            tram("10", "B", "C", startMillis = 600_000L),
+        )
+        showQuestions(listOf(first))
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+        val answersOfFirst = answers()
+        NotificationManagerCompat.from(context).cancel(OngoingJourneyNotifications.QUESTION_ID)
+        awaitButtons()
+
+        showQuestions(listOf(first, next))
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+        assertTrue(makesSoundAgain())
+        assertNotEquals(answersOfFirst, answers())
+
+        showQuestions(listOf(first))
+        await(answersOfFirst, ::answers)
+        assertTrue("already asked", isSilent())
+    }
+
+    @Test
+    fun theLastTimeBeforeTheRevealMakesASoundOnce() {
+        val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
+        showQuestions(listOf(rides))
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+        NotificationManagerCompat.from(context).cancel(OngoingJourneyNotifications.QUESTION_ID)
+        awaitButtons()
+
+        showQuestions(listOf(rides), OngoingJourneyPhase.VERIFYING)
+        showQuestions(listOf(rides), OngoingJourneyPhase.ASKING)
+        awaitButtons("Tram 4", "Tram 10", "Not sure")
+        assertTrue(makesSoundAgain())
+
+        showQuestions(listOf(listOf(tram("4", "A", "B"), tram("7", "A", "C"))), OngoingJourneyPhase.ASKING)
+        awaitButtons("Tram 4", "Tram 7", "Not sure")
+        assertTrue(isSilent())
+    }
+
+    @Test
+    fun buttonsStartWithTheStopWhenTheRouteIsTheSame() {
+        show(tram("4", "A", "B"), tram("4", "A", "C", number = 41))
+
+        awaitButtons("To B · tram 4", "To C · tram 4", "Not sure")
+    }
+
+    @Test
     fun theTextSaysWhenThereAreMoreChoicesThanButtons() {
         show(tram("4", "A", "B"), tram("7", "A", "C"))
         awaitButtons("Tram 4", "Tram 7", "Not sure")
@@ -124,18 +186,22 @@ class VehicleQuestionNotificationTest {
         assertEquals(listOf("Tram 4", "Tram 7", "Not sure"), buttons())
     }
 
-    private fun show(vararg rides: Ride) = notifications.syncAlerts(
-        OngoingJourney(
-            id = "question-test",
-            startedAtEpochMillis = 0L,
-            finishedAtEpochMillis = null,
-            phase = OngoingJourneyPhase.TRACKING,
-            questions = listOfNotNull(
-                rides.toList().takeIf { it.isNotEmpty() }?.let { VehicleQuestion(MatchedRide(RideStatus.ONGOING, it)) },
+    private fun show(vararg rides: Ride) = showQuestions(listOfNotNull(rides.toList().takeIf { it.isNotEmpty() }))
+
+    /** @param rides one list for each ride with a question. */
+    private fun showQuestions(rides: List<List<Ride>>, phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING) {
+        Thread.sleep(PAUSE_MILLIS)
+        notifications.syncAlerts(
+            OngoingJourney(
+                id = "question-test",
+                startedAtEpochMillis = 0L,
+                finishedAtEpochMillis = null,
+                phase = phase,
+                questions = rides.map { VehicleQuestion(MatchedRide(RideStatus.ONGOING, it)) },
             ),
-        ),
-        isInForeground = false,
-    )
+            isInForeground = false,
+        )
+    }
 
     /** No buttons mean that there is no notification. */
     private fun awaitButtons(vararg expected: String) = await(expected.toList(), ::buttons)
@@ -163,9 +229,20 @@ class VehicleQuestionNotificationTest {
     /** Only the summary of a group makes a sound then, and there is none. */
     private fun isSilent(): Boolean = shown()?.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
-    private fun tram(route: String, vararg stops: String, startMillis: Long = 0L) = Ride(
+    /** Also while the question before is still on the screen. */
+    private fun makesSoundAgain(): Boolean {
+        val notification = shown() ?: return false
+        return !isSilent() && notification.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
+    }
+
+    private fun tram(
+        route: String,
+        vararg stops: String,
+        startMillis: Long = 0L,
+        number: Int = route.toInt(),
+    ) = Ride(
         vehicle = RideVehicle(
-            id = LiveVehicleId(operatorId = 40, vehicleNumber = route.toInt()),
+            id = LiveVehicleId(operatorId = 40, vehicleNumber = number),
             mode = TransitMode.TRAM,
             routeId = "HSL:$route",
             routeName = route,

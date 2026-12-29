@@ -34,7 +34,8 @@ class OngoingJourneyActions @Inject constructor(
 
     private fun question(rideStartedAtEpochMillis: Long): VehicleQuestion? =
         repository.state.value.journeyOrNull?.questions
-            ?.firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+            // The last one, like the notification, in case two rides start at the same time.
+            ?.lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
 
     private fun showResult() {
         val journey = repository.state.value.journeyOrNull

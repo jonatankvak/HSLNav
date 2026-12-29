@@ -182,9 +182,16 @@ class OngoingJourneyBackgroundWorkTest {
         val question = VehicleQuestion(
             MatchedRide(RideStatus.ONGOING, listOf(rideFrom("A", atMillis = 1_000L), rideFrom("B", atMillis = 2_000L))),
         )
+        // The notification asks about the last one.
+        val rideBefore = VehicleQuestion(
+            MatchedRide(
+                RideStatus.VERIFIED,
+                listOf(rideFrom("C", atMillis = 1_000L), rideFrom("D", atMillis = 1_000L)),
+            ),
+        )
         val fakeRepository = FakeOngoingJourneyRepository(
             OngoingJourneyState.Active(
-                verifying.copy(phase = OngoingJourneyPhase.TRACKING, questions = listOf(question)),
+                verifying.copy(phase = OngoingJourneyPhase.TRACKING, questions = listOf(rideBefore, question)),
             ),
         )
         val answerActions =

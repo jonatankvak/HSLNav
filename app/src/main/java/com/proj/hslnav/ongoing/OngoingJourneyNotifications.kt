@@ -13,13 +13,15 @@ import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
-import com.proj.hslnav.core.data.ongoing.optionLabel
+import com.proj.hslnav.core.data.ongoing.optionsToShow
 import com.proj.hslnav.core.data.ongoing.promptTitle
+import com.proj.hslnav.core.data.ongoing.shortOptionLabel
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.model.LiveVehicleId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /** The notifications of the **Ongoing Journey**. They never contain coordinates. */
 @Singleton
@@ -28,7 +30,9 @@ class OngoingJourneyNotifications @Inject constructor(
 ) {
     private val manager = NotificationManagerCompat.from(context)
     private var shownOngoing: OngoingSnapshot? = null
-    private var shownQuestionKey: QuestionKey? = null
+
+    /** The last one is shown. */
+    private var openQuestions: List<QuestionKey> = emptyList()
     private var shownRevealKey: String? = null
 
     init {
@@ -75,11 +79,11 @@ class OngoingJourneyNotifications @Inject constructor(
             clearAlerts()
             return
         }
-        val activeQuestion = journey.questions.firstOrNull()?.takeIf { journey.phase != OngoingJourneyPhase.ENDED }
+        val activeQuestion = journey.activeQuestion
         if (activeQuestion != null) {
-            showQuestion(activeQuestion)
+            showQuestion(activeQuestion, journey)
         } else {
-            shownQuestionKey = null
+            openQuestions = emptyList()
             manager.cancel(QUESTION_ID)
         }
         if (journey.phase == OngoingJourneyPhase.ENDED) {
@@ -92,7 +96,7 @@ class OngoingJourneyNotifications @Inject constructor(
 
     @Synchronized
     fun clearAlerts() {
-        shownQuestionKey = null
+        openQuestions = emptyList()
         manager.cancel(QUESTION_ID)
         shownRevealKey = null
         manager.cancel(REVEAL_ID)
@@ -114,13 +118,15 @@ class OngoingJourneyNotifications @Inject constructor(
     @Synchronized
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
-    private fun showQuestion(question: VehicleQuestion) {
-        // Without the order, so that the buttons do not swap while the player reaches for one.
-        val choices = question.options.map { question.vehicleIdsOf(it).toSet() }.toSet()
-        val key = QuestionKey(question.rideStartedAtEpochMillis, choices)
-        val shownKey = shownQuestionKey
-        if (shownKey == key) return
-        shownQuestionKey = key
+    /** Makes a sound for every ride with a question, and once more before the reveal. */
+    private fun showQuestion(question: VehicleQuestion, journey: OngoingJourney) {
+        val before = openQuestions
+        openQuestions =
+            journey.questions.map { QuestionKey(it, isLastTime = journey.phase == OngoingJourneyPhase.ASKING) }
+        val key = openQuestions.last()
+        if (before.lastOrNull() == key) return
+        val isLastTime = key.isLastTime && before.none(QuestionKey::isLastTime)
+        val wasAsked = !isLastTime && before.any { it.findSameRide(openQuestions) == key }
         val hasRoomForAll = question.options.size <= MAX_VEHICLE_ACTIONS
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
@@ -132,14 +138,14 @@ class OngoingJourneyNotifications @Inject constructor(
                 },
             )
             .setAutoCancel(true)
-            // Also when the player has swiped the question away, which setOnlyAlertOnce does not cover.
-            .setSilent(shownKey?.sharesVehicleWith(key) == true)
-            .setOnlyAlertOnce(true)
+            .setSilent(wasAsked)
+            // It can still be on the screen from before Android closed the app.
+            .setOnlyAlertOnce(before.isEmpty())
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
-        question.options.take(MAX_VEHICLE_ACTIONS).forEach { option ->
+        question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
                 0,
-                question.optionLabel(option),
+                question.shortOptionLabel(option),
                 context.answerQuestionIntent(question.rideStartedAtEpochMillis, question.vehicleIdsOf(option)),
             )
         }
@@ -167,13 +173,28 @@ class OngoingJourneyNotifications @Inject constructor(
     @SuppressLint("MissingPermission")
     private fun show(id: Int, notification: Notification) = manager.notify(id, notification)
 
+    /**
+     * @property choices without their order, so that the buttons do not swap while the player reaches for one.
+     * @property isLastTime true when the journey waits for the answer.
+     */
     private data class QuestionKey(
         val rideStartedAtEpochMillis: Long,
         val choices: Set<Set<LiveVehicleId>>,
+        val isLastTime: Boolean,
     ) {
-        /** Tells whether it is the same ride. Its start can move when a vehicle is no longer possible. */
-        fun sharesVehicleWith(other: QuestionKey): Boolean =
-            choices.flatten().any(other.choices.flatten()::contains)
+        constructor(question: VehicleQuestion, isLastTime: Boolean) : this(
+            rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
+            choices = question.options.map { question.vehicleIdsOf(it).toSet() }.toSet(),
+            isLastTime = isLastTime,
+        )
+
+        /**
+         * Null when the ride no longer has a question. Its start can move when a vehicle is no longer
+         * possible, and the next ride can have the same vehicles.
+         */
+        fun findSameRide(open: List<QuestionKey>): QuestionKey? = open
+            .filter { it.choices.flatten().any(choices.flatten()::contains) }
+            .minByOrNull { abs(it.rideStartedAtEpochMillis - rideStartedAtEpochMillis) }
     }
 
     private data class OngoingSnapshot(

@@ -38,7 +38,7 @@ fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
         }
     }
     OngoingJourneyPhase.ASKING -> OngoingJourneyStatusCopy(
-        title = questions.firstOrNull()?.promptTitle() ?: "Confirm your ride",
+        title = activeQuestion?.promptTitle() ?: "Confirm your ride",
         subtitle = "Answer once so the right stops count before your reveal.",
     )
     OngoingJourneyPhase.ENDED -> if (acceptedJourneyId != null) {

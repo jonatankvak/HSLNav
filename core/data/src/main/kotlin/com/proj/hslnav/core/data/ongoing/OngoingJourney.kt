@@ -37,6 +37,7 @@ enum class OngoingJourneyPhase {
  *
  * @property finishedAtEpochMillis null while [phase] is [OngoingJourneyPhase.TRACKING].
  * @property rides in travel order. Answered questions leave only the chosen vehicle.
+ * @property questions in travel order, see [activeQuestion].
  * @property currentVehicle the vehicle the player is on, as it was last seen. Null after "Not sure".
  * @property isOffline true while **Live Vehicles** cannot be seen.
  * @property acceptedJourneyId set when it ended as a **Journey**. Null in
@@ -55,7 +56,10 @@ data class OngoingJourney(
     val isOffline: Boolean = false,
     val location: PlayerLocationStatus = PlayerLocationStatus.LOCATING,
     val acceptedJourneyId: String? = null,
-)
+) {
+    /** The one to ask now. The latest ride comes first, because that is the one the player has in mind. */
+    val activeQuestion: VehicleQuestion? get() = questions.lastOrNull().takeIf { phase != OngoingJourneyPhase.ENDED }
+}
 
 enum class PlayerLocationStatus {
     LOCATING,
@@ -71,7 +75,7 @@ enum class PlayerLocationStatus {
 data class VehicleQuestion(val ride: MatchedRide) {
     val rideStartedAtEpochMillis: Long = ride.startedAtEpochMillis
 
-    /** One for each choice: the best match of the vehicles behind it. */
+    /** One for each choice: the best match of the vehicles behind it. [optionsToShow] has the order for the screen. */
     val options: List<Ride> = ride.choices
 
     /** Every ride behind the choice [option]. They count the same **Transit Locations**. */

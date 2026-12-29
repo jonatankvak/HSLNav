@@ -38,6 +38,7 @@ import com.proj.hslnav.core.data.ongoing.currentMode
 import com.proj.hslnav.core.data.ongoing.explanationText
 import com.proj.hslnav.core.data.ongoing.formatOngoingElapsed
 import com.proj.hslnav.core.data.ongoing.optionLabel
+import com.proj.hslnav.core.data.ongoing.optionsToShow
 import com.proj.hslnav.core.data.ongoing.promptTitle
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
@@ -88,7 +89,7 @@ internal fun ExploreOngoingJourneyOverlay(
             )
         }
 
-        val activeQuestion = journey.questions.firstOrNull()
+        val activeQuestion = journey.activeQuestion
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -96,7 +97,7 @@ internal fun ExploreOngoingJourneyOverlay(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
         ) {
-            if (activeQuestion != null && journey.phase != OngoingJourneyPhase.ENDED) {
+            if (activeQuestion != null) {
                 VehicleQuestionBanner(
                     question = activeQuestion,
                     isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
@@ -315,7 +316,7 @@ private fun VehicleQuestionBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary,
             )
-            question.options.forEach { option ->
+            question.optionsToShow().forEach { option ->
                 HslNavPrimaryButton(
                     text = question.optionLabel(option),
                     onClick = { onAnswer(question.vehicleIdsOf(option)) },

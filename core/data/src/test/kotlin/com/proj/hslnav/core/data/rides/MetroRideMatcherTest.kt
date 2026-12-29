@@ -158,6 +158,19 @@ class MetroRideMatcherTest {
     }
 
     @Test
+    fun aRideThatLosesTheSignalAtAStationKeepsTheStationWhereItStarted() = (0..20 step 5).forEach { wait ->
+        val lost = train.arrivesAt(1) + wait
+        val found = train.leaves(2) + 20
+        val fixes = fixes(0..end, at = train.passenger(0, 2))
+            .filter { it.atEpochMillis !in lost.toMillis()..found.toMillis() }
+
+        val ride = matcher.match(rideLog(fixes, train.sightings(0..end), end)).singleRide()
+
+        assertEquals("lost after $wait", listOf("M0", "M1", "M2"), ride.stopIds())
+        assertEquals("lost after $wait", 1, ride.options.size)
+    }
+
+    @Test
     fun trainsAtTheEntryStationAreFollowedWhileThePlayerIsUnderground() {
         val now = train.leaves(2)
 
