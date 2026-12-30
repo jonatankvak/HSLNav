@@ -1,10 +1,11 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.OfflinePeriod
-import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.OfflinePeriod
+import com.proj.hslnav.core.model.PlayerFix
+import com.proj.hslnav.core.model.VehicleAnswer
 
 /** Ride matching compares positions over at least ten seconds, so this loses nothing. */
 internal const val SIGHTING_INTERVAL_MILLIS = 3_000L

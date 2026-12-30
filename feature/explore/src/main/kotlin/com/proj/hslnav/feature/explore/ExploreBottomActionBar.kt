@@ -46,7 +46,7 @@ import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
-import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
@@ -54,9 +54,9 @@ import kotlinx.coroutines.delay
 
 @Composable
 internal fun ExploreBottomActionBar(
-    progress: ExploreProgressUiModel,
-    selectedItem: NearbyTransitItem?,
-    isSelectedItemDiscovered: Boolean,
+    suggestedChallenge: SuggestedChallenge?,
+    hasCompletedAllChallenges: Boolean,
+    selectedStop: ExploreStop?,
     showRestoreSheetPill: Boolean,
     nearbyCount: Int,
     onRestoreSheet: () -> Unit,
@@ -107,10 +107,9 @@ internal fun ExploreBottomActionBar(
             }
         }
 
-        if (selectedItem != null) {
+        if (selectedStop != null) {
             SelectedStopCard(
-                item = selectedItem,
-                discovered = isSelectedItemDiscovered,
+                stop = selectedStop,
                 onDismiss = onDismissSelectedStop,
                 modifier = Modifier.fillMaxWidth(),
             )
@@ -128,23 +127,19 @@ internal fun ExploreBottomActionBar(
                     }
                 }
                 .testTag(ExploreTestTags.ProgressChallengeCard)
-            val challenge = progress.activeChallenge
-            if (challenge != null) {
-                val challengeSubtitle = if (challenge.description.isNotBlank()) {
-                    "${challenge.currentCount} / ${challenge.targetCount} · ${challenge.description}"
-                } else {
-                    "${challenge.currentCount} / ${challenge.targetCount}"
-                }
+            if (suggestedChallenge != null) {
+                val count = "${suggestedChallenge.currentCount} / ${suggestedChallenge.targetCount}"
+                val description = suggestedChallenge.description
                 HslNavChallengeCard(
                     eyebrow = "Suggested challenge",
-                    title = challenge.title,
-                    subtitle = challengeSubtitle,
-                    xpRewardLabel = "+${challenge.xpReward} XP",
+                    title = suggestedChallenge.title,
+                    subtitle = if (description.isNotBlank()) "$count · $description" else count,
+                    xpRewardLabel = "+${suggestedChallenge.xpReward} XP",
                     modeTone = HslNavModeTone.Tram,
                     floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
-            } else if (progress.hasCompletedAllChallenges) {
+            } else if (hasCompletedAllChallenges) {
                 HslNavChallengeCard(
                     eyebrow = "All challenges complete",
                     title = "Helsinki network explorer",
@@ -321,11 +316,11 @@ private fun RestoreNearbySheetPill(
 
 @Composable
 private fun SelectedStopCard(
-    item: NearbyTransitItem,
-    discovered: Boolean,
+    stop: ExploreStop,
     onDismiss: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val item = stop.item
     val colors = HslNavTheme.colors
     val primaryMode = item.location.modes.dominantTransitMode()
     val modeColors = colors.modeColors(primaryMode.toModeTone())
@@ -385,7 +380,7 @@ private fun SelectedStopCard(
                         overflow = TextOverflow.Ellipsis,
                         modifier = Modifier.weight(1f, fill = false),
                     )
-                    DiscoveryStatusBadge(discovered = discovered)
+                    DiscoveryStatusBadge(discovered = stop.discovered)
                 }
                 HslNavTabularText(
                     text = "$kindLabel · $modesText · ${item.walkingDistanceMeters} m",

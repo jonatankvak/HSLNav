@@ -5,13 +5,23 @@ import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
 import com.proj.hslnav.core.database.ongoing.RoomOngoingJourneyStore
-import com.proj.hslnav.core.database.ongoing.StoredOfflinePeriod
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourney
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
-import com.proj.hslnav.core.database.ongoing.StoredPlayerFix
-import com.proj.hslnav.core.database.ongoing.StoredVehicleAnswer
-import com.proj.hslnav.core.database.ongoing.StoredVehicleSighting
-import com.proj.hslnav.core.database.ongoing.StoredVehicleTrip
+import com.proj.hslnav.core.database.ongoing.SavedOngoingJourney
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.OfflinePeriod
+import com.proj.hslnav.core.model.OngoingJourneyOutcome
+import com.proj.hslnav.core.model.PlayerFix
+import com.proj.hslnav.core.model.RejectedRide
+import com.proj.hslnav.core.model.RideRejectionReason
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehicleAnswer
+import com.proj.hslnav.core.model.VehiclePositionSource
+import com.proj.hslnav.core.model.VehicleTrip
+import com.proj.hslnav.core.model.VehicleTripStop
+import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,61 +38,75 @@ class RoomOngoingJourneyStoreTest {
     ).build()
     private val store = RoomOngoingJourneyStore(database.ongoingJourneyDao(), database.ongoingJourneyLogDao())
 
-    private val info = StoredOngoingJourneyInfo("live", 1_000L, null, null)
     private val fixes = listOf(
-        StoredPlayerFix(60.1689, 24.9317, 8f, 1_000L, isFake = false),
-        StoredPlayerFix(60.1690, 24.9320, 9f, 6_000L, isFake = true),
+        PlayerFix(GeoPoint(60.1689, 24.9317), 8f, 1_000L, isFake = false),
+        PlayerFix(GeoPoint(60.1690, 24.9320), 9f, 6_000L, isFake = true),
     )
-    private val sighting = StoredVehicleSighting(
-        operatorId = 40,
-        vehicleNumber = 446,
-        mode = "TRAM",
+    private val stop = TransitLocation(
+        id = "HSL:1",
+        name = "Kamppi",
+        position = GeoPoint(60.1689, 24.9317),
+        kind = TransitLocationKind.STOP,
+        modes = setOf(TransitMode.TRAM),
+    )
+    private val trip = VehicleTrip(
+        id = "HSL:1004_1",
+        serviceDate = LocalDate.of(2026, 12, 27),
+        stops = listOf(VehicleTripStop(stop, parentStation = null)),
+    )
+    private val sighting = LiveVehicle(
+        id = LiveVehicleId(40, 446),
+        mode = TransitMode.TRAM,
         routeId = "HSL:1004",
         routeName = "4",
         directionId = 1,
-        latitude = 60.1689,
-        longitude = 24.9317,
-        positionSource = "GPS",
-        atEpochMillis = 2_000L,
+        position = GeoPoint(60.1689, 24.9317),
+        positionSource = VehiclePositionSource.GPS,
+        positionAtEpochMillis = 2_000L,
         currentStopId = "HSL:1",
         nextStopId = null,
-        tripId = "HSL:1004_1",
-        serviceDate = "2026-12-27",
+        trip = trip,
     )
-    private val trip = StoredVehicleTrip("HSL:1004_1", "2026-12-27", "[]")
 
     @After
     fun tearDown() = database.close()
 
     @Test
     fun everythingAppendedIsLoadedAgain() = runTest {
-        val unknownTrip = sighting.copy(tripId = null, serviceDate = null, atEpochMillis = 1_500L)
+        val unknownTrip = sighting.copy(trip = null, positionAtEpochMillis = 1_500L)
+        val (first, coupled, other) = listOf(447, 446, 12).map { LiveVehicleId(40, it) }
         val answers = listOf(
-            StoredVehicleAnswer(1_000L, listOf(listOf("40/447"), listOf("40/446")), chosenVehicles = emptyList()),
-            StoredVehicleAnswer(
+            VehicleAnswer(1_000L, offered = listOf(listOf(first), listOf(coupled)), chosen = emptyList()),
+            VehicleAnswer(
                 rideStartedAtEpochMillis = 2_000L,
-                offeredVehicles = listOf(listOf("40/447", "40/446"), listOf("40/12")),
-                chosenVehicles = listOf("40/447", "40/446"),
+                offered = listOf(listOf(first, coupled), listOf(other)),
+                chosen = listOf(first, coupled),
             ),
-            StoredVehicleAnswer(3_000L, listOf(listOf("40/447"), listOf("40/12")), chosenVehicles = listOf("40/12")),
+            VehicleAnswer(3_000L, offered = listOf(listOf(first), listOf(other)), chosen = listOf(other)),
+        )
+        val outcome = OngoingJourneyOutcome(
+            acceptedJourneyId = "live",
+            rejected = listOf(RejectedRide(null, RideRejectionReason.NO_MATCHING_VEHICLE, 1_000L, 2_000L)),
         )
 
-        store.create(info)
+        store.create("live", startedAtEpochMillis = 1_000L)
         store.append("live", fixes.take(1), listOf(unknownTrip), emptyList())
         store.append("live", fixes.drop(1), listOf(sighting), listOf(trip))
         store.append("live", emptyList(), emptyList(), listOf(trip))
-        store.replaceOfflinePeriods("live", listOf(StoredOfflinePeriod(3_000L, null)))
-        store.replaceOfflinePeriods("live", listOf(StoredOfflinePeriod(3_000L, 4_000L)))
+        store.replaceOfflinePeriods("live", listOf(OfflinePeriod(3_000L, null)))
+        store.replaceOfflinePeriods("live", listOf(OfflinePeriod(3_000L, 4_000L)))
         answers.forEach { store.addAnswer("live", it) }
-        store.updateInfo(info.copy(finishedAtEpochMillis = 9_000L))
+        store.update("live", finishedAtEpochMillis = 9_000L, outcome = outcome)
 
         assertEquals(
-            StoredOngoingJourney(
-                info = info.copy(finishedAtEpochMillis = 9_000L),
+            SavedOngoingJourney(
+                id = "live",
+                startedAtEpochMillis = 1_000L,
+                finishedAtEpochMillis = 9_000L,
+                outcome = outcome,
                 fixes = fixes,
                 sightings = listOf(unknownTrip, sighting),
-                trips = listOf(trip),
-                offlinePeriods = listOf(StoredOfflinePeriod(3_000L, 4_000L)),
+                offlinePeriods = listOf(OfflinePeriod(3_000L, 4_000L)),
                 answers = answers,
             ),
             store.load(),
@@ -91,29 +115,30 @@ class RoomOngoingJourneyStoreTest {
 
     @Test
     fun deletingVehiclesKeepsThePath() = runTest {
-        store.create(info)
+        store.create("live", startedAtEpochMillis = 1_000L)
         store.append("live", fixes, listOf(sighting), listOf(trip))
 
         store.deleteVehicles("live")
 
         val loaded = checkNotNull(store.load())
         assertEquals(fixes, loaded.fixes)
-        assertTrue(loaded.sightings.isEmpty() && loaded.trips.isEmpty())
+        assertTrue(loaded.sightings.isEmpty())
+        assertEquals(0, rowCount("ongoing_journey_trips"))
     }
 
     @Test
     fun aNewJourneyReplacesTheOldOneAndDeletingRemovesEverything() = runTest {
-        store.create(info)
+        store.create("live", startedAtEpochMillis = 1_000L)
         store.append("live", fixes, listOf(sighting), listOf(trip))
-        store.create(info.copy(id = "next"))
+        store.create("next", startedAtEpochMillis = 1_000L)
 
-        assertEquals("next", store.load()?.info?.id)
+        assertEquals("next", store.load()?.id)
         assertTrue(store.load()?.fixes.orEmpty().isEmpty())
         assertEquals(0, rowCount("ongoing_journey_fixes"))
         assertEquals(0, rowCount("ongoing_journey_sightings"))
 
         store.delete("live")
-        assertEquals("next", store.load()?.info?.id)
+        assertEquals("next", store.load()?.id)
         store.delete("next")
         assertNull(store.load())
     }

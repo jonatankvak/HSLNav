@@ -13,6 +13,7 @@ import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehicleAnswer
 import com.proj.hslnav.core.model.VehicleTripStop
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull

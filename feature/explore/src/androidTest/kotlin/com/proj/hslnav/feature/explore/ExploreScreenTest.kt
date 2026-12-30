@@ -40,6 +40,8 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.PlayerLevel
+import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
@@ -106,25 +108,12 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop())),
-                        progress = ExploreProgressUiModel(
-                            playerLevel = 1,
-                            totalXp = 0,
-                            xpIntoCurrentLevel = 0,
-                            xpNeededForNextLevel = 50,
-                            discoveredLocationsCount = 0,
+                        nearbyTransitState = NearbyTransitUiState.Content(),
+                        stops = ExploreStops(listOf(sampleStop())),
+                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+                        progression = NewPlayerProgression.copy(
                             trackedNetworkDiscoveredCount = 0,
                             trackedNetworkTotalCount = 106,
-                            territoryDiscoveredCount = 0,
-                            territoryClaimCount = 8,
-                            activeChallenge = ExploreSuggestedChallengeUiModel(
-                                id = "challenge-first-journey",
-                                title = "Take your first journey",
-                                description = "Ride any HSL vehicle to begin your map.",
-                                currentCount = 0,
-                                targetCount = 1,
-                                xpReward = 20,
-                            ),
                         ),
                     ),
                     onSelectModeFilter = { selectedFilter = it },
@@ -181,26 +170,29 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(listOf(stop)),
-                        discoveredLocationIds = setOf(stop.location.id),
+                        nearbyTransitState = NearbyTransitUiState.Content(),
+                        stops = ExploreStops(listOf(stop), discoveredLocationIds = setOf(stop.location.id)),
                         selectedStopId = stop.location.id,
-                        progress = ExploreProgressUiModel(
-                            playerLevel = 3,
+                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+                        progression = NewPlayerProgression.copy(
+                            level = PlayerLevel(
+                                level = 3,
+                                totalXp = 175,
+                                currentLevelMinXp = 125,
+                                nextLevelMinXp = 225,
+                            ),
                             totalXp = 175,
-                            xpIntoCurrentLevel = 50,
-                            xpNeededForNextLevel = 100,
-                            discoveredLocationsCount = 6,
                             trackedNetworkDiscoveredCount = 6,
                             trackedNetworkTotalCount = 106,
-                            territoryDiscoveredCount = 4,
-                            territoryClaimCount = 8,
-                            activeChallenge = ExploreSuggestedChallengeUiModel(
+                            activeSuggestedChallenge = SuggestedChallenge(
                                 id = "challenge-discover-8",
+                                stepOrder = 3,
                                 title = "Discover 8 transit locations",
                                 description = "Expand your personal map.",
+                                xpReward = 40,
                                 currentCount = 6,
                                 targetCount = 8,
-                                xpReward = 40,
+                                isCompleted = false,
                             ),
                         ),
                     ),
@@ -230,19 +222,21 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop())),
-                        progress = ExploreProgressUiModel(
-                            playerLevel = 5,
+                        nearbyTransitState = NearbyTransitUiState.Content(),
+                        stops = ExploreStops(listOf(sampleStop())),
+                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 8, claimCount = 8),
+                        progression = NewPlayerProgression.copy(
+                            level = PlayerLevel(
+                                level = 5,
+                                totalXp = 410,
+                                currentLevelMinXp = 350,
+                                nextLevelMinXp = 500,
+                            ),
                             totalXp = 410,
-                            xpIntoCurrentLevel = 60,
-                            xpNeededForNextLevel = 150,
-                            discoveredLocationsCount = 15,
                             trackedNetworkDiscoveredCount = 15,
                             trackedNetworkTotalCount = 106,
-                            territoryDiscoveredCount = 8,
-                            territoryClaimCount = 8,
-                            activeChallenge = null,
-                            hasCompletedAllChallenges = true,
+                            activeSuggestedChallenge = null,
+                            completedChallenges = listOfNotNull(NewPlayerProgression.activeSuggestedChallenge),
                         ),
                     ),
                     onSelectModeFilter = {},
@@ -353,7 +347,7 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop())),
+                        nearbyTransitState = NearbyTransitUiState.Content(),
                         selectedModeFilter = TransitMode.FERRY,
                     ),
                     onSelectModeFilter = { clearedTo = it },
@@ -413,7 +407,7 @@ class ExploreScreenTest {
         val stops = List(8) { index ->
             sampleStop().let { it.copy(location = it.location.copy(id = "HSL:$index")) }
         }
-        var uiState by mutableStateOf(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops)))
+        var uiState by mutableStateOf(stateWithStops(stops))
         composeRule.setContent {
             HslNavTheme {
                 ExploreScreen(
@@ -432,7 +426,7 @@ class ExploreScreenTest {
         composeRule.onNodeWithText("Less").assertIsDisplayed()
 
         uiState = ExploreUiState(
-            nearbyTransitState = NearbyTransitUiState.Content(stops),
+            nearbyTransitState = NearbyTransitUiState.Content(),
             selectedModeFilter = TransitMode.FERRY,
         )
 
@@ -443,10 +437,10 @@ class ExploreScreenTest {
     @Test
     fun nearerStopsLoadedAtTopOfList_areShownFirst() {
         val stops = numberedStops()
-        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops.drop(5))))
+        setExploreScreen(stateWithStops(stops.drop(5)))
         nearbyRow(stops[5]).assertIsDisplayed()
 
-        shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops))
+        shownState = stateWithStops(stops)
 
         nearbyRow(stops[0]).assertIsDisplayed()
     }
@@ -454,11 +448,11 @@ class ExploreScreenTest {
     @Test
     fun nearerStopsLoadedWhileScrolled_keepThePlayersPlace() {
         val stops = numberedStops()
-        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops.drop(5))))
+        setExploreScreen(stateWithStops(stops.drop(5)))
         composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
         nearbyRow(stops[9]).assertIsDisplayed()
 
-        shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(stops))
+        shownState = stateWithStops(stops)
 
         nearbyRow(stops[9]).assertIsDisplayed()
         nearbyRow(stops[0]).assertDoesNotExist()
@@ -466,7 +460,7 @@ class ExploreScreenTest {
 
     @Test
     fun singleStop_sheetStillReachesBottom() {
-        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop()))))
+        setExploreScreen(stateWithStops(listOf(sampleStop())))
 
         assertNearbySheetReachesBottom()
     }
@@ -480,7 +474,8 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(listOf(stop)),
+                        nearbyTransitState = NearbyTransitUiState.Content(),
+                        stops = ExploreStops(listOf(stop)),
                         selectedStopId = stop.location.id,
                     ),
                     onSelectModeFilter = {},
@@ -510,10 +505,8 @@ class ExploreScreenTest {
             HslNavTheme {
                 ExploreScreen(
                     uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(
-                            items = listOf(stop),
-                            isOfflineFallback = true,
-                        ),
+                        nearbyTransitState = NearbyTransitUiState.Content(isOfflineFallback = true),
+                        stops = ExploreStops(listOf(stop)),
                     ),
                     onSelectModeFilter = {},
                     onSelectStop = { selectedStopId = it },
@@ -638,6 +631,11 @@ class ExploreScreenTest {
             }
         }
     }
+
+    private fun stateWithStops(stops: List<NearbyTransitItem>) = ExploreUiState(
+        nearbyTransitState = NearbyTransitUiState.Content(),
+        stops = ExploreStops(stops),
+    )
 
     private fun fixAt(position: GeoPoint) =
         LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)

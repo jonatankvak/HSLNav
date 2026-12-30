@@ -2,12 +2,14 @@
 
 Owns Room/SQLite entities, DAOs, database setup, and persistence boundaries separated by storage durability. Room entities and DAOs stay `internal` and never leak outside `:core:database`.
 
+The stores and caches take and return `:core:model` types. How those values become rows, CSV columns, and JSON is decided only here, next to the entities. Saved **Journeys** must stay readable after an update, so the `rowsKeepTheFormatOfEarlierVersions` tests and `OngoingJourneyRowsTest` pin that format.
+
 ## Package layout
 
-- `journey/`: **Durable Store** for permanent user-owned accepted journeys with their **Rides** (`JourneyDurableStore`, `RoomJourneyDurableStore`, `StoredJourneyModels`, internal entities and `JourneyDao`). Never expires.
-- `ongoing/`: **Durable Store** for the one **Ongoing Journey** (`OngoingJourneyStore`, `RoomOngoingJourneyStore`, `StoredOngoingJourneyModels`, internal entities and DAOs): player locations, vehicle positions, **Vehicle Trips**, offline periods, answers, and the outcome. It stays on the phone. Vehicle data is deleted once the journey is accepted, and the rest once the player has seen the result.
-- `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `CachedModeStopCatalogLocation`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransit*`, internal cache entities and DAOs).
-- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared encoding helpers (`ModesCsvCodec`).
+- `journey/`: **Durable Store** for permanent user-owned accepted journeys with their **Rides** (`JourneyDurableStore`, `RoomJourneyDurableStore`, internal entities, `JourneyRows` mapping, and `JourneyDao`). Never expires.
+- `ongoing/`: **Durable Store** for the one **Ongoing Journey** (`OngoingJourneyStore`, `RoomOngoingJourneyStore`, `SavedOngoingJourney`, internal entities, `OngoingJourneyRows` and `OngoingJourneyAnswerRows` mapping, `OngoingJourneyJson`, and DAOs): player locations, vehicle positions, **Vehicle Trips**, offline periods, answers, and the outcome. It stays on the phone. Vehicle data is deleted once the journey is accepted, and the rest once the player has seen the result.
+- `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransitBucket`, internal cache entities and DAOs).
+- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared column encoding of modes, kinds, and parent **Stations** (`TransitColumns`).
 - `di/`: Hilt bindings (`DatabaseModule` for the stores, `DaoModule` for their DAOs) and `@DatabaseAllowDestructiveMigration` qualifier, alongside the public `HslNavDatabaseProvider` lifecycle holder.
 
 ## Schema export

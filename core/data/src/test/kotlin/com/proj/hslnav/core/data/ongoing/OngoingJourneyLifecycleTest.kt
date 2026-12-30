@@ -9,7 +9,6 @@ import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.withPositionsOf
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
@@ -304,10 +303,10 @@ class OngoingJourneyLifecycleTest {
         var holdCreate = true
         val innerStore = InMemoryOngoingJourneyStore()
         val store = object : OngoingJourneyStore by innerStore {
-            override suspend fun create(journey: StoredOngoingJourneyInfo) {
+            override suspend fun create(journeyId: String, startedAtEpochMillis: Long) {
                 observedInterceptor = currentCoroutineContext()[ContinuationInterceptor]
                 if (holdCreate) delay(1_000)
-                innerStore.create(journey)
+                innerStore.create(journeyId, startedAtEpochMillis)
             }
         }
         val feed = object : LiveVehicleRepository {

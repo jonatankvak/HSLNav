@@ -13,6 +13,9 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -31,25 +34,23 @@ import com.proj.hslnav.feature.profile.navigation.profileDestination
 
 @Composable
 fun HslNavAppRoot(
+    ongoingJourneyHandoff: OngoingJourneyHandoffViewModel,
     modifier: Modifier = Modifier,
     navController: NavHostController = rememberNavController(),
-    openOngoingResultRequest: Int = 0,
 ) {
-    LaunchedEffect(openOngoingResultRequest) {
-        if (openOngoingResultRequest > 0) {
-            navController.navigateToTopLevelDestination(TopLevelDestination.Explore)
+    val lifecycleOwner = LocalLifecycleOwner.current
+    LaunchedEffect(ongoingJourneyHandoff, navController, lifecycleOwner) {
+        lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
+            ongoingJourneyHandoff.handOff(
+                openReveal = navController::navigateToJourneyReveal,
+                showExplore = { navController.navigateToTopLevelDestination(TopLevelDestination.Explore) },
+            )
         }
     }
     HslNavAppShell(
         navController = navController,
         graphBuilder = {
             exploreDestination(
-                onOpenReveal = { journeyId, droppedRideNotes ->
-                    navController.navigateToJourneyReveal(
-                        journeyId = journeyId,
-                        droppedRideNotes = droppedRideNotes,
-                    )
-                },
                 onOpenProfile = {
                     navController.navigateToTopLevelDestination(TopLevelDestination.Profile)
                 },

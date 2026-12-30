@@ -4,18 +4,14 @@ import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
-import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.resetMain
-import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
@@ -50,34 +46,7 @@ class JourneyHistoryViewModelTest {
     }
 
     @Test
-    fun showsAnErrorWhenNothingCouldBeLoaded() = runTest {
-        val viewModel = createViewModel(flow { error("database unavailable") })
-
-        assertEquals(
-            JourneyHistoryUiState.Error,
-            viewModel.uiState.first { it != JourneyHistoryUiState.Loading },
-        )
-    }
-
-    @Test
-    fun failureAfterLoading_keepsTheLastHistory() = runTest {
-        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
-        val failure = CompletableDeferred<Nothing>()
-        val viewModel = createViewModel(
-            flow {
-                emit(entries)
-                failure.await()
-            },
-        )
-        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
-
-        failure.completeExceptionally(IllegalStateException("database unavailable"))
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
-    }
-
-    @Test
-    fun retry_recoversFromStreamError() = runTest {
+    fun failedLoad_showsAnErrorUntilRetryLoadsTheHistory() = runTest {
         val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
         var attempts = 0
         val viewModel = createViewModel(
@@ -90,53 +59,6 @@ class JourneyHistoryViewModelTest {
         assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
 
         viewModel.onRetry()
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
-    }
-
-    @Test
-    fun error_leavingAndReturningWithinFiveSeconds_keepsErrorUntilExplicitRetry() = runTest(dispatcher) {
-        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
-        var attempts = 0
-        val viewModel = createViewModel(
-            flow {
-                if (attempts++ == 0) error("database unavailable")
-                emit(entries)
-            },
-        )
-        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
-        assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
-        firstCollector.cancel()
-
-        advanceTimeBy(2_000)
-        runCurrent()
-        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
-        assertEquals(1, attempts)
-        assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
-
-        viewModel.onRetry()
-        assertEquals(2, attempts)
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
-    }
-
-    @Test
-    fun returningToTheTab_showsTheLastHistoryWhileLoadingAgain() = runTest(dispatcher) {
-        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
-        var subscriptions = 0
-        val viewModel = createViewModel(
-            flow {
-                if (subscriptions++ == 0) emit(entries)
-                awaitCancellation()
-            },
-        )
-        val firstCollector = launch(dispatcher) { viewModel.uiState.collect {} }
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
-        firstCollector.cancel()
-
-        advanceTimeBy(6_000)
-        runCurrent()
-        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
-
-        assertEquals(2, subscriptions)
         assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
     }
 

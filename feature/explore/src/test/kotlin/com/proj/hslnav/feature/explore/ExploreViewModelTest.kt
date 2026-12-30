@@ -2,12 +2,8 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
-import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.territory.TerritoryRepository
-import com.proj.hslnav.core.location.LocationRepository
-import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -24,12 +20,9 @@ import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
-import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
@@ -41,11 +34,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.TestScope
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -89,36 +78,36 @@ class ExploreViewModelTest {
             ),
         )
 
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = territoryRepo,
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = territoryRepo,
             progressionRepository = progressionRepo,
             modeStopCatalogRepository = catalogRepo,
         )
 
         // The bundled territories are read in the background, so the very first state has none.
         assertEquals(NearbyTransitUiState.Loading, viewModel.uiState.value.nearbyTransitState)
-        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
+        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritory.name)
         assertTrue(viewModel.uiState.value.territories.isEmpty())
-        assertEquals(1, viewModel.uiState.value.progress.playerLevel)
-        assertEquals(0, viewModel.uiState.value.progress.totalXp)
+        assertEquals(1, viewModel.uiState.value.progression.level.level)
+        assertEquals(0, viewModel.uiState.value.progression.totalXp)
 
-        subscribeUiState(viewModel)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
         assertTrue(state.nearbyTransitState is NearbyTransitUiState.Content)
-        assertEquals(2, state.filteredItems.size)
-        assertEquals(2, state.mapItems.size)
-        assertTrue(state.mapItems.none { it.discovered })
+        assertEquals(2, state.stops.nearby.size)
+        assertEquals(2, state.stops.mapItems.size)
+        assertTrue(state.stops.mapItems.none { it.discovered })
         assertEquals(2, state.territories.size)
         assertTrue(state.territories.all { it.status == TerritoryOverlayStatus.UNCLAIMED })
-        assertEquals(1, state.progress.playerLevel)
-        assertEquals(0, state.progress.totalXp)
-        assertEquals(0, state.progress.discoveredLocationsCount)
-        assertEquals(0, state.progress.trackedNetworkDiscoveredCount)
-        assertEquals(4, state.progress.trackedNetworkTotalCount)
-        assertEquals("Take your first journey", state.progress.activeChallenge?.title)
+        assertEquals(1, state.progression.level.level)
+        assertEquals(0, state.progression.totalXp)
+        assertEquals(0, state.progression.discoveredLocationCount)
+        assertEquals(0, state.progression.trackedNetworkDiscoveredCount)
+        assertEquals(4, state.progression.trackedNetworkTotalCount)
+        assertEquals("Take your first journey", state.progression.activeSuggestedChallenge?.title)
         assertFalse(repository.forceRefreshCalls.single())
         assertEquals(listOf(false), catalogRepo.refreshAllCalls)
     }
@@ -139,13 +128,13 @@ class ExploreViewModelTest {
             ),
         )
 
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = FakeTerritoryRepository(territories),
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = FakeTerritoryRepository(territories),
             progressionRepository = progressionRepo,
             modeStopCatalogRepository = catalogRepo,
         )
-        subscribeUiState(viewModel)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         // Catalog sync is still suspended in flight, yet nearby stops and progression already rendered.
@@ -153,8 +142,8 @@ class ExploreViewModelTest {
         assertFalse(refreshGate.isCompleted)
         val state = viewModel.uiState.value
         assertTrue(state.nearbyTransitState is NearbyTransitUiState.Content)
-        assertEquals(2, state.filteredItems.size)
-        assertEquals(4, state.progress.trackedNetworkTotalCount)
+        assertEquals(2, state.stops.nearby.size)
+        assertEquals(4, state.progression.trackedNetworkTotalCount)
 
         refreshGate.complete(Result.success(sampleCatalogs()))
         advanceUntilIdle()
@@ -177,13 +166,13 @@ class ExploreViewModelTest {
             val delayedProgressionRepo = DelayedProgressionRepository()
             val locationRepository = FakeLocationRepository()
 
-            val viewModel = createViewModel(
-                repository = repository,
-                territories = territoryRepo,
+            val viewModel = createExploreViewModel(
+                nearbyTransitRepository = repository,
+                territoryRepository = territoryRepo,
                 progressionRepository = delayedProgressionRepo,
                 locationRepository = locationRepository,
             )
-            subscribeUiState(viewModel)
+            collectUiStates(viewModel)
 
             // Location update arrives before ProgressionRepository has emitted anything.
             locationRepository.setState(fixAt(kallioPoint))
@@ -191,9 +180,9 @@ class ExploreViewModelTest {
 
             val preProgressionState = viewModel.uiState.value
             assertFalse(preProgressionState.isCityPreview)
-            assertEquals("Kallio & Sörnäinen", preProgressionState.currentTerritoryName)
-            assertEquals(0, preProgressionState.progress.territoryDiscoveredCount)
-            assertEquals(20, preProgressionState.progress.territoryClaimCount)
+            assertEquals("Kallio & Sörnäinen", preProgressionState.currentTerritory.name)
+            assertEquals(0, preProgressionState.currentTerritory.discoveredCount)
+            assertEquals(20, preProgressionState.currentTerritory.claimCount)
             assertEquals(2, preProgressionState.territories.size)
             assertTrue(preProgressionState.territories.all { it.status == TerritoryOverlayStatus.UNCLAIMED })
 
@@ -227,9 +216,9 @@ class ExploreViewModelTest {
             advanceUntilIdle()
 
             val postProgressionState = viewModel.uiState.value
-            assertEquals("Kallio & Sörnäinen", postProgressionState.currentTerritoryName)
-            assertEquals(1, postProgressionState.progress.territoryDiscoveredCount)
-            assertEquals(20, postProgressionState.progress.territoryClaimCount)
+            assertEquals("Kallio & Sörnäinen", postProgressionState.currentTerritory.name)
+            assertEquals(1, postProgressionState.currentTerritory.discoveredCount)
+            assertEquals(20, postProgressionState.currentTerritory.claimCount)
             assertEquals(
                 TerritoryOverlayStatus.IN_PROGRESS,
                 postProgressionState.territories.first { it.id == "kallio" }.status,
@@ -251,12 +240,12 @@ class ExploreViewModelTest {
             )
 
             val locationRepository = FakeLocationRepository()
-            val viewModel = createViewModel(
-                repository = repository,
-                territories = territoryRepo,
+            val viewModel = createExploreViewModel(
+                nearbyTransitRepository = repository,
+                territoryRepository = territoryRepo,
                 locationRepository = locationRepository,
             )
-            subscribeUiState(viewModel)
+            collectUiStates(viewModel)
             advanceUntilIdle()
 
             locationRepository.setState(fixAt(insideHslOutsideTerritories))
@@ -265,9 +254,9 @@ class ExploreViewModelTest {
             val state = viewModel.uiState.value
             assertFalse(state.isCityPreview)
             assertEquals(insideHslOutsideTerritories, state.userPosition)
-            assertEquals(ExploreUiState.HslServiceAreaFallbackName, state.currentTerritoryName)
-            assertEquals(0, state.progress.territoryDiscoveredCount)
-            assertEquals(0, state.progress.territoryClaimCount)
+            assertEquals(ExploreUiState.HslServiceAreaFallbackName, state.currentTerritory.name)
+            assertEquals(0, state.currentTerritory.discoveredCount)
+            assertEquals(0, state.currentTerritory.claimCount)
         }
 
     @Test
@@ -286,15 +275,15 @@ class ExploreViewModelTest {
             ),
         )
 
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = territoryRepo,
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = territoryRepo,
             progressionRepository = progressionRepo,
         )
-        subscribeUiState(viewModel)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
-        assertEquals(0, viewModel.uiState.value.progress.discoveredLocationsCount)
+        assertEquals(0, viewModel.uiState.value.progression.discoveredLocationCount)
         assertTrue(viewModel.uiState.value.territories.all { it.status == TerritoryOverlayStatus.UNCLAIMED })
 
         val journeyWithClaimAndInProgress = Journey(
@@ -348,11 +337,11 @@ class ExploreViewModelTest {
         advanceUntilIdle()
 
         val updated = viewModel.uiState.value
-        assertEquals(3, updated.progress.discoveredLocationsCount)
-        assertTrue(updated.progress.totalXp > 0)
-        assertTrue(updated.progress.playerLevel >= 2)
-        assertEquals(2, updated.progress.territoryDiscoveredCount)
-        assertEquals(2, updated.progress.territoryClaimCount)
+        assertEquals(3, updated.progression.discoveredLocationCount)
+        assertTrue(updated.progression.totalXp > 0)
+        assertTrue(updated.progression.level.level >= 2)
+        assertEquals(2, updated.currentTerritory.discoveredCount)
+        assertEquals(2, updated.currentTerritory.claimCount)
         assertEquals(
             TerritoryOverlayStatus.CLAIMED,
             updated.territories.first { it.id == "central" }.status,
@@ -361,7 +350,7 @@ class ExploreViewModelTest {
             TerritoryOverlayStatus.IN_PROGRESS,
             updated.territories.first { it.id == "kallio" }.status,
         )
-        assertTrue(updated.mapItems.all { it.discovered })
+        assertTrue(updated.stops.mapItems.all { it.discovered })
     }
 
     @Test
@@ -373,12 +362,12 @@ class ExploreViewModelTest {
             refreshFailure = IllegalStateException("offline")
         }
 
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = FakeTerritoryRepository(),
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = FakeTerritoryRepository(),
             modeStopCatalogRepository = catalogRepo,
         )
-        subscribeUiState(viewModel)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         assertEquals(listOf(false), catalogRepo.refreshAllCalls)
@@ -390,8 +379,8 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        subscribeUiState(viewModel)
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         viewModel.onSelectStop("HSL:1000103")
@@ -401,22 +390,22 @@ class ExploreViewModelTest {
         viewModel.onSelectModeFilter(TransitMode.TRAM)
         advanceUntilIdle()
         assertEquals(TransitMode.TRAM, viewModel.uiState.value.selectedModeFilter)
-        assertEquals(1, viewModel.uiState.value.filteredItems.size)
-        assertEquals("HSL:1020444", viewModel.uiState.value.filteredItems.single().location.id)
+        assertEquals(1, viewModel.uiState.value.stops.nearby.size)
+        assertEquals("HSL:1020444", viewModel.uiState.value.stops.nearby.single().item.location.id)
         assertNull(viewModel.uiState.value.selectedStopId)
 
         // Selecting a mode with no matching stops leaves nothing to list
         viewModel.onSelectModeFilter(TransitMode.FERRY)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
-        assertTrue(viewModel.uiState.value.filteredItems.isEmpty())
-        assertTrue(viewModel.uiState.value.mapItems.isEmpty())
+        assertTrue(viewModel.uiState.value.stops.nearby.isEmpty())
+        assertTrue(viewModel.uiState.value.stops.mapItems.isEmpty())
 
         // Tapping the active mode again clears the filter back to All
         viewModel.onSelectModeFilter(TransitMode.FERRY)
         advanceUntilIdle()
         assertNull(viewModel.uiState.value.selectedModeFilter)
-        assertEquals(2, viewModel.uiState.value.filteredItems.size)
+        assertEquals(2, viewModel.uiState.value.stops.nearby.size)
     }
 
     @Test
@@ -427,9 +416,8 @@ class ExploreViewModelTest {
                 Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems(), isOfflineFallback = false)),
             ),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        val states = mutableListOf<ExploreUiState>()
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect(states::add) }
+        val viewModel = createExploreViewModel(repository)
+        val states = collectUiStates(viewModel)
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isOfflineFallback)
         states.clear()
@@ -450,8 +438,8 @@ class ExploreViewModelTest {
                 Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
             ),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        subscribeUiState(viewModel)
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         val errorState = viewModel.uiState.value.nearbyTransitState as NearbyTransitUiState.Error
@@ -470,8 +458,8 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(emptyList())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        subscribeUiState(viewModel)
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         assertEquals(NearbyTransitUiState.Empty, viewModel.uiState.value.nearbyTransitState)
@@ -482,8 +470,8 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        subscribeUiState(viewModel)
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         val initialState = viewModel.uiState.value
@@ -493,8 +481,8 @@ class ExploreViewModelTest {
 
         val updatedState = viewModel.uiState.value
         assertEquals("HSL:1000103", updatedState.selectedStopId)
-        assertTrue(initialState.filteredItems === updatedState.filteredItems)
-        assertTrue(initialState.mapItems === updatedState.mapItems)
+        assertTrue(initialState.stops.nearby === updatedState.stops.nearby)
+        assertTrue(initialState.stops.mapItems === updatedState.stops.mapItems)
     }
 
     @Test
@@ -502,8 +490,8 @@ class ExploreViewModelTest {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(emptyList())),
         )
-        val viewModel = createViewModel(repository, FakeTerritoryRepository())
-        subscribeUiState(viewModel)
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
         advanceUntilIdle()
         assertEquals(0, viewModel.uiState.value.recenterRequest)
 
@@ -552,19 +540,19 @@ class ExploreViewModelTest {
             modeStopCatalogs = sampleCatalogs(),
         )
         val locationRepository = FakeLocationRepository()
-        val viewModel = createViewModel(
-            repository = repository,
-            territories = territoryRepo,
+        val viewModel = createExploreViewModel(
+            nearbyTransitRepository = repository,
+            territoryRepository = territoryRepo,
             progressionRepository = FakeProgressionRepository(initialProgression = claimedCentralProgression),
             locationRepository = locationRepository,
         )
-        subscribeUiState(viewModel)
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         // Default startup without device GPS fix anchors to Central Helsinki in City Preview.
         assertTrue(viewModel.uiState.value.isCityPreview)
-        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
-        assertEquals(1, viewModel.uiState.value.progress.territoryDiscoveredCount)
+        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritory.name)
+        assertEquals(1, viewModel.uiState.value.currentTerritory.discoveredCount)
         assertEquals(
             TerritoryOverlayStatus.CLAIMED,
             viewModel.uiState.value.territories.first { it.id == "central" }.status,
@@ -576,9 +564,9 @@ class ExploreViewModelTest {
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.isCityPreview)
         assertEquals(kallioPoint, viewModel.uiState.value.userPosition)
-        assertEquals("Kallio & Sörnäinen", viewModel.uiState.value.currentTerritoryName)
-        assertEquals(0, viewModel.uiState.value.progress.territoryDiscoveredCount)
-        assertEquals(20, viewModel.uiState.value.progress.territoryClaimCount)
+        assertEquals("Kallio & Sörnäinen", viewModel.uiState.value.currentTerritory.name)
+        assertEquals(0, viewModel.uiState.value.currentTerritory.discoveredCount)
+        assertEquals(20, viewModel.uiState.value.currentTerritory.claimCount)
         assertEquals(
             TerritoryOverlayStatus.CLAIMED,
             viewModel.uiState.value.territories.first { it.id == "central" }.status,
@@ -588,47 +576,10 @@ class ExploreViewModelTest {
         locationRepository.setState(fixAt(outsideHsl))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.isCityPreview)
-        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritoryName)
-        assertEquals(1, viewModel.uiState.value.progress.territoryDiscoveredCount)
+        assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritory.name)
+        assertEquals(1, viewModel.uiState.value.currentTerritory.discoveredCount)
         assertEquals(3, repository.forceRefreshCalls.size)
     }
-
-    private fun fixAt(position: GeoPoint) =
-        LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
-
-    private fun TestScope.subscribeUiState(viewModel: ExploreViewModel) {
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
-            viewModel.uiState.collect {}
-        }
-    }
-
-    private fun createViewModel(
-        repository: NearbyTransitRepository,
-        territories: TerritoryRepository,
-        progressionRepository: ProgressionRepository = FakeProgressionRepository(
-            initialProgression = ProgressionEngine.derive(
-                journeys = emptyList(),
-                territories = runBlocking { territories.getTerritories() },
-                modeStopCatalogs = emptyList(),
-            ),
-        ),
-        modeStopCatalogRepository: ModeStopCatalogRepository = FakeModeStopCatalogRepository(),
-        locationRepository: LocationRepository = FakeLocationRepository(),
-    ): ExploreViewModel = ExploreViewModel(
-        nearbyTransitRepository = repository,
-        territoryRepository = territories,
-        progressionRepository = progressionRepository,
-        modeStopCatalogRepository = modeStopCatalogRepository,
-        locationRepository = locationRepository,
-        locationResolver = ExploreLocationResolver(territories),
-        dispatchers = ExploreDispatchers(
-            computation = testDispatcher,
-            io = testDispatcher,
-        ),
-        ongoingJourneyRepository = FakeOngoingJourneyRepository(),
-        diagnostics = FakeDiagnostics(),
-        diagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
-    )
 
     private fun sampleCatalogs(): List<ModeStopCatalog> = TrackedMode.entries.map { mode ->
         ModeStopCatalog(

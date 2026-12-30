@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestVehicle
@@ -12,6 +11,7 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode

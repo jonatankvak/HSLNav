@@ -62,17 +62,15 @@ internal fun ExploreTopHud(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HslNavLevelHudPill(
-                level = uiState.progress.playerLevel,
-                totalXp = uiState.progress.totalXp,
-                levelProgressFraction = uiState.progress.levelProgressFraction,
+                level = uiState.progression.level.level,
+                totalXp = uiState.progression.level.totalXp,
+                levelProgressFraction = uiState.progression.level.progressFraction,
                 onClick = onOpenProfile,
                 modifier = Modifier.testTag(ExploreTestTags.LevelPill),
             )
             Spacer(modifier = Modifier.size(HslNavDimens.Space8))
             TerritorySummaryPill(
-                territoryName = uiState.currentTerritoryName,
-                discoveredCount = uiState.progress.territoryDiscoveredCount,
-                claimCount = uiState.progress.territoryClaimCount,
+                territory = uiState.currentTerritory,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
@@ -94,7 +92,7 @@ internal fun ExploreTopHud(
             }
 
             // The Nearby sheet explains missing stops itself. The map only does it while the sheet is hidden.
-            if (isNearbySheetHidden && uiState.filteredItems.isEmpty()) {
+            if (isNearbySheetHidden && uiState.stops.nearby.isEmpty()) {
                 HslNavSurfaceCard(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -122,9 +120,7 @@ internal fun ExploreTopHud(
 
 @Composable
 private fun TerritorySummaryPill(
-    territoryName: String,
-    discoveredCount: Int,
-    claimCount: Int,
+    territory: ExploreCurrentTerritory,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -139,16 +135,16 @@ private fun TerritorySummaryPill(
                 .background(colors.action),
         )
         Text(
-            text = territoryName,
+            text = territory.name,
             style = MaterialTheme.typography.titleSmall,
             color = colors.inkPrimary,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
             modifier = Modifier.weight(1f, fill = false),
         )
-        if (claimCount > 0) {
+        if (territory.claimCount > 0) {
             HslNavTabularText(
-                text = "$discoveredCount / $claimCount",
+                text = "${territory.discoveredCount} / ${territory.claimCount}",
                 style = MaterialTheme.typography.labelMedium,
                 color = colors.inkSecondary,
                 maxLines = 1,

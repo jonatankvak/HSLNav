@@ -28,7 +28,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
@@ -108,7 +107,7 @@ class OngoingJourneyBackgroundWorkTest {
             Configuration.Builder().setWorkerFactory(workerFactory).build(),
         )
         testDriver = checkNotNull(WorkManagerTestInitHelper.getTestDriver(context))
-        runBlocking { store.create(StoredOngoingJourneyInfo(JOURNEY_ID, System.currentTimeMillis(), null, null)) }
+        runBlocking { store.create(JOURNEY_ID, System.currentTimeMillis()) }
     }
 
     @After

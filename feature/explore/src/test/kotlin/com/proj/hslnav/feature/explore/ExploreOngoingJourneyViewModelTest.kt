@@ -10,7 +10,6 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
-import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
@@ -22,20 +21,13 @@ import com.proj.hslnav.core.model.VehicleTripStop
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
-import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
-import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
-import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
-import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
-import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
-import com.proj.hslnav.core.testing.fixtures.sampleTerritory
 import java.time.LocalDate
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
-import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -75,8 +67,11 @@ class ExploreOngoingJourneyViewModelTest {
             ),
         ).apply { precisePermissionGranted = false }
         val ongoingRepo = FakeOngoingJourneyRepository()
-        val viewModel = createViewModel(locationRepo, ongoingRepo)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepo,
+            ongoingJourneyRepository = ongoingRepo,
+        )
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
@@ -104,8 +99,11 @@ class ExploreOngoingJourneyViewModelTest {
     fun ongoingJourney_lightsUpPassedStopsAndAddsActiveTrailWithoutChangingXp() = runTest(testDispatcher) {
         val locationRepo = FakeLocationRepository()
         val ongoingRepo = FakeOngoingJourneyRepository()
-        val viewModel = createViewModel(locationRepo, ongoingRepo)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepo,
+            ongoingJourneyRepository = ongoingRepo,
+        )
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         val distantPassedStop = TransitLocation(
@@ -145,13 +143,13 @@ class ExploreOngoingJourneyViewModelTest {
         advanceUntilIdle()
 
         val state = viewModel.uiState.value
-        val litStop = state.mapItems.firstOrNull { it.id == "HSL:9999999" }
+        val litStop = state.stops.mapItems.firstOrNull { it.id == "HSL:9999999" }
         assertNotNull(litStop)
         assertTrue(checkNotNull(litStop).discovered)
         assertTrue(litStop.newlyDiscovered)
         assertNotNull(state.activeJourneyTrail)
         // XP waits for the reveal.
-        assertEquals(0, state.progress.totalXp)
+        assertEquals(0, state.progression.totalXp)
     }
 
     @Test
@@ -160,8 +158,11 @@ class ExploreOngoingJourneyViewModelTest {
         val ongoingRepo = FakeOngoingJourneyRepository().apply {
             startResult = Result.failure(IllegalStateException("disk full"))
         }
-        val viewModel = createViewModel(locationRepo, ongoingRepo)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepo,
+            ongoingJourneyRepository = ongoingRepo,
+        )
+        collectUiStates(viewModel)
         advanceUntilIdle()
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
@@ -184,7 +185,10 @@ class ExploreOngoingJourneyViewModelTest {
     fun finishAnswerAndDismiss_delegateToOngoingJourneyRepository() = runTest(testDispatcher) {
         val locationRepo = FakeLocationRepository()
         val ongoingRepo = FakeOngoingJourneyRepository()
-        val viewModel = createViewModel(locationRepo, ongoingRepo)
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepo,
+            ongoingJourneyRepository = ongoingRepo,
+        )
         val vehicleId = LiveVehicleId(1, 401)
         val ride = Ride(
             vehicle = RideVehicle(vehicleId, TransitMode.TRAM, "HSL:1004", "4", 0, "t", LocalDate.of(2026, 12, 27)),
@@ -217,24 +221,91 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
-    fun dismissingWhileExploreIsNotShown_leavesNoOldJourneyForTheNextVisit() = runTest(testDispatcher) {
+    fun journeyThatEndsWhileExploreIsNotShown_isGoneOnReturnWithoutUsingLocation() = runTest(testDispatcher) {
+        val tracking = OngoingJourney(
+            id = "journey",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = null,
+            phase = OngoingJourneyPhase.TRACKING,
+        )
+        val locationRepository = FakeLocationRepository()
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepository,
+            ongoingJourneyRepository = ongoingRepository,
+        )
+        val firstVisit = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(tracking, viewModel.uiState.value.ongoingJourney)
+        firstVisit.cancel()
+        advanceUntilIdle()
+
+        val ended = tracking.copy(
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+            acceptedJourneyId = "journey",
+        )
+        ongoingRepository.setState(OngoingJourneyState.Active(ended))
+        advanceUntilIdle()
+        assertEquals(ended, viewModel.uiState.value.ongoingJourney)
+        ongoingRepository.dismiss()
+        advanceUntilIdle()
+        assertFalse(locationRepository.isObserved)
+
+        val statesOnReturn = collectUiStates(viewModel)
+        advanceUntilIdle()
+        assertTrue(statesOnReturn.all { it.ongoingJourney == null })
+        assertTrue(locationRepository.isObserved)
+    }
+
+    @Test
+    fun journeyDismissedBeforeExploreIsShown_isGoneOnFirstFrameWithoutLocation() = runTest(testDispatcher) {
+        val ended = OngoingJourney(
+            id = "journey",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+            acceptedJourneyId = "journey",
+        )
+        val locationRepository = FakeLocationRepository()
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepository,
+            ongoingJourneyRepository = ongoingRepository,
+        )
+        advanceUntilIdle()
+
+        ongoingRepository.dismiss()
+        advanceUntilIdle()
+        assertFalse(locationRepository.isObserved)
+        assertNull(viewModel.uiState.value.ongoingJourney)
+
+        val shownStates = collectUiStates(viewModel)
+        advanceUntilIdle()
+        assertTrue(shownStates.all { it.ongoingJourney == null })
+        assertTrue(locationRepository.isObserved)
+    }
+
+    @Test
+    fun dismissingAnEndedJourneyWithoutVerifiedRides_showsTheMapAgain() = runTest(testDispatcher) {
         val ended = OngoingJourney(
             id = "ended",
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             phase = OngoingJourneyPhase.ENDED,
-            acceptedJourneyId = "ended",
         )
-        val viewModel = createViewModel(
-            FakeLocationRepository(),
-            FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+        val viewModel = createExploreViewModel(
+            ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
         )
-        assertEquals(ended, viewModel.uiState.value.ongoingJourney)
+        val states = collectUiStates(viewModel)
+        advanceUntilIdle()
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
         advanceUntilIdle()
 
-        assertNull(viewModel.uiState.value.ongoingJourney)
+        val journeys = states.map { it.ongoingJourney }
+        assertEquals(listOf(ended, null), journeys.distinct())
+        assertNull(journeys.last())
     }
 
     @Test
@@ -246,9 +317,9 @@ class ExploreOngoingJourneyViewModelTest {
             phase = OngoingJourneyPhase.ENDED,
         )
         val locationRepository = FakeLocationRepository()
-        val viewModel = createViewModel(
-            locationRepository,
-            FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+        val viewModel = createExploreViewModel(
+            locationRepository = locationRepository,
+            ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
         )
         val explore = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
@@ -268,8 +339,11 @@ class ExploreOngoingJourneyViewModelTest {
     fun markingAProblem_isOfferedAndLoggedOnlyWhileReportsAreOn() = runTest(testDispatcher) {
         val consent = FakeDiagnosticsConsentRepository()
         val diagnostics = FakeDiagnostics()
-        val viewModel = createViewModel(FakeLocationRepository(), FakeOngoingJourneyRepository(), consent, diagnostics)
-        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) { viewModel.uiState.collect {} }
+        val viewModel = createExploreViewModel(
+            diagnostics = diagnostics,
+            diagnosticsConsentRepository = consent,
+        )
+        collectUiStates(viewModel)
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.canMarkProblem)
 
@@ -285,28 +359,5 @@ class ExploreOngoingJourneyViewModelTest {
         consent.setGranted(false)
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.canMarkProblem)
-    }
-
-    private fun createViewModel(
-        locationRepo: FakeLocationRepository,
-        ongoingRepo: FakeOngoingJourneyRepository,
-        consentRepo: FakeDiagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
-        diagnostics: FakeDiagnostics = FakeDiagnostics(),
-    ): ExploreViewModel {
-        val territories = FakeTerritoryRepository(listOf(sampleTerritory()))
-        return ExploreViewModel(
-            nearbyTransitRepository = FakeNearbyTransitRepository(
-                defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
-            ),
-            territoryRepository = territories,
-            progressionRepository = FakeProgressionRepository(),
-            modeStopCatalogRepository = FakeModeStopCatalogRepository(),
-            locationRepository = locationRepo,
-            locationResolver = ExploreLocationResolver(territories),
-            dispatchers = ExploreDispatchers(computation = testDispatcher, io = testDispatcher),
-            ongoingJourneyRepository = ongoingRepo,
-            diagnostics = diagnostics,
-            diagnosticsConsentRepository = consentRepo,
-        )
     }
 }

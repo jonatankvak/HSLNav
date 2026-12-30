@@ -9,6 +9,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -38,25 +39,50 @@ class DefaultTerritoryRepositoryTest {
 
     @Test
     fun assignsKnownHelsinkiStationsToExpectedTerritories() = runTest {
-        assertEquals("central-helsinki", repository.findTerritory(GeoPoint(60.1712, 24.9414))?.id) // Rautatientori
-        assertEquals("central-helsinki", repository.findTerritory(GeoPoint(60.1689, 24.9317))?.id) // Kamppi
-        assertEquals("suomenlinna-islands", repository.findTerritory(GeoPoint(60.1489, 24.9841))?.id) // Suomenlinna
-        assertEquals("kallio-sornainen", repository.findTerritory(GeoPoint(60.1877, 24.9612))?.id) // Sörnäinen
-        assertEquals("pasila-vallila", repository.findTerritory(GeoPoint(60.1988, 24.9336))?.id) // Pasila
-        assertEquals("west-helsinki", repository.findTerritory(GeoPoint(60.1587, 24.8832))?.id) // Lauttasaari
-        assertEquals("west-helsinki", repository.findTerritory(GeoPoint(60.1812, 24.9293))?.id) // Ooppera / Töölö
-        assertEquals("east-helsinki", repository.findTerritory(GeoPoint(60.2098, 25.0777))?.id) // Itäkeskus
-        assertEquals("espoo-tapiola", repository.findTerritory(GeoPoint(60.1759, 24.8054))?.id) // Tapiola
-        assertEquals("espoo-tapiola", repository.findTerritory(GeoPoint(60.2194, 24.8146))?.id) // Leppävaara
-        assertEquals("espoo-tapiola", repository.findTerritory(GeoPoint(60.2650, 24.8200))?.id) // North-east Espoo
-        assertEquals("suomenlinna-islands", repository.findTerritory(GeoPoint(60.1672, 24.9635))?.id) // Katajanokka
-        assertEquals("suomenlinna-islands", repository.findTerritory(GeoPoint(60.1672, 24.9799))?.id) // Katajanokka E
-        assertEquals("suomenlinna-islands", repository.findTerritory(GeoPoint(60.1750, 24.9840))?.id) // Korkeasaari
-        assertEquals("vantaa", repository.findTerritory(GeoPoint(60.2619, 24.8549))?.id) // Myyrmäki
-        assertEquals("vantaa", repository.findTerritory(GeoPoint(60.3189, 24.8298))?.id) // Ajolenkki
-        assertEquals("vantaa", repository.findTerritory(GeoPoint(60.2923, 25.0441))?.id) // Tikkurila
-        assertEquals("vantaa", repository.findTerritory(GeoPoint(60.3168, 24.9686))?.id) // Lentoasema
-        assertNull(repository.findTerritory(GeoPoint(61.4978, 23.7610))) // Tampere (outside HSL Region)
+        assertEquals("central-helsinki", territoryIdAt(GeoPoint(60.1712, 24.9414))) // Rautatientori
+        assertEquals("central-helsinki", territoryIdAt(GeoPoint(60.1689, 24.9317))) // Kamppi
+        assertEquals("suomenlinna-islands", territoryIdAt(GeoPoint(60.1489, 24.9841))) // Suomenlinna
+        assertEquals("kallio-sornainen", territoryIdAt(GeoPoint(60.1877, 24.9612))) // Sörnäinen
+        assertEquals("pasila-vallila", territoryIdAt(GeoPoint(60.1988, 24.9336))) // Pasila
+        assertEquals("west-helsinki", territoryIdAt(GeoPoint(60.1587, 24.8832))) // Lauttasaari
+        assertEquals("west-helsinki", territoryIdAt(GeoPoint(60.1812, 24.9293))) // Ooppera / Töölö
+        assertEquals("east-helsinki", territoryIdAt(GeoPoint(60.2098, 25.0777))) // Itäkeskus
+        assertEquals("espoo-tapiola", territoryIdAt(GeoPoint(60.1759, 24.8054))) // Tapiola
+        assertEquals("espoo-tapiola", territoryIdAt(GeoPoint(60.2194, 24.8146))) // Leppävaara
+        assertEquals("espoo-tapiola", territoryIdAt(GeoPoint(60.2650, 24.8200))) // North-east Espoo
+        assertEquals("suomenlinna-islands", territoryIdAt(GeoPoint(60.1672, 24.9635))) // Katajanokka
+        assertEquals("suomenlinna-islands", territoryIdAt(GeoPoint(60.1672, 24.9799))) // Katajanokka E
+        assertEquals("suomenlinna-islands", territoryIdAt(GeoPoint(60.1750, 24.9840))) // Korkeasaari
+        assertEquals("vantaa", territoryIdAt(GeoPoint(60.2619, 24.8549))) // Myyrmäki
+        assertEquals("vantaa", territoryIdAt(GeoPoint(60.3189, 24.8298))) // Ajolenkki
+        assertEquals("vantaa", territoryIdAt(GeoPoint(60.2923, 25.0441))) // Tikkurila
+        assertEquals("vantaa", territoryIdAt(GeoPoint(60.3168, 24.9686))) // Lentoasema
+    }
+
+    @Test
+    fun positionsBetweenTerritories_areStillInsideTheServiceArea() = runTest {
+        val kerava = GeoPoint(60.4046, 25.1066)
+        val kirkkonummi = GeoPoint(60.1238, 24.4386)
+
+        assertEquals(ServiceAreaPosition(kerava, territory = null), repository.locateInServiceArea(kerava))
+        assertEquals(ServiceAreaPosition(kirkkonummi, territory = null), repository.locateInServiceArea(kirkkonummi))
+    }
+
+    @Test
+    fun openSeaAndNeighboringMunicipalities_areOutsideTheServiceArea() = runTest {
+        assertNull(repository.locateInServiceArea(GeoPoint(61.4978, 23.7610))) // Tampere
+        assertNull(repository.locateInServiceArea(GeoPoint(60.3932, 25.6651))) // Porvoo
+        assertNull(repository.locateInServiceArea(GeoPoint(59.96, 25.20))) // Open Gulf of Finland
+        assertNull(repository.locateInServiceArea(GeoPoint(37.4220, -122.0841))) // Mountain View
+    }
+
+    @Test
+    fun everyTerritory_isInsideTheServiceArea() = runTest {
+        repository.getTerritories().forEach { territory ->
+            territory.polygons.flatMap(TerritoryPolygon::exteriorRing).forEach { corner ->
+                assertNotNull("${territory.id} at $corner", repository.locateInServiceArea(corner))
+            }
+        }
     }
 
     @Test
@@ -126,6 +152,9 @@ class DefaultTerritoryRepositoryTest {
         assertFalse(TerritoryMatcher.containsPoint(GeoPoint(60.5, 24.5), donut))
         assertFalse(TerritoryMatcher.containsPoint(GeoPoint(59.9, 24.5), donut))
     }
+
+    private suspend fun territoryIdAt(position: GeoPoint): String? =
+        repository.locateInServiceArea(position)?.territory?.id
 
     private fun assertNoEdgeCrossings(
         idA: String,

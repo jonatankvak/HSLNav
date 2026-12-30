@@ -16,13 +16,9 @@ data object ExploreDestination
  * coupling feature modules to each other.
  */
 fun NavGraphBuilder.exploreDestination(
-    onOpenReveal: (journeyId: String, droppedRideNotes: List<String>) -> Unit,
     onOpenProfile: () -> Unit = {},
 ) {
     composable<ExploreDestination> {
-        ExploreRoute(
-            onOpenReveal = onOpenReveal,
-            onOpenProfile = onOpenProfile,
-        )
+        ExploreRoute(onOpenProfile = onOpenProfile)
     }
 }

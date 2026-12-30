@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.testing.fakes
 
-import com.proj.hslnav.core.data.territory.TerritoryMatcher
+import com.proj.hslnav.core.data.territory.HslServiceArea
+import com.proj.hslnav.core.data.territory.ServiceAreaPosition
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Territory
@@ -17,6 +18,6 @@ class FakeTerritoryRepository(
 
     override suspend fun getTerritories(): List<Territory> = territories
 
-    override suspend fun findTerritory(position: GeoPoint): Territory? =
-        TerritoryMatcher.findTerritory(position, territories)
+    override suspend fun locateInServiceArea(position: GeoPoint): ServiceAreaPosition? =
+        HslServiceArea.locate(position, territories)
 }

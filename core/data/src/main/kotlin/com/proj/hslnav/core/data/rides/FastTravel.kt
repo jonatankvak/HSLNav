@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.distanceMetersTo
 
 /** A stretch where the player moved as fast as a vehicle. */
