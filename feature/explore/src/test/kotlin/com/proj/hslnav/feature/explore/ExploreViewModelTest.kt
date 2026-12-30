@@ -16,6 +16,7 @@ import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.PlayerProgression
+import com.proj.hslnav.core.model.TerritoryProgress
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
@@ -26,9 +27,13 @@ import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
+import com.proj.hslnav.core.testing.fixtures.kamppiStation
+import com.proj.hslnav.core.testing.fixtures.lasipalatsiStop
 import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import com.proj.hslnav.core.testing.fixtures.sampleKallioTerritory
+import com.proj.hslnav.core.testing.fixtures.sampleNearbyTransitItem
 import com.proj.hslnav.core.testing.fixtures.sampleTerritory
+import com.proj.hslnav.core.testing.fixtures.sampleTransitLocation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -387,6 +392,10 @@ class ExploreViewModelTest {
         advanceUntilIdle()
         assertEquals("HSL:1000103", viewModel.uiState.value.selectedStopId)
 
+        viewModel.onSelectModeFilter(TransitMode.METRO)
+        advanceUntilIdle()
+        assertEquals("HSL:1000103", viewModel.uiState.value.selectedStopId)
+
         viewModel.onSelectModeFilter(TransitMode.TRAM)
         advanceUntilIdle()
         assertEquals(TransitMode.TRAM, viewModel.uiState.value.selectedModeFilter)
@@ -442,15 +451,123 @@ class ExploreViewModelTest {
         collectUiStates(viewModel)
         advanceUntilIdle()
 
-        val errorState = viewModel.uiState.value.nearbyTransitState as NearbyTransitUiState.Error
-        assertEquals(NearbyTransitUiError.CONNECTION, errorState.reason)
-        assertTrue(errorState.retryable)
+        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Error)
 
         viewModel.onRetry()
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
         assertEquals(listOf(false, true), repository.forceRefreshCalls)
+    }
+
+    @Test
+    fun loadFailures_explainWhatHappenedAndWhetherRetryingHelps() = runTest(testDispatcher) {
+        val cause = IllegalStateException()
+        val notAuthorized = NearbyTransitUiState.Error(
+            title = "Transit data unavailable",
+            message = "Digitransit API key is missing or not authorized.",
+            retryable = false,
+        )
+        val repository = FakeNearbyTransitRepository()
+        val viewModel = createExploreViewModel(repository)
+        collectUiStates(viewModel)
+
+        mapOf(
+            NearbyTransitFailure.InvalidQuery("radius") to NearbyTransitUiState.Error(
+                title = "Invalid area query",
+                message = "Unable to query stops for this location.",
+                retryable = false,
+            ),
+            NearbyTransitFailure.Configuration(cause) to notAuthorized,
+            NearbyTransitFailure.Authorization(401, cause) to notAuthorized,
+            NearbyTransitFailure.RequestRejected(400, cause) to notAuthorized,
+            NearbyTransitFailure.Connection(cause) to NearbyTransitUiState.Error(
+                title = "Unable to load stops",
+                message = "Check your internet connection and try again.",
+                retryable = true,
+            ),
+            NearbyTransitFailure.RateLimited(30, cause) to NearbyTransitUiState.Error(
+                title = "Too many requests",
+                message = "Digitransit rate limit reached. Try again in 30s.",
+                retryable = true,
+            ),
+            NearbyTransitFailure.RateLimited(null, cause) to NearbyTransitUiState.Error(
+                title = "Too many requests",
+                message = "Digitransit rate limit reached. Please try again shortly.",
+                retryable = true,
+            ),
+            NearbyTransitFailure.InvalidResponse(cause) to NearbyTransitUiState.Error(
+                title = "Unexpected transit data",
+                message = "The transit service returned an unreadable response.",
+                retryable = true,
+            ),
+            cause to NearbyTransitUiState.Error(
+                title = "Could not load stops",
+                message = "Something went wrong while fetching nearby stops.",
+                retryable = true,
+            ),
+        ).forEach { (failure, expected) ->
+            repository.setDefaultResponse(Result.failure(failure))
+            viewModel.onRetry()
+            advanceUntilIdle()
+            assertEquals(expected, viewModel.uiState.value.nearbyTransitState)
+        }
+    }
+
+    @Test
+    fun platforms_areGroupedIntoTheirStationBeforeFiltering() = runTest(testDispatcher) {
+        fun platform(id: String, mode: TransitMode, distance: Int) = sampleNearbyTransitItem(
+            location = sampleTransitLocation(id = id, modes = setOf(mode)),
+            walkingDistanceMeters = distance,
+            parentStation = kamppiStation(),
+        )
+        val items = listOf(
+            sampleNearbyTransitItem(lasipalatsiStop(), walkingDistanceMeters = 210),
+            platform("HSL:1040201", TransitMode.BUS, distance = 140),
+            platform("HSL:1040202", TransitMode.TRAM, distance = 160),
+        )
+        val viewModel = createExploreViewModel(
+            FakeNearbyTransitRepository(defaultResponse = Result.success(NearbyTransitData(items))),
+        )
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+
+        val nearby = viewModel.uiState.value.stops.nearby.map { it.item.location }
+        assertEquals(listOf(kamppiStation().id, lasipalatsiStop().id), nearby.map { it.id })
+        assertEquals(setOf(TransitMode.METRO, TransitMode.BUS, TransitMode.TRAM), nearby.first().modes)
+
+        viewModel.onSelectModeFilter(TransitMode.METRO)
+        advanceUntilIdle()
+        assertEquals(
+            listOf(kamppiStation().id),
+            viewModel.uiState.value.stops.nearby.map { it.item.location.id },
+        )
+    }
+
+    @Test
+    fun territoryOverlay_isClaimedOnlyAtTheTerritoryClaimAndNotAtTheMilestone() = runTest(testDispatcher) {
+        val territory = sampleTerritory(targetDiscoveryCount = 3, claimDiscoveryCount = 8)
+        val progressionRepository = FakeProgressionRepository()
+        val viewModel = createExploreViewModel(progressionRepository = progressionRepository)
+        collectUiStates(viewModel)
+
+        mapOf(
+            0 to TerritoryOverlayStatus.UNCLAIMED,
+            2 to TerritoryOverlayStatus.IN_PROGRESS,
+            3 to TerritoryOverlayStatus.IN_PROGRESS,
+            8 to TerritoryOverlayStatus.CLAIMED,
+        ).forEach { (discoveredCount, expected) ->
+            val progress = TerritoryProgress(
+                territory = territory,
+                discoveredLocationIds = (1..discoveredCount).map { "HSL:$it" }.toSet(),
+                discoveredCount = discoveredCount,
+                targetCount = 3,
+                claimCount = 8,
+            )
+            progressionRepository.setProgression(NewPlayerProgression.copy(territoryProgress = listOf(progress)))
+            advanceUntilIdle()
+            assertEquals(expected, viewModel.uiState.value.territories.single().status)
+        }
     }
 
     @Test

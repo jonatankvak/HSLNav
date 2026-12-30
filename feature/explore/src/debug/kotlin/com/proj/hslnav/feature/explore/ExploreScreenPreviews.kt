@@ -123,7 +123,8 @@ private fun ExploreScreenErrorPreview() {
         ExploreScreen(
             uiState = ExploreUiState(
                 nearbyTransitState = NearbyTransitUiState.Error(
-                    reason = NearbyTransitUiError.CONNECTION,
+                    title = "Unable to load stops",
+                    message = "Check your internet connection and try again.",
                     retryable = true,
                 ),
             ),

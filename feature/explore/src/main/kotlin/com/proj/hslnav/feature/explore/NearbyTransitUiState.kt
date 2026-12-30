@@ -12,68 +12,63 @@ sealed interface NearbyTransitUiState {
 
     data object Empty : NearbyTransitUiState
 
+    /** Loading failed. [title] and [message] are shown to the player. */
     data class Error(
-        val reason: NearbyTransitUiError,
+        val title: String,
+        val message: String,
         val retryable: Boolean,
-        val retryAfterSeconds: Long? = null,
     ) : NearbyTransitUiState
 }
 
-enum class NearbyTransitUiError {
-    CONFIGURATION,
-    INVALID_REQUEST,
-    CONNECTION,
-    RATE_LIMITED,
-    INVALID_RESPONSE,
-    UNKNOWN,
-}
-
-fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
+internal fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
     onSuccess = { data ->
         if (data.items.isEmpty()) {
             NearbyTransitUiState.Empty
         } else {
-            NearbyTransitUiState.Content(
-                isOfflineFallback = data.isOfflineFallback,
-            )
+            NearbyTransitUiState.Content(isOfflineFallback = data.isOfflineFallback)
         }
     },
-    onFailure = { error ->
-        when (error) {
-            is NearbyTransitFailure.InvalidQuery -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.INVALID_REQUEST,
-                retryable = false,
-            )
-
-            is NearbyTransitFailure.Configuration -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.CONFIGURATION,
-                retryable = false,
-            )
-
-            is NearbyTransitFailure.Connection -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.CONNECTION,
-                retryable = true,
-            )
-
-            is NearbyTransitFailure.RateLimited -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.RATE_LIMITED,
-                retryable = true,
-                retryAfterSeconds = error.retryAfterSeconds,
-            )
-
-            is NearbyTransitFailure.Authorization,
-            is NearbyTransitFailure.RequestRejected,
-            -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.CONFIGURATION,
-                retryable = false,
-            )
-
-            is NearbyTransitFailure.InvalidResponse -> NearbyTransitUiState.Error(
-                NearbyTransitUiError.INVALID_RESPONSE,
-                retryable = true,
-            )
-
-            else -> NearbyTransitUiState.Error(NearbyTransitUiError.UNKNOWN, retryable = true)
-        }
-    },
+    onFailure = Throwable::toNearbyTransitError,
 )
+
+private fun Throwable.toNearbyTransitError(): NearbyTransitUiState.Error = when (this) {
+    is NearbyTransitFailure.InvalidQuery -> NearbyTransitUiState.Error(
+        title = "Invalid area query",
+        message = "Unable to query stops for this location.",
+        retryable = false,
+    )
+
+    is NearbyTransitFailure.Configuration,
+    is NearbyTransitFailure.Authorization,
+    is NearbyTransitFailure.RequestRejected,
+    -> NearbyTransitUiState.Error(
+        title = "Transit data unavailable",
+        message = "Digitransit API key is missing or not authorized.",
+        retryable = false,
+    )
+
+    is NearbyTransitFailure.Connection -> NearbyTransitUiState.Error(
+        title = "Unable to load stops",
+        message = "Check your internet connection and try again.",
+        retryable = true,
+    )
+
+    is NearbyTransitFailure.RateLimited -> NearbyTransitUiState.Error(
+        title = "Too many requests",
+        message = retryAfterSeconds?.let { "Digitransit rate limit reached. Try again in ${it}s." }
+            ?: "Digitransit rate limit reached. Please try again shortly.",
+        retryable = true,
+    )
+
+    is NearbyTransitFailure.InvalidResponse -> NearbyTransitUiState.Error(
+        title = "Unexpected transit data",
+        message = "The transit service returned an unreadable response.",
+        retryable = true,
+    )
+
+    else -> NearbyTransitUiState.Error(
+        title = "Could not load stops",
+        message = "Something went wrong while fetching nearby stops.",
+        retryable = true,
+    )
+}
