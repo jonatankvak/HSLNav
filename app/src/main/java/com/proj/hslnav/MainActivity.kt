@@ -17,7 +17,7 @@ import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsQuestionGate
 import com.proj.hslnav.navigation.HslNavAppRoot
-import com.proj.hslnav.ongoing.OngoingJourneyResumer
+import com.proj.hslnav.ongoing.OngoingJourneyCoordinator
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,7 +26,7 @@ import kotlinx.coroutines.launch
 
 @AndroidEntryPoint
 class MainActivity : ComponentActivity() {
-    @Inject lateinit var ongoingJourney: OngoingJourneyResumer
+    @Inject lateinit var ongoingJourney: OngoingJourneyCoordinator
 
     @Inject lateinit var diagnostics: Diagnostics
 

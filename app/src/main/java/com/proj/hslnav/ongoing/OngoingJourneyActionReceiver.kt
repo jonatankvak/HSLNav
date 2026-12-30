@@ -14,7 +14,7 @@ import kotlinx.coroutines.withTimeoutOrNull
 /** Handles the buttons of the notifications. They need no service, so they work without one running. */
 @AndroidEntryPoint
 class OngoingJourneyActionReceiver : BroadcastReceiver() {
-    @Inject lateinit var actions: OngoingJourneyActions
+    @Inject lateinit var coordinator: OngoingJourneyCoordinator
 
     @Inject
     @ApplicationScope
@@ -22,13 +22,13 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
 
     override fun onReceive(context: Context, intent: Intent) {
         when (intent.action) {
-            ACTION_FINISH -> handle { actions.finish() }
+            ACTION_FINISH -> handle { coordinator.finishFromNotification() }
 
             ACTION_ANSWER -> {
                 val vehicleIds = answeredVehicleIds(intent)
                 if (vehicleIds != null && intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
                     val rideStartedAt = intent.getLongExtra(EXTRA_RIDE_STARTED_AT, 0L)
-                    handle { actions.answer(rideStartedAt, vehicleIds) }
+                    handle { coordinator.answerFromNotification(rideStartedAt, vehicleIds) }
                 }
             }
         }
