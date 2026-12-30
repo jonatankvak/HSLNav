@@ -7,6 +7,7 @@ interface NearbyTransitApiCache {
         accessedAtEpochMillis: Long,
     ): CachedNearbyTransitBucket?
 
+    /** Fetching a bucket also counts as accessing it. */
     suspend fun putBucket(
         bucket: CachedNearbyTransitBucket,
         minFetchedAtEpochMillis: Long,

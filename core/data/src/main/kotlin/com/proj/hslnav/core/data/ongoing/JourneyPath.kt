@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideLimits
 import com.proj.hslnav.core.data.rides.VehicleTrack
 import com.proj.hslnav.core.data.rides.accuracyAllowance
@@ -8,6 +7,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.distanceMetersTo
 

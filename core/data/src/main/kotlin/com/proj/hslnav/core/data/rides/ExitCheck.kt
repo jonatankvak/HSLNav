@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.rides
 
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.PlayerFix
 
 /** How sure it is that the player got off at a **Stop**. */
 internal enum class ExitProof {

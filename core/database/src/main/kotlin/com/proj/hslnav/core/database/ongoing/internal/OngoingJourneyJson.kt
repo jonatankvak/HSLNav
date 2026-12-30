@@ -1,7 +1,8 @@
-package com.proj.hslnav.core.data.ongoing
+package com.proj.hslnav.core.database.ongoing.internal
 
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.OngoingJourneyOutcome
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideVehicle
@@ -16,12 +17,6 @@ import kotlinx.serialization.json.Json
 // Saved by one app version and possibly read by the next, so unknown fields are ignored and new
 // fields need a default.
 private val storedJson = Json { ignoreUnknownKeys = true }
-
-/** How the **Ongoing Journey** ended. */
-internal data class OngoingJourneyOutcome(
-    val acceptedJourneyId: String?,
-    val rejected: List<RejectedRide>,
-)
 
 @Serializable
 private data class StoredOutcome(
@@ -62,10 +57,10 @@ private data class StoredLocation(
     val modes: List<String>,
 )
 
-internal fun OngoingJourneyOutcome.encode(): String = storedJson.encodeToString(
+internal fun encodeOutcome(outcome: OngoingJourneyOutcome): String = storedJson.encodeToString(
     StoredOutcome(
-        acceptedJourneyId = acceptedJourneyId,
-        rejected = rejected.map { ride ->
+        acceptedJourneyId = outcome.acceptedJourneyId,
+        rejected = outcome.rejected.map { ride ->
             StoredRejection(
                 reason = ride.reason.name,
                 startedAt = ride.startedAtEpochMillis,

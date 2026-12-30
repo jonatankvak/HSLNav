@@ -9,12 +9,9 @@ import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
-import com.proj.hslnav.core.database.journey.StoredJourney
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.JourneyRide
-import com.proj.hslnav.core.model.JourneyRideVehicle
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitLocationKind
@@ -24,7 +21,6 @@ import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -117,37 +113,19 @@ class DefaultJourneyAndProgressionRepositoryTest {
         assertEquals(0, resetProgression.unlockedAchievementsCount)
         assertEquals(ProgressionEngine.CHALLENGE_FIRST_JOURNEY, resetProgression.activeSuggestedChallenge?.id)
     }
-
-    @Test
-    fun aRideKeepsItsModeWhenTheVehicleIsNotKnown() = runTest {
-        val repository = DefaultJourneyRepository(durableStore = InMemoryJourneyDurableStore())
-        val onTram = JourneyRide(
-            vehicle = JourneyRideVehicle(TransitMode.TRAM, "HSL:1004", "4", directionId = 0, null, null),
-            boardingStopId = "HSL:1",
-            boardedAtEpochMillis = 1_000L,
-            exitStopId = "HSL:2",
-            exitedAtEpochMillis = 2_000L,
-        )
-        val rides = listOf(onTram, onTram.copy(vehicle = null), onTram.copy(vehicle = null, mode = null))
-        val journey = sampleLiveTramJourney().copy(rides = rides)
-
-        repository.saveAcceptedJourney(journey).getOrThrow()
-
-        assertEquals(rides, repository.getJourneyById(journey.id)?.rides)
-    }
 }
 
 private class InMemoryJourneyDurableStore : JourneyDurableStore {
-    private val journeys = MutableStateFlow<List<StoredJourney>>(emptyList())
+    private val journeys = MutableStateFlow<List<Journey>>(emptyList())
 
-    override fun observeJourneys(): Flow<List<StoredJourney>> = journeys
+    override fun observeJourneys(): Flow<List<Journey>> = journeys
 
-    override suspend fun getJourneys(): List<StoredJourney> = journeys.value
+    override suspend fun getJourneys(): List<Journey> = journeys.value
 
-    override suspend fun getJourneyById(id: String): StoredJourney? =
+    override suspend fun getJourneyById(id: String): Journey? =
         journeys.value.firstOrNull { it.id == id }
 
-    override suspend fun saveAcceptedJourney(journey: StoredJourney) {
+    override suspend fun saveAcceptedJourney(journey: Journey) {
         check(journeys.value.none { it.id == journey.id }) { "Duplicate journey ID ${journey.id}" }
         journeys.value = journeys.value + journey
     }

@@ -12,9 +12,11 @@ import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.OngoingJourneyOutcome
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
+import com.proj.hslnav.core.model.VehicleAnswer
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import javax.inject.Inject

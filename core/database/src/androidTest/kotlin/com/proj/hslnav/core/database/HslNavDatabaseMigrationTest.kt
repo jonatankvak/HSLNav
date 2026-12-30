@@ -9,9 +9,12 @@ import androidx.test.platform.app.InstrumentationRegistry
 import com.proj.hslnav.core.database.internal.HslNavRoomDatabase
 import com.proj.hslnav.core.database.internal.applyHslNavMigrationPolicy
 import com.proj.hslnav.core.database.journey.RoomJourneyDurableStore
-import com.proj.hslnav.core.database.journey.StoredJourneyRide
 import com.proj.hslnav.core.database.ongoing.RoomOngoingJourneyStore
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
+import com.proj.hslnav.core.database.ongoing.SavedOngoingJourney
+import com.proj.hslnav.core.model.JourneyRide
+import com.proj.hslnav.core.model.JourneyRideVehicle
+import com.proj.hslnav.core.model.TransitMode
+import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.json.JSONObject
 import org.junit.After
@@ -53,11 +56,22 @@ class HslNavDatabaseMigrationTest {
             val old = checkNotNull(journeys.getJourneyById("old"))
             assertEquals("Before rides", old.title)
             assertEquals(listOf("HSL:1"), old.visitedStops.map { it.stopId })
-            assertEquals(1, old.pathPoints.size)
-            assertEquals(emptyList<StoredJourneyRide>(), old.rides)
+            assertEquals(1, old.path.size)
+            assertEquals(emptyList<JourneyRide>(), old.rides)
 
-            val ride = StoredJourneyRide(
-                "TRAM", "HSL:1004", "4", 1, "HSL:1004_1", "2026-12-27", "HSL:1", 3_000L, "HSL:2", 4_000L,
+            val ride = JourneyRide(
+                vehicle = JourneyRideVehicle(
+                    mode = TransitMode.TRAM,
+                    routeId = "HSL:1004",
+                    routeName = "4",
+                    directionId = 1,
+                    tripId = "HSL:1004_1",
+                    serviceDate = LocalDate.of(2026, 12, 27),
+                ),
+                boardingStopId = "HSL:1",
+                boardedAtEpochMillis = 3_000L,
+                exitStopId = "HSL:2",
+                exitedAtEpochMillis = 4_000L,
             )
             val new = old.copy(id = "new", rides = listOf(ride))
             journeys.saveAcceptedJourney(new)
@@ -65,9 +79,8 @@ class HslNavDatabaseMigrationTest {
 
             val ongoing = RoomOngoingJourneyStore(database.ongoingJourneyDao(), database.ongoingJourneyLogDao())
             assertNull(ongoing.load())
-            val info = StoredOngoingJourneyInfo("live", 5_000L, null, null)
-            ongoing.create(info)
-            assertEquals(info, ongoing.load()?.info)
+            ongoing.create("live", startedAtEpochMillis = 5_000L)
+            assertEquals(SavedOngoingJourney("live", startedAtEpochMillis = 5_000L), ongoing.load())
         } finally {
             database.close()
         }

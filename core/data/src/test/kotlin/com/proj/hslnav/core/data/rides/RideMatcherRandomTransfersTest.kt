@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.rides
 
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
 import kotlin.random.Random

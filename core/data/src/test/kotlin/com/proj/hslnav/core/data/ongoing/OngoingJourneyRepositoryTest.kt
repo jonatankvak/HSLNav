@@ -635,7 +635,7 @@ class OngoingJourneyRepositoryTest {
         assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
         assertTrue(
             "newly fetched trip must be flushed to Room even when never offline",
-            checkNotNull(world.store.saved).trips.isNotEmpty(),
+            world.store.savedTrips.isNotEmpty(),
         )
 
         // Even after a restart when the trip is no longer served live, the flushed trip verifies the ride.

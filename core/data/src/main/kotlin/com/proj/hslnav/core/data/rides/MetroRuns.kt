@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.TransitMode
 
 /**
