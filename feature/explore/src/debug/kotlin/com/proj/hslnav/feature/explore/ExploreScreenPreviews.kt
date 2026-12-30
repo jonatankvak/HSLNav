@@ -9,6 +9,8 @@ import androidx.compose.ui.tooling.preview.Preview
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.PlayerLevel
+import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
@@ -22,25 +24,12 @@ private fun ExploreScreenNewPlayerPreview() {
     HslNavTheme {
         ExploreScreen(
             uiState = ExploreUiState(
-                nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
-                progress = ExploreProgressUiModel(
-                    playerLevel = 1,
-                    totalXp = 0,
-                    xpIntoCurrentLevel = 0,
-                    xpNeededForNextLevel = 50,
-                    discoveredLocationsCount = 0,
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop)),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+                progression = NewPlayerProgression.copy(
                     trackedNetworkDiscoveredCount = 0,
                     trackedNetworkTotalCount = 106,
-                    territoryDiscoveredCount = 0,
-                    territoryClaimCount = 8,
-                    activeChallenge = ExploreSuggestedChallengeUiModel(
-                        id = "challenge-first-journey",
-                        title = "Take your first journey",
-                        description = "Ride any HSL vehicle to begin your map.",
-                        currentCount = 0,
-                        targetCount = 1,
-                        xpReward = 20,
-                    ),
                 ),
             ),
             onSelectModeFilter = {},
@@ -65,26 +54,29 @@ private fun ExploreScreenPopulatedPreview() {
     HslNavTheme {
         ExploreScreen(
             uiState = ExploreUiState(
-                nearbyTransitState = NearbyTransitUiState.Content(listOf(sampleStop)),
-                discoveredLocationIds = setOf(sampleStop.location.id),
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop), discoveredLocationIds = setOf(sampleStop.location.id)),
                 selectedStopId = sampleStop.location.id,
-                progress = ExploreProgressUiModel(
-                    playerLevel = 3,
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    level = PlayerLevel(
+                        level = 3,
+                        totalXp = 175,
+                        currentLevelMinXp = 125,
+                        nextLevelMinXp = 225,
+                    ),
                     totalXp = 175,
-                    xpIntoCurrentLevel = 50,
-                    xpNeededForNextLevel = 100,
-                    discoveredLocationsCount = 6,
                     trackedNetworkDiscoveredCount = 6,
                     trackedNetworkTotalCount = 106,
-                    territoryDiscoveredCount = 4,
-                    territoryClaimCount = 8,
-                    activeChallenge = ExploreSuggestedChallengeUiModel(
+                    activeSuggestedChallenge = SuggestedChallenge(
                         id = "challenge-discover-8",
+                        stepOrder = 3,
                         title = "Discover 8 transit locations",
                         description = "Expand your personal map to 8 unique stops or stations.",
+                        xpReward = 40,
                         currentCount = 6,
                         targetCount = 8,
-                        xpReward = 40,
+                        isCompleted = false,
                     ),
                 ),
             ),

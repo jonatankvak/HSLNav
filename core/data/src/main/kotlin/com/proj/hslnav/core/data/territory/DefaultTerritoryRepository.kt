@@ -11,6 +11,6 @@ class DefaultTerritoryRepository @Inject constructor(
 ) : TerritoryRepository {
     override suspend fun getTerritories(): List<Territory> = bundledAssetSource.getTerritories()
 
-    override suspend fun findTerritory(position: GeoPoint): Territory? =
-        TerritoryMatcher.findTerritory(position, bundledAssetSource.getTerritories())
+    override suspend fun locateInServiceArea(position: GeoPoint): ServiceAreaPosition? =
+        HslServiceArea.locate(position, bundledAssetSource.getTerritories())
 }

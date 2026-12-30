@@ -2,13 +2,11 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.model.NearbyTransitItem
 
 sealed interface NearbyTransitUiState {
     data object Loading : NearbyTransitUiState
 
     data class Content(
-        val items: List<NearbyTransitItem>,
         val isOfflineFallback: Boolean = false,
     ) : NearbyTransitUiState
 
@@ -36,7 +34,6 @@ fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = f
             NearbyTransitUiState.Empty
         } else {
             NearbyTransitUiState.Content(
-                items = data.items,
                 isOfflineFallback = data.isOfflineFallback,
             )
         }

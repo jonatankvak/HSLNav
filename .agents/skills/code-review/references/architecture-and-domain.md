@@ -15,7 +15,7 @@ HSLNav's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
   - ViewModels stay Android-UI-agnostic (no `Context`, `View`, `Activity`, or
     Compose UI types stored in ViewModel state).
   - Avoid "God ViewModels": extract pure domain/presentation logic (like
-    `ExploreLocationResolver`, `ExploreMapItems`, `ProgressionEngine`) into
+    `ExploreAreaFeed`, `ExploreStops`, `ProgressionEngine`) into
     testable, cohesive classes/functions.
   - Expose read-only `StateFlow` (`asStateFlow()` or `stateIn(...)`), never
     `MutableStateFlow`.
