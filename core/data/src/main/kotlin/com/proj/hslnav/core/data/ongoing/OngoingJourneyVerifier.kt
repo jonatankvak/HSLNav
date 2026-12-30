@@ -100,16 +100,81 @@ internal class OngoingJourneyVerifier @Inject constructor(
         if (!isPending || isHoldOver()) acceptRides(matches)
     }
 
-    /** Asks the player first when the answer still changes which **Transit Locations** count. */
-    suspend fun acceptRides() {
-        match()?.let { acceptRides(it) }
+    /**
+     * Records an answer for the **Undecided Ride** starting at [rideStartedAtEpochMillis]. If the
+     * question is not currently in memory (for example after process death), recomputes matches
+     * locally from the **Durable Store** while enforcing the 24-hour hold rule.
+     */
+    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleId: LiveVehicleId?) {
+        val step = when (val initial = tryAnswerInMemory(rideStartedAtEpochMillis, vehicleId)) {
+            AnswerStep.NeedsMatch -> {
+                val matches = match() ?: return
+                answerAfterMatching(matches, rideStartedAtEpochMillis, vehicleId)
+            }
+            else -> initial
+        }
+        if (step is AnswerStep.Accept) {
+            val matches = step.matches ?: match() ?: return
+            acceptRides(matches)
+        }
     }
+
+    private suspend fun answerAfterMatching(
+        matches: RideMatches,
+        rideStartedAtEpochMillis: Long,
+        vehicleId: LiveVehicleId?,
+    ): AnswerStep = session.edit { log ->
+        when (session.phase) {
+            null, OngoingJourneyPhase.ENDED -> AnswerStep.Done
+            OngoingJourneyPhase.TRACKING -> {
+                val question = matches.withAnswers(log.answers).rides.questions()
+                    .firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+                if (question != null) recordAnswer(log, question, vehicleId, diagnostics)
+                publish(matches)
+                AnswerStep.Done
+            }
+            OngoingJourneyPhase.VERIFYING, OngoingJourneyPhase.ASKING ->
+                answerWhileFinishing(log, matches, rideStartedAtEpochMillis, vehicleId, clock.nowMillis(), diagnostics)
+        }
+    } ?: AnswerStep.Done
+
+    private suspend fun tryAnswerInMemory(
+        rideStartedAtEpochMillis: Long,
+        vehicleId: LiveVehicleId?,
+    ): AnswerStep = session.edit { log ->
+        val phase = session.phase
+        val question = session.state.value.journeyOrNull?.questions
+            ?.firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+        when {
+            phase == null || phase == OngoingJourneyPhase.ENDED -> AnswerStep.Done
+            question == null -> AnswerStep.NeedsMatch
+            else -> {
+                val answer = recordAnswer(log, question, vehicleId, diagnostics)
+                update { journey ->
+                    // The earlier answers are already in these rides, and their ride may be gone by now.
+                    val answered = RideMatches(journey.rides, journey.rejected, vehiclesToFollow = emptySet())
+                        .withAnswers(listOf(answer))
+                    // Found again, because a new match can have changed this one since the player saw it.
+                    journey.withRides(answered).copy(questions = answered.rides.questions())
+                }
+                val isLast = phase == OngoingJourneyPhase.ASKING &&
+                    session.state.value.journeyOrNull?.questions.isNullOrEmpty()
+                // If accepting fails now, it is tried again like any other unverified journey.
+                if (isLast) {
+                    update { it.copy(phase = OngoingJourneyPhase.VERIFYING) }
+                    AnswerStep.Accept(matches = null)
+                } else {
+                    AnswerStep.Done
+                }
+            }
+        }
+    } ?: AnswerStep.Done
 
     private suspend fun acceptRides(matches: RideMatches) = session.edit { log ->
         if (session.phase == OngoingJourneyPhase.ENDED) return@edit
         val answered = matches.withAnswers(log.answers)
         val questions = answered.rides.filter { it.status == RideStatus.VERIFIED }.questions()
-        if (questions.isNotEmpty() && !isHoldOver(log)) {
+        if (questions.isNotEmpty() && !log.isHoldOver(clock.nowMillis())) {
             update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = questions) }
             diagnostics.log(DiagnosticEvent.QuestionsAsked(log.id, questions.size))
             return@edit
@@ -135,10 +200,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
         }
     }
 
-    private suspend fun isHoldOver(): Boolean = session.edit { log -> isHoldOver(log) } == true
-
-    private fun isHoldOver(log: OngoingJourneyLog): Boolean =
-        clock.nowMillis() - (log.finishedAtEpochMillis ?: clock.nowMillis()) >= MAX_HOLD_MILLIS
+    private suspend fun isHoldOver(): Boolean = session.edit { log -> log.isHoldOver(clock.nowMillis()) } == true
 
     /** Null when seeing vehicles again cannot change the result. */
     private suspend fun vehiclesToLookFor(matches: RideMatches): Set<LiveVehicleId>? = session.edit { log ->
@@ -179,6 +241,74 @@ internal class OngoingJourneyVerifier @Inject constructor(
         }
         coroutineContext.cancelChildren()
     }
+}
+
+private sealed interface AnswerStep {
+    data object Done : AnswerStep
+
+    data object NeedsMatch : AnswerStep
+
+    data class Accept(val matches: RideMatches?) : AnswerStep
+}
+
+private fun OngoingJourneyLog.isHoldOver(nowMillis: Long): Boolean =
+    nowMillis - (finishedAtEpochMillis ?: nowMillis) >= MAX_HOLD_MILLIS
+
+private suspend fun OngoingJourneySession.Editor.answerWhileFinishing(
+    log: OngoingJourneyLog,
+    matches: RideMatches,
+    rideStartedAtEpochMillis: Long,
+    vehicleId: LiveVehicleId?,
+    nowMillis: Long,
+    diagnostics: Diagnostics,
+): AnswerStep {
+    val isPending = matches.rides.any { it.status == RideStatus.PENDING }
+    val holdOver = log.isHoldOver(nowMillis)
+    val verifiedQuestions = matches.withAnswers(log.answers).rides
+        .filter { it.status == RideStatus.VERIFIED }
+        .questions()
+    val question = verifiedQuestions.firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+    return when {
+        isPending || holdOver -> {
+            publish(matches)
+            if (holdOver) AnswerStep.Accept(matches) else AnswerStep.Done
+        }
+        question == null -> {
+            publish(matches)
+            if (verifiedQuestions.isNotEmpty()) {
+                update { it.copy(phase = OngoingJourneyPhase.ASKING, questions = verifiedQuestions) }
+                AnswerStep.Done
+            } else {
+                AnswerStep.Accept(matches)
+            }
+        }
+        else -> {
+            recordAnswer(log, question, vehicleId, diagnostics)
+            val afterAnswer = matches.withAnswers(log.answers)
+            val remaining = afterAnswer.rides.filter { it.status == RideStatus.VERIFIED }.questions()
+            update {
+                it.withRides(afterAnswer).copy(
+                    phase = if (remaining.isEmpty()) OngoingJourneyPhase.VERIFYING else OngoingJourneyPhase.ASKING,
+                    questions = remaining,
+                    path = log.toPath(afterAnswer.rides),
+                )
+            }
+            if (remaining.isEmpty()) AnswerStep.Accept(matches) else AnswerStep.Done
+        }
+    }
+}
+
+private suspend fun OngoingJourneySession.Editor.recordAnswer(
+    log: OngoingJourneyLog,
+    question: VehicleQuestion,
+    vehicleId: LiveVehicleId?,
+    diagnostics: Diagnostics,
+): VehicleAnswer {
+    val answer = VehicleAnswer(question, vehicleId)
+    log.answers += answer
+    saver.saveAnswer(log.id, answer)
+    diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleId != null))
+    return answer
 }
 
 /** Says how matching went, but not which vehicles, routes or stops were involved. */

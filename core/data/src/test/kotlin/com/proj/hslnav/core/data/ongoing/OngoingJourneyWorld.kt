@@ -42,9 +42,7 @@ internal class OngoingJourneyWorld(
     val journeys = FakeJourneyRepository()
     val diagnostics = FakeDiagnostics()
     var isOnline = true
-    lateinit var repository: DefaultOngoingJourneyRepository
-        private set
-    lateinit var tracker: OngoingJourneyTracker
+    lateinit var repository: OngoingJourneyRepository
         private set
     private lateinit var app: Job
     private val locations = FakeLocationRepository()
@@ -83,11 +81,10 @@ internal class OngoingJourneyWorld(
 
     fun openApp(isTracking: Boolean = true) {
         val dispatcher = StandardTestDispatcher(test.testScheduler)
-        val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher)
+        val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher, test.backgroundScope)
         val verifier =
             OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, diagnostics)
-        repository = DefaultOngoingJourneyRepository(session, verifier, clock, diagnostics)
-        tracker = OngoingJourneyTracker(session, verifier, locations, feed, clock, diagnostics)
+        repository = DefaultOngoingJourneyRepository(session, verifier, locations, feed, clock, diagnostics)
         app = test.backgroundScope.launch {
             launch {
                 while (true) {
@@ -97,7 +94,7 @@ internal class OngoingJourneyWorld(
                     delay(5_000)
                 }
             }
-            if (isTracking) tracker.run()
+            if (isTracking) repository.run()
         }
         test.runCurrent()
     }
@@ -106,20 +103,14 @@ internal class OngoingJourneyWorld(
 
     /** What the service or the job for returning internet does. */
     fun runAgain(): Job {
-        val run = test.backgroundScope.launch { tracker.run() }
+        val run = test.backgroundScope.launch { repository.run() }
         test.runCurrent()
         return run
     }
 
     /** What the background work and the resumer do for a finished journey. */
     fun verifyAgain() {
-        test.backgroundScope.launch { tracker.verify() }
-        test.runCurrent()
-    }
-
-    /** What the background answer receiver does after process death. */
-    fun refreshLocalQuestions() {
-        test.backgroundScope.launch { tracker.refreshLocalQuestions() }
+        test.backgroundScope.launch { repository.verify() }
         test.runCurrent()
     }
 

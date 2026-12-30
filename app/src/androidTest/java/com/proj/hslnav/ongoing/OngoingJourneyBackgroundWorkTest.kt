@@ -25,7 +25,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
@@ -71,8 +70,6 @@ class OngoingJourneyBackgroundWorkTest {
     @Inject lateinit var actions: OngoingJourneyActions
 
     @Inject lateinit var repository: OngoingJourneyRepository
-
-    @Inject lateinit var tracker: OngoingJourneyTracker
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
 
@@ -182,7 +179,6 @@ class OngoingJourneyBackgroundWorkTest {
                 VerifyOngoingJourneyWorker(
                     context = appContext,
                     params = workerParameters,
-                    tracker = tracker,
                     repository = FakeOngoingJourneyRepository(state),
                     notifications = notifications,
                     foregroundState = foregroundState,

@@ -212,7 +212,7 @@ class ExploreOngoingJourneyViewModelTest {
         advanceUntilIdle()
 
         assertEquals(1, ongoingRepo.finishCount)
-        assertEquals(listOf(question to vehicleId), ongoingRepo.recordedAnswers)
+        assertEquals(listOf(question.rideStartedAtEpochMillis to vehicleId), ongoingRepo.recordedAnswers)
         assertEquals(1, ongoingRepo.dismissCount)
     }
 
