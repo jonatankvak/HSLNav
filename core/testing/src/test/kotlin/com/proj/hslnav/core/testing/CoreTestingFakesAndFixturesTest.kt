@@ -197,12 +197,14 @@ class CoreTestingFakesAndFixturesTest {
     fun fakeTerritoryRepository_matchesSampleHelsinkiTerritories() = runTest {
         val repository = FakeTerritoryRepository(sampleHelsinkiTerritories())
 
-        assertEquals("central", repository.findTerritory(HelsinkiTestCoordinates.Rautatientori)?.id)
-        assertEquals("kallio", repository.findTerritory(HelsinkiTestCoordinates.Kallio)?.id)
-        assertNull(repository.findTerritory(HelsinkiTestCoordinates.OutsideHslServiceArea))
+        assertEquals("central", repository.locateInServiceArea(HelsinkiTestCoordinates.Rautatientori)?.territory?.id)
+        assertEquals("kallio", repository.locateInServiceArea(HelsinkiTestCoordinates.Kallio)?.territory?.id)
+        assertNull(repository.locateInServiceArea(HelsinkiTestCoordinates.OutsideHslServiceArea))
 
         repository.setTerritories(emptyList())
-        assertNull(repository.findTerritory(HelsinkiTestCoordinates.Rautatientori))
+        val betweenTerritories = repository.locateInServiceArea(HelsinkiTestCoordinates.Rautatientori)
+        assertEquals(HelsinkiTestCoordinates.Rautatientori, betweenTerritories?.position)
+        assertNull(betweenTerritories?.territory)
     }
 
     @Test

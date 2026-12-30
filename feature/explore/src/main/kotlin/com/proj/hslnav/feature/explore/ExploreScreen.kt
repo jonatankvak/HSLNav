@@ -129,7 +129,7 @@ fun ExploreScreen(
     onOpenProfile: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
-            items = state.mapItems,
+            items = state.stops.mapItems,
             userPosition = state.userPosition,
             recenterRequest = state.recenterRequest,
             territories = state.territories,
@@ -187,10 +187,9 @@ fun ExploreScreen(
             sheetContent = {
                 if (!uiState.isOngoingJourneyActive) {
                     ExploreNearbySheetContent(
-                        items = uiState.filteredItems,
-                        discoveredLocationIds = uiState.discoveredLocationIds,
+                        stops = uiState.stops.nearby,
                         selectedStopId = uiState.selectedStopId,
-                        progress = uiState.progress,
+                        progression = uiState.progression,
                         expanded = isSheetExpanded,
                         maxSheetHeight = maxSheetHeight,
                         onToggleExpand = {
@@ -348,11 +347,11 @@ private fun ExploreMapStage(
                 )
             } else if (showBottomActionBar) {
                 ExploreBottomActionBar(
-                    progress = uiState.progress,
-                    selectedItem = uiState.selectedItem,
-                    isSelectedItemDiscovered = uiState.isSelectedItemDiscovered,
+                    suggestedChallenge = uiState.progression.activeSuggestedChallenge,
+                    hasCompletedAllChallenges = uiState.hasCompletedAllChallenges,
+                    selectedStop = uiState.selectedStop,
                     showRestoreSheetPill = isNearbySheetHidden,
-                    nearbyCount = uiState.filteredItems.size,
+                    nearbyCount = uiState.stops.nearby.size,
                     onRestoreSheet = onRestoreSheet,
                     onDismissSelectedStop = { onSelectStop(null) },
                     onStartJourney = onStartJourney,
