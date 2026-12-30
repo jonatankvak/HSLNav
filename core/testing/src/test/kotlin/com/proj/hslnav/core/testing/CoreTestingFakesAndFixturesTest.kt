@@ -1,5 +1,9 @@
 package com.proj.hslnav.core.testing
 
+import com.proj.hslnav.core.data.ongoing.OngoingJourney
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.NearbyTransitData
@@ -11,6 +15,7 @@ import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
+import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
@@ -250,5 +255,40 @@ class CoreTestingFakesAndFixturesTest {
         )
         repository.setFreshness(updated)
         assertEquals(updated, repository.observeTransitDataFreshness().first())
+    }
+
+    @Test
+    fun fakeOngoingJourneyRepository_enforcesPhaseGuardsWhileCountingCalls() = runTest {
+        val repository = FakeOngoingJourneyRepository()
+        repository.finish()
+        repository.dismiss()
+        assertEquals(OngoingJourneyState.None, repository.state.value)
+        assertEquals(1, repository.finishCount)
+        assertEquals(1, repository.dismissCount)
+
+        repository.start().getOrThrow()
+        val started = checkNotNull(repository.state.value.journeyOrNull)
+        assertEquals(OngoingJourneyPhase.TRACKING, started.phase)
+        repository.dismiss()
+        assertEquals(OngoingJourneyPhase.TRACKING, repository.state.value.journeyOrNull?.phase)
+
+        repository.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+        repository.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+
+        val ended = OngoingJourney(
+            id = "ended-1",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+        )
+        repository.setState(OngoingJourneyState.Active(ended))
+        repository.start().getOrThrow()
+        assertEquals(OngoingJourneyPhase.TRACKING, repository.state.value.journeyOrNull?.phase)
+
+        repository.setState(OngoingJourneyState.Active(ended))
+        repository.dismiss()
+        assertEquals(OngoingJourneyState.None, repository.state.value)
     }
 }

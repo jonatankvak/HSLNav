@@ -17,7 +17,7 @@ interface OngoingJourneyRepository {
      */
     suspend fun start(): Result<Unit>
 
-    /** Ends tracking. The **Rides** are verified next. */
+    /** Ends tracking, or does nothing when it is already over. The **Rides** are verified next. */
     suspend fun finish()
 
     /**
@@ -29,7 +29,7 @@ interface OngoingJourneyRepository {
      */
     suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>)
 
-    /** Deletes the **Ongoing Journey** once the player has seen how it ended. */
+    /** Deletes the **Ongoing Journey** once the player has seen how it ended, and does nothing before that. */
     suspend fun dismiss()
 
     /**

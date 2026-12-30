@@ -4,11 +4,16 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.model.LiveVehicleId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
+/**
+ * Changes phase only where the real repository does. The counts include calls that change nothing,
+ * so a test can check that a call was passed on without setting up a journey first.
+ */
 class FakeOngoingJourneyRepository(
     initialState: OngoingJourneyState = OngoingJourneyState.None,
 ) : OngoingJourneyRepository {
@@ -34,7 +39,8 @@ class FakeOngoingJourneyRepository(
 
     override suspend fun start(): Result<Unit> {
         startCount += 1
-        if (startResult.isSuccess && mutableState.value !is OngoingJourneyState.Active) {
+        val phase = mutableState.value.journeyOrNull?.phase
+        if (startResult.isSuccess && (phase == null || phase == OngoingJourneyPhase.ENDED)) {
             mutableState.value = OngoingJourneyState.Active(
                 OngoingJourney(
                     id = "fake-ongoing-$startCount",
@@ -49,7 +55,8 @@ class FakeOngoingJourneyRepository(
 
     override suspend fun finish() {
         finishCount += 1
-        val current = (mutableState.value as? OngoingJourneyState.Active)?.journey ?: return
+        val current = mutableState.value.journeyOrNull ?: return
+        if (current.phase != OngoingJourneyPhase.TRACKING) return
         mutableState.value = OngoingJourneyState.Active(
             current.copy(
                 phase = OngoingJourneyPhase.VERIFYING,
@@ -60,7 +67,7 @@ class FakeOngoingJourneyRepository(
 
     override suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
         recordedAnswers += rideStartedAtEpochMillis to vehicleIds
-        val current = (mutableState.value as? OngoingJourneyState.Active)?.journey ?: return
+        val current = mutableState.value.journeyOrNull ?: return
         val answered = current.questions
             .lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
             ?: return
@@ -71,7 +78,9 @@ class FakeOngoingJourneyRepository(
 
     override suspend fun dismiss() {
         dismissCount += 1
-        mutableState.value = OngoingJourneyState.None
+        if (mutableState.value.journeyOrNull?.phase == OngoingJourneyPhase.ENDED) {
+            mutableState.value = OngoingJourneyState.None
+        }
     }
 
     override suspend fun run() {
