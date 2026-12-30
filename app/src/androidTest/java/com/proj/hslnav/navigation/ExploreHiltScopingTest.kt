@@ -117,7 +117,7 @@ class ExploreHiltScopingTest {
             val navController = rememberNavController()
             val graph = remember(navController) {
                 navController.createGraph(startDestination = ExploreDestination) {
-                    exploreDestination(onOpenReveal = { _, _ -> })
+                    exploreDestination()
                 }
             }
             val startNode = graph.findNode(graph.startDestinationId)
