@@ -21,6 +21,7 @@ import androidx.navigation.createGraph
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.HiltTestActivity
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.feature.explore.ExploreEvent
 import com.proj.hslnav.feature.explore.ExploreViewModel
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
 import com.proj.hslnav.feature.explore.navigation.exploreDestination
@@ -93,7 +94,7 @@ class ExploreHiltScopingTest {
         assertNotSame(activityScopedVm, navScopedVm)
 
         // Mutate ViewModel state, switch through Journeys -> Profile -> Explore, confirm retention
-        composeRule.runOnIdle { navScopedVm.onRecenterMap() }
+        composeRule.runOnIdle { navScopedVm.onAction(ExploreEvent.RecenterMap) }
         composeRule.waitUntil(timeoutMillis = 5_000) {
             navScopedVm.uiState.value.recenterRequest == 1
         }

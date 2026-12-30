@@ -38,27 +38,17 @@ import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
-import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
 
 @Composable
 internal fun ExploreBottomActionBar(
-    suggestedChallenge: SuggestedChallenge?,
-    hasCompletedAllChallenges: Boolean,
-    selectedStop: ExploreStop?,
+    uiState: ExploreUiState,
     showRestoreSheetPill: Boolean,
-    nearbyCount: Int,
     onRestoreSheet: () -> Unit,
-    onDismissSelectedStop: () -> Unit,
-    onStartJourney: () -> Unit,
-    onRecenterMap: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
-    preciseLocationNeededForStart: Boolean = false,
-    startJourneyError: Boolean = false,
-    onAllowPreciseLocation: () -> Unit = {},
-    onDismissStartNotice: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -73,7 +63,7 @@ internal fun ExploreBottomActionBar(
         ) {
             if (showRestoreSheetPill) {
                 RestoreNearbySheetPill(
-                    nearbyCount = nearbyCount,
+                    nearbyCount = uiState.stops.nearby.size,
                     onClick = onRestoreSheet,
                     modifier = Modifier
                         .weight(1f, fill = false)
@@ -83,15 +73,16 @@ internal fun ExploreBottomActionBar(
                 Spacer(modifier = Modifier.weight(1f))
             }
             HslNavRecenterFab(
-                onClick = onRecenterMap,
+                onClick = { onEvent(ExploreEvent.RecenterMap) },
                 modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
             )
         }
 
+        val selectedStop = uiState.selectedStop
         if (selectedStop != null) {
             SelectedStopCard(
                 stop = selectedStop,
-                onDismiss = onDismissSelectedStop,
+                onDismiss = { onEvent(ExploreEvent.SelectStop(null)) },
                 modifier = Modifier.fillMaxWidth(),
             )
         } else {
@@ -108,6 +99,7 @@ internal fun ExploreBottomActionBar(
                     }
                 }
                 .testTag(ExploreTestTags.ProgressChallengeCard)
+            val suggestedChallenge = uiState.progression.activeSuggestedChallenge
             if (suggestedChallenge != null) {
                 val count = "${suggestedChallenge.currentCount} / ${suggestedChallenge.targetCount}"
                 val description = suggestedChallenge.description
@@ -120,7 +112,7 @@ internal fun ExploreBottomActionBar(
                     floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
-            } else if (hasCompletedAllChallenges) {
+            } else if (uiState.hasCompletedAllChallenges) {
                 HslNavChallengeCard(
                     eyebrow = "All challenges complete",
                     title = "Helsinki network explorer",
@@ -133,24 +125,24 @@ internal fun ExploreBottomActionBar(
             }
         }
 
-        if (preciseLocationNeededForStart) {
+        if (uiState.preciseLocationNeededForStart) {
             StartNoticeCard(
                 title = "Precise location needed",
                 body = "Allow precise location to start a live journey and match your ride.",
                 actionLabel = "Allow precise location",
-                onAction = onAllowPreciseLocation,
-                onDismiss = onDismissStartNotice,
+                onAction = { onEvent(ExploreEvent.StartJourney) },
+                onDismiss = { onEvent(ExploreEvent.DismissStartNotice) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.PreciseLocationPromptBanner),
             )
-        } else if (startJourneyError) {
+        } else if (uiState.startJourneyError) {
             StartNoticeCard(
                 title = "Could not start journey",
                 body = "Check available storage on your phone and try again.",
                 actionLabel = null,
                 onAction = null,
-                onDismiss = onDismissStartNotice,
+                onDismiss = { onEvent(ExploreEvent.DismissStartNotice) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.StartJourneyErrorBanner),
@@ -159,7 +151,7 @@ internal fun ExploreBottomActionBar(
 
         HslNavPrimaryButton(
             text = "Start journey",
-            onClick = onStartJourney,
+            onClick = { onEvent(ExploreEvent.StartJourney) },
             trailingIcon = HslNavIcons.ArrowForward,
             modifier = Modifier
                 .fillMaxWidth()

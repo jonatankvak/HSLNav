@@ -73,7 +73,7 @@ class ExploreOngoingJourneyViewModelTest {
         collectUiStates(viewModel)
         advanceUntilIdle()
 
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        viewModel.onStartJourney()
         advanceUntilIdle()
         assertEquals(0, ongoingRepo.startCount)
         assertTrue(viewModel.uiState.value.preciseLocationNeededForStart)
@@ -87,7 +87,7 @@ class ExploreOngoingJourneyViewModelTest {
                 hasPrecisePermission = true,
             ),
         )
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        viewModel.onStartJourney()
         advanceUntilIdle()
         assertEquals(1, ongoingRepo.startCount)
         assertFalse(viewModel.uiState.value.preciseLocationNeededForStart)
@@ -169,18 +169,18 @@ class ExploreOngoingJourneyViewModelTest {
         collectUiStates(viewModel)
         advanceUntilIdle()
 
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        viewModel.onStartJourney()
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.startJourneyError)
 
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice)
+        viewModel.onAction(ExploreEvent.DismissStartNotice)
         advanceUntilIdle()
         assertFalse(viewModel.uiState.value.startJourneyError)
 
         ongoingRepo.startResult = Result.success(Unit)
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
+        viewModel.onStartJourney()
         advanceUntilIdle()
-        viewModel.onSelectStop("HSL:1000103")
+        viewModel.onAction(ExploreEvent.SelectStop("HSL:1000103"))
         advanceUntilIdle()
         assertEquals(null, viewModel.uiState.value.selectedStopId)
     }
@@ -215,9 +215,9 @@ class ExploreOngoingJourneyViewModelTest {
         val question = VehicleQuestion(MatchedRide(RideStatus.VERIFIED, listOf(ride)))
         val choice = VehicleChoice.Vehicles(listOf(vehicleId))
 
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish)
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, choice))
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+        viewModel.onAction(ExploreEvent.FinishJourney)
+        viewModel.onAction(ExploreEvent.AnswerVehicleQuestion(question, choice))
+        viewModel.onAction(ExploreEvent.DismissEndedJourney)
         advanceUntilIdle()
 
         assertEquals(1, ongoingRepo.finishCount)
@@ -299,7 +299,7 @@ class ExploreOngoingJourneyViewModelTest {
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
 
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+        viewModel.onAction(ExploreEvent.DismissEndedJourney)
         advanceUntilIdle()
 
         val journeys = states.map { it.ongoingJourney }
@@ -324,7 +324,7 @@ class ExploreOngoingJourneyViewModelTest {
         assertTrue(locationRepository.isObserved)
 
         repeat(2) {
-            viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
+            viewModel.onAction(ExploreEvent.DismissEndedJourney)
             advanceUntilIdle()
         }
         explore.cancel()

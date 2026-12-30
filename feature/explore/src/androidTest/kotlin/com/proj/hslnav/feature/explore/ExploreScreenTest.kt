@@ -47,7 +47,6 @@ import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -60,6 +59,7 @@ class ExploreScreenTest {
     val composeRule = createComposeRule()
 
     private var shownState by mutableStateOf(ExploreUiState())
+    private val events = mutableListOf<ExploreEvent>()
 
     @Test
     fun primaryButton_heldPressAndReleaseSettlesWithoutInvalidPadding() {
@@ -100,32 +100,17 @@ class ExploreScreenTest {
 
     @Test
     fun newPlayerState_rendersLevelOneZeroXpFirstChallengeAndAccessibleControls() {
-        var startedJourney = false
-        var recentered = false
-        var selectedFilter: TransitMode? = null
-
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(),
-                        stops = ExploreStops(listOf(sampleStop())),
-                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
-                        progression = NewPlayerProgression.copy(
-                            trackedNetworkDiscoveredCount = 0,
-                            trackedNetworkTotalCount = 106,
-                        ),
-                    ),
-                    onSelectModeFilter = { selectedFilter = it },
-                    onSelectStop = {},
-                    onRecenterMap = { recentered = true },
-                    onRetry = {},
-                    onStartJourney = { startedJourney = true },
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop())),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    trackedNetworkDiscoveredCount = 0,
+                    trackedNetworkTotalCount = 106,
+                ),
+            ),
+        )
 
         composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.LevelPill).assertIsDisplayed()
@@ -143,14 +128,14 @@ class ExploreScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue(startedJourney)
+        assertEquals(ExploreEvent.StartJourney, events.last())
 
         composeRule.onNodeWithTag(ExploreTestTags.RecenterButton)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .assertWidthIsAtLeast(48.dp)
             .performClick()
-        assertTrue(recentered)
+        assertEquals(ExploreEvent.RecenterMap, events.last())
 
         val tramChip = composeRule.onNodeWithTag(ExploreTestTags.modeChip(TransitMode.TRAM))
         tramChip.assertIsDisplayed()
@@ -159,53 +144,42 @@ class ExploreScreenTest {
         }
         assertTrue("Expected >= 48dp touch height, got $touchHeightDp", touchHeightDp >= 48.dp)
         tramChip.performClick()
-        assertEquals(TransitMode.TRAM, selectedFilter)
+        assertEquals(ExploreEvent.SelectModeFilter(TransitMode.TRAM), events.last())
     }
 
     @Test
     fun populatedProgressionState_rendersLiveLevelXpAndDiscoveredStopBadge() {
         val stop = sampleStop()
 
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(),
-                        stops = ExploreStops(listOf(stop), discoveredLocationIds = setOf(stop.location.id)),
-                        selectedStopId = stop.location.id,
-                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
-                        progression = NewPlayerProgression.copy(
-                            level = PlayerLevel(
-                                level = 3,
-                                totalXp = 175,
-                                currentLevelMinXp = 125,
-                                nextLevelMinXp = 225,
-                            ),
-                            totalXp = 175,
-                            trackedNetworkDiscoveredCount = 6,
-                            trackedNetworkTotalCount = 106,
-                            activeSuggestedChallenge = SuggestedChallenge(
-                                id = "challenge-discover-8",
-                                stepOrder = 3,
-                                title = "Discover 8 transit locations",
-                                description = "Expand your personal map.",
-                                xpReward = 40,
-                                currentCount = 6,
-                                targetCount = 8,
-                                isCompleted = false,
-                            ),
-                        ),
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(stop), discoveredLocationIds = setOf(stop.location.id)),
+                selectedStopId = stop.location.id,
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    level = PlayerLevel(
+                        level = 3,
+                        totalXp = 175,
+                        currentLevelMinXp = 125,
+                        nextLevelMinXp = 225,
                     ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+                    totalXp = 175,
+                    trackedNetworkDiscoveredCount = 6,
+                    trackedNetworkTotalCount = 106,
+                    activeSuggestedChallenge = SuggestedChallenge(
+                        id = "challenge-discover-8",
+                        stepOrder = 3,
+                        title = "Discover 8 transit locations",
+                        description = "Expand your personal map.",
+                        xpReward = 40,
+                        currentCount = 6,
+                        targetCount = 8,
+                        isCompleted = false,
+                    ),
+                ),
+            ),
+        )
 
         composeRule.onNodeWithText("LV 3 · 175 XP", useUnmergedTree = true).assertIsDisplayed()
         composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
@@ -218,37 +192,26 @@ class ExploreScreenTest {
 
     @Test
     fun allChallengesCompletedState_rendersGracefulCompletedFallbackCard() {
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(),
-                        stops = ExploreStops(listOf(sampleStop())),
-                        currentTerritory = ExploreCurrentTerritory(discoveredCount = 8, claimCount = 8),
-                        progression = NewPlayerProgression.copy(
-                            level = PlayerLevel(
-                                level = 5,
-                                totalXp = 410,
-                                currentLevelMinXp = 350,
-                                nextLevelMinXp = 500,
-                            ),
-                            totalXp = 410,
-                            trackedNetworkDiscoveredCount = 15,
-                            trackedNetworkTotalCount = 106,
-                            activeSuggestedChallenge = null,
-                            completedChallenges = listOfNotNull(NewPlayerProgression.activeSuggestedChallenge),
-                        ),
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop())),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 8, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    level = PlayerLevel(
+                        level = 5,
+                        totalXp = 410,
+                        currentLevelMinXp = 350,
+                        nextLevelMinXp = 500,
                     ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+                    totalXp = 410,
+                    trackedNetworkDiscoveredCount = 15,
+                    trackedNetworkTotalCount = 106,
+                    activeSuggestedChallenge = null,
+                    completedChallenges = listOfNotNull(NewPlayerProgression.activeSuggestedChallenge),
+                ),
+            ),
+        )
 
         composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
         composeRule.onNodeWithText("All challenges complete").assertIsDisplayed()
@@ -257,20 +220,9 @@ class ExploreScreenTest {
 
     @Test
     fun loadingState_isExplainedInSheetWhileKeepingControlsUsable() {
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading),
+        )
 
         assertStatusFillsNearbySheet(ExploreTestTags.LoadingStatus)
         composeRule.onNodeWithText("Loading nearby stops…").assertIsDisplayed()
@@ -279,30 +231,17 @@ class ExploreScreenTest {
 
     @Test
     fun compactErrorState_isExplainedInSheetWithRetry() {
-        var retried = false
-
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        locationState = LocationState.PermissionRequired,
-                        nearbyTransitState = NearbyTransitUiState.Error(
-                            title = "Too many requests",
-                            message = "Digitransit rate limit reached. Try again in 15s.",
-                            retryable = true,
-                        ),
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    modifier = Modifier.height(600.dp),
-                    onRetry = { retried = true },
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(
+                locationState = LocationState.PermissionRequired,
+                nearbyTransitState = NearbyTransitUiState.Error(
+                    title = "Too many requests",
+                    message = "Digitransit rate limit reached. Try again in 15s.",
+                    retryable = true,
+                ),
+            ),
+            modifier = Modifier.height(600.dp),
+        )
 
         assertStatusFillsNearbySheet(ExploreTestTags.ErrorStatus)
         composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertHeightIsAtLeast(48.dp)
@@ -311,59 +250,33 @@ class ExploreScreenTest {
         composeRule.onNodeWithTag(ExploreTestTags.RetryButton)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue(retried)
+        assertEquals(listOf(ExploreEvent.Retry), events)
     }
 
     @Test
     fun emptyState_isExplainedInSheetAndTriggersRetry() {
-        var retried = false
-
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = { retried = true },
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
+        )
 
         assertStatusFillsNearbySheet(ExploreTestTags.EmptyStatus)
         composeRule.onNodeWithText("No nearby stops found").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.RetryButton).performClick()
-        assertTrue(retried)
+        assertEquals(listOf(ExploreEvent.Retry), events)
     }
 
     @Test
     fun filteredEmptyState_clearsFilterWhenShowAllClicked() {
-        var clearedTo: TransitMode? = TransitMode.FERRY
-
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(),
-                        selectedModeFilter = TransitMode.FERRY,
-                    ),
-                    onSelectModeFilter = { clearedTo = it },
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                selectedModeFilter = TransitMode.FERRY,
+            ),
+        )
 
         assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
         composeRule.onNodeWithTag(ExploreTestTags.ClearFilterButton).performClick()
-        assertNull(clearedTo)
+        assertEquals(listOf(ExploreEvent.SelectModeFilter(null)), events)
     }
 
     @Test
@@ -384,12 +297,8 @@ class ExploreScreenTest {
                 HslNavTheme {
                     ExploreScreen(
                         uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
-                        onSelectModeFilter = {},
-                        onSelectStop = {},
-                        onRecenterMap = {},
+                        onEvent = {},
                         modifier = Modifier.width(360.dp),
-                        onRetry = {},
-                        onStartJourney = {},
                     ) {
                         Box(modifier = Modifier.fillMaxSize())
                     }
@@ -407,25 +316,11 @@ class ExploreScreenTest {
         val stops = List(8) { index ->
             sampleStop().let { it.copy(location = it.location.copy(id = "HSL:$index")) }
         }
-        var uiState by mutableStateOf(stateWithStops(stops))
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = uiState,
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(stateWithStops(stops))
         composeRule.onNodeWithTag(ExploreTestTags.NearbySheetToggle).performClick()
         composeRule.onNodeWithText("Less").assertIsDisplayed()
 
-        uiState = ExploreUiState(
+        shownState = ExploreUiState(
             nearbyTransitState = NearbyTransitUiState.Content(),
             selectedModeFilter = TransitMode.FERRY,
         )
@@ -467,98 +362,78 @@ class ExploreScreenTest {
 
     @Test
     fun selectedStopCard_displaysStopDetailsAndDismisses() {
-        var dismissedTo: String? = "initial"
         val stop = sampleStop()
 
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(),
-                        stops = ExploreStops(listOf(stop)),
-                        selectedStopId = stop.location.id,
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = { dismissedTo = it },
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(stop)),
+                selectedStopId = stop.location.id,
+            ),
+        )
 
         composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Dismiss stop details").performClick()
-        assertNull(dismissedTo)
+        assertEquals(listOf(ExploreEvent.SelectStop(null)), events)
     }
 
     @Test
     fun cityPreviewState_displaysSubtleCityPreviewIndicatorAndNearbyRowSelection() {
-        var selectedStopId: String? = null
-        var retried = false
-        var openedProfile = false
         val stop = sampleStop()
 
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        nearbyTransitState = NearbyTransitUiState.Content(isOfflineFallback = true),
-                        stops = ExploreStops(listOf(stop)),
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = { selectedStopId = it },
-                    onRecenterMap = {},
-                    onRetry = { retried = true },
-                    onStartJourney = {},
-                    onOpenProfile = { openedProfile = true },
-                ) {
-                    Box(modifier = Modifier.fillMaxSize())
-                }
-            }
-        }
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(isOfflineFallback = true),
+                stops = ExploreStops(listOf(stop)),
+            ),
+        )
 
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.OfflineFallbackBanner)
             .assertIsDisplayed()
             .performClick()
-        assertTrue(retried)
+        assertEquals(ExploreEvent.Retry, events.last())
         composeRule.onNodeWithTag(ExploreTestTags.LevelPill)
             .assertIsDisplayed()
             .performClick()
-        assertTrue(openedProfile)
+        assertEquals(ExploreEvent.OpenProfile, events.last())
         composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
             .assertIsDisplayed()
             .performClick()
-        assertEquals(stop.location.id, selectedStopId)
+        assertEquals(ExploreEvent.SelectStop(stop.location.id), events.last())
     }
 
     @Test
     fun permissionRequired_offersAllowLocation() {
-        var allowClicked = false
-        setCityPreview(LocationState.PermissionRequired, onAllowLocation = { allowClicked = true })
+        setExploreScreen(ExploreUiState(locationState = LocationState.PermissionRequired))
 
         composeRule.onNodeWithText("Allow location").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
-        assertTrue(allowClicked)
+        assertEquals(listOf(ExploreEvent.AllowLocation), events)
     }
 
     @Test
     fun providerDisabled_offersTurnOnLocation() {
-        var turnOnClicked = false
-        setCityPreview(LocationState.ProviderDisabled, onTurnOnLocation = { turnOnClicked = true })
+        setExploreScreen(ExploreUiState(locationState = LocationState.ProviderDisabled))
 
         composeRule.onNodeWithText("Location unavailable").assertIsDisplayed()
         composeRule.onNodeWithText("Turn on location").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
-        assertTrue(turnOnClicked)
+        assertEquals(listOf(ExploreEvent.TurnOnLocation), events)
+    }
+
+    @Test
+    fun preciseLocationNotice_startsTheJourneyAgainOrIsDismissed() {
+        setExploreScreen(ExploreUiState(preciseLocationNeededForStart = true))
+
+        composeRule.onNodeWithText("Allow precise location").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithContentDescription("Dismiss notice").performClick()
+        assertEquals(listOf(ExploreEvent.StartJourney, ExploreEvent.DismissStartNotice), events)
     }
 
     @Test
     fun locating_showsProgressWithoutAction() {
-        setCityPreview(LocationState.Locating)
+        setExploreScreen(ExploreUiState(locationState = LocationState.Locating))
 
         composeRule.onNodeWithText("City preview · Finding you…").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
@@ -566,7 +441,7 @@ class ExploreScreenTest {
 
     @Test
     fun fixOutsideHsl_explainsCityPreviewWithoutAction() {
-        setCityPreview(fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea))
+        setExploreScreen(ExploreUiState(locationState = fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea)))
 
         composeRule.onNodeWithText("City preview · Outside HSL area").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
@@ -598,34 +473,11 @@ class ExploreScreenTest {
         assertTrue("Sheet $sheet leaves a gap in $screen", sheet.bottom >= screen.bottom - 1.dp)
     }
 
-    private fun setCityPreview(
-        locationState: LocationState,
-        onAllowLocation: () -> Unit = {},
-        onTurnOnLocation: () -> Unit = {},
-    ) = setExploreScreen(
-        ExploreUiState(locationState = locationState),
-        onAllowLocation,
-        onTurnOnLocation,
-    )
-
-    private fun setExploreScreen(
-        uiState: ExploreUiState,
-        onAllowLocation: () -> Unit = {},
-        onTurnOnLocation: () -> Unit = {},
-    ) {
+    private fun setExploreScreen(uiState: ExploreUiState, modifier: Modifier = Modifier) {
         shownState = uiState
         composeRule.setContent {
             HslNavTheme {
-                ExploreScreen(
-                    uiState = shownState,
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                    onAllowLocation = onAllowLocation,
-                    onTurnOnLocation = onTurnOnLocation,
-                ) {
+                ExploreScreen(uiState = shownState, onEvent = events::add, modifier = modifier) {
                     Box(modifier = Modifier.fillMaxSize())
                 }
             }

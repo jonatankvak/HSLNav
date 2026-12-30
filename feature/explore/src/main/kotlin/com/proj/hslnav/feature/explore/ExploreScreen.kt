@@ -1,8 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import android.content.ActivityNotFoundException
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -34,19 +31,15 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.proj.hslnav.core.data.ongoing.VehicleChoice
-import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
-import com.proj.hslnav.core.model.TransitMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
 
@@ -57,20 +50,11 @@ internal fun ExploreRoute(
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    val context = LocalContext.current
-    val requestLocationPermission = rememberLocationPermissionRequest(
+    val requestLocation = rememberExploreLocationAccess(
         locationState = uiState.locationState,
-        onResult = viewModel::onRefreshLocation,
-    )
-    val requestStartJourney = rememberStartJourneyPermissionRequest(
-        hasPrecisePermission = viewModel::hasPreciseLocationPermission,
-        onRefreshLocation = viewModel::onRefreshLocation,
-        onReadyToStart = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start) },
-        onRequirePreciseLocation = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.RequirePreciseLocation) },
-    )
-    val requestInJourneyPreciseLocation = rememberPreciseLocationUpgradeRequest(
-        hasPrecisePermission = viewModel::hasPreciseLocationPermission,
-        onRefreshLocation = viewModel::onRefreshLocation,
+        onAccessChange = viewModel::onRefreshLocation,
+        onReadyToStart = viewModel::onStartJourney,
+        onRequirePreciseLocation = viewModel::onRequirePreciseLocation,
     )
     // Permission and location settings can change while the app is in the background.
     LifecycleResumeEffect(viewModel) {
@@ -80,28 +64,13 @@ internal fun ExploreRoute(
 
     ExploreScreen(
         uiState = uiState,
-        onSelectModeFilter = viewModel::onSelectModeFilter,
-        onSelectStop = viewModel::onSelectStop,
-        onRecenterMap = viewModel::onRecenterMap,
-        onRetry = viewModel::onRetry,
-        onAllowLocation = requestLocationPermission,
-        onAllowPreciseLocation = requestStartJourney,
-        onAllowOngoingPreciseLocation = requestInJourneyPreciseLocation,
-        onTurnOnLocation = {
-            try {
-                context.startActivity(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
-            } catch (_: ActivityNotFoundException) {
-                // Minimal Android environments may omit the location settings activity.
+        onEvent = { event ->
+            when (event) {
+                is ExploreEvent.Action -> viewModel.onAction(event)
+                is ExploreEvent.LocationRequest -> requestLocation(event)
+                ExploreEvent.OpenProfile -> onOpenProfile()
             }
         },
-        onStartJourney = requestStartJourney,
-        onFinishJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish) },
-        onAnswerVehicleQuestion = { question, choice ->
-            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, choice))
-        },
-        onDismissEndedJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded) },
-        onDismissStartNotice = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice) },
-        onOpenProfile = onOpenProfile,
         modifier = modifier,
     )
 }
@@ -110,21 +79,8 @@ internal fun ExploreRoute(
 @Composable
 fun ExploreScreen(
     uiState: ExploreUiState,
-    onSelectModeFilter: (TransitMode?) -> Unit,
-    onSelectStop: (String?) -> Unit,
-    onRecenterMap: () -> Unit,
-    onRetry: () -> Unit,
-    onStartJourney: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
-    onAllowLocation: () -> Unit = {},
-    onAllowPreciseLocation: () -> Unit = onAllowLocation,
-    onAllowOngoingPreciseLocation: () -> Unit = onAllowPreciseLocation,
-    onTurnOnLocation: () -> Unit = {},
-    onFinishJourney: () -> Unit = {},
-    onAnswerVehicleQuestion: (VehicleQuestion, VehicleChoice) -> Unit = { _, _ -> },
-    onDismissEndedJourney: () -> Unit = {},
-    onDismissStartNotice: () -> Unit = {},
-    onOpenProfile: () -> Unit = {},
     mapContent: @Composable (ExploreUiState) -> Unit = { state ->
         TransitMap(
             items = state.stops.mapItems,
@@ -132,7 +88,7 @@ fun ExploreScreen(
             recenterRequest = state.recenterRequest,
             territories = state.territories,
             activeJourneyTrail = state.activeJourneyTrail,
-            onItemClick = onSelectStop,
+            onItemClick = { stopId -> onEvent(ExploreEvent.SelectStop(stopId)) },
             modifier = Modifier.fillMaxSize(),
         )
     },
@@ -194,7 +150,7 @@ fun ExploreScreen(
                             scope.launch { sheetState.toggleExpand() }
                         },
                         onSelectStop = { stopId ->
-                            onSelectStop(stopId)
+                            onEvent(ExploreEvent.SelectStop(stopId))
                             if (sheetState.currentValue == SheetValue.Expanded) {
                                 scope.launch { sheetState.partialExpand() }
                             }
@@ -203,8 +159,8 @@ fun ExploreScreen(
                             NearbyStatus(
                                 nearbyTransitState = uiState.nearbyTransitState,
                                 selectedMode = uiState.selectedModeFilter,
-                                onRetry = onRetry,
-                                onClearFilter = { onSelectModeFilter(null) },
+                                onRetry = { onEvent(ExploreEvent.Retry) },
+                                onClearFilter = { onEvent(ExploreEvent.SelectModeFilter(null)) },
                             )
                         },
                     )
@@ -217,20 +173,7 @@ fun ExploreScreen(
                 containerHeightPx = containerHeightPx,
                 peekHeightPx = peekHeightPx,
                 expandedHeightPx = expandedHeightPx,
-                onSelectModeFilter = onSelectModeFilter,
-                onSelectStop = onSelectStop,
-                onRecenterMap = onRecenterMap,
-                onRetry = onRetry,
-                onAllowLocation = onAllowLocation,
-                onAllowPreciseLocation = onAllowPreciseLocation,
-                onAllowOngoingPreciseLocation = onAllowOngoingPreciseLocation,
-                onTurnOnLocation = onTurnOnLocation,
-                onStartJourney = onStartJourney,
-                onFinishJourney = onFinishJourney,
-                onAnswerVehicleQuestion = onAnswerVehicleQuestion,
-                onDismissEndedJourney = onDismissEndedJourney,
-                onDismissStartNotice = onDismissStartNotice,
-                onOpenProfile = onOpenProfile,
+                onEvent = onEvent,
                 onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
                 mapContent = mapContent,
             )
@@ -246,20 +189,7 @@ private fun ExploreMapStage(
     containerHeightPx: Float,
     peekHeightPx: Float,
     expandedHeightPx: Float,
-    onSelectModeFilter: (TransitMode?) -> Unit,
-    onSelectStop: (String?) -> Unit,
-    onRecenterMap: () -> Unit,
-    onRetry: () -> Unit,
-    onAllowLocation: () -> Unit,
-    onAllowPreciseLocation: () -> Unit,
-    onAllowOngoingPreciseLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
-    onStartJourney: () -> Unit,
-    onFinishJourney: () -> Unit,
-    onAnswerVehicleQuestion: (VehicleQuestion, VehicleChoice) -> Unit,
-    onDismissEndedJourney: () -> Unit,
-    onDismissStartNotice: () -> Unit,
-    onOpenProfile: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     onRestoreSheet: () -> Unit,
     modifier: Modifier = Modifier,
     mapContent: @Composable (ExploreUiState) -> Unit,
@@ -312,11 +242,7 @@ private fun ExploreMapStage(
             ExploreTopHud(
                 uiState = uiState,
                 isNearbySheetHidden = isNearbySheetHidden,
-                onSelectModeFilter = onSelectModeFilter,
-                onRetry = onRetry,
-                onAllowLocation = onAllowLocation,
-                onTurnOnLocation = onTurnOnLocation,
-                onOpenProfile = onOpenProfile,
+                onEvent = onEvent,
                 modifier = Modifier
                     .fillMaxWidth()
                     .statusBarsPadding()
@@ -328,12 +254,7 @@ private fun ExploreMapStage(
             if (ongoing != null) {
                 ExploreOngoingJourneyOverlay(
                     journey = ongoing,
-                    onRecenterMap = onRecenterMap,
-                    onFinishJourney = onFinishJourney,
-                    onAnswerQuestion = onAnswerVehicleQuestion,
-                    onDismissEndedJourney = onDismissEndedJourney,
-                    onAllowPreciseLocation = onAllowOngoingPreciseLocation,
-                    onTurnOnLocation = onTurnOnLocation,
+                    onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .weight(1f, fill = false)
@@ -341,19 +262,10 @@ private fun ExploreMapStage(
                 )
             } else if (showBottomActionBar) {
                 ExploreBottomActionBar(
-                    suggestedChallenge = uiState.progression.activeSuggestedChallenge,
-                    hasCompletedAllChallenges = uiState.hasCompletedAllChallenges,
-                    selectedStop = uiState.selectedStop,
+                    uiState = uiState,
                     showRestoreSheetPill = isNearbySheetHidden,
-                    nearbyCount = uiState.stops.nearby.size,
                     onRestoreSheet = onRestoreSheet,
-                    onDismissSelectedStop = { onSelectStop(null) },
-                    onStartJourney = onStartJourney,
-                    onRecenterMap = onRecenterMap,
-                    preciseLocationNeededForStart = uiState.preciseLocationNeededForStart,
-                    startJourneyError = uiState.startJourneyError,
-                    onAllowPreciseLocation = onAllowPreciseLocation,
-                    onDismissStartNotice = onDismissStartNotice,
+                    onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
                         .windowInsetsPadding(horizontalCutoutInsets)

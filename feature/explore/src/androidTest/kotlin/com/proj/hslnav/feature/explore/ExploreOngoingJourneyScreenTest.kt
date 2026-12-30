@@ -61,6 +61,8 @@ class ExploreOngoingJourneyScreenTest {
     @get:Rule
     val composeRule = createComposeRule()
 
+    private val events = mutableListOf<ExploreEvent>()
+
     private val stopA = VehicleTripStop(
         TransitLocation(
             "HSL:1",
@@ -84,7 +86,6 @@ class ExploreOngoingJourneyScreenTest {
 
     @Test
     fun ongoingTracking_showsLivePillVehicleStatusAndFinishCta() {
-        var finished = false
         val vehicle = LiveVehicle(
             id = LiveVehicleId(1, 401),
             mode = TransitMode.TRAM,
@@ -98,61 +99,36 @@ class ExploreOngoingJourneyScreenTest {
             nextStopId = stopB.location.id,
             trip = VehicleTrip("trip-4", LocalDate.of(2026, 12, 27), listOf(stopA, stopB)),
         )
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        ongoingJourney = OngoingJourney(
-                            id = "live-1",
-                            startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
-                            phase = OngoingJourneyPhase.Tracking(),
-                            currentVehicle = vehicle,
-                            location = PlayerLocationStatus.AVAILABLE,
-                        ),
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                    onFinishJourney = { finished = true },
-                    mapContent = {},
-                )
-            }
-        }
+        setOngoingJourney(
+            OngoingJourney(
+                id = "live-1",
+                startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
+                phase = OngoingJourneyPhase.Tracking(),
+                currentVehicle = vehicle,
+                location = PlayerLocationStatus.AVAILABLE,
+            ),
+        )
 
         composeRule.onNodeWithText("LIVE").assertIsDisplayed()
         composeRule.onNodeWithText("Tram 4, next stop Kauppatori").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.FinishJourneyButton)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue(finished)
+        assertEquals(listOf(ExploreEvent.FinishJourney), events)
     }
 
     @Test
     fun ongoingTracking_afterNotSureShowsModeWithoutVehicle() {
         val notSure = Ride(vehicle = null, stops = listOf(RideStop(stopA, 1_000L)), mode = TransitMode.TRAM)
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        ongoingJourney = OngoingJourney(
-                            id = "live-1",
-                            startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
-                            phase = OngoingJourneyPhase.Tracking(),
-                            rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(notSure))),
-                            location = PlayerLocationStatus.AVAILABLE,
-                        ),
-                    ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                    mapContent = {},
-                )
-            }
-        }
+        setOngoingJourney(
+            OngoingJourney(
+                id = "live-1",
+                startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
+                phase = OngoingJourneyPhase.Tracking(),
+                rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(notSure))),
+                location = PlayerLocationStatus.AVAILABLE,
+            ),
+        )
 
         composeRule.onNodeWithText("On your ride").assertIsDisplayed()
         composeRule.onNodeWithText("1 stop passed").assertIsDisplayed()
@@ -166,11 +142,20 @@ class ExploreOngoingJourneyScreenTest {
 
     private fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
 
+    private fun answers() = events.filterIsInstance<ExploreEvent.AnswerVehicleQuestion>()
+
+    private fun setOngoingJourney(journey: OngoingJourney) = composeRule.setContent {
+        HslNavTheme {
+            ExploreScreen(
+                uiState = ExploreUiState(ongoingJourney = journey),
+                onEvent = events::add,
+                mapContent = {},
+            )
+        }
+    }
+
     @Composable
-    private fun Questions(
-        questions: List<VehicleQuestion>,
-        onAnswer: (VehicleQuestion, VehicleChoice) -> Unit,
-    ) = HslNavTheme {
+    private fun Questions(questions: List<VehicleQuestion>) = HslNavTheme {
         ExploreScreen(
             uiState = ExploreUiState(
                 ongoingJourney = OngoingJourney(
@@ -180,12 +165,7 @@ class ExploreOngoingJourneyScreenTest {
                     location = PlayerLocationStatus.AVAILABLE,
                 ),
             ),
-            onSelectModeFilter = {},
-            onSelectStop = {},
-            onRecenterMap = {},
-            onRetry = {},
-            onStartJourney = {},
-            onAnswerVehicleQuestion = onAnswer,
+            onEvent = events::add,
             mapContent = {},
         )
     }
@@ -199,10 +179,7 @@ class ExploreOngoingJourneyScreenTest {
             tram("4", 900_000L, stopA, stopB),
             tram("7", 900_000L, stopA, stopB),
         )
-        val answers = mutableListOf<Pair<VehicleQuestion, VehicleChoice>>()
-        composeRule.setContent {
-            Questions(listOf(before, latest)) { question, choice -> answers += question to choice }
-        }
+        composeRule.setContent { Questions(listOf(before, latest)) }
 
         composeRule.onNodeWithText("Which vehicle were you on?").assertIsDisplayed()
         val tram10 = composeRule.onNodeWithText("Tram 10").assertIsDisplayed()
@@ -212,10 +189,13 @@ class ExploreOngoingJourneyScreenTest {
         composeRule.onNodeWithText("Not sure").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(
             listOf(
-                latest to VehicleChoice.Vehicles(listOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7))),
-                latest to VehicleChoice.NotSure,
+                ExploreEvent.AnswerVehicleQuestion(
+                    latest,
+                    VehicleChoice.Vehicles(listOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7))),
+                ),
+                ExploreEvent.AnswerVehicleQuestion(latest, VehicleChoice.NotSure),
             ),
-            answers,
+            events,
         )
     }
 
@@ -224,17 +204,16 @@ class ExploreOngoingJourneyScreenTest {
         val first = question(tram("4", 1_000L, stopA, stopB), tram("10", 1_000L, stopA))
         val wayBack = question(tram("4", 900_000L, stopB, stopA), tram("10", 900_000L, stopB))
         var questions by mutableStateOf(listOf(first))
-        val answered = mutableListOf<VehicleQuestion>()
-        composeRule.setContent { Questions(questions) { question, _ -> answered += question } }
+        composeRule.setContent { Questions(questions) }
 
         composeRule.onNodeWithText("Tram 4").performTouchInput { down(center) }
         questions = listOf(first, wayBack)
         composeRule.onNodeWithText("Tram 4").performTouchInput { up() }
         composeRule.waitForIdle()
-        assertEquals(emptyList<VehicleQuestion>(), answered)
+        assertEquals(emptyList<ExploreEvent>(), events)
 
         composeRule.onNodeWithText("Tram 4").performClick()
-        assertEquals(listOf(wayBack), answered)
+        assertEquals(listOf(wayBack), answers().map { it.question })
     }
 
     @Test
@@ -246,16 +225,15 @@ class ExploreOngoingJourneyScreenTest {
         val otherMatchFirst = question(tram7, tram4, tram10)
         val split = question(tram4, tram7.copy(stops = tram7.stops.drop(1)), tram10)
         var questions by mutableStateOf(listOf(together))
-        val answers = mutableListOf<Set<LiveVehicleId>>()
-        composeRule.setContent { Questions(questions) { _, choice -> answers += choice.vehicleIds.toSet() } }
+        composeRule.setContent { Questions(questions) }
         fun answersOfPress(pressed: String, next: VehicleQuestion, released: String): List<Set<LiveVehicleId>> {
-            answers.clear()
+            events.clear()
             questions = listOf(together)
             composeRule.onNodeWithText(pressed).performTouchInput { down(center) }
             questions = listOf(next)
             composeRule.onNodeWithText(released).performTouchInput { up() }
             composeRule.waitForIdle()
-            return answers.toList()
+            return answers().map { it.choice.vehicleIds.toSet() }
         }
 
         assertEquals(emptyList<Any>(), answersOfPress("Tram 4 or 7", split, released = "Tram 4"))
@@ -270,50 +248,58 @@ class ExploreOngoingJourneyScreenTest {
     }
 
     @Test
+    fun trackingWithoutPreciseLocation_asksForItWithoutStartingAgain() {
+        setOngoingJourney(trackingWith(PlayerLocationStatus.APPROXIMATE_ONLY))
+
+        composeRule.onNodeWithText("Allow precise location").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf(ExploreEvent.AllowPreciseLocation), events)
+    }
+
+    @Test
+    fun trackingWithLocationTurnedOff_offersToTurnItOn() {
+        setOngoingJourney(trackingWith(PlayerLocationStatus.TURNED_OFF))
+
+        composeRule.onNodeWithText("Turn on location").assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf(ExploreEvent.TurnOnLocation), events)
+    }
+
+    private fun trackingWith(location: PlayerLocationStatus) = OngoingJourney(
+        id = "live-1",
+        startedAtEpochMillis = 1_000L,
+        phase = OngoingJourneyPhase.Tracking(),
+        location = location,
+    )
+
+    @Test
     fun endedWithNoRides_explainsReasonAndDismisses() {
-        var dismissed = false
-        composeRule.setContent {
-            HslNavTheme {
-                ExploreScreen(
-                    uiState = ExploreUiState(
-                        ongoingJourney = OngoingJourney(
-                            id = "live-1",
+        setOngoingJourney(
+            OngoingJourney(
+                id = "live-1",
+                startedAtEpochMillis = 1_000L,
+                phase = OngoingJourneyPhase.Ended.NothingVerified(
+                    finishedAtEpochMillis = 60_000L,
+                    rejected = listOf(
+                        RejectedRide(
+                            vehicle = null,
+                            reason = RideRejectionReason.NO_MATCHING_VEHICLE,
                             startedAtEpochMillis = 1_000L,
-                            phase = OngoingJourneyPhase.Ended.NothingVerified(
-                                finishedAtEpochMillis = 60_000L,
-                                rejected = listOf(
-                                    RejectedRide(
-                                        vehicle = null,
-                                        reason = RideRejectionReason.NO_MATCHING_VEHICLE,
-                                        startedAtEpochMillis = 1_000L,
-                                        endedAtEpochMillis = 60_000L,
-                                    ),
-                                ),
-                            ),
+                            endedAtEpochMillis = 60_000L,
                         ),
                     ),
-                    onSelectModeFilter = {},
-                    onSelectStop = {},
-                    onRecenterMap = {},
-                    onRetry = {},
-                    onStartJourney = {},
-                    onDismissEndedJourney = { dismissed = true },
-                    mapContent = {},
-                )
-            }
-        }
+                ),
+            ),
+        )
 
         composeRule.onNodeWithText("No rides verified").assertIsDisplayed()
         composeRule.onNodeWithText("• Moved without a matching HSL vehicle").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.DismissEndedJourneyButton)
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue(dismissed)
+        assertEquals(listOf(ExploreEvent.DismissEndedJourney), events)
     }
 
     @Test
     fun compactPhoneTrackingWithVehicleQuestion_keepsFinishCtaVisibleAndClickable() {
-        var finished = false
         val tram4 = Ride(
             RideVehicle(LiveVehicleId(1, 401), TransitMode.TRAM, "HSL:1004", "4", 0, "t4", LocalDate.of(2026, 12, 27)),
             listOf(RideStop(stopA, 1_000L), RideStop(stopB, 2_000L)),
@@ -342,12 +328,7 @@ class ExploreOngoingJourneyScreenTest {
                                 location = PlayerLocationStatus.AVAILABLE,
                             ),
                         ),
-                        onSelectModeFilter = {},
-                        onSelectStop = {},
-                        onRecenterMap = {},
-                        onRetry = {},
-                        onStartJourney = {},
-                        onFinishJourney = { finished = true },
+                        onEvent = events::add,
                         mapContent = {},
                     )
                 }
@@ -359,7 +340,7 @@ class ExploreOngoingJourneyScreenTest {
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
-        assertTrue(finished)
+        assertEquals(listOf(ExploreEvent.FinishJourney), events)
     }
 
     @Test
@@ -387,11 +368,7 @@ class ExploreOngoingJourneyScreenTest {
                                     location = PlayerLocationStatus.AVAILABLE,
                                 ),
                             ),
-                            onSelectModeFilter = {},
-                            onSelectStop = {},
-                            onRecenterMap = {},
-                            onRetry = {},
-                            onStartJourney = {},
+                            onEvent = events::add,
                             mapContent = {},
                         )
                     }

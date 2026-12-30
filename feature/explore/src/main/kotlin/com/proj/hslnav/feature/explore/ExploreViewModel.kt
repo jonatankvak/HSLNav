@@ -9,8 +9,6 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.VehicleChoice
-import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.isInSamePhaseAs
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.ongoing.passedStops
@@ -25,7 +23,6 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
-import com.proj.hslnav.core.model.TransitMode
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -53,20 +50,6 @@ class ExploreDispatchers @Inject constructor(
     @param:DefaultDispatcher val computation: CoroutineDispatcher,
     @param:IoDispatcher val io: CoroutineDispatcher,
 )
-
-internal sealed interface OngoingJourneyAction {
-    data object Start : OngoingJourneyAction
-
-    data object Finish : OngoingJourneyAction
-
-    data class Answer(val question: VehicleQuestion, val choice: VehicleChoice) : OngoingJourneyAction
-
-    data object DismissEnded : OngoingJourneyAction
-
-    data object RequirePreciseLocation : OngoingJourneyAction
-
-    data object DismissStartNotice : OngoingJourneyAction
-}
 
 private data class ExploreControls(
     val recenterRequest: Int = 0,
@@ -218,29 +201,31 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
-    fun hasPreciseLocationPermission(): Boolean = locationRepository.hasPrecisePermission()
-
-    internal fun onOngoingJourneyAction(action: OngoingJourneyAction) {
+    fun onAction(action: ExploreEvent.Action) {
         when (action) {
-            OngoingJourneyAction.Start -> startLiveJourney()
-            OngoingJourneyAction.Finish -> viewModelScope.launch { ongoingJourneyRepository.finish() }
-            is OngoingJourneyAction.Answer -> viewModelScope.launch {
+            is ExploreEvent.SelectModeFilter -> areaFeed.selectMode(action.mode)
+            is ExploreEvent.SelectStop -> selectStop(action.stopId)
+            ExploreEvent.RecenterMap -> controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
+            ExploreEvent.Retry -> areaFeed.retry()
+            ExploreEvent.FinishJourney -> viewModelScope.launch { ongoingJourneyRepository.finish() }
+            is ExploreEvent.AnswerVehicleQuestion -> viewModelScope.launch {
                 ongoingJourneyRepository.answer(action.question.rideStartedAtEpochMillis, action.choice)
             }
-            OngoingJourneyAction.DismissEnded -> {
+            ExploreEvent.DismissEndedJourney -> {
                 areaFeed.selectStop(null)
                 viewModelScope.launch { ongoingJourneyRepository.dismiss() }
             }
-            OngoingJourneyAction.RequirePreciseLocation -> controls.update {
-                it.copy(preciseLocationNeededForStart = true)
-            }
-            OngoingJourneyAction.DismissStartNotice -> controls.update {
+            ExploreEvent.DismissStartNotice -> controls.update {
                 it.copy(preciseLocationNeededForStart = false, startJourneyError = false)
             }
         }
     }
 
-    private fun startLiveJourney() {
+    fun onRequirePreciseLocation() {
+        controls.update { it.copy(preciseLocationNeededForStart = true) }
+    }
+
+    fun onStartJourney() {
         if (!locationRepository.hasPrecisePermission()) {
             controls.update { it.copy(preciseLocationNeededForStart = true, startJourneyError = false) }
             return
@@ -254,21 +239,9 @@ class ExploreViewModel @Inject constructor(
         }
     }
 
-    fun onSelectModeFilter(mode: TransitMode?) {
-        areaFeed.selectMode(mode)
-    }
-
-    fun onSelectStop(stopId: String?) {
+    private fun selectStop(stopId: String?) {
         if (ongoingJourneyRepository.state.value.journeyOrNull != null && stopId != null) return
         areaFeed.selectStop(stopId)
-    }
-
-    fun onRecenterMap() {
-        controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
-    }
-
-    fun onRetry() {
-        areaFeed.retry()
     }
 
     private companion object {
