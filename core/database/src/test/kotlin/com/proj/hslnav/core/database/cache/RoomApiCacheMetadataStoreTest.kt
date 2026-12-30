@@ -1,99 +1,113 @@
 package com.proj.hslnav.core.database.cache
 
 import android.database.SQLException
-import com.proj.hslnav.core.database.cache.internal.ApiCacheMetadataDao
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.ModeStopCatalog
+import com.proj.hslnav.core.model.ModeStopCatalogSource
+import com.proj.hslnav.core.model.TrackedMode
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class RoomApiCacheMetadataStoreTest {
+    @get:Rule
+    internal val database = InMemoryDatabaseRule()
+    private val catalogs = RoomModeStopCatalogApiCache(database.room.modeStopCatalogCacheDao())
+    private val nearby = RoomNearbyTransitApiCache(database.room.nearbyTransitCacheDao())
+    private val store = RoomApiCacheMetadataStore(database.room.apiCacheMetadataDao())
+
     @Test
-    fun combinesCatalogAndNearbyTimestampsAndNormalizesNonPositiveValues() = runTest {
-        val dao = FakeApiCacheMetadataDao()
-        val store = RoomApiCacheMetadataStore(dao)
+    fun givesTheNewestTimeOfEachCache() = runTest {
+        assertEquals(ApiCacheTimestamps(null, null), timestamps())
 
-        val initial = store.observeCacheTimestamps().first()
-        assertNull(initial.modeStopCatalogUpdatedAtEpochMillis)
-        assertNull(initial.nearbyTransitFetchedAtEpochMillis)
+        cacheCatalog(TrackedMode.METRO, updatedAt = 2_000L)
+        cacheCatalog(TrackedMode.FERRY, updatedAt = 1_000L)
+        assertEquals(ApiCacheTimestamps(2_000L, null), timestamps())
 
-        dao.catalogUpdatedAt.value = 0L
-        dao.nearbyFetchedAt.value = -5L
-        val nonPositive = store.observeCacheTimestamps().first()
-        assertNull(nonPositive.modeStopCatalogUpdatedAtEpochMillis)
-        assertNull(nonPositive.nearbyTransitFetchedAtEpochMillis)
-
-        dao.catalogUpdatedAt.value = 1_798_315_200_000L
-        dao.nearbyFetchedAt.value = 1_798_318_800_000L
-        assertEquals(
-            ApiCacheTimestamps(
-                modeStopCatalogUpdatedAtEpochMillis = 1_798_315_200_000L,
-                nearbyTransitFetchedAtEpochMillis = 1_798_318_800_000L,
-            ),
-            store.observeCacheTimestamps().first(),
-        )
+        cacheNearby(radiusMeters = 400, fetchedAt = 3_000L)
+        cacheNearby(radiusMeters = 800, fetchedAt = 4_000L)
+        assertEquals(ApiCacheTimestamps(2_000L, 4_000L), timestamps())
     }
 
     @Test
-    fun isolatesSqlExceptionInCatalogQueryWithoutDiscardingNearbyTimestamp() = runTest {
-        val nearbyTime = 1_798_318_800_000L
-        val dao = object : ApiCacheMetadataDao {
-            override fun observeLatestModeStopCatalogUpdatedAt(): Flow<Long?> =
-                flow { throw SQLException("catalog table unreadable") }
+    fun timesThatAreNotPositiveCountAsMissing() = runTest {
+        cacheCatalog(TrackedMode.METRO, updatedAt = 0L)
+        cacheNearby(radiusMeters = 800, fetchedAt = -5L)
 
-            override fun observeLatestNearbyTransitFetchedAt(): Flow<Long?> = MutableStateFlow(nearbyTime)
-        }
-
-        val timestamps = RoomApiCacheMetadataStore(dao).observeCacheTimestamps().first()
-
-        assertNull(timestamps.modeStopCatalogUpdatedAtEpochMillis)
-        assertEquals(nearbyTime, timestamps.nearbyTransitFetchedAtEpochMillis)
+        assertEquals(ApiCacheTimestamps(null, null), timestamps())
     }
 
     @Test
-    fun isolatesSqlExceptionInNearbyQueryWithoutDiscardingCatalogTimestamp() = runTest {
-        val catalogTime = 1_798_315_200_000L
-        val dao = object : ApiCacheMetadataDao {
-            override fun observeLatestModeStopCatalogUpdatedAt(): Flow<Long?> = MutableStateFlow(catalogTime)
+    fun anUnreadableCatalogCacheDoesNotHideTheNearbyTime() = runTest {
+        cacheEverything()
+        breakCatalogCache()
 
-            override fun observeLatestNearbyTransitFetchedAt(): Flow<Long?> =
-                flow { throw SQLException("nearby table unreadable") }
-        }
-
-        val timestamps = RoomApiCacheMetadataStore(dao).observeCacheTimestamps().first()
-
-        assertEquals(catalogTime, timestamps.modeStopCatalogUpdatedAtEpochMillis)
-        assertNull(timestamps.nearbyTransitFetchedAtEpochMillis)
+        assertEquals(ApiCacheTimestamps(null, 3_000L), timestamps())
     }
 
     @Test
-    fun propagatesSqlExceptionWhenBothCacheQueriesFail() = runTest {
-        val dao = object : ApiCacheMetadataDao {
-            override fun observeLatestModeStopCatalogUpdatedAt(): Flow<Long?> =
-                flow { throw SQLException("catalog unreadable") }
+    fun anUnreadableNearbyCacheDoesNotHideTheCatalogTime() = runTest {
+        cacheEverything()
+        breakNearbyCache()
 
-            override fun observeLatestNearbyTransitFetchedAt(): Flow<Long?> =
-                flow { throw SQLException("nearby unreadable") }
-        }
+        assertEquals(ApiCacheTimestamps(2_000L, null), timestamps())
+    }
 
-        val failure = runCatching {
-            RoomApiCacheMetadataStore(dao).observeCacheTimestamps().first()
-        }.exceptionOrNull()
+    @Test
+    fun failsWhenBothCachesAreUnreadable() = runTest {
+        cacheEverything()
+        breakCatalogCache()
+        breakNearbyCache()
+
+        val failure = runCatching { timestamps() }.exceptionOrNull()
 
         assertTrue("Expected SQLException, got $failure", failure is SQLException)
     }
-}
 
-private class FakeApiCacheMetadataDao : ApiCacheMetadataDao {
-    val catalogUpdatedAt = MutableStateFlow<Long?>(null)
-    val nearbyFetchedAt = MutableStateFlow<Long?>(null)
+    private suspend fun timestamps(): ApiCacheTimestamps = store.observeCacheTimestamps().first()
 
-    override fun observeLatestModeStopCatalogUpdatedAt(): Flow<Long?> = catalogUpdatedAt
+    private suspend fun cacheEverything() {
+        cacheCatalog(TrackedMode.METRO, updatedAt = 2_000L)
+        cacheNearby(radiusMeters = 800, fetchedAt = 3_000L)
+    }
 
-    override fun observeLatestNearbyTransitFetchedAt(): Flow<Long?> = nearbyFetchedAt
+    private suspend fun breakCatalogCache() =
+        database.execute("ALTER TABLE mode_stop_catalog_locations RENAME COLUMN updatedAtEpochMillis TO gone")
+
+    private suspend fun breakNearbyCache() =
+        database.execute("ALTER TABLE nearby_transit_cache_buckets RENAME COLUMN fetchedAtEpochMillis TO gone")
+
+    private suspend fun cacheCatalog(mode: TrackedMode, updatedAt: Long) = catalogs.replaceModeStopCatalog(
+        ModeStopCatalog(
+            mode = mode,
+            locations = listOf(
+                TransitLocation(
+                    id = "HSL:1",
+                    name = "Kamppi",
+                    position = GeoPoint(60.1689, 24.9317),
+                    kind = TransitLocationKind.STATION,
+                    modes = setOf(TransitMode.METRO),
+                ),
+            ),
+            updatedAtEpochMillis = updatedAt,
+            source = ModeStopCatalogSource.REMOTE,
+        ),
+    )
+
+    private suspend fun cacheNearby(radiusMeters: Int, fetchedAt: Long) = nearby.putBucket(
+        bucket = CachedNearbyTransitBucket(
+            key = NearbyTransitCacheKey(601_700, 249_380, radiusMeters),
+            fetchedAtEpochMillis = fetchedAt,
+            items = emptyList(),
+        ),
+        minFetchedAtEpochMillis = Long.MIN_VALUE,
+        maxBuckets = 25,
+    )
 }

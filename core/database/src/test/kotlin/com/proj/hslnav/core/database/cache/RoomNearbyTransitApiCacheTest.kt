@@ -1,20 +1,25 @@
 package com.proj.hslnav.core.database.cache
 
-import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketEntity
-import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheBucketWithItems
-import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
-import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheItemEntity
+import android.database.SQLException
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class RoomNearbyTransitApiCacheTest {
+    @get:Rule
+    internal val database = InMemoryDatabaseRule()
+    private val apiCache = RoomNearbyTransitApiCache(database.room.nearbyTransitCacheDao())
+
     private val key = NearbyTransitCacheKey(bucketLatE4 = 601_700, bucketLonE4 = 249_380, radiusMeters = 800)
     private val platform = NearbyTransitItem(
         location = TransitLocation(
@@ -33,41 +38,22 @@ class RoomNearbyTransitApiCacheTest {
             modes = setOf(TransitMode.METRO),
         ),
     )
-    private val platformRow = NearbyTransitCacheItemEntity(
-        bucketKey = "601700:249380:800",
-        sequenceIndex = 0,
-        locationId = "HSL:platform-1",
-        name = "Rautatientori 1",
-        latitude = 60.1712,
-        longitude = 24.9414,
-        kind = "STOP",
-        modesCsv = "METRO,TRAM",
-        walkingDistanceMeters = 90,
-        parentStationId = "HSL:station-1",
-        parentStationName = "Rautatientori",
-        parentStationLatitude = 60.1710,
-        parentStationLongitude = 24.9410,
-        parentStationModesCsv = "METRO",
+    private val stop = NearbyTransitItem(
+        location = TransitLocation(
+            id = "HSL:stop-2",
+            name = "Lasipalatsi",
+            position = GeoPoint(60.1700, 24.9367),
+            kind = TransitLocationKind.STOP,
+            modes = setOf(TransitMode.TRAM),
+        ),
+        walkingDistanceMeters = 180,
     )
+    private val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 10_000L, items = listOf(platform, stop))
 
     @Test
     fun roundTripsItemsIncludingParentStationAndPreservesOrder() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val apiCache = RoomNearbyTransitApiCache(dao)
-        val stop = NearbyTransitItem(
-            location = TransitLocation(
-                id = "HSL:stop-2",
-                name = "Lasipalatsi",
-                position = GeoPoint(60.1700, 24.9367),
-                kind = TransitLocationKind.STOP,
-                modes = setOf(TransitMode.TRAM),
-            ),
-            walkingDistanceMeters = 180,
-        )
-        val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 10_000L, items = listOf(platform, stop))
-
         apiCache.putBucket(bucket = bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
-        assertEquals(10_000L, dao.getBucketWithItems(key.storageKey)?.bucket?.lastAccessedAtEpochMillis)
+        assertEquals("10000", lastAccessedAt())
         val loaded = apiCache.getBucket(
             key = key,
             minFetchedAtEpochMillis = 5_000L,
@@ -75,32 +61,69 @@ class RoomNearbyTransitApiCacheTest {
         )
 
         assertEquals(bucket, loaded)
-        assertEquals(20_000L, dao.getBucketWithItems(key.storageKey)?.bucket?.lastAccessedAtEpochMillis)
+        assertEquals("20000", lastAccessedAt())
+    }
+
+    @Test
+    fun theSequenceDecidesTheOrderAndNotTheRows() = runTest {
+        apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        database.execute("UPDATE nearby_transit_cache_items SET sequenceIndex = -sequenceIndex")
+
+        assertEquals(listOf(stop, platform), apiCache.getBucket(key, 0L, 20_000L)?.items)
     }
 
     @Test
     fun rowsKeepTheFormatOfEarlierVersions() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 10_000L, items = listOf(platform))
+        apiCache.putBucket(bucket.copy(items = listOf(platform)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
-        RoomNearbyTransitApiCache(dao).putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
-
-        assertEquals(listOf(platformRow), dao.getBucketWithItems("601700:249380:800")?.items)
+        assertEquals(
+            listOf(
+                mapOf(
+                    "bucketKey" to "601700:249380:800",
+                    "bucketLatE4" to "601700",
+                    "bucketLonE4" to "249380",
+                    "radiusMeters" to "800",
+                    "fetchedAtEpochMillis" to "10000",
+                    "lastAccessedAtEpochMillis" to "10000",
+                ),
+            ),
+            database.rows(BUCKETS),
+        )
+        assertEquals(
+            listOf(
+                mapOf(
+                    "bucketKey" to "601700:249380:800",
+                    "sequenceIndex" to "0",
+                    "locationId" to "HSL:platform-1",
+                    "name" to "Rautatientori 1",
+                    "latitude" to "60.1712",
+                    "longitude" to "24.9414",
+                    "kind" to "STOP",
+                    "modesCsv" to "METRO,TRAM",
+                    "walkingDistanceMeters" to "90",
+                    "parentStationId" to "HSL:station-1",
+                    "parentStationName" to "Rautatientori",
+                    "parentStationLatitude" to "60.171",
+                    "parentStationLongitude" to "24.941",
+                    "parentStationModesCsv" to "METRO",
+                ),
+            ),
+            database.rows(ITEMS),
+        )
     }
 
     @Test
     fun unknownNamesAndIncompleteStationsFallBack() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val apiCache = RoomNearbyTransitApiCache(dao)
-        apiCache.putBucket(emptyBucket(key, fetchedAt = 1_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
-        dao.insertItems(
-            listOf(platformRow.copy(kind = "PIER", modesCsv = "HOVERCRAFT", parentStationLongitude = null)),
+        apiCache.putBucket(bucket.copy(items = listOf(platform)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        database.execute(
+            "UPDATE nearby_transit_cache_items SET kind = 'PIER', modesCsv = 'HOVERCRAFT', " +
+                "parentStationLongitude = NULL",
         )
 
         val item = apiCache.getBucket(
             key,
             minFetchedAtEpochMillis = 0L,
-            accessedAtEpochMillis = 1_000L,
+            accessedAtEpochMillis = 10_000L,
         )?.items?.single()
 
         assertEquals(TransitLocationKind.STOP, item?.location?.kind)
@@ -109,29 +132,68 @@ class RoomNearbyTransitApiCacheTest {
     }
 
     @Test
-    fun expiredBucketIsDeletedAndReturnsNullOnRead() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val apiCache = RoomNearbyTransitApiCache(dao)
-        apiCache.putBucket(
-            bucket = emptyBucket(key, fetchedAt = 1_000L),
-            minFetchedAtEpochMillis = 0L,
-            maxBuckets = 25,
-        )
+    fun puttingABucketAgainReplacesItsItems() = runTest {
+        apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        val newer = bucket.copy(fetchedAtEpochMillis = 11_000L, items = listOf(stop))
+        apiCache.putBucket(newer, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+
+        assertEquals(newer, apiCache.getBucket(key, 0L, 12_000L))
+        assertEquals(1, database.rows(ITEMS).size)
+    }
+
+    @Test
+    fun aFailedReplacementKeepsTheOldBucket() = runTest {
+        apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        database.failInsertsInto(ITEMS)
+
+        val failure = runCatching {
+            apiCache.putBucket(
+                bucket.copy(fetchedAtEpochMillis = 11_000L),
+                minFetchedAtEpochMillis = 0L,
+                maxBuckets = 25,
+            )
+        }
+
+        assertTrue("$failure", failure.exceptionOrNull() is SQLException)
+        assertEquals(bucket, apiCache.getBucket(key, 0L, 12_000L))
+    }
+
+    @Test
+    fun expiredBucketIsDeletedWithItsItemsAndReturnsNullOnRead() = runTest {
+        apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
         val result = apiCache.getBucket(
             key = key,
-            minFetchedAtEpochMillis = 2_000L,
-            accessedAtEpochMillis = 5_000L,
+            minFetchedAtEpochMillis = 10_001L,
+            accessedAtEpochMillis = 15_000L,
         )
 
         assertNull(result)
-        assertEquals(0, dao.bucketCount())
+        assertEquals(0, database.rows(BUCKETS).size)
+        assertEquals(0, database.rows(ITEMS).size)
+    }
+
+    @Test
+    fun pruningAndPuttingDeleteOnlyExpiredBucketsWithTheirItems() = runTest {
+        val otherKey = key.copy(radiusMeters = 400)
+        val newestKey = key.copy(radiusMeters = 200)
+        val fresh = bucket.copy(key = otherKey, fetchedAtEpochMillis = 20_000L, items = listOf(stop))
+        apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        apiCache.putBucket(fresh, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+
+        apiCache.pruneExpired(minFetchedAtEpochMillis = 20_000L)
+
+        assertEquals(listOf(otherKey.storageKey), database.rows(BUCKETS).map { it["bucketKey"] })
+        assertEquals(listOf(otherKey.storageKey), database.rows(ITEMS).map { it["bucketKey"] })
+
+        apiCache.putBucket(emptyBucket(newestKey, 30_000L), minFetchedAtEpochMillis = 20_001L, maxBuckets = 25)
+
+        assertEquals(listOf(newestKey.storageKey), database.rows(BUCKETS).map { it["bucketKey"] })
+        assertEquals(0, database.rows(ITEMS).size)
     }
 
     @Test
     fun lruTrimEvictsLeastRecentlyAccessedBucket() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val apiCache = RoomNearbyTransitApiCache(dao)
         val keyA = NearbyTransitCacheKey(601_700, 249_380, 800)
         val keyB = NearbyTransitCacheKey(601_705, 249_380, 800)
         val keyC = NearbyTransitCacheKey(601_710, 249_380, 800)
@@ -148,110 +210,30 @@ class RoomNearbyTransitApiCacheTest {
     }
 
     @Test
-    fun conditionalExpiredDeleteDoesNotRemoveNewerConcurrentBucket() = runTest {
-        val dao = FakeNearbyTransitCacheDao()
-        val apiCache = RoomNearbyTransitApiCache(dao)
+    fun evictingAnExpiredBucketNeverRemovesOneThatIsPutAtTheSameTime() = runTest {
+        val fresh = bucket.copy(fetchedAtEpochMillis = 50_000L)
+        repeat(50) {
+            apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
-        apiCache.putBucket(emptyBucket(key, fetchedAt = 1_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
-        // Simulate a concurrent writer replacing the expired row with a fresher one right after read
-        dao.onBeforeConditionalDelete = {
-            apiCache.putBucket(emptyBucket(key, fetchedAt = 5_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+            val read = launch { apiCache.getBucket(key, minFetchedAtEpochMillis = 20_000L, 60_000L) }
+            val write = launch { apiCache.putBucket(fresh, minFetchedAtEpochMillis = 0L, maxBuckets = 25) }
+            read.join()
+            write.join()
+
+            assertEquals(fresh, apiCache.getBucket(key, minFetchedAtEpochMillis = 20_000L, 70_000L))
         }
-
-        val expiredRead = apiCache.getBucket(
-            key = key,
-            minFetchedAtEpochMillis = 2_000L,
-            accessedAtEpochMillis = 6_000L,
-        )
-
-        assertNull(expiredRead)
-        val surviving = apiCache.getBucket(
-            key = key,
-            minFetchedAtEpochMillis = 2_000L,
-            accessedAtEpochMillis = 7_000L,
-        )
-        assertEquals(5_000L, surviving?.fetchedAtEpochMillis)
     }
+
+    private suspend fun lastAccessedAt(): String? = database.rows(BUCKETS).single()["lastAccessedAtEpochMillis"]
 
     private fun emptyBucket(key: NearbyTransitCacheKey, fetchedAt: Long) = CachedNearbyTransitBucket(
         key = key,
         fetchedAtEpochMillis = fetchedAt,
         items = emptyList(),
     )
-}
 
-private class FakeNearbyTransitCacheDao : NearbyTransitCacheDao {
-    private val buckets = linkedMapOf<String, NearbyTransitCacheBucketEntity>()
-    private val itemsByBucket = linkedMapOf<String, List<NearbyTransitCacheItemEntity>>()
-    var onBeforeConditionalDelete: (suspend () -> Unit)? = null
-
-    fun bucketCount(): Int = buckets.size
-
-    override suspend fun getBucketWithItems(bucketKey: String): NearbyTransitCacheBucketWithItems? {
-        val bucket = buckets[bucketKey] ?: return null
-        return NearbyTransitCacheBucketWithItems(
-            bucket = bucket,
-            items = itemsByBucket[bucketKey].orEmpty(),
-        )
-    }
-
-    override suspend fun touchBucket(bucketKey: String, accessedAtEpochMillis: Long) {
-        val existing = buckets[bucketKey] ?: return
-        buckets[bucketKey] = existing.copy(lastAccessedAtEpochMillis = accessedAtEpochMillis)
-    }
-
-    override suspend fun deleteBucket(bucketKey: String) {
-        buckets.remove(bucketKey)
-        itemsByBucket.remove(bucketKey)
-    }
-
-    override suspend fun deleteBucketIfExpired(
-        bucketKey: String,
-        minFetchedAtEpochMillis: Long,
-    ) {
-        val hook = onBeforeConditionalDelete
-        onBeforeConditionalDelete = null
-        hook?.invoke()
-        val existing = buckets[bucketKey] ?: return
-        if (existing.fetchedAtEpochMillis < minFetchedAtEpochMillis) {
-            buckets.remove(bucketKey)
-            itemsByBucket.remove(bucketKey)
-        }
-    }
-
-    override suspend fun deleteExpiredBuckets(minFetchedAtEpochMillis: Long) {
-        val expiredKeys = buckets.values
-            .filter { it.fetchedAtEpochMillis < minFetchedAtEpochMillis }
-            .map(NearbyTransitCacheBucketEntity::bucketKey)
-        expiredKeys.forEach { key ->
-            buckets.remove(key)
-            itemsByBucket.remove(key)
-        }
-    }
-
-    override suspend fun trimToMaxBuckets(maxBuckets: Int) {
-        val keepKeys = buckets.values
-            .sortedWith(
-                compareByDescending<NearbyTransitCacheBucketEntity> { it.lastAccessedAtEpochMillis }
-                    .thenByDescending { it.fetchedAtEpochMillis }
-                    .thenBy { it.bucketKey },
-            )
-            .take(maxBuckets)
-            .mapTo(hashSetOf(), NearbyTransitCacheBucketEntity::bucketKey)
-        val dropKeys = buckets.keys.filterNot { it in keepKeys }
-        dropKeys.forEach { key ->
-            buckets.remove(key)
-            itemsByBucket.remove(key)
-        }
-    }
-
-    override suspend fun insertBucket(bucket: NearbyTransitCacheBucketEntity) {
-        buckets[bucket.bucketKey] = bucket
-    }
-
-    override suspend fun insertItems(items: List<NearbyTransitCacheItemEntity>) {
-        items.groupBy(NearbyTransitCacheItemEntity::bucketKey).forEach { (key, grouped) ->
-            itemsByBucket[key] = grouped
-        }
+    private companion object {
+        const val BUCKETS = "nearby_transit_cache_buckets"
+        const val ITEMS = "nearby_transit_cache_items"
     }
 }

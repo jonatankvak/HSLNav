@@ -1,11 +1,7 @@
 package com.proj.hslnav.core.database.journey
 
-import com.proj.hslnav.core.database.journey.internal.JourneyDao
-import com.proj.hslnav.core.database.journey.internal.JourneyEntity
-import com.proj.hslnav.core.database.journey.internal.JourneyPathPointEntity
-import com.proj.hslnav.core.database.journey.internal.JourneyRideEntity
-import com.proj.hslnav.core.database.journey.internal.JourneyVisitedStopEntity
-import com.proj.hslnav.core.database.journey.internal.JourneyWithDetails
+import android.database.SQLException
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
@@ -16,18 +12,19 @@ import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import java.time.LocalDate
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class RoomJourneyDurableStoreTest {
-    private val dao = FakeJourneyDao()
-    private val store = RoomJourneyDurableStore(dao)
+    @get:Rule
+    internal val database = InMemoryDatabaseRule()
+    private val store = RoomJourneyDurableStore(database.room.journeyDao())
 
     private val journey = Journey(
         id = "journey-1",
@@ -93,71 +90,127 @@ class RoomJourneyDurableStoreTest {
     }
 
     @Test
+    fun observersSeeSavedJourneysInChronologicalOrder() = runTest {
+        val observed = store.observeJourneys().produceIn(backgroundScope)
+        assertEquals(emptyList<Journey>(), observed.receive())
+
+        store.saveAcceptedJourney(journey)
+        assertEquals(listOf(journey), observed.receive())
+
+        val sameStart = journey.copy(id = "journey-0")
+        val earlierFinish = journey.copy(id = "journey-2", finishedAtEpochMillis = 1_950L)
+        val earlierStart = journey.copy(id = "journey-3", startedAtEpochMillis = 500L)
+        listOf(sameStart, earlierFinish, earlierStart).forEach { store.saveAcceptedJourney(it) }
+
+        assertEquals(listOf(earlierStart, earlierFinish, sameStart, journey), store.getJourneys())
+        assertEquals(store.getJourneys(), store.observeJourneys().first())
+    }
+
+    @Test
+    fun resettingDeletesEverythingThatBelongsToAJourney() = runTest {
+        store.saveAcceptedJourney(journey)
+        assertEquals(listOf(1, 2, 2, 3), rowCounts())
+
+        store.resetAllJourneys()
+
+        assertEquals(listOf(0, 0, 0, 0), rowCounts())
+    }
+
+    @Test
+    fun anAcceptedJourneyIsNeverOverwritten() = runTest {
+        store.saveAcceptedJourney(journey)
+
+        val failure = runCatching { store.saveAcceptedJourney(journey.copy(title = "Changed")) }
+
+        assertTrue("$failure", failure.exceptionOrNull() is SQLException)
+        assertEquals(listOf(journey), store.getJourneys())
+        assertEquals(listOf(1, 2, 2, 3), rowCounts())
+    }
+
+    @Test
+    fun aJourneyThatCannotBeSavedCompletelyIsNotSavedAtAll() = runTest {
+        database.failInsertsInto("journey_rides")
+
+        val failure = runCatching { store.saveAcceptedJourney(journey) }
+
+        assertTrue("$failure", failure.exceptionOrNull() is SQLException)
+        assertEquals(listOf(0, 0, 0, 0), rowCounts())
+    }
+
+    @Test
     fun rowsKeepTheFormatOfEarlierVersions() = runTest {
         store.saveAcceptedJourney(journey)
 
-        val rows = checkNotNull(dao.getJourneyById("journey-1"))
-        assertEquals(JourneyEntity("journey-1", "Metro East to West", "SIMULATED", 1_000L, 2_000L), rows.journey)
         assertEquals(
-            JourneyVisitedStopEntity(
-                journeyId = "journey-1",
-                sequenceIndex = 0,
-                stopId = "HSL:1020601",
-                stopName = "Kamppi (M) platform 1",
-                stopLatitude = 60.1689,
-                stopLongitude = 24.9317,
-                stopKind = "STOP",
-                modesCsv = "BUS,METRO",
-                visitedAtEpochMillis = 1_100L,
-                parentStationId = "HSL:1000002",
-                parentStationName = "Kamppi",
-                parentStationLatitude = 60.1690,
-                parentStationLongitude = 24.9318,
+            listOf(
+                mapOf(
+                    "id" to "journey-1",
+                    "title" to "Metro East to West",
+                    "source" to "SIMULATED",
+                    "startedAtEpochMillis" to "1000",
+                    "finishedAtEpochMillis" to "2000",
+                ),
             ),
-            rows.visitedStops.first(),
+            database.rows("journeys"),
         )
         assertEquals(
-            JourneyPathPointEntity(
-                journeyId = "journey-1",
-                sequenceIndex = 1,
-                latitude = 60.1712,
-                longitude = 24.9414,
-                recordedAtEpochMillis = 2_000L,
+            mapOf(
+                "journeyId" to "journey-1",
+                "sequenceIndex" to "0",
+                "stopId" to "HSL:1020601",
+                "stopName" to "Kamppi (M) platform 1",
+                "stopLatitude" to "60.1689",
+                "stopLongitude" to "24.9317",
+                "stopKind" to "STOP",
+                "modesCsv" to "BUS,METRO",
+                "visitedAtEpochMillis" to "1100",
+                "parentStationId" to "HSL:1000002",
+                "parentStationName" to "Kamppi",
+                "parentStationLatitude" to "60.169",
+                "parentStationLongitude" to "24.9318",
             ),
-            rows.pathPoints.last(),
+            database.rows("journey_visited_stops").first(),
         )
         assertEquals(
-            JourneyRideEntity(
-                journeyId = "journey-1",
-                sequenceIndex = 0,
-                mode = "METRO",
-                routeId = "HSL:31M1",
-                routeName = "M1",
-                directionId = 0,
-                tripId = "HSL:31M1_1",
-                serviceDate = "2026-12-27",
-                boardingStopId = "HSL:1020601",
-                boardedAtEpochMillis = 1_100L,
-                exitStopId = "HSL:1000001",
-                exitedAtEpochMillis = 1_500L,
+            mapOf(
+                "journeyId" to "journey-1",
+                "sequenceIndex" to "1",
+                "latitude" to "60.1712",
+                "longitude" to "24.9414",
+                "recordedAtEpochMillis" to "2000",
             ),
-            rows.rides.first(),
+            database.rows("journey_path_points").last(),
         )
-        assertEquals(listOf("METRO", "TRAM", null), rows.rides.map { it.mode })
+        val rides = database.rows("journey_rides")
+        assertEquals(
+            mapOf(
+                "journeyId" to "journey-1",
+                "sequenceIndex" to "0",
+                "mode" to "METRO",
+                "routeId" to "HSL:31M1",
+                "routeName" to "M1",
+                "directionId" to "0",
+                "tripId" to "HSL:31M1_1",
+                "serviceDate" to "2026-12-27",
+                "boardingStopId" to "HSL:1020601",
+                "boardedAtEpochMillis" to "1100",
+                "exitStopId" to "HSL:1000001",
+                "exitedAtEpochMillis" to "1500",
+            ),
+            rides.first(),
+        )
+        assertEquals(listOf("METRO", "TRAM", null), rides.map { it["mode"] })
     }
 
     @Test
     fun unknownNamesAndIncompleteStationsNeverHideAJourney() = runTest {
         store.saveAcceptedJourney(journey)
-        dao.change { row ->
-            row.copy(
-                journey = row.journey.copy(source = "TELEPORT"),
-                visitedStops = row.visitedStops.reversed().map {
-                    it.copy(stopKind = "PIER", modesCsv = "HOVERCRAFT, METRO", parentStationLatitude = null)
-                },
-                rides = row.rides.map { it.copy(mode = "HOVERCRAFT") },
-            )
-        }
+        database.execute("UPDATE journeys SET source = 'TELEPORT'")
+        database.execute(
+            "UPDATE journey_visited_stops SET stopKind = 'PIER', modesCsv = 'HOVERCRAFT, METRO', " +
+                "parentStationLatitude = NULL",
+        )
+        database.execute("UPDATE journey_rides SET mode = 'HOVERCRAFT'")
 
         val saved = checkNotNull(store.getJourneyById("journey-1"))
 
@@ -173,6 +226,24 @@ class RoomJourneyDurableStoreTest {
         assertTrue(saved.rides.all { it.vehicle == null && it.mode == null })
     }
 
+    @Test
+    fun theSequenceDecidesTheOrderAndNotTheRows() = runTest {
+        store.saveAcceptedJourney(journey)
+        listOf("journey_visited_stops", "journey_path_points", "journey_rides").forEach { table ->
+            database.execute("UPDATE $table SET sequenceIndex = -sequenceIndex")
+        }
+
+        val saved = checkNotNull(store.getJourneyById("journey-1"))
+
+        assertEquals(journey.visitedStops.reversed(), saved.visitedStops)
+        assertEquals(journey.path.reversed(), saved.path)
+        assertEquals(journey.rides.reversed(), saved.rides)
+    }
+
+    private suspend fun rowCounts(): List<Int> =
+        listOf("journeys", "journey_visited_stops", "journey_path_points", "journey_rides")
+            .map { database.rows(it).size }
+
     private fun rideWithoutVehicle(mode: TransitMode?) = JourneyRide(
         vehicle = null,
         boardingStopId = "HSL:1000001",
@@ -181,56 +252,4 @@ class RoomJourneyDurableStoreTest {
         exitedAtEpochMillis = 1_900L,
         mode = mode,
     )
-}
-
-private class FakeJourneyDao : JourneyDao {
-    private val rows = MutableStateFlow<List<JourneyWithDetails>>(emptyList())
-
-    fun change(block: (JourneyWithDetails) -> JourneyWithDetails) {
-        rows.value = rows.value.map(block)
-    }
-
-    override fun observeJourneys(): Flow<List<JourneyWithDetails>> = rows
-
-    override suspend fun getJourneys(): List<JourneyWithDetails> = rows.value
-
-    override suspend fun getJourneyById(id: String): JourneyWithDetails? =
-        rows.value.firstOrNull { it.journey.id == id }
-
-    override suspend fun insertJourney(journey: JourneyEntity) {
-        check(rows.value.none { it.journey.id == journey.id }) { "Duplicate journey ID ${journey.id}" }
-        rows.value = (rows.value + JourneyWithDetails(journey, emptyList(), emptyList(), emptyList()))
-            .sortedWith(
-                compareBy(
-                    { it.journey.startedAtEpochMillis },
-                    { it.journey.finishedAtEpochMillis },
-                    { it.journey.id },
-                ),
-            )
-    }
-
-    override suspend fun insertVisitedStops(stops: List<JourneyVisitedStopEntity>) {
-        val journeyId = stops.first().journeyId
-        rows.value = rows.value.map { row ->
-            if (row.journey.id == journeyId) row.copy(visitedStops = row.visitedStops + stops) else row
-        }
-    }
-
-    override suspend fun insertPathPoints(points: List<JourneyPathPointEntity>) {
-        val journeyId = points.first().journeyId
-        rows.value = rows.value.map { row ->
-            if (row.journey.id == journeyId) row.copy(pathPoints = row.pathPoints + points) else row
-        }
-    }
-
-    override suspend fun insertRides(rides: List<JourneyRideEntity>) {
-        val journeyId = rides.first().journeyId
-        rows.value = rows.value.map { row ->
-            if (row.journey.id == journeyId) row.copy(rides = row.rides + rides) else row
-        }
-    }
-
-    override suspend fun deleteAllJourneys() {
-        rows.value = emptyList()
-    }
 }
