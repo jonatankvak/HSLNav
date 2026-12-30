@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.coroutines.IoDispatcher
+import com.proj.hslnav.core.common.coroutines.StickyContent
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
@@ -43,9 +44,8 @@ import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.filterNot
+import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -192,25 +192,43 @@ class ExploreViewModel @Inject constructor(
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
     // screen never replaces a player's progress with the new-player placeholder.
-    private val progressionState: StateFlow<ExploreProgressionState> =
-        progressionRepository.observeProgression()
-            .map { it.toProgressionState(territoryRepository.getTerritories()) }
-            .onStart {
-                // Show the unclaimed territories while the saved progress is still loading.
-                if (progressionState.value == NoProgressYet) {
-                    emit(newPlayerProgressionState(territoryRepository.getTerritories()))
+    private val progressionState: StateFlow<ExploreProgressionState> = StickyContent(
+        scope = viewModelScope,
+        initialValue = NoProgressYet,
+        stopTimeoutMillis = 0L,
+        onFailure = { error -> logStreamFailure("progression", error) },
+        load = { lastProgression ->
+            progressionRepository.observeProgression()
+                .map { progression ->
+                    withContext(dispatchers.computation) {
+                        progression.toProgressionState(territoryRepository.getTerritories())
+                    }
                 }
-            }
-            .catch { error -> logStreamFailure("progression", error) }
-            .flowOn(dispatchers.computation)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), NoProgressYet)
+                .onStart {
+                    // Show the unclaimed territories while the saved progress is still loading.
+                    if (lastProgression == null) {
+                        emit(
+                            withContext(dispatchers.computation) {
+                                newPlayerProgressionState(territoryRepository.getTerritories())
+                            },
+                        )
+                    }
+                }
+        },
+    ).state
 
     // Collecting again starts with Locating, so keep the last fix until a new one arrives.
-    private val locationState: StateFlow<LocationState> =
-        locationRepository.observeLocation()
-            .filterNot { it == LocationState.Locating && locationState.value is LocationState.Fix }
-            .onEach(::updateNearbyTransitPosition)
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), LocationState.Locating)
+    private val locationState: StateFlow<LocationState> = StickyContent<LocationState>(
+        scope = viewModelScope,
+        initialValue = LocationState.Locating,
+        stopTimeoutMillis = 0L,
+        onFailure = { error -> logStreamFailure("location", error) },
+        load = { lastLocation ->
+            locationRepository.observeLocation()
+                .dropWhile { it == LocationState.Locating && lastLocation is LocationState.Fix }
+                .onEach(::updateNearbyTransitPosition)
+        },
+    ).state
 
     /** Never out of date, unlike [uiState], which keeps its last value while Explore is not shown. */
     internal val ongoingJourneyState: StateFlow<OngoingJourneyState> = ongoingJourneyRepository.state
