@@ -128,13 +128,14 @@ internal fun XpEarned(
         Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 HslNavTabularText(
                     text = "+$rollingXp XP",
                     style = MaterialTheme.typography.displaySmall,
                     color = HslNavTheme.colors.inkPrimary,
+                    modifier = Modifier.weight(1f),
                 )
                 HslNavXpPill(text = "LV ${level.level}")
             }

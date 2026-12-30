@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
+import androidx.compose.foundation.layout.calculateEndPadding
+import androidx.compose.foundation.layout.calculateStartPadding
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
@@ -93,9 +95,9 @@ internal fun JourneyHistoryScreen(
             .background(HslNavTheme.colors.canvas)
             .statusBarProtection(HslNavTheme.colors.canvas),
         contentPadding = PaddingValues(
-            start = insets.calculateLeftPadding(layoutDirection) + HslNavDimens.Space20,
+            start = insets.calculateStartPadding(layoutDirection) + HslNavDimens.Space20,
             top = insets.calculateTopPadding() + HslNavDimens.Space20,
-            end = insets.calculateRightPadding(layoutDirection) + HslNavDimens.Space20,
+            end = insets.calculateEndPadding(layoutDirection) + HslNavDimens.Space20,
             bottom = HslNavDimens.Space20,
         ),
     ) {

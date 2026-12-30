@@ -2,7 +2,7 @@
 
 > **Travel around Helsinki. Discover the network. Build a personal map of everywhere you have been.**
 
-**HSLNav** is an Android public-transport exploration game for the Helsinki region (**HSL Service Area**). Rather than acting as a route planner or turn-by-turn navigation app, HSLNav turns everyday bus, tram, metro, commuter rail, and ferry trips into a personal discovery map—matching live rides to real HSL vehicles, revealing visited **Stops** and **Stations**, advancing **Territory** and **Mode Stop Catalog** progress, and awarding XP, levels, **Achievements**, and **Suggested Challenges**.
+**HSLNav** is an Android public-transport exploration game for the Helsinki region (**HSL Service Area**). Rather than acting as a route planner or turn-by-turn navigation app, HSLNav turns everyday bus, tram, metro, commuter rail, and ferry rides into a personal discovery map—matching live rides to real HSL vehicles, revealing visited **Stops** and **Stations**, advancing **Territory** and **Mode Stop Catalog** progress, and awarding XP, levels, **Achievements**, and **Suggested Challenges**.
 
 ---
 

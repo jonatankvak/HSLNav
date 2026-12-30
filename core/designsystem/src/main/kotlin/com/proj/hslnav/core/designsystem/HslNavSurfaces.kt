@@ -30,7 +30,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -57,20 +57,23 @@ fun Modifier.statusBarProtection(
     visible: () -> Boolean = { true },
 ): Modifier {
     val statusBars = WindowInsets.statusBars
-    return drawWithContent {
-        drawContent()
-        if (!visible()) return@drawWithContent
+    return drawWithCache {
         val height = statusBars.getTop(this) * STATUS_BAR_PROTECTION_RATIO
-        if (height > 0f) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to color,
-                    1f / STATUS_BAR_PROTECTION_RATIO to color.copy(alpha = 0.8f),
-                    1f to Color.Transparent,
-                    endY = height,
-                ),
-                size = size.copy(height = height),
+        val brush = if (height > 0f) {
+            Brush.verticalGradient(
+                0f to color,
+                1f / STATUS_BAR_PROTECTION_RATIO to color.copy(alpha = 0.8f),
+                1f to Color.Transparent,
+                endY = height,
             )
+        } else {
+            null
+        }
+        onDrawWithContent {
+            drawContent()
+            if (brush != null && visible()) {
+                drawRect(brush = brush, size = size.copy(height = height))
+            }
         }
     }
 }

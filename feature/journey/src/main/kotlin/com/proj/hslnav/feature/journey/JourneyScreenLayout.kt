@@ -21,8 +21,13 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import com.proj.hslnav.core.designsystem.HslNavDimens
@@ -43,7 +48,12 @@ internal fun JourneyScreenLayout(
     val colors = HslNavTheme.colors
     val scrollState = rememberScrollState()
     val topAndHorizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-    val horizontalInsets = WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    val bodyInsets = if (footer == null) {
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+    } else {
+        WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+    }
+    val noHeaderInsets = if (footer == null) WindowInsets.safeDrawing else topAndHorizontalInsets
     val bottomAndHorizontalInsets = WindowInsets.safeDrawing.only(
         WindowInsetsSides.Bottom + WindowInsetsSides.Horizontal,
     )
@@ -54,21 +64,37 @@ internal fun JourneyScreenLayout(
             .background(colors.canvas),
     ) {
         if (header != null) {
+            val hasTintedHeader = headerContainerColor != colors.canvas
+            var headerHeightPx by remember { mutableIntStateOf(0) }
+            val scrollProtection = if (hasTintedHeader) {
+                Modifier
+                    .statusBarProtection(
+                        color = headerContainerColor,
+                        visible = { scrollState.value in 1 until headerHeightPx },
+                    )
+                    .statusBarProtection(
+                        color = colors.canvas,
+                        visible = { headerHeightPx > 0 && scrollState.value >= headerHeightPx },
+                    )
+            } else {
+                Modifier.statusBarProtection(colors.canvas, visible = { scrollState.value > 0 })
+            }
             Column(
                 modifier = Modifier
                     .weight(1f)
-                    .statusBarProtection(colors.canvas, visible = { scrollState.value > 0 })
+                    .then(scrollProtection)
                     .verticalScroll(scrollState),
             ) {
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { headerHeightPx = it.height }
                         .background(headerContainerColor)
                         .windowInsetsPadding(topAndHorizontalInsets)
                         .padding(HslNavDimens.Space20),
                     content = header,
                 )
-                if (headerContainerColor != colors.canvas) {
+                if (hasTintedHeader) {
                     HorizontalDivider(
                         thickness = HslNavDimens.BorderStrong,
                         color = colors.borderStrong,
@@ -77,7 +103,7 @@ internal fun JourneyScreenLayout(
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .windowInsetsPadding(horizontalInsets)
+                        .windowInsetsPadding(bodyInsets)
                         .padding(HslNavDimens.Space20),
                     verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space16),
                     content = content,
@@ -89,7 +115,7 @@ internal fun JourneyScreenLayout(
                     .weight(1f)
                     .statusBarProtection(colors.canvas)
                     .verticalScroll(scrollState)
-                    .windowInsetsPadding(topAndHorizontalInsets)
+                    .windowInsetsPadding(noHeaderInsets)
                     .padding(HslNavDimens.Space20),
                 verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space16),
                 content = content,
