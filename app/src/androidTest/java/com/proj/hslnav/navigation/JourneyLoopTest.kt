@@ -1,6 +1,7 @@
 package com.proj.hslnav.navigation
 
 import android.Manifest
+import android.content.Intent
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
@@ -99,6 +100,29 @@ class JourneyLoopTest {
     }
 
     @Test
+    fun tappingTheResultNotification_showsOnExploreWhyNothingWasSaved() {
+        saveUnseenResult(outcome = OngoingJourneyOutcome(acceptedJourneyId = null, rejected = emptyList()))
+        openApp()
+        waitForText("No rides verified")
+        openTab("Journeys")
+        waitForText("No journeys yet. Start one on Explore and it will appear here.")
+
+        // As the notification does. Copy the launch intent so ActivityScenario still matches it after setIntent().
+        scenario?.onActivity { activity ->
+            activity.startActivity(
+                Intent(activity.intent)
+                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .putExtra(MainActivity.EXTRA_OPEN_ONGOING_RESULT, true),
+            )
+        }
+
+        waitForText("No rides verified")
+        composeRule.onNodeWithText("Back to map").performClick()
+        waitForText("Start journey")
+        composeRule.onNodeWithText("No rides verified").assertDoesNotExist()
+    }
+
+    @Test
     fun acceptedJourney_showsInHistoryAndProfileUntilProgressIsReset() {
         saveJourney()
         openApp()
@@ -131,15 +155,20 @@ class JourneyLoopTest {
 
     private fun saveJourney() = runBlocking { journeyRepository.saveAcceptedJourney(journey).getOrThrow() }
 
-    /** As the app leaves it when an **Ongoing Journey** is accepted while nobody is looking. */
-    private fun saveUnseenResult() = runBlocking {
+    /** As the app leaves it when an **Ongoing Journey** ends while nobody is looking. */
+    private fun saveUnseenResult(
+        outcome: OngoingJourneyOutcome = OngoingJourneyOutcome(
+            acceptedJourneyId = journey.id,
+            rejected = emptyList(),
+        ),
+    ) = runBlocking {
         ongoingJourneyStore.create(journey.id, journey.startedAtEpochMillis)
         ongoingJourneyStore.update(
             journeyId = journey.id,
             finishedAtEpochMillis = journey.finishedAtEpochMillis,
-            outcome = OngoingJourneyOutcome(acceptedJourneyId = journey.id, rejected = emptyList()),
+            outcome = outcome,
         )
-        // Accepting it in the background leaves it loaded, so Explore starts with an ended journey.
+        // Ending it in the background leaves it loaded, so the app starts with an ended journey.
         ongoingJourneyRepository.state.first { it !is OngoingJourneyState.Loading }
     }
 

@@ -11,7 +11,6 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
@@ -39,14 +38,18 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingCommand
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChangedBy
 import kotlinx.coroutines.flow.dropWhile
-import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -132,6 +135,40 @@ private data class ExploreUiInputs(
     val ongoingJourney: OngoingJourney?,
     val canMarkProblem: Boolean,
 )
+
+/** Each source keeps its last value while nobody collects it. */
+private class ExploreUiSources(
+    private val local: StateFlow<ExploreLocalState>,
+    private val locationState: StateFlow<LocationState>,
+    private val progressionState: StateFlow<ExploreProgressionState>,
+    private val canMarkProblem: StateFlow<Boolean>,
+) {
+    /**
+     * Follows every source while Explore is shown. While it is not, only the **Ongoing Journey** is followed: it can
+     * end and be dismissed on another screen, and coming back must not first show the old one. Location updates stay
+     * off.
+     */
+    @OptIn(ExperimentalCoroutinesApi::class)
+    fun observeInputs(
+        ongoingJourney: Flow<OngoingJourney?>,
+        isShown: Flow<Boolean>,
+    ): Flow<ExploreUiInputs> = isShown.flatMapLatest { shown ->
+        if (shown) {
+            combine(local, locationState, progressionState, ongoingJourney, canMarkProblem, ::ExploreUiInputs)
+        } else {
+            // The path grows all the time, and nobody sees it now.
+            ongoingJourney.distinctUntilChangedBy { it?.id to it?.phase }.map(::lastInputs)
+        }
+    }
+
+    fun lastInputs(ongoingJourney: OngoingJourney?) = ExploreUiInputs(
+        local = local.value,
+        locationState = locationState.value,
+        progressionState = progressionState.value,
+        ongoingJourney = ongoingJourney,
+        canMarkProblem = canMarkProblem.value,
+    )
+}
 
 private data class CachedMapItems(
     val filteredItems: List<NearbyTransitItem> = emptyList(),
@@ -230,61 +267,49 @@ class ExploreViewModel @Inject constructor(
         },
     ).state
 
-    /** Never out of date, unlike [uiState], which keeps its last value while Explore is not shown. */
-    internal val ongoingJourneyState: StateFlow<OngoingJourneyState> = ongoingJourneyRepository.state
-
-    private val ongoingJourney: StateFlow<OngoingJourney?> =
-        ongoingJourneyRepository.state
-            .map { it.journeyOrNull }
-            .stateIn(
-                viewModelScope,
-                SharingStarted.WhileSubscribed(),
-                ongoingJourneyRepository.state.value.journeyOrNull,
-            )
-
     // A marked problem is only useful when the report is sent.
     private val canMarkProblem: StateFlow<Boolean> =
         diagnosticsConsentRepository.consent
             .map { it is DiagnosticsConsent.Granted }
             .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
 
-    val uiState: StateFlow<ExploreUiState> =
-        combine(
-            localState,
-            locationState,
-            progressionState,
-            ongoingJourney,
-            canMarkProblem,
-            ::ExploreUiInputs,
-        )
-            .mapWithMemoizedMapItems { inputs, mapItems ->
-                val userPosition = locationResolver.resolve(inputs.locationState)
-                buildExploreUiState(
-                    inputs = inputs,
-                    mapItems = mapItems,
-                    userPosition = userPosition,
-                    currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter),
-                )
-            }
-            .flowOn(dispatchers.computation)
-            .stateIn(
-                scope = viewModelScope,
-                started = SharingStarted.WhileSubscribed(StopTimeoutMillis),
-                initialValue = buildExploreUiState(
-                    inputs = ExploreUiInputs(
-                        local = localState.value,
-                        locationState = locationState.value,
-                        progressionState = progressionState.value,
-                        ongoingJourney = ongoingJourney.value,
-                        canMarkProblem = canMarkProblem.value,
-                    ),
-                    mapItems = emptyList(),
-                    userPosition = null,
-                    currentTerritory = null,
-                ),
-            )
+    private val sources = ExploreUiSources(
+        local = localState,
+        locationState = locationState,
+        progressionState = progressionState,
+        canMarkProblem = canMarkProblem,
+    )
+    private val mutableUiState = MutableStateFlow(
+        buildExploreUiState(
+            inputs = sources.lastInputs(ongoingJourneyRepository.state.value.journeyOrNull),
+            mapItems = emptyList(),
+            userPosition = null,
+            currentTerritory = null,
+        ),
+    )
+    val uiState: StateFlow<ExploreUiState> = mutableUiState.asStateFlow()
 
     init {
+        viewModelScope.launch {
+            sources.observeInputs(
+                ongoingJourney = ongoingJourneyRepository.state.map { it.journeyOrNull },
+                isShown = SharingStarted.WhileSubscribed(StopTimeoutMillis)
+                    .command(mutableUiState.subscriptionCount)
+                    .map { it == SharingCommand.START }
+                    .onStart { if (mutableUiState.subscriptionCount.value == 0) emit(false) },
+            )
+                .mapWithMemoizedMapItems { inputs, mapItems ->
+                    val userPosition = locationResolver.resolve(inputs.locationState)
+                    buildExploreUiState(
+                        inputs = inputs,
+                        mapItems = mapItems,
+                        userPosition = userPosition,
+                        currentTerritory = territoryRepository.findTerritory(userPosition ?: HelsinkiCenter),
+                    )
+                }
+                .flowOn(dispatchers.computation)
+                .collect { mutableUiState.value = it }
+        }
         viewModelScope.launch {
             withContext(dispatchers.io) {
                 modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
@@ -311,14 +336,7 @@ class ExploreViewModel @Inject constructor(
             }
             OngoingJourneyAction.DismissEnded -> {
                 localState.update { it.copy(selectedStopId = null) }
-                val dismissedId = ongoingJourneyState.value.journeyOrNull?.id
-                viewModelScope.launch {
-                    ongoingJourneyRepository.dismiss()
-                    // Nothing may be collecting uiState while the reveal covers Explore. Without this,
-                    // coming back could first show the journey that was just dismissed. A second tap
-                    // has nothing to wait for, and waiting would keep the location updates running.
-                    if (dismissedId != null) uiState.first { it.ongoingJourney?.id != dismissedId }
-                }
+                viewModelScope.launch { ongoingJourneyRepository.dismiss() }
             }
             OngoingJourneyAction.RequirePreciseLocation -> localState.update {
                 it.copy(preciseLocationNeededForStart = true)
@@ -353,7 +371,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun onSelectStop(stopId: String?) {
-        if (ongoingJourney.value != null && stopId != null) return
+        if (ongoingJourneyRepository.state.value.journeyOrNull != null && stopId != null) return
         localState.update { it.copy(selectedStopId = stopId) }
     }
 
@@ -362,7 +380,7 @@ class ExploreViewModel @Inject constructor(
     }
 
     fun onMarkProblem() {
-        val ongoing = ongoingJourney.value
+        val ongoing = ongoingJourneyRepository.state.value.journeyOrNull
         diagnostics.log(DiagnosticEvent.ProblemMarked(ongoing?.id, ongoing?.phase?.name))
     }
 

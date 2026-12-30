@@ -30,7 +30,6 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -42,10 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
-import com.proj.hslnav.core.data.ongoing.explanationText
-import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
@@ -56,14 +52,12 @@ import kotlinx.coroutines.launch
 
 @Composable
 internal fun ExploreRoute(
-    onOpenReveal: (journeyId: String, droppedRideNotes: List<String>) -> Unit,
     modifier: Modifier = Modifier,
     onOpenProfile: () -> Unit = {},
     viewModel: ExploreViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val context = LocalContext.current
-    val currentOnOpenReveal by rememberUpdatedState(onOpenReveal)
     val requestLocationPermission = rememberLocationPermissionRequest(
         locationState = uiState.locationState,
         onResult = viewModel::onRefreshLocation,
@@ -82,18 +76,6 @@ internal fun ExploreRoute(
     LifecycleResumeEffect(viewModel) {
         viewModel.onRefreshLocation()
         onPauseOrDispose {}
-    }
-
-    // Not from uiState: it can still hold a dismissed journey, which would open its reveal again.
-    val ongoingJourneyState by viewModel.ongoingJourneyState.collectAsStateWithLifecycle()
-    val endedJourney = ongoingJourneyState.journeyOrNull?.takeIf {
-        it.phase == OngoingJourneyPhase.ENDED && it.acceptedJourneyId != null
-    }
-    LaunchedEffect(endedJourney?.id, endedJourney?.acceptedJourneyId) {
-        val journeyId = endedJourney?.acceptedJourneyId ?: return@LaunchedEffect
-        val droppedNotes = endedJourney.rejected.map { it.explanationText() }.distinct()
-        currentOnOpenReveal(journeyId, droppedNotes)
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
     }
 
     ExploreScreen(

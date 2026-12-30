@@ -217,24 +217,94 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
-    fun dismissingWhileExploreIsNotShown_leavesNoOldJourneyForTheNextVisit() = runTest(testDispatcher) {
+    fun journeyThatEndsWhileExploreIsNotShown_isGoneOnReturnWithoutUsingLocation() = runTest(testDispatcher) {
+        val tracking = OngoingJourney(
+            id = "journey",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = null,
+            phase = OngoingJourneyPhase.TRACKING,
+        )
+        val locationRepository = FakeLocationRepository()
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
+        val viewModel = createViewModel(locationRepository, ongoingRepository)
+        val firstVisit = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(tracking, viewModel.uiState.value.ongoingJourney)
+        firstVisit.cancel()
+        advanceUntilIdle()
+
+        val ended = tracking.copy(
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+            acceptedJourneyId = "journey",
+        )
+        ongoingRepository.setState(OngoingJourneyState.Active(ended))
+        advanceUntilIdle()
+        assertEquals(ended, viewModel.uiState.value.ongoingJourney)
+        ongoingRepository.dismiss()
+        advanceUntilIdle()
+        assertFalse(locationRepository.isObserved)
+
+        val statesOnReturn = mutableListOf<ExploreUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect(statesOnReturn::add)
+        }
+        advanceUntilIdle()
+        assertTrue(statesOnReturn.all { it.ongoingJourney == null })
+        assertTrue(locationRepository.isObserved)
+    }
+
+    @Test
+    fun journeyDismissedBeforeExploreIsShown_isGoneOnFirstFrameWithoutLocation() = runTest(testDispatcher) {
+        val ended = OngoingJourney(
+            id = "journey",
+            startedAtEpochMillis = 1_000L,
+            finishedAtEpochMillis = 2_000L,
+            phase = OngoingJourneyPhase.ENDED,
+            acceptedJourneyId = "journey",
+        )
+        val locationRepository = FakeLocationRepository()
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
+        val viewModel = createViewModel(locationRepository, ongoingRepository)
+        advanceUntilIdle()
+
+        ongoingRepository.dismiss()
+        advanceUntilIdle()
+        assertFalse(locationRepository.isObserved)
+        assertNull(viewModel.uiState.value.ongoingJourney)
+
+        val shownStates = mutableListOf<ExploreUiState>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect(shownStates::add)
+        }
+        advanceUntilIdle()
+        assertTrue(shownStates.all { it.ongoingJourney == null })
+        assertTrue(locationRepository.isObserved)
+    }
+
+    @Test
+    fun dismissingAnEndedJourneyWithoutVerifiedRides_showsTheMapAgain() = runTest(testDispatcher) {
         val ended = OngoingJourney(
             id = "ended",
             startedAtEpochMillis = 1_000L,
             finishedAtEpochMillis = 2_000L,
             phase = OngoingJourneyPhase.ENDED,
-            acceptedJourneyId = "ended",
         )
         val viewModel = createViewModel(
             FakeLocationRepository(),
             FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
         )
-        assertEquals(ended, viewModel.uiState.value.ongoingJourney)
+        val journeys = mutableListOf<OngoingJourney?>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            viewModel.uiState.collect { journeys += it.ongoingJourney }
+        }
+        advanceUntilIdle()
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
         advanceUntilIdle()
 
-        assertNull(viewModel.uiState.value.ongoingJourney)
+        assertEquals(listOf(ended, null), journeys.distinct())
+        assertNull(journeys.last())
     }
 
     @Test
