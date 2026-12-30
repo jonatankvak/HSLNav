@@ -1,9 +1,7 @@
 package com.proj.hslnav.feature.journey
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.WindowInsets
@@ -15,7 +13,6 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
@@ -34,7 +31,6 @@ import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavHairlineDivider
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.statusBarProtection
-import com.proj.hslnav.core.model.TransitMode
 
 /** Scrollable edge-to-edge content above an optional sticky footer. */
 @Composable
@@ -152,26 +148,6 @@ internal fun JourneyScreenHeader(
             text = subtitle,
             style = MaterialTheme.typography.bodyMedium,
             color = HslNavTheme.colors.inkSecondary,
-        )
-    }
-}
-
-@Composable
-internal fun TransitModePill(
-    mode: TransitMode,
-    modifier: Modifier = Modifier,
-) {
-    val modeColors = HslNavTheme.colors.modeColors(mode.toModeTone())
-    Box(
-        modifier = modifier
-            .background(modeColors.fill, CircleShape)
-            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, CircleShape)
-            .padding(horizontal = HslNavDimens.Space8, vertical = HslNavDimens.Space4),
-    ) {
-        Text(
-            text = mode.displayLabel(),
-            style = MaterialTheme.typography.labelMedium,
-            color = modeColors.onFill,
         )
     }
 }

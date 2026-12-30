@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.constrainWidth
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.offset
 import androidx.compose.ui.unit.sp
+import com.proj.hslnav.core.model.TransitMode
 
 /**
  * Street Tactile primary CTA (`DESIGN.md` §3 & §6):
@@ -441,13 +442,13 @@ fun HslNavFilterChip(
     selected: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
-    modeTone: HslNavModeTone? = null,
+    mode: TransitMode? = null,
     leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val haptic = LocalHapticFeedback.current
-    val modeColors = modeTone?.let(colors::modeColors)
+    val modeColors = mode?.let(colors::modeColors)
 
     val targetContainer = when {
         !selected -> colors.surface

@@ -6,10 +6,11 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
 
 - **Theme & tokens (`HslNavTheme.kt`, `HslNavTypography.kt`, `HslNavDimens.kt`, `HslNavMotion.kt`)**:
   - Custom daylight `HslNavColors` (`HelsinkiStreetTactileColors`) provided via `LocalHslNavColors` and `HslNavTheme.colors` (structural neutrals & asphalt ink, Tram Green primary action, authentic HSL mode color triplets with mandatory on-fill contrast, Reward Gold, Live Coral, and hollow undiscovered pin neutral)
-  - `HslNavModeTone` and `HslModeColorSpec` for mode-colored UI components without coupling `:core:designsystem` to `:core:model`
+  - `HslNavColors.modeColors(mode)` resolves the `HslModeColorSpec` of a `:core:model` `TransitMode`
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HslNavTypography`, `TextStyle.tabularNums()`, and `HslNavTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
 - **Icons (`HslNavIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HSLNav uses; features use `HslNavIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
+- **Transport Mode presentation (`HslNavModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HslNavModePill`, and `HslNavModeBadge`
 - **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavBottomBar.kt`, `HslNavDialogs.kt`)**:
   - `Modifier.tactileOffsetShadow(...)`, `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`
   - `HslNavBottomBar` (`Explore`, `Journeys`, `Profile` with `1.5.dp` top ink rule and tactile active pill)

@@ -390,11 +390,7 @@ private fun UserLocationPuckLayers(
 
 private fun HslNavColors.primaryModeColorExpression(): Expression<ColorValue> = switch(
     input = feature[PropertyPrimaryMode],
-    case(label = TransitMode.METRO.name, output = const(modeMetro)),
-    case(label = TransitMode.TRAM.name, output = const(modeTram)),
-    case(label = TransitMode.BUS.name, output = const(modeBus)),
-    case(label = TransitMode.COMMUTER_RAIL.name, output = const(modeRail)),
-    case(label = TransitMode.FERRY.name, output = const(modeFerry)),
+    cases = TransitMode.entries.map { case(label = it.name, output = const(modeColors(it).fill)) }.toTypedArray(),
     fallback = const(action),
 )
 

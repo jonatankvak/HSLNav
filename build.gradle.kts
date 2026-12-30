@@ -103,7 +103,7 @@ val allowedProjectDependencies = mapOf(
     ":core:data" to setOf(":core:common", ":core:model", ":core:network", ":core:database", ":core:location"),
     ":core:database" to setOf(":core:model"),
     ":core:network" to setOf(":core:common", ":core:model"),
-    ":core:designsystem" to emptySet(),
+    ":core:designsystem" to setOf(":core:model"),
     ":core:location" to setOf(":core:common", ":core:model"),
     ":core:maps" to setOf(":core:model", ":core:designsystem"),
     ":core:model" to emptySet(),

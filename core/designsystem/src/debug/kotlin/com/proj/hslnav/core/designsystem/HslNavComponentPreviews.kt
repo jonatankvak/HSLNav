@@ -9,8 +9,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.proj.hslnav.core.model.TransitMode
 
 // Previews live in the debug source set so they (and ui-tooling) never ship in release builds.
 
@@ -41,19 +43,19 @@ private fun HslNavControlsPreview() {
                     label = "Metro",
                     selected = true,
                     onClick = {},
-                    modeTone = HslNavModeTone.Metro,
+                    mode = TransitMode.METRO,
                 )
                 HslNavFilterChip(
                     label = "Tram",
                     selected = true,
                     onClick = {},
-                    modeTone = HslNavModeTone.Tram,
+                    mode = TransitMode.TRAM,
                 )
                 HslNavFilterChip(
                     label = "Bus",
                     selected = false,
                     onClick = {},
-                    modeTone = HslNavModeTone.Bus,
+                    mode = TransitMode.BUS,
                 )
             }
             Row(
@@ -93,9 +95,30 @@ private fun HslNavMapHudPreview() {
                 title = "Discover 1 Tram stop nearby",
                 subtitle = "Ride past Kallion virastotalo · 0 / 1 stop",
                 xpRewardLabel = "+50 XP",
-                modeTone = HslNavModeTone.Tram,
+                mode = TransitMode.TRAM,
             )
             HslNavLivePill(elapsedText = "12:48")
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
+@Composable
+private fun HslNavModePreview() {
+    HslNavTheme {
+        Column(
+            modifier = Modifier.padding(HslNavDimens.Space16),
+            verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
+        ) {
+            TransitMode.entries.forEach { mode ->
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    HslNavModeBadge(mode = mode)
+                    HslNavModePill(mode = mode)
+                }
+            }
         }
     }
 }

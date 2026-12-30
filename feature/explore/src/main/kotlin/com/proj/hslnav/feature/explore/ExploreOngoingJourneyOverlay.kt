@@ -1,7 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -11,7 +9,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -24,7 +21,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
@@ -47,13 +43,13 @@ import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavLivePill
+import com.proj.hslnav.core.designsystem.HslNavModePill
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavRecenterFab
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
-import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.delay
 
 private const val TIMER_TICK_MILLIS = 1_000L
@@ -167,7 +163,7 @@ private fun LiveTransitPassCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HslNavLivePill(label = "LIVE", pulsing = true, floatingOverMap = false)
-            journey.currentMode?.let { OngoingModePill(mode = it) }
+            journey.currentMode?.let { HslNavModePill(mode = it) }
         }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
         Column(
@@ -411,25 +407,5 @@ private fun ElapsedTimeText(
         style = style,
         color = HslNavTheme.colors.inkPrimary,
         modifier = modifier,
-    )
-}
-
-@Composable
-private fun OngoingModePill(
-    mode: TransitMode,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    val modeColors = colors.modeColors(mode.toModeTone())
-    val shape = RoundedCornerShape(HslNavDimens.RadiusPill)
-    Text(
-        text = mode.displayLabel(),
-        style = MaterialTheme.typography.labelMedium,
-        color = modeColors.onFill,
-        modifier = modifier
-            .clip(shape)
-            .background(modeColors.fill)
-            .border(HslNavDimens.BorderStrong, colors.borderStrong, shape)
-            .padding(horizontal = HslNavDimens.Space12, vertical = 4.dp),
     )
 }
