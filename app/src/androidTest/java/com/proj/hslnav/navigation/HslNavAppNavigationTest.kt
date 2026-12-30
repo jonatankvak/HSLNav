@@ -96,6 +96,8 @@ class HslNavAppNavigationTest {
                 val navController = rememberNavController()
                 HslNavAppShell(
                     navController = navController,
+                    ongoingJourneyPrompt = null,
+                    onOpenOngoingJourneyPrompt = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             StatefulTabStub(
@@ -166,6 +168,8 @@ class HslNavAppNavigationTest {
                 navController = rememberNavController()
                 HslNavAppShell(
                     navController = navController,
+                    ongoingJourneyPrompt = null,
+                    onOpenOngoingJourneyPrompt = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -209,6 +213,8 @@ class HslNavAppNavigationTest {
                 navController = rememberNavController()
                 HslNavAppShell(
                     navController = navController,
+                    ongoingJourneyPrompt = OngoingJourneyPrompt.NothingVerified,
+                    onOpenOngoingJourneyPrompt = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -236,6 +242,7 @@ class HslNavAppNavigationTest {
         }
         composeRule.onNodeWithText("RecordingFullScreen").assertIsDisplayed()
         composeRule.onNodeWithTag(HslNavAppTestTags.BottomBar).assertDoesNotExist()
+        composeRule.onNodeWithTag(HslNavAppTestTags.OngoingJourneyPrompt).assertDoesNotExist()
         val firstRecordingVmId = composeRule.runOnIdle { recordingVmIds.last() }
 
         // Popping a non-saved full-screen destination restores the bottom bar and clears its VM

@@ -15,6 +15,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
@@ -39,6 +40,7 @@ fun HslNavAppRoot(
     navController: NavHostController = rememberNavController(),
 ) {
     val lifecycleOwner = LocalLifecycleOwner.current
+    val ongoingJourneyPrompt by ongoingJourneyHandoff.prompt.collectAsStateWithLifecycle()
     LaunchedEffect(ongoingJourneyHandoff, navController, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             ongoingJourneyHandoff.handOff(
@@ -49,6 +51,8 @@ fun HslNavAppRoot(
     }
     HslNavAppShell(
         navController = navController,
+        ongoingJourneyPrompt = ongoingJourneyPrompt,
+        onOpenOngoingJourneyPrompt = ongoingJourneyHandoff::onResultRequested,
         graphBuilder = {
             exploreDestination(
                 onOpenProfile = {
@@ -69,6 +73,8 @@ fun HslNavAppRoot(
 @Composable
 internal fun HslNavAppShell(
     navController: NavHostController,
+    ongoingJourneyPrompt: OngoingJourneyPrompt?,
+    onOpenOngoingJourneyPrompt: () -> Unit,
     graphBuilder: NavGraphBuilder.() -> Unit,
     modifier: Modifier = Modifier,
     startDestination: Any = ExploreDestination,
@@ -93,6 +99,14 @@ internal fun HslNavAppShell(
             builder = graphBuilder,
         )
 
+        val isOnOtherTab = currentTopLevel != null && currentTopLevel != TopLevelDestination.Explore
+        if (ongoingJourneyPrompt != null && isOnOtherTab) {
+            OngoingJourneyPromptBar(
+                prompt = ongoingJourneyPrompt,
+                onOpen = onOpenOngoingJourneyPrompt,
+                modifier = Modifier.testTag(HslNavAppTestTags.OngoingJourneyPrompt),
+            )
+        }
         if (showBottomBar) {
             HslNavBottomBar(
                 selectedTab = currentTopLevel?.tab ?: TopLevelDestination.Explore.tab,

@@ -10,7 +10,11 @@ import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 /**
@@ -27,7 +31,12 @@ class OngoingJourneyHandoffViewModel @Inject constructor(
     /** Dismissing takes a moment, and the activity can be recreated before it is done. */
     private var revealedJourneyId: String? = null
 
-    /** The player tapped a notification about the **Ongoing Journey**. */
+    /** Shown on the tabs other than Explore, which shows the question or the result itself. */
+    val prompt: StateFlow<OngoingJourneyPrompt?> = ongoingJourneyRepository.state
+        .map { it.journeyOrNull?.promptOrNull() }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), null)
+
+    /** The player tapped a notification about the **Ongoing Journey**, or its [prompt]. */
     fun onResultRequested() {
         isResultRequested.value = true
     }
@@ -57,5 +66,9 @@ class OngoingJourneyHandoffViewModel @Inject constructor(
             // Otherwise a tap that is not handled yet would be lost.
             if (isRequested) isResultRequested.value = false
         }
+    }
+
+    private companion object {
+        const val STOP_TIMEOUT_MILLIS = 5_000L
     }
 }
