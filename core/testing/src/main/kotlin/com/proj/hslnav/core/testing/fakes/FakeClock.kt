@@ -1,7 +1,9 @@
-package com.proj.hslnav.core.data
+package com.proj.hslnav.core.testing.fakes
+
+import com.proj.hslnav.core.data.DeviceClock
 
 /** Keep the two times different, so that a test fails when the code uses the wrong one. */
-internal class FakeClock(
+class FakeClock(
     private val elapsed: () -> Long = { 0L },
     private val now: () -> Long,
 ) : DeviceClock() {

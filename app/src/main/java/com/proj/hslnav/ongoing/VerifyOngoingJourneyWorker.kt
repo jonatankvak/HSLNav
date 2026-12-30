@@ -7,7 +7,7 @@ import androidx.work.WorkerParameters
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedInject
 
-/** Verifies a finished **Ongoing Journey** while the app may be closed. See [JourneyVerificationWork]. */
+/** Verifies a finished **Ongoing Journey** while the app may be closed. See [VerificationAttempt]. */
 @HiltWorker
 class VerifyOngoingJourneyWorker @AssistedInject constructor(
     @Assisted context: Context,

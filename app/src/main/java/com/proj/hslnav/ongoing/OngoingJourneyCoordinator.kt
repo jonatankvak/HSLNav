@@ -1,5 +1,6 @@
 package com.proj.hslnav.ongoing
 
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
@@ -7,7 +8,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.isInSamePhaseAs
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
-import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Job
@@ -22,30 +22,38 @@ import kotlinx.coroutines.launch
 
 /**
  * Coordinates the **Ongoing Journey** across the app's Android hosts (activity, foreground host,
- * notification receiver, and WorkManager worker) so alerts, background verification work, and
- * foreground visibility stay in sync from one place.
+ * notification receiver, and WorkManager worker). It decides which notifications change, which of
+ * them make a sound, and when a finished journey is verified in the background.
  */
 @Singleton
 class OngoingJourneyCoordinator @Inject constructor(
     private val repository: OngoingJourneyRepository,
     private val platform: OngoingJourneyPlatform,
+    private val clock: DeviceClock,
 ) {
-    private val inForeground = AtomicBoolean(false)
+    private val alerts = OngoingJourneyAlerts(platform, ::currentJourney)
 
     val currentJourney: OngoingJourney?
         get() = repository.state.value.journeyOrNull
 
     fun onForegroundStarted() {
-        inForeground.set(true)
-        platform.clearPausedNotification()
-        platform.clearAlerts()
+        platform.clear(OngoingJourneyAlert.PAUSED)
+        alerts.setInForeground(true)
     }
 
     fun onForegroundStopped(isChangingConfigurations: Boolean) {
         if (isChangingConfigurations) return
-        inForeground.set(false)
-        platform.syncAlerts(currentJourney, isInForeground = false)
+        alerts.setInForeground(false)
     }
+
+    /**
+     * Shows the notification that the foreground host starts with. Going through here keeps
+     * [runTracking] from posting the same one again.
+     *
+     * @param show gets null while the journey is still being loaded. It may throw when Android
+     * refuses to start the host.
+     */
+    fun showInitialNotification(show: (OngoingJourney?) -> Unit) = alerts.showInitialNotification(show)
 
     /** Collect only while the app is on screen: Android refuses to start the foreground host otherwise. */
     suspend fun keepRunning() = coroutineScope {
@@ -55,11 +63,11 @@ class OngoingJourneyCoordinator @Inject constructor(
             .map { it.journeyOrNull }
             .distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) }
             .collect { journey ->
-                platform.clearPausedNotification()
-                platform.clearAlerts()
+                platform.clear(OngoingJourneyAlert.PAUSED)
+                alerts.sync()
                 verifyJob?.cancel()
                 verifyJob = null
-                platform.syncVerificationWork(journey)
+                syncVerificationWork(journey)
                 when (journey?.phase) {
                     is OngoingJourneyPhase.Tracking -> if (platform.hasLocationAccess()) platform.startTrackingHost()
                     is OngoingJourneyPhase.Verifying -> verifyJob = launch {
@@ -68,8 +76,8 @@ class OngoingJourneyCoordinator @Inject constructor(
                         } finally {
                             val latest = currentJourney
                             if (latest?.phase !is OngoingJourneyPhase.Verifying) {
-                                platform.syncAlerts(latest, inForeground.get())
-                                platform.syncVerificationWork(latest)
+                                alerts.sync()
+                                syncVerificationWork(latest)
                             }
                         }
                     }
@@ -98,9 +106,9 @@ class OngoingJourneyCoordinator @Inject constructor(
      */
     suspend fun onServiceForegroundDenied(isLatestStart: () -> Boolean) {
         val journey = repository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
-        platform.syncVerificationWork(journey)
+        syncVerificationWork(journey)
         if (journey?.phase is OngoingJourneyPhase.Tracking && isLatestStart()) {
-            platform.showPausedNotification()
+            platform.showPaused()
         }
     }
 
@@ -112,9 +120,9 @@ class OngoingJourneyCoordinator @Inject constructor(
         try {
             coroutineScope {
                 launch {
-                    repository.state.mapNotNull { it.journeyOrNull }.collect { journey ->
-                        platform.updateOngoingNotification(journey)
-                        platform.syncAlerts(journey, inForeground.get())
+                    repository.state.mapNotNull { it.journeyOrNull }.collect {
+                        alerts.updateOngoing()
+                        alerts.sync()
                     }
                 }
                 launch {
@@ -122,7 +130,7 @@ class OngoingJourneyCoordinator @Inject constructor(
                     val finished = repository.state
                         .mapNotNull { it.journeyOrNull }
                         .first { it.phase is OngoingJourneyPhase.Verifying }
-                    platform.syncVerificationWork(finished)
+                    syncVerificationWork(finished)
                 }
                 repository.run()
                 coroutineContext.cancelChildren()
@@ -145,11 +153,11 @@ class OngoingJourneyCoordinator @Inject constructor(
             repository.verify()
         } finally {
             val journey = currentJourney
-            platform.syncAlerts(journey, inForeground.get())
+            alerts.sync()
             // Cancel sibling WorkManager requests once verification leaves Verifying; while still
             // Verifying, let WorkManager keep its retry backoff without replacing LAST_ATTEMPT.
             if (journey?.phase !is OngoingJourneyPhase.Verifying) {
-                platform.syncVerificationWork(journey)
+                syncVerificationWork(journey)
             }
         }
         return currentJourney?.phase is OngoingJourneyPhase.Verifying
@@ -159,7 +167,17 @@ class OngoingJourneyCoordinator @Inject constructor(
         val state = repository.state.value
         if (state is OngoingJourneyState.Loading) return
         val journey = state.journeyOrNull
-        platform.syncAlerts(journey, inForeground.get())
-        platform.syncVerificationWork(journey)
+        alerts.sync()
+        syncVerificationWork(journey)
+    }
+
+    /** Schedules the work while [journey] still has to be verified, and cancels it otherwise. */
+    private fun syncVerificationWork(journey: OngoingJourney?) {
+        val phase = journey?.phase
+        if (phase is OngoingJourneyPhase.Verifying) {
+            phase.verificationRequests(clock.nowMillis()).forEach(platform::enqueueVerification)
+        } else {
+            platform.cancelVerification()
+        }
     }
 }

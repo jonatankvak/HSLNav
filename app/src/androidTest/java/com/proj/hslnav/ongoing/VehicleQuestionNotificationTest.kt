@@ -12,12 +12,9 @@ import androidx.core.content.getSystemService
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
-import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.Ride
-import com.proj.hslnav.core.testing.fixtures.sampleAskingPhase
 import com.proj.hslnav.core.testing.fixtures.sampleJourneyWithQuestions
 import com.proj.hslnav.core.testing.fixtures.sampleTramRide
 import org.junit.After
@@ -49,7 +46,7 @@ class VehicleQuestionNotificationTest {
     private val notifications = OngoingJourneyNotifications(context)
 
     @After
-    fun tearDown() = notifications.clearAlerts()
+    fun tearDown() = notifications.clear(OngoingJourneyAlert.QUESTION)
 
     @Test
     fun theButtonsNameEveryRouteAndChangeWhenTheVehiclesGoDifferentWays() {
@@ -107,38 +104,35 @@ class VehicleQuestionNotificationTest {
         await(answersOfFirst, ::answers)
     }
 
-    /** When a question is silent is tested in OngoingJourneyAlertPolicyTest. */
+    /** When a question makes a sound is tested in OngoingJourneyAlertsTest. */
     @Test
-    fun aQuestionThatWasAskedBeforeIsSilentForAndroid() {
-        show(tram("4", "A", "B"), tram("10", "A", "C"))
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-        assertFalse(isSilent())
+    fun androidGetsWhetherAQuestionMakesASound() {
+        val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
+        showQuestions(listOf(rides), isSilent = true)
+        await(true, ::isSilent)
 
-        show(tram("4", "A", "B"), tram("7", "A", "C"))
-        awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertTrue(isSilent())
+        showQuestions(listOf(rides), onlyAlertOnce = true)
+        await(false, ::isSilent)
+        assertTrue(isOnlyAlertOnce())
+
+        showQuestions(listOf(rides))
+        await(false, ::isOnlyAlertOnce)
+        assertFalse(isSilent())
     }
 
     @Test
-    fun afterAndroidClosedTheApp_theQuestionOnTheScreenTellsWhatWasAsked() {
-        fun showAfterRestart(rides: List<Ride>, phase: (List<VehicleQuestion>) -> OngoingJourneyPhase) =
-            showQuestions(listOf(rides), phase, OngoingJourneyNotifications(context))
+    fun afterAndroidClosedTheApp_theQuestionOnTheScreenTellsIfItWasTheLastTime() {
+        val afterRestart = OngoingJourneyNotifications(context)
         val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
-        val changed = listOf(tram("4", "A", "B"), tram("7", "A", "C"))
         showQuestions(listOf(rides))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
+        assertFalse(afterRestart.isLastTimeQuestionOnScreen())
 
-        showAfterRestart(changed, { OngoingJourneyPhase.Verifying(60_000L, it) })
-        awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertFalse(makesSoundAgain())
+        showQuestions(listOf(rides), isLastTime = true)
+        await(true, afterRestart::isLastTimeQuestionOnScreen)
 
-        showAfterRestart(rides, ::sampleAskingPhase)
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-        assertTrue(makesSoundAgain())
-
-        showAfterRestart(changed, ::sampleAskingPhase)
-        awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertFalse(makesSoundAgain())
+        afterRestart.clear(OngoingJourneyAlert.QUESTION)
+        await(false, afterRestart::isLastTimeQuestionOnScreen)
     }
 
     @Test
@@ -159,19 +153,18 @@ class VehicleQuestionNotificationTest {
         assertEquals(listOf("Tram 4", "Tram 7", "Not sure"), buttons())
     }
 
-    private fun show(vararg rides: Ride) = showQuestions(listOfNotNull(rides.toList().takeIf { it.isNotEmpty() }))
+    private fun show(vararg rides: Ride) = showQuestions(listOf(rides.toList()))
 
     /** @param rides one list for each ride with a question. */
     private fun showQuestions(
         rides: List<List<Ride>>,
-        phase: (List<VehicleQuestion>) -> OngoingJourneyPhase = OngoingJourneyPhase::Tracking,
-        notifications: OngoingJourneyNotifications = this.notifications,
+        isLastTime: Boolean = false,
+        isSilent: Boolean = false,
+        onlyAlertOnce: Boolean = false,
     ) {
         Thread.sleep(PAUSE_MILLIS)
-        notifications.syncAlerts(
-            sampleJourneyWithQuestions(undecided = rides, phase = phase),
-            isInForeground = false,
-        )
+        val question = checkNotNull(sampleJourneyWithQuestions(undecided = rides).activeQuestion)
+        notifications.showQuestion(QuestionAlert(question, isLastTime, isSilent, onlyAlertOnce))
     }
 
     /** No buttons mean that there is no notification. */
@@ -188,7 +181,7 @@ class VehicleQuestionNotificationTest {
 
     private fun shown(): Notification? =
         checkNotNull(context.getSystemService<NotificationManager>()).activeNotifications
-            .singleOrNull { it.id == OngoingJourneyNotifications.QUESTION_ID }
+            .singleOrNull { it.id == OngoingJourneyAlert.QUESTION.notificationId }
             ?.notification
 
     private fun buttons(): List<String> = shown()?.actions.orEmpty().map { it.title.toString() }
@@ -200,10 +193,8 @@ class VehicleQuestionNotificationTest {
     /** Only the summary of a group makes a sound then, and there is none. */
     private fun isSilent(): Boolean = shown()?.groupAlertBehavior == Notification.GROUP_ALERT_SUMMARY
 
-    /** Also while the question before is still on the screen. */
-    private fun makesSoundAgain(): Boolean {
-        val notification = shown() ?: return false
-        return !isSilent() && notification.flags and Notification.FLAG_ONLY_ALERT_ONCE == 0
+    private fun isOnlyAlertOnce(): Boolean = shown().let { notification ->
+        notification != null && notification.flags and Notification.FLAG_ONLY_ALERT_ONCE != 0
     }
 
     private fun tram(

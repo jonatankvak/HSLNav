@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.vehicles
 
-import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
@@ -18,6 +17,7 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleTrip
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleTripStop
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
+import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.io.IOException
 import kotlinx.coroutines.CompletableDeferred
