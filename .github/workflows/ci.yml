@@ -209,7 +209,7 @@ jobs:
   verify-android:
     name: verify-android
     needs: [verify-debug, verify-release]
-    if: always()
+    if: ${{ !cancelled() }}
     runs-on: ubuntu-latest
     steps:
       - name: Verify debug and release jobs succeeded

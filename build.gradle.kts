@@ -211,7 +211,19 @@ abstract class VerifySubprojectBoundariesTask : DefaultTask() {
         }
 
         val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
-        resolvedProjectPathsByClasspath.get().forEach { (configName, projectPaths) ->
+        val resolvedProjects = resolvedProjectPathsByClasspath.get()
+        val resolvedGroups = resolvedModuleGroupsByClasspath.get()
+
+        if (registeredModule.get()) {
+            check(resolvedProjects.isNotEmpty()) {
+                "$sourcePath resolved no production classpaths; verifyModuleBoundaries cannot validate leaks."
+            }
+            check(resolvedGroups.isNotEmpty()) {
+                "$sourcePath resolved no compile classpaths; verifyModuleBoundaries cannot validate single-owner groups."
+            }
+        }
+
+        resolvedProjects.forEach { (configName, projectPaths) ->
             if ((isFeature || sourcePath == ":core:data") && configName in compileClasspathNames) {
                 val forbiddenProjects = buildList {
                     if (isFeature && ":core:network" in projectPaths) add(":core:network")
@@ -234,7 +246,7 @@ abstract class VerifySubprojectBoundariesTask : DefaultTask() {
         fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
             this == ownedGroup || startsWith("$ownedGroup.")
 
-        resolvedModuleGroupsByClasspath.get().forEach { (configName, groups) ->
+        resolvedGroups.forEach { (configName, groups) ->
             val exposed = groups
                 .mapNotNull { resolvedGroup ->
                     forbiddenHere.entries
@@ -324,6 +336,31 @@ subprojects {
         dependsOn(subprojectTask)
     }
 
+    val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath", "compileClasspath")
+    val productionClasspathNames = setOf(
+        "debugCompileClasspath",
+        "debugRuntimeClasspath",
+        "releaseCompileClasspath",
+        "releaseRuntimeClasspath",
+        "compileClasspath",
+        "runtimeClasspath",
+    )
+
+    configurations.configureEach {
+        val config = this
+        if (config.name in productionClasspathNames) {
+            subprojectTask.configure {
+                if (config.isCanBeResolved) {
+                    val rootComponent = config.incoming.resolutionResult.rootComponent
+                    resolvedProjectPathsByClasspath.put(config.name, rootComponent.map(::collectResolvedProjectPaths))
+                    if (config.name in compileClasspathNames) {
+                        resolvedModuleGroupsByClasspath.put(config.name, rootComponent.map(::collectResolvedModuleGroups))
+                    }
+                }
+            }
+        }
+    }
+
     afterEvaluate {
         val dependencySuffixes = listOf("api", "implementation", "compileOnly", "runtimeOnly")
 
@@ -352,16 +389,6 @@ subprojects {
                 }
                 .toSet()
 
-        val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath", "compileClasspath")
-        val productionClasspathNames = setOf(
-            "debugCompileClasspath",
-            "debugRuntimeClasspath",
-            "releaseCompileClasspath",
-            "releaseRuntimeClasspath",
-            "compileClasspath",
-            "runtimeClasspath",
-        )
-
         subprojectTask.configure {
             declaredProductionProjectDeps.set(project.projectDependencyPaths(String::isProductionDependencyConfiguration))
             declaredTestProjectDeps.set(project.projectDependencyPaths(String::isTestDependencyConfiguration))
@@ -376,16 +403,6 @@ subprojects {
                         .toSet()
                     if (groups.isNotEmpty()) {
                         declaredProductionExternalGroups.put(config.name, groups)
-                    }
-                }
-
-            configurations
-                .filter { it.name in productionClasspathNames && it.isCanBeResolved }
-                .forEach { config ->
-                    val rootComponent = config.incoming.resolutionResult.rootComponent
-                    resolvedProjectPathsByClasspath.put(config.name, rootComponent.map(::collectResolvedProjectPaths))
-                    if (config.name in compileClasspathNames) {
-                        resolvedModuleGroupsByClasspath.put(config.name, rootComponent.map(::collectResolvedModuleGroups))
                     }
                 }
         }
