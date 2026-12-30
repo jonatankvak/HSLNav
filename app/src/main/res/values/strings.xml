@@ -9,4 +9,10 @@
     <string name="vehicle_question_hint">Choose your ride so the right stops count.</string>
     <string name="vehicle_question_more_choices">Open the app to see all %1$d choices.</string>
     <string name="vehicle_question_not_sure">Not sure</string>
+    <string name="prompt_quick_check">Quick check</string>
+    <string name="prompt_before_reveal">Before your reveal</string>
+    <string name="prompt_answer">Answer</string>
+    <string name="prompt_journey_ended">Journey ended</string>
+    <string name="prompt_nothing_verified">No rides verified</string>
+    <string name="prompt_see_why">See why</string>
 </resources>

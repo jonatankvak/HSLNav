@@ -7,6 +7,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
+import com.proj.hslnav.core.testing.fixtures.sampleVehicleQuestion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -19,6 +20,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -175,6 +177,69 @@ class OngoingJourneyHandoffViewModelTest {
         runCurrent()
 
         assertEquals(listOf("reveal journey []"), opened)
+    }
+
+    @Test
+    fun openQuestion_promptsUntilItIsAnsweredWithoutLeavingTheTab() = runTest(testDispatcher) {
+        val question = sampleVehicleQuestion()
+        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
+        val handoff = OngoingJourneyHandoffViewModel(repository)
+        showApp(handoff)
+        collectPrompt(handoff)
+        assertNull(handoff.prompt.value)
+
+        repository.setState(OngoingJourneyState.Active(tracking.copy(questions = listOf(question))))
+        runCurrent()
+        assertEquals(
+            OngoingJourneyPrompt.Question("Tram 4 or tram 10?", isBeforeReveal = false),
+            handoff.prompt.value,
+        )
+
+        repository.setState(
+            OngoingJourneyState.Active(
+                tracking.copy(phase = OngoingJourneyPhase.ASKING, questions = listOf(question)),
+            ),
+        )
+        runCurrent()
+        assertEquals(
+            OngoingJourneyPrompt.Question("Tram 4 or tram 10?", isBeforeReveal = true),
+            handoff.prompt.value,
+        )
+        assertTrue(opened.isEmpty())
+
+        repository.answer(question.rideStartedAtEpochMillis, vehicleIds = emptyList())
+        runCurrent()
+        assertNull(handoff.prompt.value)
+    }
+
+    @Test
+    fun journeyWithoutVerifiedRides_promptsUntilItIsDismissed() = runTest(testDispatcher) {
+        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(unverified))
+        val handoff = OngoingJourneyHandoffViewModel(repository)
+        showApp(handoff)
+        collectPrompt(handoff)
+        assertEquals(OngoingJourneyPrompt.NothingVerified, handoff.prompt.value)
+        assertTrue(opened.isEmpty())
+
+        repository.dismiss()
+        runCurrent()
+        assertNull(handoff.prompt.value)
+    }
+
+    @Test
+    fun acceptedJourney_neverPrompts() = runTest(testDispatcher) {
+        val repository = SlowlyDismissingRepository(FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted)))
+        val handoff = OngoingJourneyHandoffViewModel(repository)
+        showApp(handoff)
+        collectPrompt(handoff)
+
+        assertEquals(OngoingJourneyState.Active(accepted), repository.state.value)
+        assertNull(handoff.prompt.value)
+    }
+
+    private fun TestScope.collectPrompt(handoff: OngoingJourneyHandoffViewModel) {
+        backgroundScope.launch { handoff.prompt.collect {} }
+        runCurrent()
     }
 
     private fun TestScope.showApp(handoff: OngoingJourneyHandoffViewModel) = backgroundScope.launch {

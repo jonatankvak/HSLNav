@@ -90,4 +90,5 @@ fun NavController.navigateToTopLevelDestination(destination: TopLevelDestination
 
 object HslNavAppTestTags {
     const val BottomBar = "hslnav_bottom_bar"
+    const val OngoingJourneyPrompt = "hslnav_ongoing_journey_prompt"
 }
