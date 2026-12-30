@@ -12,14 +12,15 @@ import com.proj.hslnav.core.model.RideStatus
  * It keeps no state: the same log always gives the same answer, so it can be run again whenever a
  * new location arrives, after a restart, or once an offline phone is back online.
  *
- * @param acceptsFakeLocations true only in debug builds, where fake locations are used for testing.
+ * Fixes marked as fake never count. Debug builds can still test with fake locations, because
+ * `:core:location` lets them through there without a mark.
  */
-class RideMatcher(private val acceptsFakeLocations: Boolean) {
+class RideMatcher {
     fun match(log: RideLog): RideMatches {
         val (fakeFixes, realFixes) = log.fixes
             .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
             .sortedBy(PlayerFix::atEpochMillis)
-            .partition { it.isFake && !acceptsFakeLocations }
+            .partition(PlayerFix::isFake)
             .let { (fake, real) -> fake.oneForEachTime() to real.oneForEachTime() }
         val finders = log.vehicleSightings.toTracks()
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }

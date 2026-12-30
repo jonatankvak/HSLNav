@@ -29,6 +29,13 @@ internal fun List<PlayerFix>.fastTravel(): List<FastTravel> {
         .filter { it.meters >= RideLimits.MIN_TRAVEL_METERS }
 }
 
+/** When the player last moved as fast as a vehicle, on a **Ride** or not. Null when they never did. */
+internal fun RideLog.lastFastTravelAtMillis(): Long? = fixes
+    .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
+    .sortedBy(PlayerFix::atEpochMillis)
+    .fastTravel()
+    .maxOfOrNull(FastTravel::endMillis)
+
 /** Compares fixes some time apart, because a jump between two neighbors can be GPS noise. */
 private fun List<PlayerFix>.fastSteps(): List<Pair<PlayerFix, PlayerFix>> {
     var next = 0

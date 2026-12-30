@@ -194,12 +194,35 @@ class JourneyPathTest {
                 fixes = fixes(0..now, at = tram.passenger(1, 4)),
                 sightings = tram.sightings(0..now),
             )
-            val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(now.toMillis())).rides
+            val rides = RideMatcher().match(log.toRideLog(now.toMillis())).rides
 
             val path = log.toPath(rides)
 
             assertTrue("after ${now - exit} s", path.all { it.position.longitude <= furthest })
         }
+    }
+
+    @Test
+    fun theLivePathLeavesTheVehicleWhileTheExitIsStillUncertain() {
+        val tram = TestVehicle(stopsEvery(spacing = 400, count = 12))
+        val left = tram.leaves(3) + 5
+        val now = left + 15
+        val log = OngoingJourneyLog(
+            id = "live",
+            startedAtEpochMillis = 0.toMillis(),
+            fixes = fixes(0..now) { second ->
+                tram.passenger(1, 11)(second).let { if (second >= left) it.copy(north = 100.0) else it }
+            },
+            sightings = tram.sightings(0..now),
+        )
+        val rides = RideMatcher().match(log.toRideLog(now.toMillis())).rides
+
+        val path = log.toPath(rides)
+
+        assertEquals(RideStatus.ONGOING, rides.single().status)
+        val ownPositions = log.fixes.mapTo(hashSetOf()) { it.position }
+        val afterLeaving = path.filter { it.recordedAtEpochMillis >= left.toMillis() }
+        assertTrue(afterLeaving.isNotEmpty() && afterLeaving.all { it.position in ownPositions })
     }
 
     @Test
@@ -211,7 +234,7 @@ class JourneyPathTest {
             fixes = fixes(0..now, at = train.passenger(1, 5)),
             sightings = train.sightings(0..now),
         )
-        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(now.toMillis())).rides
+        val rides = RideMatcher().match(log.toRideLog(now.toMillis())).rides
 
         assertEquals(train.spotAt(now).toGeoPoint(), log.toPath(rides).last().position)
     }
@@ -277,7 +300,7 @@ class JourneyPathTest {
             fixes = fixes,
             sightings = train.sightings(0..last) + next.sightings(0..last),
         )
-        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(last.toMillis())).rides
+        val rides = RideMatcher().match(log.toRideLog(last.toMillis())).rides
 
         val path = log.toPath(rides)
 
@@ -310,7 +333,7 @@ class JourneyPathTest {
             fixes = fixes(0..finish, at = train.passenger(1, 5)),
             sightings = train.sightings(0..end),
         )
-        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(finish.toMillis())).rides
+        val rides = RideMatcher().match(log.toRideLog(finish.toMillis())).rides
 
         log.finish(finish.toMillis())
 
@@ -329,7 +352,7 @@ class JourneyPathTest {
         OngoingJourneyLog("live", 0.toMillis(), end.toMillis(), fixes, sightings)
 
     private fun matchedRides(log: OngoingJourneyLog): List<MatchedRide> =
-        RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(end.toMillis())).rides
+        RideMatcher().match(log.toRideLog(end.toMillis())).rides
 
     private fun assertNeverGoesBack(path: List<JourneyPathPoint>) {
         path.zipWithNext().forEach { (from, to) ->
@@ -495,7 +518,7 @@ class JourneyPathTest {
             it.positionAtEpochMillis !in silent.first.toMillis()..silent.last.toMillis()
         }
         val log = OngoingJourneyLog("live", 0.toMillis(), finish.toMillis(), fixes, sightings)
-        val rides = RideMatcher(acceptsFakeLocations = false).match(log.toRideLog(finish.toMillis())).rides
+        val rides = RideMatcher().match(log.toRideLog(finish.toMillis())).rides
         val live = OngoingJourneyLog(
             id = "live",
             startedAtEpochMillis = 0.toMillis(),
@@ -540,7 +563,7 @@ class JourneyPathTest {
                     0..finish,
                 ),
             )
-        val rides = RideMatcher(acceptsFakeLocations = false).match(seen.toRideLog(finish.toMillis())).rides
+        val rides = RideMatcher().match(seen.toRideLog(finish.toMillis())).rides
 
         val path = OngoingJourneyLog("live", 0.toMillis(), finish.toMillis(), fixes, sightings).toPath(rides)
 

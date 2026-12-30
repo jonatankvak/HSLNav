@@ -11,7 +11,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class MetroRideMatcherTest {
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val line = stopsEvery(spacing = 1_200, count = 6, prefix = "M")
     private val train = metro(startSecond = 100, number = 1)
     private val end = 1_200

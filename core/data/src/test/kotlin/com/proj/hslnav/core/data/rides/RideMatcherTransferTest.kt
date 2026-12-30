@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Rides that end close to the start of the next one, and exits the phone cannot see well. */
 class RideMatcherTransferTest {
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val tram = TestVehicle(stopsEvery(spacing = 400, count = 8))
 
     /** Crosses the tram line next to stop [at], heading north. */

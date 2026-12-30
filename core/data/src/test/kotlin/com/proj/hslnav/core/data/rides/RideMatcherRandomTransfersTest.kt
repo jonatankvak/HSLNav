@@ -59,7 +59,7 @@ class RideMatcherRandomTransfersTest {
                     second.stops[nextExit].spot.north - second.spotAt(gap.last + 5).north > 200
                 )
 
-        fun matchAt(now: Int, isFinished: Boolean): RideMatches = RideMatcher(acceptsFakeLocations = false).match(
+        fun matchAt(now: Int, isFinished: Boolean): RideMatches = RideMatcher().match(
             rideLog(
                 fixes = fixes.filter { it.atEpochMillis <= now.toMillis() },
                 sightings = sightings.filter { it.positionAtEpochMillis <= now.toMillis() },

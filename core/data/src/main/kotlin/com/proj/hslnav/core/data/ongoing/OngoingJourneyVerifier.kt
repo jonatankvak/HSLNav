@@ -50,8 +50,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     private val diagnostics: Diagnostics,
 ) {
-    // The location layer already drops fake locations where they are not allowed.
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val lastOutcome = AtomicReference<DiagnosticEvent.RidesMatched?>(null)
     private val hasReportedFailure = AtomicBoolean(false)
 

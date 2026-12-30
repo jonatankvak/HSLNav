@@ -15,7 +15,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class RideMatcherTest {
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val tram = TestVehicle(stopsEvery(spacing = 400, count = 8))
     private val end = 600
 
@@ -425,13 +425,10 @@ class RideMatcherTest {
     }
 
     @Test
-    fun fakeLocationsAreRejectedOutsideDebugBuilds() {
+    fun fakeLocationsAreRejected() {
         val fake = fixes(0..end, isFake = true, at = tram.passenger(1, 5))
-        val sightings = tram.sightings(0..end)
 
-        assertRejected(match(fake, sightings), RideRejectionReason.FAKE_LOCATION)
-        val inDebugBuild = RideMatcher(acceptsFakeLocations = true).match(rideLog(fake, sightings, end))
-        assertEquals(listOf("S1", "S2", "S3", "S4", "S5"), inDebugBuild.singleRide().stopIds())
+        assertRejected(match(fake, tram.sightings(0..end)), RideRejectionReason.FAKE_LOCATION)
     }
 
     @Test
