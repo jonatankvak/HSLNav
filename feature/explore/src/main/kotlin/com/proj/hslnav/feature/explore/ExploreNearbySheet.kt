@@ -52,7 +52,7 @@ import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
 import com.proj.hslnav.core.designsystem.SpaceGroteskFontFamily
-import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
@@ -67,10 +67,9 @@ internal val NearbySheetPeekHeight: Dp = 176.dp
  */
 @Composable
 internal fun ExploreNearbySheetContent(
-    items: List<NearbyTransitItem>,
-    discoveredLocationIds: Set<String>,
+    stops: List<ExploreStop>,
     selectedStopId: String?,
-    progress: ExploreProgressUiModel,
+    progression: PlayerProgression,
     expanded: Boolean,
     maxSheetHeight: Dp,
     onToggleExpand: () -> Unit,
@@ -83,9 +82,7 @@ internal fun ExploreNearbySheetContent(
         topStart = HslNavDimens.RadiusSheet,
         topEnd = HslNavDimens.RadiusSheet,
     )
-    val undiscoveredCount = remember(items, discoveredLocationIds) {
-        items.count { it.location.id !in discoveredLocationIds }
-    }
+    val undiscoveredCount = remember(stops) { stops.count { !it.discovered } }
     val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
     Column(
@@ -114,14 +111,14 @@ internal fun ExploreNearbySheetContent(
         }
 
         NearbySheetHeader(
-            stopCount = items.size,
+            stopCount = stops.size,
             undiscoveredCount = undiscoveredCount,
             expanded = expanded,
             onToggleExpand = onToggleExpand,
         )
 
         CompactNetworkProgressStrip(
-            progress = progress,
+            progression = progression,
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(horizontal = HslNavDimens.Space16)
@@ -129,7 +126,7 @@ internal fun ExploreNearbySheetContent(
         )
 
         HslNavHairlineDivider()
-        if (items.isEmpty()) {
+        if (stops.isEmpty()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -139,20 +136,19 @@ internal fun ExploreNearbySheetContent(
             }
         } else {
             LazyColumn(
-                state = rememberNearestFirstListState(items),
+                state = rememberNearestFirstListState(stops),
                 modifier = Modifier.fillMaxWidth(),
             ) {
                 itemsIndexed(
-                    items = items,
-                    key = { _, item -> item.location.id },
+                    items = stops,
+                    key = { _, stop -> stop.item.location.id },
                     contentType = { _, _ -> "nearby_stop" },
-                ) { index, item ->
+                ) { index, stop ->
                     NearbyStopListRow(
-                        item = item,
-                        discovered = item.location.id in discoveredLocationIds,
-                        selected = item.location.id == selectedStopId,
-                        showBottomDivider = index < items.lastIndex,
-                        onClick = { onSelectStop(item.location.id) },
+                        stop = stop,
+                        selected = stop.item.location.id == selectedStopId,
+                        showBottomDivider = index < stops.lastIndex,
+                        onClick = { onSelectStop(stop.item.location.id) },
                     )
                 }
             }
@@ -161,13 +157,13 @@ internal fun ExploreNearbySheetContent(
 }
 
 /**
- * A list at the top stays at the top when [items] change. Rows otherwise keep their place by key,
+ * A list at the top stays at the top when [stops] change. Rows otherwise keep their place by key,
  * which hides nearer stops that load in above the first row. A list the player scrolled stays put.
  */
 @Composable
-private fun rememberNearestFirstListState(items: List<NearbyTransitItem>): LazyListState {
+private fun rememberNearestFirstListState(stops: List<ExploreStop>): LazyListState {
     val listState = rememberLazyListState()
-    SideEffect(listState, items) {
+    SideEffect(listState, stops) {
         if (listState.firstVisibleItemIndex == 0 && listState.firstVisibleItemScrollOffset == 0) {
             listState.requestScrollToItem(0)
         }
@@ -234,14 +230,19 @@ private fun NearbySheetHeader(
 
 @Composable
 private fun CompactNetworkProgressStrip(
-    progress: ExploreProgressUiModel,
+    progression: PlayerProgression,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
-    val summaryText = if (progress.trackedNetworkTotalCount > 0) {
-        "${progress.trackedNetworkDiscoveredCount} / ${progress.trackedNetworkTotalCount} stops"
+    val summaryText = if (progression.trackedNetworkTotalCount > 0) {
+        "${progression.trackedNetworkDiscoveredCount} / ${progression.trackedNetworkTotalCount} stops"
     } else {
-        "${progress.discoveredLocationsCount} discovered"
+        "${progression.discoveredLocationCount} discovered"
+    }
+    val exploredFraction = if (progression.trackedNetworkTotalCount > 0) {
+        progression.trackedNetworkDiscoveredCount.toFloat() / progression.trackedNetworkTotalCount
+    } else {
+        0f
     }
     Column(
         modifier = modifier,
@@ -269,7 +270,7 @@ private fun CompactNetworkProgressStrip(
             )
         }
         HslNavProgressBar(
-            progress = progress.explorationProgressFraction,
+            progress = exploredFraction,
             height = HslNavDimens.MiniProgressTrackHeight,
             fillColor = colors.action,
         )
@@ -278,13 +279,13 @@ private fun CompactNetworkProgressStrip(
 
 @Composable
 private fun NearbyStopListRow(
-    item: NearbyTransitItem,
-    discovered: Boolean,
+    stop: ExploreStop,
     selected: Boolean,
     showBottomDivider: Boolean,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val item = stop.item
     val colors = HslNavTheme.colors
     val primaryMode = item.location.modes.dominantTransitMode()
     val modeColors = colors.modeColors(primaryMode.toModeTone())
@@ -313,7 +314,7 @@ private fun NearbyStopListRow(
             )
         },
         trailing = {
-            if (discovered) {
+            if (stop.discovered) {
                 DiscoveredModeCheckBadge(
                     fill = modeColors.fill,
                     onFill = modeColors.onFill,
