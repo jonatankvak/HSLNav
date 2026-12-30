@@ -289,7 +289,7 @@ class ExploreViewModel @Inject constructor(
             OngoingJourneyAction.Start -> startLiveJourney()
             OngoingJourneyAction.Finish -> viewModelScope.launch { ongoingJourneyRepository.finish() }
             is OngoingJourneyAction.Answer -> viewModelScope.launch {
-                ongoingJourneyRepository.answer(action.question, action.vehicleIds)
+                ongoingJourneyRepository.answer(action.question.rideStartedAtEpochMillis, action.vehicleIds)
             }
             OngoingJourneyAction.DismissEnded -> {
                 localState.update { it.copy(selectedStopId = null) }

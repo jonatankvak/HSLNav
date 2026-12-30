@@ -12,7 +12,7 @@ import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -29,8 +29,6 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class OngoingJourneyService : LifecycleService() {
-    @Inject lateinit var tracker: OngoingJourneyTracker
-
     @Inject lateinit var repository: OngoingJourneyRepository
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
@@ -62,8 +60,7 @@ class OngoingJourneyService : LifecycleService() {
 
     /** A journey that is already finished is not paused: [verificationWork] verifies it. */
     private suspend fun stopPaused(startId: Int) {
-        tracker.load()
-        val journey = repository.state.value.journeyOrNull
+        val journey = repository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
         verificationWork.sync(journey)
         // A later start may have worked.
         if (journey?.phase == OngoingJourneyPhase.TRACKING && startId == lastStartId) notifications.showPaused()
@@ -103,7 +100,7 @@ class OngoingJourneyService : LifecycleService() {
                 .first { it.phase == OngoingJourneyPhase.VERIFYING }
             verificationWork.sync(finished)
         }
-        tracker.run()
+        repository.run()
         coroutineContext.cancelChildren()
     }
 

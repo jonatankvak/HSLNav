@@ -10,7 +10,52 @@ import com.proj.hslnav.core.model.RideStatus
 import kotlin.math.abs
 
 /** New locations can move the start of a ride a little after the player has answered. */
-private const val SAME_RIDE_MILLIS = 10 * 60_000L
+internal const val SAME_RIDE_MILLIS = 10 * 60_000L
+
+/**
+ * Matches a tapped question by exact [rideStartedAtEpochMillis] (preferring the last one, like the
+ * notification and [OngoingJourney.activeQuestion]), or falls back to the closest ride across all
+ * [allRides] within [SAME_RIDE_MILLIS] if a vehicle dropout shifted the start time slightly.
+ * Comparing against [allRides] ensures a duplicate or stale tap on an already-resolved ride never
+ * misattributes to the next ride.
+ */
+internal fun List<VehicleQuestion>.findMatching(
+    rideStartedAtEpochMillis: Long,
+    vehicleIds: List<LiveVehicleId>,
+    allRides: List<MatchedRide>,
+): VehicleQuestion? = lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+    ?: allRides.closestTo(rideStartedAtEpochMillis) { ride ->
+        if (vehicleIds.isEmpty()) {
+            0
+        } else {
+            val inRide = ride.options.mapNotNull { it.vehicle?.id }.toSet()
+            vehicleIds.count { it !in inRide }
+        }
+    }?.let { closestRaw ->
+        lastOrNull { question ->
+            val belongsToClosest = question.ride.options.all { it in closestRaw.options }
+            val hasVehicles = vehicleIds.isEmpty() ||
+                question.ride.options.any { it.vehicle?.id in vehicleIds }
+            belongsToClosest && hasVehicles
+        }
+    }
+
+/**
+ * The closest ride whose start is within [SAME_RIDE_MILLIS] (and no farther than its end, so an
+ * earlier ride does not absorb an answer meant for a missing later one). Ties break by [tieBreaker].
+ */
+private fun List<MatchedRide>.closestTo(
+    rideStartedAtEpochMillis: Long,
+    tieBreaker: (MatchedRide) -> Int,
+): MatchedRide? = filter { ride ->
+    val fromStart = ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+    val fromEnd = abs(ride.endedAtEpochMillis - rideStartedAtEpochMillis)
+    fromStart <= minOf(fromEnd, SAME_RIDE_MILLIS)
+}.minWithOrNull(
+    compareBy<MatchedRide> { ride ->
+        ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+    }.thenBy(tieBreaker),
+)
 
 /**
  * @property offered the vehicles behind each choice, which had served the same **Transit Locations**.
@@ -36,17 +81,7 @@ internal data class VehicleAnswer(
      * start at the same time, it is the one whose vehicles are most like those in the question.
      */
     fun isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean =
-        rides.filter(::canBeAbout).minWithOrNull(compareBy(::millisFromStartOf, ::otherVehiclesIn)) == ride
-
-    /** When its own ride no longer counts, the closest one can be the ride that ended just before it. */
-    private fun canBeAbout(ride: MatchedRide): Boolean {
-        val fromEnd = abs(ride.endedAtEpochMillis - rideStartedAtEpochMillis)
-        return millisFromStartOf(ride) <= minOf(fromEnd, SAME_RIDE_MILLIS)
-    }
-
-    /** From the closest vehicle, because the one that started the ride may be turned down already. */
-    private fun millisFromStartOf(ride: MatchedRide): Long =
-        ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+        rides.closestTo(rideStartedAtEpochMillis, ::otherVehiclesIn) == ride
 
     /** How many vehicles are only in [ride] or only in the question. */
     private fun otherVehiclesIn(ride: MatchedRide): Int {
@@ -81,7 +116,9 @@ internal data class VehicleAnswer(
 
     /** "Not sure" means nothing once only one of the choices is left. */
     private fun leavesUnsure(ride: MatchedRide): Boolean {
-        val stillPossible = offered.mapNotNull(ride::firstOptionOf)
+        val stillPossible = offered.mapNotNull { ids ->
+            ids.firstNotNullOfOrNull { id -> ride.options.find { it.vehicle?.id == id } }
+        }
         val isOver = ride.status != RideStatus.ONGOING
         fun wasOffered(choice: Ride) = stillPossible.any {
             if (isOver) it.transitLocationIds == choice.transitLocationIds else it.canStillMatch(choice)
@@ -89,9 +126,6 @@ internal data class VehicleAnswer(
         return stillPossible.size > 1 && ride.choices.all(::wasOffered)
     }
 }
-
-private fun MatchedRide.firstOptionOf(vehicleIds: List<LiveVehicleId>): Ride? =
-    vehicleIds.firstNotNullOfOrNull { id -> options.find { it.vehicle?.id == id } }
 
 /** From every option, so that a question keeps its time when another vehicle becomes the best match. */
 internal val MatchedRide.startedAtEpochMillis: Long

@@ -6,20 +6,20 @@ import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.launch
 
 /** Starts whatever a new or interrupted **Ongoing Journey** needs while the app is on screen. */
 class OngoingJourneyResumer @Inject constructor(
     @param:ApplicationContext private val context: Context,
-    private val tracker: OngoingJourneyTracker,
     private val repository: OngoingJourneyRepository,
     private val notifications: OngoingJourneyNotifications,
     private val verificationWork: JourneyVerificationWork,
@@ -39,9 +39,9 @@ class OngoingJourneyResumer @Inject constructor(
 
     /** Collect only while the app is on screen: Android refuses to start the service otherwise. */
     suspend fun keepRunning() = coroutineScope {
-        tracker.load()
         var verifyJob: Job? = null
         repository.state
+            .filterNot { it is OngoingJourneyState.Loading }
             .map { it.journeyOrNull }
             .distinctUntilChangedBy { it?.id to it?.phase }
             .collect { journey ->
@@ -52,7 +52,7 @@ class OngoingJourneyResumer @Inject constructor(
                 verificationWork.sync(journey)
                 when (journey?.phase) {
                     OngoingJourneyPhase.TRACKING -> if (hasLocationAccess()) OngoingJourneyService.start(context)
-                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch { tracker.verify() }
+                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch { repository.verify() }
                     OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> Unit
                 }
             }

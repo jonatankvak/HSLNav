@@ -25,7 +25,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
@@ -82,8 +81,6 @@ class OngoingJourneyBackgroundWorkTest {
     @Inject lateinit var actions: OngoingJourneyActions
 
     @Inject lateinit var repository: OngoingJourneyRepository
-
-    @Inject lateinit var tracker: OngoingJourneyTracker
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
 
@@ -195,14 +192,15 @@ class OngoingJourneyBackgroundWorkTest {
             ),
         )
         val answerActions =
-            OngoingJourneyActions(tracker, fakeRepository, notifications, verificationWork, foregroundState)
+            OngoingJourneyActions(fakeRepository, notifications, verificationWork, foregroundState)
         val vehicleIds = listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7))
 
         answerActions.answer(rideStartedAtEpochMillis = 2_000L, vehicleIds)
-        assertEquals("a ride without a question", 0, fakeRepository.recordedAnswers.size)
+        assertEquals(listOf(rideBefore, question), fakeRepository.state.value.journeyOrNull?.questions)
 
         answerActions.answer(rideStartedAtEpochMillis = 1_000L, vehicleIds)
-        assertEquals(listOf(question to vehicleIds), fakeRepository.recordedAnswers)
+        assertEquals(listOf(2_000L to vehicleIds, 1_000L to vehicleIds), fakeRepository.recordedAnswers)
+        assertEquals(listOf(rideBefore), fakeRepository.state.value.journeyOrNull?.questions)
     }
 
     @Test
@@ -232,7 +230,6 @@ class OngoingJourneyBackgroundWorkTest {
                 VerifyOngoingJourneyWorker(
                     context = appContext,
                     params = workerParameters,
-                    tracker = tracker,
                     repository = FakeOngoingJourneyRepository(state),
                     notifications = notifications,
                     foregroundState = foregroundState,

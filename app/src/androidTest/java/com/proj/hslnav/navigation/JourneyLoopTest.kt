@@ -16,13 +16,15 @@ import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.MainThreadRule
 import com.proj.hslnav.core.data.journey.JourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyTracker
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import javax.inject.Inject
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -59,7 +61,7 @@ class JourneyLoopTest {
 
     @Inject lateinit var ongoingJourneyStore: OngoingJourneyStore
 
-    @Inject lateinit var ongoingJourneyTracker: OngoingJourneyTracker
+    @Inject lateinit var ongoingJourneyRepository: OngoingJourneyRepository
 
     private val journey = sampleLiveTramJourney()
     private var scenario: ActivityScenario<MainActivity>? = null
@@ -140,7 +142,7 @@ class JourneyLoopTest {
             ),
         )
         // Accepting it in the background leaves it loaded, so Explore starts with an ended journey.
-        ongoingJourneyTracker.load()
+        ongoingJourneyRepository.state.first { it !is OngoingJourneyState.Loading }
     }
 
     private fun deleteJourneys() = runBlocking {
