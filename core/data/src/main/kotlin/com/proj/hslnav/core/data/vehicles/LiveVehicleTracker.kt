@@ -15,41 +15,32 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
 
 internal const val VEHICLE_STALE_AFTER_MILLIS = 30_000L
-internal const val TRIP_RETRY_DELAY_MILLIS = 30_000L
 internal const val TRIP_CACHE_GRACE_MILLIS = VEHICLE_STALE_AFTER_MILLIS
 internal const val NEARBY_TRACKING_MARGIN_METERS = 100
 internal const val NEARBY_EXIT_MARGIN_METERS = 300
 
-internal sealed interface TripLookup {
-    data object Pending : TripLookup
-
-    data class Found(val trip: VehicleTrip) : TripLookup
-
-    /** Asking again would give the same answer. */
-    data class Unavailable(val cause: String? = null) : TripLookup
-
-    data class Failed(val retryAtMillis: Long, val cause: String? = null) : TripLookup
-
-    data class RateLimited(val retryAtMillis: Long) : TripLookup
-}
-
-/** What one collector knows about its vehicles. Not thread-safe. */
+/** The vehicles that one collector follows, and which trips it still needs for them. Not thread-safe. */
 internal class LiveVehicleTracker {
     private class TrackedVehicle(val latest: NetworkVehiclePosition, val receivedAtMillis: Long)
 
-    private class CachedTripLookup(val lookup: TripLookup, var lastReferencedAtMillis: Long)
-
     private val vehicles = linkedMapOf<NetworkVehicleId, TrackedVehicle>()
-    private val trips = mutableMapOf<NetworkTripKey, CachedTripLookup>()
+    private val tripsLastUsedAtMillis = mutableMapOf<NetworkTripKey, Long>()
     private var activeFilter: NetworkVehicleFilter? = null
-    private var rateLimitedUntilMillis: Long = 0L
 
     var isConnected = false
+
+    /** Trips that the current vehicles run, each one once. */
+    val tripsInUse: Set<NetworkTripKey>
+        get() = vehicles.values.mapTo(linkedSetOf()) { it.latest.tripKey }
+
+    /** [tripsInUse], and trips that were in use or remembered within the grace window. */
+    val rememberedTrips: Set<NetworkTripKey>
+        get() = tripsLastUsedAtMillis.keys
 
     fun onFilterChanged(filter: NetworkVehicleFilter, nowMillis: Long) {
         activeFilter = filter
         vehicles.values.removeAll { !filter.retains(it.latest) }
-        pruneUnusedTrips(nowMillis)
+        forgetUnusedTrips(nowMillis)
     }
 
     fun onPosition(
@@ -73,83 +64,28 @@ internal class LiveVehicleTracker {
         // The feed repeats many messages, and does not promise to keep them in order.
         if (previous == null || position.recordedAtEpochMillis > previous.recordedAtEpochMillis) {
             vehicles[position.vehicleId] = TrackedVehicle(position, nowMillis)
-            trips[position.tripKey]?.lastReferencedAtMillis = nowMillis
+            rememberTrip(position.tripKey, nowMillis)
         }
     }
 
-    fun onTripLookup(key: NetworkTripKey, result: TripLookup, nowMillis: Long) {
-        if (result is TripLookup.RateLimited) {
-            rateLimitedUntilMillis = maxOf(rateLimitedUntilMillis, result.retryAtMillis)
-        }
-        val existing = trips[key]?.lookup
-        if (existing is TripLookup.Found && result !is TripLookup.Found) {
-            trips[key] = CachedTripLookup(existing, nowMillis)
-            return
-        }
-        val stored = when (result) {
-            is TripLookup.RateLimited -> TripLookup.Failed(result.retryAtMillis)
-            else -> result
-        }
-        trips[key] = CachedTripLookup(stored, nowMillis)
-    }
-
-    /**
-     * Fills in trips that are already known, because they need neither a request nor its limits.
-     * [findKnown] is asked about every current trip, so those in use stay known.
-     * Trips being looked up are left alone, because their own answer is on its way.
-     */
-    fun useKnownTrips(nowMillis: Long, findKnown: (NetworkTripKey) -> VehicleTrip?) {
-        vehicles.values.map { it.latest.tripKey }.distinct().forEach { key ->
-            val trip = findKnown(key)
-            val lookup = trips[key]?.lookup
-            if (trip != null && lookup !is TripLookup.Found && lookup !is TripLookup.Pending) {
-                trips[key] = CachedTripLookup(TripLookup.Found(trip), nowMillis)
-            }
-        }
+    /** Starts the grace window of a trip again, also when its vehicle is already gone. */
+    fun rememberTrip(key: NetworkTripKey, nowMillis: Long) {
+        tripsLastUsedAtMillis[key] = nowMillis
     }
 
     fun removeStale(nowMillis: Long) {
         vehicles.values.removeAll { nowMillis - it.receivedAtMillis >= VEHICLE_STALE_AFTER_MILLIS }
-        pruneUnusedTrips(nowMillis)
+        forgetUnusedTrips(nowMillis)
     }
 
-    /** Returns up to [maxCount] trips that need a lookup now, and marks them as pending. */
-    fun takeTripsToLookUp(
-        nowMillis: Long,
-        maxCount: Int,
-        sharedRateLimitedUntilMillis: Long = 0L,
-    ): List<NetworkTripKey> {
-        val blockedUntil = maxOf(rateLimitedUntilMillis, sharedRateLimitedUntilMillis)
-        if (maxCount <= 0 || nowMillis < blockedUntil) return emptyList()
-        return vehicles.values.asSequence()
-            .map { it.latest.tripKey }
-            .distinct()
-            .filter { key ->
-                val lookup = trips[key]?.lookup
-                lookup == null ||
-                    (lookup is TripLookup.Failed && nowMillis >= lookup.retryAtMillis)
-            }
-            .take(maxCount)
-            .toList()
-            .onEach { trips[it] = CachedTripLookup(TripLookup.Pending, nowMillis) }
-    }
-
-    fun snapshot(): LiveVehicles = LiveVehicles(
+    fun snapshot(findTrip: (NetworkTripKey) -> VehicleTrip?): LiveVehicles = LiveVehicles(
         isConnected = isConnected,
-        vehicles = vehicles.values.map { vehicle ->
-            vehicle.latest.toDomain(trip = (trips[vehicle.latest.tripKey]?.lookup as? TripLookup.Found)?.trip)
-        },
+        vehicles = vehicles.values.map { it.latest.toDomain(trip = findTrip(it.latest.tripKey)) },
     )
 
-    private fun pruneUnusedTrips(nowMillis: Long) {
-        val currentTrips = vehicles.values.mapTo(hashSetOf()) { it.latest.tripKey }
-        trips.forEach { (key, entry) ->
-            if (key in currentTrips) entry.lastReferencedAtMillis = nowMillis
-        }
-        trips.entries.removeAll { (key, entry) ->
-            val expired = nowMillis - entry.lastReferencedAtMillis >= TRIP_CACHE_GRACE_MILLIS
-            key !in currentTrips && entry.lookup !is TripLookup.Pending && expired
-        }
+    private fun forgetUnusedTrips(nowMillis: Long) {
+        tripsInUse.forEach { rememberTrip(it, nowMillis) }
+        tripsLastUsedAtMillis.values.removeAll { nowMillis - it >= TRIP_CACHE_GRACE_MILLIS }
     }
 }
 
