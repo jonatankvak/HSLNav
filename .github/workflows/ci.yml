@@ -18,8 +18,9 @@ env:
   DIGITRANSIT_API_KEY: ""
 
 jobs:
-  fast-checks:
-    name: fast-checks
+  detect-changes:
+    name: detect-changes
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     outputs:
       version_bumped: ${{ steps.detect-release.outputs.version_bumped }}
@@ -29,21 +30,10 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 0
-          fetch-tags: true
           persist-credentials: false
-
-      - name: Validate app/version.properties PR guard
-        if: github.event_name == 'pull_request'
-        env:
-          BASE_SHA: ${{ github.event.pull_request.base.sha }}
-          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          PR_HEAD_REF: ${{ github.head_ref }}
-        run: |
-          bash .github/scripts/check-version-properties.sh "$BASE_SHA" "$HEAD_SHA" "$PR_HEAD_REF"
 
       - name: Detect app/version.properties change on main
         id: detect-release
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
         env:
           BEFORE_SHA: ${{ github.event.before }}
         run: |
@@ -62,6 +52,26 @@ jobs:
           else
             echo "version_bumped=false" >> "$GITHUB_OUTPUT"
           fi
+
+  fast-checks:
+    name: fast-checks
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      - name: Validate app/version.properties PR guard
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          PR_HEAD_REF: ${{ github.head_ref }}
+        run: |
+          bash .github/scripts/check-version-properties.sh "$BASE_SHA" "$HEAD_SHA" "$PR_HEAD_REF"
 
       - name: Set up JDK 17
         uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
@@ -91,7 +101,9 @@ jobs:
           fi
 
       - name: Run compile-free checks (module boundaries & ktlint)
-        run: ./gradlew verifyModuleBoundaries ktlintCheck --stacktrace
+        run: >-
+          ./gradlew verifyModuleBoundaries ktlintCheck --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
       - name: Write job summary
         if: always()
@@ -102,8 +114,8 @@ jobs:
             echo "- Checks: \`verifyModuleBoundaries\`, \`ktlintCheck\` (including \`build-logic\`), script validation (\`bash -n\`, \`shellcheck\`, \`py_compile\`), and \`app/version.properties\` PR guard"
           } >> "$GITHUB_STEP_SUMMARY"
 
-  verify-android:
-    name: verify-android
+  verify-debug:
+    name: verify-debug
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -122,9 +134,11 @@ jobs:
         with:
           validate-wrappers: true
 
-      - name: Run detekt, unit tests, Android Lint, assembleDebug, and unsigned assembleRelease
+      - name: Run detekt, unit tests, Android Lint, and assembleDebug
         id: verify
-        run: ./gradlew detekt test lint assembleDebug :app:assembleRelease --continue --stacktrace
+        run: >-
+          ./gradlew detekt test lint :app:assembleDebug --continue --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
       - name: Upload verification reports on failure
         if: failure()
@@ -146,21 +160,93 @@ jobs:
           VERIFY_OUTCOME: ${{ steps.verify.outcome }}
         run: |
           {
-            echo "### Android Verification Summary"
+            echo "### Debug Verification Summary"
             echo "- Outcome: **${VERIFY_OUTCOME}**"
-            echo "- Tasks: \`detekt\`, \`test\`, \`lint\`, \`assembleDebug\`, \`:app:assembleRelease\`"
+            echo "- Tasks: \`detekt\`, \`test\`, \`lint\`, \`:app:assembleDebug\`"
             if [[ "${VERIFY_OUTCOME}" != "success" ]]; then
               echo "- Diagnostic HTML/XML reports uploaded as artifact \`verify-android-reports\`."
             fi
           } >> "$GITHUB_STEP_SUMMARY"
 
+  verify-release:
+    name: verify-release
+    if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@8da46b539cd8fe6ab27ca75128919a18d757604c # v6.4.1
+        with:
+          validate-wrappers: true
+
+      - name: Build unsigned release APK (R8)
+        id: verify
+        run: >-
+          ./gradlew :app:assembleRelease -x lintVitalRelease --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
+
+      - name: Write job summary
+        if: always()
+        env:
+          VERIFY_OUTCOME: ${{ steps.verify.outcome }}
+        run: |
+          {
+            echo "### Release Verification Summary"
+            echo "- Outcome: **${VERIFY_OUTCOME}**"
+            echo "- Task: \`:app:assembleRelease\` (unsigned, R8 minification & resource shrinking; full lint runs in \`verify-debug\`)"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  verify-android:
+    name: verify-android
+    needs: [verify-debug, verify-release]
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Verify debug and release jobs succeeded
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          REF: ${{ github.ref }}
+          DEBUG_RESULT: ${{ needs.verify-debug.result }}
+          RELEASE_RESULT: ${{ needs.verify-release.result }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### Android Verification Gate"
+            echo "- \`verify-debug\` (\`detekt\`, \`test\`, \`lint\`, \`:app:assembleDebug\`): **${DEBUG_RESULT}**"
+            echo "- \`verify-release\` (\`:app:assembleRelease\`, \`main\` only): **${RELEASE_RESULT}**"
+          } >> "$GITHUB_STEP_SUMMARY"
+          if [[ "$DEBUG_RESULT" != "success" ]]; then
+            echo "::error::verify-debug failed (${DEBUG_RESULT})."
+            exit 1
+          fi
+          if [[ "$RELEASE_RESULT" != "success" && "$RELEASE_RESULT" != "skipped" ]]; then
+            echo "::error::verify-release failed (${RELEASE_RESULT})."
+            exit 1
+          fi
+          if [[ "$REF" == "refs/heads/main" && ( "$EVENT_NAME" == "push" || "$EVENT_NAME" == "workflow_dispatch" ) && "$RELEASE_RESULT" != "success" ]]; then
+            echo "::error::verify-release did not succeed on main (${RELEASE_RESULT})."
+            exit 1
+          fi
+
   emulator-tests:
     name: emulator-tests
-    needs: [fast-checks]
+    needs: [detect-changes]
     if: >-
-      success() &&
+      !cancelled() &&
       (github.event_name == 'workflow_dispatch' ||
-        (github.event_name == 'push' && needs.fast-checks.outputs.version_bumped != 'true'))
+        (github.event_name == 'push' &&
+          needs.detect-changes.result == 'success' &&
+          needs.detect-changes.outputs.version_bumped != 'true'))
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -193,7 +279,7 @@ jobs:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
-          key: avd-api-35-google-apis-x86_64-v1
+          key: avd-api-35-google-apis-x86_64-v2
 
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
@@ -203,8 +289,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
           force-avd-creation: false
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
 
@@ -216,8 +303,9 @@ jobs:
           target: google_apis
           arch: x86_64
           profile: pixel_6
+          cores: 4
           force-avd-creation: false
-          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none
+          emulator-options: -no-snapshot-save -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -camera-back none -no-metrics
           disable-animations: true
           script: bash .github/scripts/run-emulator-tests.sh
 
@@ -241,7 +329,7 @@ jobs:
           {
             echo "### Emulator Tests Summary"
             echo "- Outcome: **${EMULATOR_OUTCOME}**"
-            echo "- Target: Android API 35 (\`google_apis\`, \`x86_64\`, \`pixel_6\`)"
+            echo "- Target: Android API 35 (\`google_apis\`, \`x86_64\`, \`pixel_6\`, 4 cores)"
             echo "- Task: \`./gradlew connectedDebugAndroidTest\`"
             if [[ "${EMULATOR_OUTCOME}" != "success" ]]; then
               echo "- Test reports and \`logcat.txt\` uploaded as artifact \`emulator-test-reports\`."
@@ -250,17 +338,17 @@ jobs:
 
   release:
     name: release
-    needs: [fast-checks, verify-android]
+    needs: [detect-changes, fast-checks, verify-android]
     if: >-
       success() &&
       github.event_name == 'push' &&
       github.ref == 'refs/heads/main' &&
-      needs.fast-checks.outputs.version_bumped == 'true'
+      needs.detect-changes.outputs.version_bumped == 'true'
     permissions:
       contents: write
     uses: ./.github/workflows/release.yml
     with:
-      base_sha: ${{ needs.fast-checks.outputs.base_sha }}
+      base_sha: ${{ needs.detect-changes.outputs.base_sha }}
     secrets:
       DIGITRANSIT_API_KEY: ${{ secrets.DIGITRANSIT_API_KEY }}
       POSTHOG_PROJECT_TOKEN: ${{ secrets.POSTHOG_PROJECT_TOKEN }}

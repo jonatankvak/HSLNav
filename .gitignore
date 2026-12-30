@@ -1,5 +1,6 @@
 *.iml
 .gradle
+.kotlin/
 /.idea/
 /local.properties
 /.idea/caches
@@ -17,3 +18,4 @@ field-recordings/
 .externalNativeBuild
 .cxx
 local.properties
+*.hprof

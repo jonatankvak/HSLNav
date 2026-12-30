@@ -8,7 +8,8 @@ set -euo pipefail
 adb logcat -c
 
 set +e
-./gradlew connectedDebugAndroidTest --stacktrace
+./gradlew connectedDebugAndroidTest --stacktrace \
+  -Dorg.gradle.jvmargs="-Xmx4g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 status=$?
 set -e
 
