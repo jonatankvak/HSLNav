@@ -47,8 +47,9 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
 
     override suspend fun start(): Result<Unit> = try {
         val id = UUID.randomUUID().toString()
-        session.begin(OngoingJourneyLog(id = id, startedAtEpochMillis = clock.nowMillis()))
-        diagnostics.log(DiagnosticEvent.JourneyStarted(state.value.journeyOrNull?.id ?: id))
+        if (session.begin(OngoingJourneyLog(id = id, startedAtEpochMillis = clock.nowMillis()))) {
+            diagnostics.log(DiagnosticEvent.JourneyStarted(id))
+        }
         Result.success(Unit)
     } catch (failure: SQLException) {
         diagnostics.report(failure)
@@ -57,8 +58,9 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
 
     override suspend fun finish() {
         session.edit { log ->
-            diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = false))
-            finishTracking(atMillis = clock.nowMillis())
+            if (finishTracking(atMillis = clock.nowMillis())) {
+                diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = false))
+            }
         }
     }
 
@@ -146,8 +148,9 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
         publish(snapshot)
         if (log.toRideLog(now).endsByItself(matches, log.startedAtEpochMillis)) {
             val endAt = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now
-            diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = true))
-            finishTracking(atMillis = endAt)
+            if (finishTracking(atMillis = endAt)) {
+                diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = true))
+            }
         }
     }
 }

@@ -44,6 +44,52 @@ class JourneyDiagnosticsTest {
     }
 
     @Test
+    fun finishingAgainWhileVerifyingIsNotLogged() = runTest {
+        val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
+        // Without a host that runs the journey, it stays in VERIFYING.
+        world.repository.start().getOrThrow()
+        world.finish()
+        val finished = checkNotNull(world.journey)
+        assertEquals(OngoingJourneyPhase.VERIFYING, finished.phase)
+
+        world.goTo(30)
+        world.finish()
+
+        assertEquals(finished, world.journey)
+        assertEquals(listOf(DiagnosticEvent.JourneyFinished(finished.id, isAutomatic = false)), world.finishedEvents())
+    }
+
+    @Test
+    fun finishingAfterTheJourneyEndedByItselfIsNotLogged() = runTest {
+        val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 16 * 60)
+        val ended = checkNotNull(world.journey)
+        assertEquals(OngoingJourneyPhase.ENDED, ended.phase)
+
+        // The Finish button of a notification that is still shown.
+        world.finish()
+
+        assertEquals(ended, world.journey)
+        assertEquals(listOf(DiagnosticEvent.JourneyFinished(ended.id, isAutomatic = true)), world.finishedEvents())
+    }
+
+    @Test
+    fun startingAgainWhileTrackingIsNotLogged() = runTest {
+        val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
+        world.repository.start().getOrThrow()
+        val active = checkNotNull(world.journey)
+
+        world.repository.start().getOrThrow()
+
+        assertEquals(active, world.journey)
+        assertEquals(
+            listOf(DiagnosticEvent.JourneyStarted(active.id)),
+            world.diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyStarted>(),
+        )
+    }
+
+    @Test
     fun losingTheConnectionIsLoggedAsAProblem() = runTest {
         val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
         world.start()
@@ -85,4 +131,7 @@ class JourneyDiagnosticsTest {
         assertFalse(locating.isProblem)
         assertTrue(locating.copy(status = PlayerLocationStatus.TURNED_OFF.name).isProblem)
     }
+
+    private fun OngoingJourneyWorld.finishedEvents() =
+        diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyFinished>()
 }

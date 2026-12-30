@@ -65,13 +65,17 @@ internal class OngoingJourneySession @Inject constructor(
         _state.value = saved?.let { OngoingJourneyState.Active(it.toOngoingJourney()) } ?: OngoingJourneyState.None
     }
 
-    /** Fails when it cannot be saved, because then it would be lost with the app. */
-    suspend fun begin(new: OngoingJourneyLog) = onceLoaded {
-        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@onceLoaded
+    /**
+     * Fails when it cannot be saved, because then it would be lost with the app.
+     * Returns true when a new journey began.
+     */
+    suspend fun begin(new: OngoingJourneyLog): Boolean = onceLoaded {
+        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@onceLoaded false
         saver.create(new)
         log = new
         latestMatches = null
         _state.value = OngoingJourneyState.Active(LoadedOngoingJourney(new, outcome = null).toOngoingJourney())
+        true
     }
 
     /** Runs [block] with the current log, or returns null when there is no **Ongoing Journey**. */
@@ -154,8 +158,9 @@ internal class OngoingJourneySession @Inject constructor(
             it.copy(isOffline = isOffline)
         }
 
-        suspend fun finishTracking(atMillis: Long) {
-            if (phase != OngoingJourneyPhase.TRACKING) return
+        /** Returns false when tracking was already over, for example after a second tap on Finish. */
+        suspend fun finishTracking(atMillis: Long): Boolean {
+            if (phase != OngoingJourneyPhase.TRACKING) return false
             current.finish(atMillis)
             latestMatches = null
             saver.flush(current.id)
@@ -168,6 +173,7 @@ internal class OngoingJourneySession @Inject constructor(
                     path = current.toPath(it.rides),
                 )
             }
+            return true
         }
 
         suspend fun end(outcome: OngoingJourneyOutcome) {
