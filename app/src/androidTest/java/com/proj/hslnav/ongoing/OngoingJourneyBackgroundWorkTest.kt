@@ -128,6 +128,7 @@ class OngoingJourneyBackgroundWorkTest {
         assertEquals(WorkInfo.State.ENQUEUED, work(JourneyVerificationWork.ONLINE).state)
         testDriver.setAllConstraintsMet(online.id)
         awaitEnd()
+        awaitWorkState(JourneyVerificationWork.LAST_ATTEMPT, WorkInfo.State.CANCELLED)
     }
 
     @Test

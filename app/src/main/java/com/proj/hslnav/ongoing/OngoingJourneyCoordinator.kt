@@ -61,7 +61,17 @@ class OngoingJourneyCoordinator @Inject constructor(
                 platform.syncVerificationWork(journey)
                 when (journey?.phase) {
                     OngoingJourneyPhase.TRACKING -> if (platform.hasLocationAccess()) platform.startTrackingHost()
-                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch { repository.verify() }
+                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch {
+                        try {
+                            repository.verify()
+                        } finally {
+                            val latest = currentJourney
+                            if (latest?.phase != OngoingJourneyPhase.VERIFYING) {
+                                platform.syncAlerts(latest, inForeground.get())
+                                platform.syncVerificationWork(latest)
+                            }
+                        }
+                    }
                     OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> Unit
                 }
             }
@@ -136,19 +146,21 @@ class OngoingJourneyCoordinator @Inject constructor(
             repository.verify()
         } finally {
             val journey = currentJourney
+            platform.syncAlerts(journey, inForeground.get())
             // Cancel sibling WorkManager requests once verification leaves VERIFYING; while still
             // VERIFYING, let WorkManager keep its retry backoff without replacing LAST_ATTEMPT.
             if (journey?.phase != OngoingJourneyPhase.VERIFYING) {
                 platform.syncVerificationWork(journey)
             }
-            platform.syncAlerts(journey, inForeground.get())
         }
         return currentJourney?.phase == OngoingJourneyPhase.VERIFYING
     }
 
     private fun syncSideEffects() {
-        val journey = currentJourney
-        platform.syncVerificationWork(journey)
+        val state = repository.state.value
+        if (state is OngoingJourneyState.Loading) return
+        val journey = state.journeyOrNull
         platform.syncAlerts(journey, inForeground.get())
+        platform.syncVerificationWork(journey)
     }
 }

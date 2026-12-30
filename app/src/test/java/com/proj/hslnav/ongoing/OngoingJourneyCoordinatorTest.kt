@@ -223,6 +223,146 @@ class OngoingJourneyCoordinatorTest {
         assertEquals(listOf(ended to false), platform.alertSyncs)
     }
 
+    @Test
+    fun keepRunningDeduplicatesSamePhaseAndCancelsVerifyOnPhaseChange() = runTest {
+        val stateFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Active(tracking))
+        var verifyCancelled = false
+        val holdVerify = CompletableDeferred<Unit>()
+        val repository = ScriptedOngoingJourneyRepository(
+            stateFlow = stateFlow,
+            onVerify = {
+                try {
+                    holdVerify.await()
+                } catch (cancelled: CancellationException) {
+                    verifyCancelled = true
+                    throw cancelled
+                }
+            },
+        )
+        val platform = FakeOngoingJourneyPlatform(hasLocationPermission = true)
+        val coordinator = OngoingJourneyCoordinator(repository, platform)
+        coordinator.onForegroundStarted()
+
+        val keepJob = backgroundScope.launch { coordinator.keepRunning() }
+        runCurrent()
+        assertEquals(1, platform.startTrackingHostCount)
+        assertEquals(1, platform.workSyncs.size)
+
+        // Repeated same-phase emission (e.g., path/offline update) must not re-start host or re-sync work.
+        stateFlow.value = OngoingJourneyState.Active(tracking.copy(isOffline = true))
+        runCurrent()
+        assertEquals(1, platform.startTrackingHostCount)
+        assertEquals(1, platform.workSyncs.size)
+
+        // Entering VERIFYING launches verify(); moving to ASKING cancels the in-flight verifyJob.
+        stateFlow.value = OngoingJourneyState.Active(verifying)
+        runCurrent()
+        assertFalse(verifyCancelled)
+        stateFlow.value = OngoingJourneyState.Active(verifying.copy(phase = OngoingJourneyPhase.ASKING))
+        runCurrent()
+        assertTrue(verifyCancelled)
+
+        keepJob.cancel()
+    }
+
+    @Test
+    fun keepRunningFlushesAlertsAndWorkWhenCancelledAfterNonCancellableCommit() = runTest {
+        val stateFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Active(verifying))
+        val verifyStarted = CompletableDeferred<Unit>()
+        val holdVerify = CompletableDeferred<Unit>()
+        val repository = ScriptedOngoingJourneyRepository(
+            stateFlow = stateFlow,
+            onVerify = {
+                verifyStarted.complete(Unit)
+                try {
+                    holdVerify.await()
+                } catch (cancelled: CancellationException) {
+                    // Simulate NonCancellable DB commit finishing right as the activity backgrounds.
+                    stateFlow.value = OngoingJourneyState.Active(ended)
+                    throw cancelled
+                }
+            },
+        )
+        val platform = FakeOngoingJourneyPlatform(hasLocationPermission = true)
+        val coordinator = OngoingJourneyCoordinator(repository, platform)
+        coordinator.onForegroundStarted()
+
+        val keepJob = backgroundScope.launch { coordinator.keepRunning() }
+        verifyStarted.await()
+        coordinator.onForegroundStopped(isChangingConfigurations = false)
+        keepJob.cancel()
+        keepJob.join()
+
+        assertEquals(ended to false, platform.alertSyncs.last())
+        assertEquals(ended, platform.workSyncs.last())
+    }
+
+    @Test
+    fun verifyInBackgroundPreservesWorkOnCancelWhileVerifying_andCancelsWorkOnAsking() = runTest {
+        val stateFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Active(verifying))
+        var shouldCancel = true
+        val asking = verifying.copy(phase = OngoingJourneyPhase.ASKING)
+        val repository = ScriptedOngoingJourneyRepository(
+            stateFlow = stateFlow,
+            onVerify = {
+                if (shouldCancel) {
+                    throw CancellationException("Stopped while still verifying")
+                }
+                stateFlow.value = OngoingJourneyState.Active(asking)
+            },
+        )
+        val platform = FakeOngoingJourneyPlatform()
+        val coordinator = OngoingJourneyCoordinator(repository, platform)
+
+        val thrown = runCatching { coordinator.verifyInBackground() }.exceptionOrNull()
+        assertTrue(thrown is CancellationException)
+        assertTrue(platform.workSyncs.isEmpty())
+        assertEquals(listOf(verifying to false), platform.alertSyncs)
+
+        shouldCancel = false
+        assertFalse(coordinator.verifyInBackground())
+        assertEquals(listOf(asking), platform.workSyncs)
+        assertEquals(asking to false, platform.alertSyncs.last())
+    }
+
+    @Test
+    fun runTrackingGuardsLoadingOnCancel_andSuppressesAlertsWhileForegrounded() = runTest {
+        val loadingFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Loading)
+        val neverFinishes = CompletableDeferred<Unit>()
+        val loadingRepo = ScriptedOngoingJourneyRepository(
+            stateFlow = loadingFlow,
+            onRun = { neverFinishes.await() },
+        )
+        val loadingPlatform = FakeOngoingJourneyPlatform()
+        val loadingCoordinator = OngoingJourneyCoordinator(loadingRepo, loadingPlatform)
+
+        val loadingJob = launch { loadingCoordinator.runTracking() }
+        runCurrent()
+        loadingJob.cancel()
+        advanceUntilIdle()
+        assertTrue(loadingPlatform.workSyncs.isEmpty())
+        assertTrue(loadingPlatform.alertSyncs.isEmpty())
+
+        // Foregrounded tracking passes isInForeground = true and flushes on mid-tracking cancellation.
+        val activeFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Active(tracking))
+        val activeRepo = ScriptedOngoingJourneyRepository(
+            stateFlow = activeFlow,
+            onRun = { neverFinishes.await() },
+        )
+        val activePlatform = FakeOngoingJourneyPlatform()
+        val activeCoordinator = OngoingJourneyCoordinator(activeRepo, activePlatform)
+        activeCoordinator.onForegroundStarted()
+
+        val activeJob = launch { activeCoordinator.runTracking() }
+        runCurrent()
+        assertEquals(listOf(tracking to true), activePlatform.alertSyncs)
+
+        activeJob.cancel()
+        advanceUntilIdle()
+        assertEquals(tracking to true, activePlatform.alertSyncs.last())
+        assertEquals(listOf(tracking), activePlatform.workSyncs)
+    }
+
     private class FakeOngoingJourneyPlatform(
         var hasLocationPermission: Boolean = true,
     ) : OngoingJourneyPlatform {
