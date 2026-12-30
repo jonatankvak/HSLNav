@@ -45,6 +45,7 @@ internal class OngoingJourneySession @Inject constructor(
 
     private val lock = Mutex()
     private var log: OngoingJourneyLog? = null
+    private var latestMatches: MatchedSnapshot? = null
 
     init {
         applicationScope.launch {
@@ -59,6 +60,7 @@ internal class OngoingJourneySession @Inject constructor(
     private suspend fun loadSaved() {
         val saved = saver.load()
         log = saved?.log
+        latestMatches = null
         _state.value = saved?.let { OngoingJourneyState.Active(it.toOngoingJourney()) } ?: OngoingJourneyState.None
     }
 
@@ -67,6 +69,7 @@ internal class OngoingJourneySession @Inject constructor(
         if (phase != null && phase != OngoingJourneyPhase.ENDED) return@onceLoaded
         saver.create(new)
         log = new
+        latestMatches = null
         _state.value = OngoingJourneyState.Active(SavedOngoingJourney(new, outcome = null).toOngoingJourney())
     }
 
@@ -115,13 +118,17 @@ internal class OngoingJourneySession @Inject constructor(
     inner class Editor(private val current: OngoingJourneyLog) {
         val saver: OngoingJourneySaver get() = this@OngoingJourneySession.saver
 
+        fun currentMatches(): MatchedSnapshot? = latestMatches?.takeIf { it.isCurrentFor(current) }
+
         fun update(change: (OngoingJourney) -> OngoingJourney) {
             val journey = _state.value.journeyOrNull ?: return
             _state.value = OngoingJourneyState.Active(change(journey))
         }
 
-        fun publish(matches: RideMatches) {
-            val answered = matches.withAnswers(current.answers)
+        fun publish(snapshot: MatchedSnapshot) {
+            if (!snapshot.isCurrentFor(current)) return
+            latestMatches = snapshot
+            val answered = snapshot.matches.withAnswers(current.answers)
             update {
                 it.withRides(answered).copy(
                     questions = answered.rides.questions(),
@@ -149,6 +156,7 @@ internal class OngoingJourneySession @Inject constructor(
         suspend fun finishTracking(atMillis: Long) {
             if (phase != OngoingJourneyPhase.TRACKING) return
             current.finish(atMillis)
+            latestMatches = null
             saver.flush(current.id)
             saver.saveInfo(current, outcome = null)
             update {
@@ -162,6 +170,7 @@ internal class OngoingJourneySession @Inject constructor(
         }
 
         suspend fun end(outcome: OngoingJourneyOutcome) {
+            latestMatches = null
             saver.saveInfo(current, outcome)
             update {
                 it.copy(
@@ -176,9 +185,20 @@ internal class OngoingJourneySession @Inject constructor(
         suspend fun delete() {
             saver.delete(current.id)
             log = null
+            latestMatches = null
             _state.value = OngoingJourneyState.None
         }
     }
+}
+
+/** Matches tied to the journey identity and finish status they were computed from. */
+internal data class MatchedSnapshot(
+    val journeyId: String,
+    val isFinished: Boolean,
+    val matches: RideMatches,
+) {
+    fun isCurrentFor(log: OngoingJourneyLog): Boolean =
+        log.id == journeyId && (log.finishedAtEpochMillis != null) == isFinished
 }
 
 private fun SavedOngoingJourney.toOngoingJourney() = OngoingJourney(

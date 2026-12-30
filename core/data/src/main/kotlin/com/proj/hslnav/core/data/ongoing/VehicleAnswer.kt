@@ -10,7 +10,26 @@ import com.proj.hslnav.core.model.RideStatus
 import kotlin.math.abs
 
 /** New locations can move the start of a ride a little after the player has answered. */
-private const val SAME_RIDE_MILLIS = 10 * 60_000L
+internal const val SAME_RIDE_MILLIS = 10 * 60_000L
+
+/**
+ * Matches a tapped question by exact [rideStartedAtEpochMillis], or falls back to the closest
+ * matching question within [SAME_RIDE_MILLIS] if a vehicle dropout shifted the start time slightly.
+ */
+internal fun List<VehicleQuestion>.findMatching(
+    rideStartedAtEpochMillis: Long,
+    vehicleId: LiveVehicleId?,
+): VehicleQuestion? = firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
+    ?: filter { question ->
+        val hasVehicle = vehicleId == null || question.ride.options.any { it.vehicle?.id == vehicleId }
+        val fromStart = question.ride.options.minOf {
+            abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis)
+        }
+        val fromEnd = abs(question.ride.endedAtEpochMillis - rideStartedAtEpochMillis)
+        hasVehicle && fromStart <= minOf(fromEnd, SAME_RIDE_MILLIS)
+    }.minByOrNull { question ->
+        question.ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+    }
 
 /**
  * @property offered the vehicles behind each choice, the shown one first. The others had served the

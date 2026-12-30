@@ -12,6 +12,7 @@ import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
@@ -31,6 +32,7 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
@@ -74,6 +76,178 @@ class OngoingJourneyLifecycleTest {
     }
 
     @Test
+    fun inMemoryAnswerPast24HourHoldSettlesSingleQuestionWithoutApplyingStaleChoice() = runTest {
+        val world = undecidedWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        val question = checkNotNull(world.journey).questions.single()
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        world.goTo(world.second + 24 * 3_600 + 60)
+        world.repository.answer(question.rideStartedAtEpochMillis, chosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertNull(world.journeys.savedJourneys.single().rides.single().vehicle)
+    }
+
+    @Test
+    fun inMemoryAnswerPast24HourHoldSettlesMultiQuestionWithoutApplyingStaleChoice() = runTest {
+        val world = twoUndecidedRidesWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        assertEquals(2, checkNotNull(world.journey).questions.size)
+        val firstQuestion = checkNotNull(world.journey).questions.first()
+        val firstChosen = firstQuestion.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        world.goTo(world.second + 24 * 3_600 + 60)
+        world.repository.answer(firstQuestion.rideStartedAtEpochMillis, firstChosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(listOf(null, null), world.journeys.savedJourneys.single().rides.map { it.vehicle })
+    }
+
+    @Test
+    fun answerAfterProcessDeathWhileAnotherRideIsPendingRecordsChoiceAndStaysVerifying() = runTest {
+        val ride1Local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+        val ride1Express = expressOf(ride1Local, startSecond = 60, route = "10", number = 2)
+        val ride2Start = ride1Local.arrivesAt(4) + 180
+        val ride2 = TestVehicle(
+            stopsEvery(spacing = 400, count = 6, prefix = "B", north = 500.0),
+            startSecond = ride2Start,
+            route = "7",
+            number = 3,
+        )
+        val transferAt = ride1Local.arrivesAt(4) + 90
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { second ->
+                ride1Local.sightings(second..second) +
+                    ride1Express.withPositionsOf(ride1Local, second..second) +
+                    ride2.sightings(second..second)
+            },
+            player = { second ->
+                if (second < transferAt) {
+                    ride1Local.passenger(boarding = 0, exit = 4)(second)
+                } else {
+                    ride2.passenger(boarding = 0, exit = 4)(second)
+                }
+            },
+        )
+        world.start()
+        world.goTo(ride2.leaves(2) + 10)
+        world.isOnline = false
+        world.goTo(ride2.arrivesAt(4) + 90)
+        world.finish()
+        world.goTo(ride2.arrivesAt(4) + 150)
+
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertTrue(checkNotNull(world.journey).rides.any { it.status == RideStatus.PENDING })
+        val ride1Question = checkNotNull(world.journey).questions.single()
+        val chosen = ride1Question.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        world.killApp()
+        world.openApp(isTracking = false)
+        world.repository.answer(ride1Question.rideStartedAtEpochMillis, chosen?.id)
+
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+
+        world.isOnline = true
+        world.verifyAgain()
+        world.goTo(world.second + 120)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(
+            listOf("10", "7"),
+            world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName },
+        )
+    }
+
+    @Test
+    fun answerAfterProcessDeathWhileTrackingRecordsChoiceAndStaysTracking() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val question = checkNotNull(world.journey).questions.single()
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        world.killApp()
+        world.openApp(isTracking = false)
+        world.repository.answer(question.rideStartedAtEpochMillis, chosen?.id)
+
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+        assertEquals(chosen?.id, world.journey?.currentVehicle?.id)
+    }
+
+    @Test
+    fun multiQuestionAnswerAfterProcessDeathTransitionsVerifyingToAskingToEnded() = runTest {
+        val world = twoUndecidedRidesWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        val questions = checkNotNull(world.journey).questions
+        assertEquals(2, questions.size)
+        val firstChosen = questions[0].options.first { it.vehicle?.routeName == "10" }.vehicle
+        val secondChosen = questions[1].options.first { it.vehicle?.routeName == "20" }.vehicle
+
+        world.killApp()
+        world.isOnline = false
+        world.openApp(isTracking = false)
+        world.repository.answer(questions[0].rideStartedAtEpochMillis, firstChosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        assertEquals(1, checkNotNull(world.journey).questions.size)
+
+        world.repository.answer(questions[1].rideStartedAtEpochMillis, secondChosen?.id)
+
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(
+            listOf("10", "20"),
+            world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName },
+        )
+    }
+
+    @Test
+    fun concurrentFinishDuringAnswerMatchDoesNotDropRide() = runTest {
+        val world = undecidedWorld()
+        val question = checkNotNull(world.journey).questions.single()
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        // Restart without running so latestMatches is null, forcing answer() to run match() outside the lock.
+        world.killApp()
+        world.openApp(isTracking = false)
+
+        val answerJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            world.repository.answer(question.rideStartedAtEpochMillis, chosen?.id)
+        }
+        val finishJob = launch(start = CoroutineStart.UNDISPATCHED) {
+            world.repository.finish()
+        }
+        advanceUntilIdle()
+        answerJob.join()
+        finishJob.join()
+
+        // Whether finish() ran before or after answer(), the verified ride must never be dropped.
+        if (world.journey?.phase == OngoingJourneyPhase.VERIFYING) {
+            world.verifyAgain()
+            advanceUntilIdle()
+        }
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertEquals(1, world.journeys.savedJourneys.size)
+        assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
+    }
+
+    @Test
+    fun answerStillMatchesWhenRideStartShiftsSlightly() = runTest {
+        val world = undecidedWorld(isOnBoard = true)
+        val question = checkNotNull(world.journey).questions.single()
+        val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
+
+        world.repository.answer(question.rideStartedAtEpochMillis + 30_000L, chosen?.id)
+
+        assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
+        assertEquals(chosen?.id, world.journey?.currentVehicle?.id)
+    }
+
+    @Test
     fun observingStateAfterRestartLoadsSavedJourneyAutomatically() = runTest {
         val world = OngoingJourneyWorld(this, { second -> tram.sightings(second..second) }, onTram)
         world.start()
@@ -95,10 +269,10 @@ class OngoingJourneyLifecycleTest {
         var holdCreate = true
         val innerStore = InMemoryOngoingJourneyStore()
         val store = object : OngoingJourneyStore by innerStore {
-            override suspend fun create(info: StoredOngoingJourneyInfo) {
+            override suspend fun create(journey: StoredOngoingJourneyInfo) {
                 observedInterceptor = currentCoroutineContext()[ContinuationInterceptor]
                 if (holdCreate) delay(1_000)
-                innerStore.create(info)
+                innerStore.create(journey)
             }
         }
         val feed = object : LiveVehicleRepository {
@@ -151,21 +325,53 @@ class OngoingJourneyLifecycleTest {
         assertEquals(OngoingJourneyPhase.VERIFYING, loaded.journeyOrNull?.phase)
     }
 
-    private suspend fun TestScope.undecidedWorld(): OngoingJourneyWorld {
-        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4")
-        val express = TestVehicle(
-            stops = listOf(local.stops[0], TestStop("X2", local.stops[2].spot), local.stops[4]),
-            metersPerSecond = 800.0 / (local.arrivesAt(2) - local.leaves(0)),
-            route = "10",
-            number = 2,
-        )
+    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false): OngoingJourneyWorld {
+        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+        val express = expressOf(local, startSecond = 60, route = "10", number = 2)
         val world = OngoingJourneyWorld(
             test = this,
             sightings = { local.sightings(it..it) + express.withPositionsOf(local, it..it) },
             player = local.passenger(boarding = 0, exit = 4),
         )
         world.start()
-        world.goTo(local.leaves(4) + 120)
+        world.goTo(if (isOnBoard) local.leaves(3) + 10 else local.leaves(4) + 120)
         return world
     }
+
+    private suspend fun TestScope.twoUndecidedRidesWorld(): OngoingJourneyWorld {
+        val ride1Local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+        val ride1Express = expressOf(ride1Local, startSecond = 60, route = "10", number = 2)
+        val ride2Start = ride1Local.arrivesAt(4) + 180
+        val ride2Stops = stopsEvery(spacing = 400, count = 6, prefix = "B", north = 500.0)
+        val ride2Local = TestVehicle(ride2Stops, startSecond = ride2Start, route = "6", number = 3)
+        val ride2Express = expressOf(ride2Local, startSecond = ride2Start, route = "20", number = 4)
+        val transferAt = ride1Local.arrivesAt(4) + 90
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { second ->
+                ride1Local.sightings(second..second) +
+                    ride1Express.withPositionsOf(ride1Local, second..second) +
+                    ride2Local.sightings(second..second) +
+                    ride2Express.withPositionsOf(ride2Local, second..second)
+            },
+            player = { second ->
+                if (second < transferAt) {
+                    ride1Local.passenger(boarding = 0, exit = 4)(second)
+                } else {
+                    ride2Local.passenger(boarding = 0, exit = 4)(second)
+                }
+            },
+        )
+        world.start()
+        world.goTo(ride2Local.leaves(4) + 120)
+        return world
+    }
+
+    private fun expressOf(local: TestVehicle, startSecond: Int, route: String, number: Int): TestVehicle = TestVehicle(
+        stops = listOf(local.stops[0], TestStop("X-$number", local.stops[2].spot), local.stops[4]),
+        startSecond = startSecond,
+        metersPerSecond = 800.0 / (local.arrivesAt(2) - local.leaves(0)),
+        route = route,
+        number = number,
+    )
 }

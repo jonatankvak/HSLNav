@@ -6,7 +6,6 @@ import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.RideLimits
-import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
@@ -115,9 +114,9 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
             }
             session.saveSteps(monitor, awaited = followed.value, clock, diagnostics)
             if (session.phase != OngoingJourneyPhase.TRACKING) break
-            verifier.match()?.let { matches ->
-                followed.value = matches.vehiclesToFollow
-                onMatches(matches)
+            verifier.match()?.let { snapshot ->
+                followed.value = snapshot.matches.vehiclesToFollow
+                onMatches(snapshot)
             }
         }
         coroutineContext.cancelChildren()
@@ -136,14 +135,15 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
         update { it.copy(location = location.toStatus(), path = log.toPath(it.rides)) }
     }
 
-    private suspend fun onMatches(matches: RideMatches) = session.edit { log ->
-        if (session.phase != OngoingJourneyPhase.TRACKING) return@edit
+    private suspend fun onMatches(snapshot: MatchedSnapshot) = session.edit { log ->
+        if (session.phase != OngoingJourneyPhase.TRACKING || !snapshot.isCurrentFor(log)) return@edit
+        val matches = snapshot.matches
         val now = clock.nowMillis()
         val needed = matches.vehiclesToFollow +
             matches.rides.flatMap { ride -> ride.options.mapNotNull { it.vehicle?.id } } +
             matches.rejected.mapNotNull { it.vehicle?.id }
         log.forgetVehicles(needed, now)
-        publish(matches)
+        publish(snapshot)
         if (log.toRideLog(now).endsByItself(matches, log.startedAtEpochMillis)) {
             val endAt = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now
             diagnostics.log(DiagnosticEvent.JourneyFinished(log.id, isAutomatic = true))
