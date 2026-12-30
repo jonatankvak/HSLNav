@@ -1,0 +1,184 @@
+# HSLNav
+
+> **Travel around Helsinki. Discover the network. Build a personal map of everywhere you have been.**
+
+**HSLNav** is an Android public-transport exploration game for the Helsinki region (**HSL Service Area**). Rather than acting as a route planner or turn-by-turn navigation app, HSLNav turns everyday bus, tram, metro, commuter rail, and ferry trips into a personal discovery map—matching live rides to real HSL vehicles, revealing visited **Stops** and **Stations**, advancing **Territory** and **Mode Stop Catalog** progress, and awarding XP, levels, **Achievements**, and **Suggested Challenges**.
+
+---
+
+## Core Loop & Walkthrough
+
+```text
+Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map & profile
+```
+
+| Explore | Ongoing Journey | Reward Reveal | Explorer Profile | Journey Details |
+| :---: | :---: | :---: | :---: | :---: |
+| <img src="docs/screenshots/explore.png" alt="Explore discovery map" width="180" /> | <img src="docs/screenshots/ongoing-journey.png" alt="Ongoing journey live transit pass" width="180" /> | <img src="docs/screenshots/journey-reveal.png" alt="Journey reward reveal" width="180" /> | <img src="docs/screenshots/profile.png" alt="Profile explorer passport" width="180" /> | <img src="docs/screenshots/journey-detail.png" alt="Journey details replay map" width="180" /> |
+
+1. **Explore**: Edge-to-edge OpenFreeMap `liberty` daylight map showing Helsinki **Territories** (unclaimed mist veil, gold in-progress, Tram Green claimed), hollow undiscovered stops vs. HSL-colored discovered stops and multi-mode **Stations**, mode filter chips, nearby stops sheet, **Suggested Challenge**, and one-tap **Start journey**.
+2. **Ongoing Journey**: Stays on Explore with a calm **Live Transit Pass** card and foreground location service (`OngoingJourneyService`). Behind the scenes, HSLNav compares device location against HSL's real-time HFP MQTT vehicle feed and Digitransit **Vehicle Trips** to match **Rides**, asking a single clear **Vehicle Question** only when two vehicles could change which **Transit Locations** count ([ADR-0004](docs/adr/0004-ride-based-journeys.md)).
+3. **Reward Reveal**: Choreographed, tap-to-skip post-journey celebration displaying the animated path replay, newly discovered stops, **Territory** milestones and claims, rolling XP & level-up progress, **Achievement** unlocks, completed **Challenges**, and the next **Suggested Challenge**.
+4. **Profile (Helsinki Explorer Passport)**: Purely derived **Progression** summary ([ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md)) covering level & XP, discovery metrics, **Mode Stop Catalog** mastery (Metro, Tram, Commuter Rail, Ferry), **Territory** progress, collectible **Achievement** stamps, data & map credits, optional diagnostics controls, and confirmed full progress reset.
+5. **Journey History & Details**: Chronological log of immutable accepted **Journeys**. Opening any journey renders its recorded trail and visited stops fitted to an interactive basemap alongside per-ride mode pills and stop timestamps.
+
+---
+
+## Architecture & Module Boundaries
+
+HSLNav is organized into 12 production Gradle modules plus `:core:testing`, with strict compile-time dependency boundaries verified by `./gradlew verifyModuleBoundaries`.
+
+```mermaid
+flowchart TD
+    app[":app<br/>Composition root, Navigation,<br/>Foreground Service, PostHog"]
+
+    explore[":feature:explore<br/>Discovery map & Ongoing Journey UI"]
+    journey[":feature:journey<br/>Reward Reveal, History & Details"]
+    profile[":feature:profile<br/>Explorer Passport & Diagnostics UI"]
+
+    data[":core:data<br/>Repositories, Ride Matching,<br/>Progression Engine, Bundled Assets"]
+    maps[":core:maps<br/>MapLibre Compose & Map Overlays"]
+    design[":core:designsystem<br/>Helsinki Street Tactile Theme & UI"]
+
+    network[":core:network<br/>Apollo GraphQL & HFP MQTT Feed"]
+    database[":core:database<br/>Room Durable Store & API Cache"]
+    location[":core:location<br/>Fused Location Client"]
+
+    model[":core:model<br/>Platform-independent Domain Models"]
+    common[":core:common<br/>Scopes, Dispatchers & Diagnostics"]
+
+    app --> explore & journey & profile
+    app --> data & maps & design & network & database & location & model & common
+
+    explore --> data & maps & design & location & model & common
+    journey --> data & maps & design & model & common
+    profile --> data & design & model & common
+
+    data --> network & database & location & model & common
+    maps --> design & model
+    network --> common
+    location --> model & common
+```
+
+### Module Responsibilities & Enforced Guardrails
+
+| Module | Ownership | Encapsulation Boundary |
+|---|---|---|
+| `:app` | `MainActivity`, Hilt component root, Navigation Compose shell, `OngoingJourneyService`, WorkManager verification, `PostHog` sink, debug-only `FakeRideReceiver` | Only module allowed to depend on `com.posthog` |
+| `:feature:explore` | Explore discovery map, nearby sheet, mode filters, Ongoing Journey live overlay | No `:feature:* -> :feature:*` edges; no `:core:network` or `:core:database` classpath leaks |
+| `:feature:journey` | Choreographed Reward Reveal, Journey History, Journey Details | Same feature boundary guarantees |
+| `:feature:profile` | Level/XP card, mode & territory progress, Achievements, attribution, consent UI | Pure Compose UI without map dependency |
+| `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, motion & haptics | Zero project dependencies; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
+| `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
+| `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
+| `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport; only module allowed to depend on `Apollo` & `Paho MQTT` |
+| `:core:database` | Room durable tables (`Journeys`, `OngoingJourney`) and disposable TTL-managed API cache tables | Only module allowed to depend on `androidx.room` |
+| `:core:location` | Device location flow & permission checks | Only module allowed to depend on `com.google.android.gms` |
+| `:core:model` | Pure JVM domain models (`Journey`, `TransitLocation`, `Ride`, `PlayerProgression`, etc.) | Zero Android or project dependencies |
+| `:core:common` | `@ApplicationScope`, `@IoDispatcher`, `@DefaultDispatcher`, `Diagnostics` contract | Shared coroutine & diagnostic primitives |
+| `:core:testing` | Test-only fakes and Helsinki coordinate/progression fixtures | Strictly forbidden from all production configurations |
+
+---
+
+## Tech Stack & Engineering Highlights
+
+- **Language & Build**: Kotlin `2.4`, Android Gradle Plugin `9.4`, Gradle Convention Plugins (`build-logic/`), Version Catalog (`gradle/libs.versions.toml`), `minSdk 30` / `targetSdk 37` / `compileSdk 37`.
+- **UI & Design System**: Jetpack Compose + Material 3, Navigation Compose (type-safe routes), edge-to-edge layouts with status bar protection, Android Reduced Motion compliance, `>= 48dp` touch targets, and automated WCAG 2.1 contrast & raw-color lint tests (`HslNavColorContractTest`, `DesignTokenGuardrailTest`).
+- **Maps & Transit Data**: MapLibre Compose (`OpenFreeMap liberty` vector tiles), Digitransit Routing GraphQL API via Apollo Kotlin 5, and HSL live vehicle positions via Eclipse Paho MQTT.
+- **Persistence & Background Work**: Room (separated durable user store vs. disposable API cache with spatial bucketing), DataStore Preferences, Hilt DI, Foreground Location Service, and WorkManager for deferred offline ride verification.
+- **Code Quality**: `ktlint` (`.editorconfig`), `detekt` with type resolution + `compose-rules` + `config/detekt/android-practices.yml`, Android Lint, and GitHub Actions CI ([ADR-0001](docs/adr/0001-ci-cd-verification-and-release-pipeline.md)).
+- **Privacy by Design**: Location history and accepted journeys stay on-device; optional crash/problem diagnostics are strictly opt-in with equal-prominence consent choices, redacted payloads, and zero SDK initialization when unconfigured ([ADR-0006](docs/adr/0006-diagnostics-with-consent.md), [diagnostics record](docs/privacy/diagnostics.md)).
+
+---
+
+## Quick Start (Zero-Config Clone & Run)
+
+No API keys, signing keystores, or external accounts are required to build, test, or run HSLNav.
+
+### Prerequisites
+
+- **JDK 17**
+- **Android SDK** with platform **API 37** (Android Studio or `sdkmanager`)
+
+### Clone, Build & Run
+
+```bash
+git clone https://github.com/jonatankvak/HSLNav.git
+cd HSLNav
+
+# Build the debug APK (zero secrets required)
+./gradlew assembleDebug
+
+# Install onto a connected Android device or emulator (API 30+)
+./gradlew :app:installDebug
+```
+
+Out of the box without any secrets:
+
+- The app launches into **City Preview** centered on Helsinki using **OpenFreeMap** vector tiles and the bundled offline HSL stop & mode-catalog fallback (`helsinki_offline_stops.json`, `offline_mode_catalogs.json`).
+- Diagnostics remain completely disabled and no consent prompt is shown ([ADR-0006](docs/adr/0006-diagnostics-with-consent.md)).
+- All unit tests, lint checks, static analysis, module boundary checks, debug builds, and unsigned release builds pass cleanly.
+
+### Optional: Live Digitransit Data & Debug Fake Rides
+
+To query live Digitransit stops, mode stop catalogs, and vehicle trips (and to test live rides without travelling to Helsinki), add a free [Digitransit subscription key](https://digitransit.fi/en/developers/) to your git-ignored `local.properties` or environment:
+
+```properties
+# local.properties (git-ignored)
+DIGITRANSIT_API_KEY=your_digitransit_subscription_key
+```
+
+Debug builds include a fake-ride broadcast tool (`FakeRideReceiver`) that attaches your emulator to a real HSL tram, metro, bus, train, or ferry currently running in Helsinki so you can experience the entire live loop end-to-end. See [`app/README.md`](app/README.md) for commands and examples.
+
+---
+
+## Verification & Test Suite
+
+Run the full local verification suite matching GitHub Actions CI:
+
+```bash
+# Module boundaries, ktlint, detekt (with type resolution), unit tests, Android Lint, debug & unsigned release APKs
+./gradlew verifyLocal
+```
+
+Individual checks:
+
+```bash
+./gradlew verifyModuleBoundaries   # Enforce Gradle dependency graph & library ownership
+./gradlew ktlintCheck              # Kotlin formatting check (ktlintFormat to auto-fix)
+./gradlew detekt                   # Static analysis, Compose rules & Android practices
+./gradlew test                     # JVM unit tests across all modules
+./gradlew lint                     # Android Lint across all Android modules
+./gradlew assembleDebug            # Debug APK
+./gradlew :app:assembleRelease     # Minified & resource-shrunk release APK (unsigned without signing secrets)
+```
+
+Instrumented Compose UI & Hilt integration tests (requires a booted emulator or connected device):
+
+```bash
+./gradlew connectedDebugAndroidTest
+```
+
+---
+
+## Documentation, ADRs & Domain Glossary
+
+| Document | Description |
+|---|---|
+| [`PRODUCT_BRIEF.md`](PRODUCT_BRIEF.md) | Product vision, pillars, and long-term exploration direction |
+| [`FIRST_PLAYABLE.md`](FIRST_PLAYABLE.md) | First Playable scope, progression rules, XP table, territories, achievements, and challenges |
+| [`DESIGN.md`](DESIGN.md) | **Helsinki Street Tactile** color contract, typography, cartography, motion, and screen blueprints ([Figma](https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=62-2)) |
+| [`GLOSSARY.md`](GLOSSARY.md) | Canonical domain terminology used across code, tests, and docs |
+| [`ADR-0001`](docs/adr/0001-ci-cd-verification-and-release-pipeline.md) | CI/CD verification and release pipeline |
+| [`ADR-0002`](docs/adr/0002-stops-only-v1-domain-model.md) | Stops-only v1 domain model & derived progression |
+| [`ADR-0003`](docs/adr/0003-caching-and-storage-architecture.md) | Four-tier caching, spatial bucketing, and storage architecture |
+| [`ADR-0004`](docs/adr/0004-ride-based-journeys.md) | Ride-based live journeys & HSL vehicle matching |
+| [`ADR-0006`](docs/adr/0006-diagnostics-with-consent.md) | Consent-gated diagnostics & privacy boundaries ([record of processing](docs/privacy/diagnostics.md)) |
+| [`app/README.md`](app/README.md) | Ongoing Journey runtime architecture & debug fake-ride walkthrough |
+
+---
+
+## Data & Map Credits
+
+- Live transit data © **Digitransit** and bundled offline GTFS snapshot © **HSL** (Helsinki Region Transport), licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/) ([Digitransit Terms of Use](https://digitransit.fi/en/developers/apis/7-terms-of-use/)).
+- Vector basemap tiles by [OpenFreeMap](https://openfreemap.org), © [OpenMapTiles](https://www.openmaptiles.org/), and © [OpenStreetMap contributors](https://www.openstreetmap.org/copyright) (ODbL). Rendered with [MapLibre](https://maplibre.org/).

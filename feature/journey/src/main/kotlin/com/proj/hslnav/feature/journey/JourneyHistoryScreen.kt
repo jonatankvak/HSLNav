@@ -1,16 +1,15 @@
 package com.proj.hslnav.feature.journey
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.asPaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
@@ -21,6 +20,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -30,6 +30,7 @@ import com.proj.hslnav.core.designsystem.HslNavListRow
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
+import com.proj.hslnav.core.designsystem.statusBarProtection
 import com.proj.hslnav.core.model.JourneyHistoryEntry
 import java.time.Instant
 import java.time.ZoneId
@@ -79,50 +80,59 @@ internal fun JourneyHistoryScreen(
         previousTopJourneyId = topJourneyId
     }
 
-    Column(
+    val layoutDirection = LocalLayoutDirection.current
+    // The bottom bar below this screen already covers the bottom inset.
+    val insets = WindowInsets.safeDrawing
+        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
+        .asPaddingValues()
+
+    LazyColumn(
+        state = listState,
         modifier = modifier
             .fillMaxSize()
             .background(HslNavTheme.colors.canvas)
-            // The bottom bar below this screen already covers the bottom inset.
-            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal))
-            .padding(horizontal = HslNavDimens.Space20),
+            .statusBarProtection(HslNavTheme.colors.canvas),
+        contentPadding = PaddingValues(
+            start = insets.calculateLeftPadding(layoutDirection) + HslNavDimens.Space20,
+            top = insets.calculateTopPadding() + HslNavDimens.Space20,
+            end = insets.calculateRightPadding(layoutDirection) + HslNavDimens.Space20,
+            bottom = HslNavDimens.Space20,
+        ),
     ) {
-        JourneyScreenHeader(
-            title = "Journey history",
-            subtitle = when (uiState) {
-                JourneyHistoryUiState.Loading -> "Loading your journeys…"
-                JourneyHistoryUiState.Error -> "Your journeys could not be loaded. Please try again."
-                is JourneyHistoryUiState.Content -> when (entries.size) {
-                    0 -> "No journeys yet. Start one on Explore and it will appear here."
-                    1 -> "1 accepted journey"
-                    else -> "${entries.size} accepted journeys"
-                }
-            },
-            modifier = Modifier.padding(vertical = HslNavDimens.Space20),
-        )
-        if (uiState is JourneyHistoryUiState.Error) {
-            HslNavSecondaryButton(
-                text = "Retry",
-                onClick = onRetry,
-                modifier = Modifier.fillMaxWidth(),
+        item(key = "header", contentType = "header") {
+            JourneyScreenHeader(
+                title = "Journey history",
+                subtitle = when (uiState) {
+                    JourneyHistoryUiState.Loading -> "Loading your journeys…"
+                    JourneyHistoryUiState.Error -> "Your journeys could not be loaded. Please try again."
+                    is JourneyHistoryUiState.Content -> when (entries.size) {
+                        0 -> "No journeys yet. Start one on Explore and it will appear here."
+                        1 -> "1 accepted journey"
+                        else -> "${entries.size} accepted journeys"
+                    }
+                },
+                modifier = Modifier.padding(bottom = HslNavDimens.Space20),
             )
-            Spacer(modifier = Modifier.weight(1f))
+        }
+        if (uiState is JourneyHistoryUiState.Error) {
+            item(key = "error_retry", contentType = "error_retry") {
+                HslNavSecondaryButton(
+                    text = "Retry",
+                    onClick = onRetry,
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
         } else {
-            LazyColumn(
-                state = listState,
-                modifier = Modifier.weight(1f),
-            ) {
-                items(
-                    items = entries,
-                    key = { it.journey.id },
-                    contentType = { "journey_history_row" },
-                ) { entry ->
-                    JourneyHistoryRow(
-                        entry = entry,
-                        dateTimeFormatter = dateTimeFormatter,
-                        onClick = { onOpenJourney(entry.journey.id) },
-                    )
-                }
+            items(
+                items = entries,
+                key = { it.journey.id },
+                contentType = { "journey_history_row" },
+            ) { entry ->
+                JourneyHistoryRow(
+                    entry = entry,
+                    dateTimeFormatter = dateTimeFormatter,
+                    onClick = { onOpenJourney(entry.journey.id) },
+                )
             }
         }
     }

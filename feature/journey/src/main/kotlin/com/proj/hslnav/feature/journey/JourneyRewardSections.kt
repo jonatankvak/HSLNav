@@ -124,22 +124,35 @@ internal fun XpEarned(
     )
     val level = rewards.newLevel
     val previousFraction = if (rewards.leveledUp) 0f else rewards.previousLevel.progressFraction
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
-        HslNavTabularText(
-            text = "+$rollingXp XP",
-            style = MaterialTheme.typography.displaySmall,
-            color = HslNavTheme.colors.inkPrimary,
-        )
-        HslNavProgressBar(
-            progress = if (isRevealed) level.progressFraction else previousFraction,
-            fillColor = HslNavTheme.colors.reward,
-        )
-        HslNavTabularText(
-            text = (if (rewards.leveledUp) "Level up! You reached level ${level.level}" else "Level ${level.level}") +
-                " · ${level.xpIntoCurrentLevel} / ${level.xpNeededForNextLevel} XP",
-            style = MaterialTheme.typography.labelMedium,
-            color = HslNavTheme.colors.inkSecondary,
-        )
+    HslNavSurfaceCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HslNavTabularText(
+                    text = "+$rollingXp XP",
+                    style = MaterialTheme.typography.displaySmall,
+                    color = HslNavTheme.colors.inkPrimary,
+                )
+                HslNavXpPill(text = "LV ${level.level}")
+            }
+            HslNavProgressBar(
+                progress = if (isRevealed) level.progressFraction else previousFraction,
+                fillColor = HslNavTheme.colors.reward,
+            )
+            val levelPrefix = if (rewards.leveledUp) {
+                "Level up! You reached level ${level.level}"
+            } else {
+                "Level ${level.level}"
+            }
+            HslNavTabularText(
+                text = "$levelPrefix · ${level.xpIntoCurrentLevel} / ${level.xpNeededForNextLevel} XP",
+                style = MaterialTheme.typography.labelMedium,
+                color = HslNavTheme.colors.inkSecondary,
+            )
+        }
     }
 }
 

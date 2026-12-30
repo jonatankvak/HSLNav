@@ -179,15 +179,25 @@ private fun LiveTransitPassCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HslNavLivePill(label = "LIVE", pulsing = true)
+            HslNavLivePill(label = "LIVE", pulsing = true, floatingOverMap = false)
             journey.currentMode?.let { OngoingModePill(mode = it) }
         }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
-        OngoingElapsedTimer(
-            startedAtEpochMillis = journey.startedAtEpochMillis,
-            finishedAtEpochMillis = journey.finishedAtEpochMillis,
-            modifier = Modifier.align(Alignment.CenterHorizontally),
-        )
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
+            OngoingElapsedTimer(
+                startedAtEpochMillis = journey.startedAtEpochMillis,
+                finishedAtEpochMillis = journey.finishedAtEpochMillis,
+            )
+            Text(
+                text = "Elapsed time",
+                style = MaterialTheme.typography.labelSmall,
+                color = colors.inkMuted,
+            )
+        }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
         Column(
             modifier = Modifier
@@ -257,7 +267,7 @@ private fun VerifyingJourneyCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HslNavLivePill(label = "CHECKING", pulsing = false)
+            HslNavLivePill(label = "CHECKING", pulsing = false, floatingOverMap = false)
             OngoingElapsedTimer(
                 startedAtEpochMillis = journey.startedAtEpochMillis,
                 finishedAtEpochMillis = journey.finishedAtEpochMillis,
