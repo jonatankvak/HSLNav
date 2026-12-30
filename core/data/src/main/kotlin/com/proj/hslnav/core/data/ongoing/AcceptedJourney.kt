@@ -11,7 +11,7 @@ import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
 
 /** The **Verified Rides** as a **Journey**, or null when there are none. */
-internal fun OngoingJourneyLog.toAcceptedJourney(rides: List<MatchedRide>, nowMillis: Long): Journey? {
+internal fun OngoingJourneyRecord.toAcceptedJourney(rides: List<MatchedRide>, nowMillis: Long): Journey? {
     val verified = rides.filter { it.status == RideStatus.VERIFIED }.mapNotNull(MatchedRide::sharedRide)
     if (verified.isEmpty()) return null
     val stops = verified.flatMap(Ride::stops)
@@ -27,7 +27,7 @@ internal fun OngoingJourneyLog.toAcceptedJourney(rides: List<MatchedRide>, nowMi
         startedAtEpochMillis = startedAt,
         finishedAtEpochMillis = finishedAt,
         visitedStops = stops.map(RideStop::toVisitedStop).withoutRepeats(),
-        path = toPath(rides, untilMillis = finishedAt),
+        path = toRideLog(nowMillis).toPath(rides, untilMillis = finishedAt),
         rides = verified.map(Ride::toJourneyRide),
     )
 }

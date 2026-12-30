@@ -322,25 +322,17 @@ class OngoingJourneyLifecycleTest {
 
             override fun elapsedMillis(): Long = testScheduler.currentTime
         }
-        fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository {
-            val session = OngoingJourneySession(OngoingJourneySaver(backingStore), background, backgroundScope)
-            val verifier = OngoingJourneyVerifier(
-                session,
+        fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository =
+            DefaultOngoingJourneyRepository(
+                backingStore,
                 FakeJourneyRepository(),
-                feed,
-                clock,
-                background,
-                FakeDiagnostics(),
-            )
-            return DefaultOngoingJourneyRepository(
-                session,
-                verifier,
                 FakeLocationRepository(),
                 feed,
                 clock,
                 FakeDiagnostics(),
+                background,
+                backgroundScope,
             )
-        }
 
         val repository = createRepository(store)
         val startJob = launch(start = CoroutineStart.UNDISPATCHED) { repository.start() }
