@@ -67,8 +67,6 @@ internal fun ExploreOngoingJourneyOverlay(
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
     modifier: Modifier = Modifier,
-    canMarkProblem: Boolean = false,
-    onMarkProblem: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -76,19 +74,12 @@ internal fun ExploreOngoingJourneyOverlay(
             .padding(bottom = HslNavDimens.Space12),
         verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8, Alignment.End),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            if (canMarkProblem) {
-                MarkProblemPill(onClick = onMarkProblem)
-            }
-            HslNavRecenterFab(
-                onClick = onRecenterMap,
-                modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
-            )
-        }
+        HslNavRecenterFab(
+            onClick = onRecenterMap,
+            modifier = Modifier
+                .align(Alignment.End)
+                .testTag(ExploreTestTags.RecenterButton),
+        )
 
         val activeQuestion = journey.activeQuestion
         Column(

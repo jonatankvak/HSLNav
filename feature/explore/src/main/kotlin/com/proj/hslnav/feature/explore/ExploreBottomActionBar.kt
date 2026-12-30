@@ -17,18 +17,10 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableIntStateOf
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.layout
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
@@ -50,7 +42,6 @@ import com.proj.hslnav.core.model.SuggestedChallenge
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
-import kotlinx.coroutines.delay
 
 @Composable
 internal fun ExploreBottomActionBar(
@@ -66,10 +57,8 @@ internal fun ExploreBottomActionBar(
     modifier: Modifier = Modifier,
     preciseLocationNeededForStart: Boolean = false,
     startJourneyError: Boolean = false,
-    canMarkProblem: Boolean = false,
     onAllowPreciseLocation: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
-    onMarkProblem: () -> Unit = {},
 ) {
     Column(
         modifier = modifier
@@ -93,18 +82,10 @@ internal fun ExploreBottomActionBar(
             } else {
                 Spacer(modifier = Modifier.weight(1f))
             }
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                if (canMarkProblem) {
-                    MarkProblemPill(onClick = onMarkProblem)
-                }
-                HslNavRecenterFab(
-                    onClick = onRecenterMap,
-                    modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
-                )
-            }
+            HslNavRecenterFab(
+                onClick = onRecenterMap,
+                modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
+            )
         }
 
         if (selectedStop != null) {
@@ -246,45 +227,6 @@ private fun StartNoticeCard(
         }
     }
 }
-
-@Composable
-internal fun MarkProblemPill(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HslNavTheme.colors
-    val haptic = LocalHapticFeedback.current
-    var markCount by remember { mutableIntStateOf(0) }
-    var showMarked by remember { mutableStateOf(false) }
-    LaunchedEffect(markCount) {
-        if (markCount > 0) {
-            showMarked = true
-            delay(MARK_FEEDBACK_MILLIS)
-            showMarked = false
-        }
-    }
-    HslNavMapOverlayPill(
-        containerColor = if (showMarked) colors.rewardSoft else colors.surface,
-        contentColor = if (showMarked) colors.rewardOnSoft else colors.inkPrimary,
-        contentPadding = PaddingValues(horizontal = HslNavDimens.Space12, vertical = 9.dp),
-        onClick = {
-            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-            markCount++
-            onClick()
-        },
-        modifier = modifier.testTag(ExploreTestTags.MarkProblemButton),
-    ) {
-        Text(
-            text = if (showMarked) "Problem marked" else "Mark a problem",
-            style = MaterialTheme.typography.labelMedium,
-            color = if (showMarked) colors.rewardOnSoft else colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-    }
-}
-
-private const val MARK_FEEDBACK_MILLIS = 2_000L
 
 @Composable
 private fun RestoreNearbySheetPill(

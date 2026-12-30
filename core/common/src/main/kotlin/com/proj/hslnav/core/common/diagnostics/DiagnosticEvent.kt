@@ -139,13 +139,6 @@ sealed interface DiagnosticEvent {
         override val attributes get() = attributesOf("api" to api, "outcome" to outcome, "cause" to cause)
         override val isProblem get() = true
     }
-
-    /** The player tapped the button that marks a problem. */
-    data class ProblemMarked(val journeyId: String?, val phase: String?) : DiagnosticEvent {
-        override val name get() = "problem_marked"
-        override val attributes get() = attributesOf("journey_id" to journeyId, "phase" to phase)
-        override val isProblem get() = true
-    }
 }
 
 private val PROBLEM_EXITS = setOf("ANR", "CRASH", "CRASH_NATIVE", "EXCESSIVE_RESOURCE_USAGE", "INITIALIZATION_FAILURE")

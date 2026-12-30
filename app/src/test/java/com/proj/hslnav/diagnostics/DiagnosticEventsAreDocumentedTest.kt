@@ -24,7 +24,6 @@ class DiagnosticEventsAreDocumentedTest {
         DiagnosticEvent.VehicleFeed(isConnected = false, "TimeoutException"),
         DiagnosticEvent.TripLookupFailed("failed", "TimeoutException"),
         DiagnosticEvent.TransitDataProblem("nearby_transit", "failed", "TimeoutException"),
-        DiagnosticEvent.ProblemMarked("id", "TRACKING"),
     )
 
     @Test

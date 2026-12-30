@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
@@ -19,8 +18,6 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehicleTripStop
-import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
@@ -335,31 +332,5 @@ class ExploreOngoingJourneyViewModelTest {
         advanceUntilIdle()
 
         assertFalse(locationRepository.isObserved)
-    }
-
-    @Test
-    fun markingAProblem_isOfferedAndLoggedOnlyWhileReportsAreOn() = runTest(testDispatcher) {
-        val consent = FakeDiagnosticsConsentRepository()
-        val diagnostics = FakeDiagnostics()
-        val viewModel = createExploreViewModel(
-            diagnostics = diagnostics,
-            diagnosticsConsentRepository = consent,
-        )
-        collectUiStates(viewModel)
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.canMarkProblem)
-
-        consent.setGranted(true)
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Start)
-        advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.canMarkProblem)
-
-        viewModel.onMarkProblem()
-        val journey = viewModel.uiState.value.ongoingJourney
-        assertEquals(listOf(DiagnosticEvent.ProblemMarked(journey?.id, "TRACKING")), diagnostics.events)
-
-        consent.setGranted(false)
-        advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.canMarkProblem)
     }
 }
