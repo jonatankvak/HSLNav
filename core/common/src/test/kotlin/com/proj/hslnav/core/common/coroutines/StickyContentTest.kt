@@ -290,6 +290,30 @@ class StickyContentTest {
         assertEquals("first", content.state.value)
     }
 
+    @Test
+    fun failureAfterNullableContent_doesNotShowErrorState() = runTest {
+        val failure = CompletableDeferred<Nothing>()
+        val content = StickyContent<String?>(
+            scope = backgroundScope,
+            initialValue = LOADING,
+            errorState = ERROR,
+            onFailure = reportedFailures::add,
+            load = {
+                flow {
+                    emit(null)
+                    failure.await()
+                }
+            },
+        )
+        val shown = watch(content).shown
+
+        failure.completeExceptionally(databaseError)
+        runCurrent()
+
+        assertEquals(listOf(LOADING, null), shown)
+        assertEquals(1, reportedFailures.size)
+    }
+
     /** [load] receives the number of the load, starting at 1. */
     private fun TestScope.stickyContent(
         errorState: String? = ERROR,

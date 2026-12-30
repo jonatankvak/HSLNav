@@ -41,6 +41,9 @@ class StickyContent<S>(
     private val retries = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
 
     @Volatile
+    private var hasContent = false
+
+    @Volatile
     private var lastContent: S? = null
 
     @OptIn(ExperimentalCoroutinesApi::class)
@@ -51,10 +54,11 @@ class StickyContent<S>(
         .transform { result ->
             result.onSuccess { content ->
                 lastContent = content
+                hasContent = true
                 emit(content)
             }.onFailure { error ->
                 onFailure(error)
-                if (lastContent == null) errorState?.let { emit(it) }
+                if (!hasContent) errorState?.let { emit(it) }
             }
         }
         .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis), initialValue)

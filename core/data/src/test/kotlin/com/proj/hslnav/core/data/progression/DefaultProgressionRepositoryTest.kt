@@ -243,6 +243,30 @@ class DefaultProgressionRepositoryTest {
         assertEquals(1, repository.getCurrentProgression().journeysCount)
     }
 
+    @Test
+    fun failureWhileUnwatched_restartsFreshForTheNextCollector() = runTest {
+        val failFirstStream = CompletableDeferred<Unit>()
+        var attempts = 0
+        val journeyRepository = object : JourneyRepository by FakeJourneyRepository(emptyList()) {
+            override fun observeJourneys(): Flow<List<Journey>> = flow {
+                val attempt = ++attempts
+                emit(emptyList())
+                if (attempt == 1) {
+                    failFirstStream.await()
+                    error("database unavailable")
+                }
+            }
+        }
+        val repository = createRepository(journeyRepository)
+        assertEquals(0, repository.observeProgression().first().journeysCount)
+
+        failFirstStream.complete(Unit)
+        runCurrent()
+
+        assertEquals(0, repository.observeProgression().first().journeysCount)
+        assertEquals(2, attempts)
+    }
+
     private fun TestScope.createRepository(
         journeyRepository: JourneyRepository,
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
