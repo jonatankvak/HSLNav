@@ -4,7 +4,6 @@ import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
-import com.proj.hslnav.core.model.Ride
 
 sealed interface OngoingJourneyState {
     /** The saved **Ongoing Journey** is still being read. */
@@ -68,25 +67,4 @@ enum class PlayerLocationStatus {
     APPROXIMATE_ONLY,
     PERMISSION_REQUIRED,
     TURNED_OFF,
-}
-
-/** Asks which vehicle the player was on, because the answer changes which **Transit Locations** count. */
-data class VehicleQuestion(val ride: MatchedRide) {
-    init {
-        require(ride.options.all { it.vehicle != null }) {
-            "VehicleQuestion requires a vehicle on every option"
-        }
-    }
-
-    val rideStartedAtEpochMillis: Long = ride.startedAtEpochMillis
-
-    /** One for each choice: the best match of the vehicles behind it. [optionsToShow] has the order for the screen. */
-    val options: List<Ride> = ride.choices
-
-    /** Every ride behind the choice [option]. They count the same **Transit Locations**. */
-    fun ridesOf(option: Ride): List<Ride> = ride.options.filter { it.transitLocationIds == option.transitLocationIds }
-
-    /** What to answer when the player picks [option]. */
-    fun choiceOf(option: Ride): VehicleChoice.Vehicles =
-        VehicleChoice.Vehicles(ridesOf(option).mapNotNull { it.vehicle?.id })
 }

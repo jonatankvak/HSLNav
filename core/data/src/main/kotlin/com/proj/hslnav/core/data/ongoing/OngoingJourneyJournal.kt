@@ -197,19 +197,18 @@ internal class OngoingJourneyJournal(
             if (phase == OngoingJourneyPhase.ENDED) return@change true
             if (!snapshot.isCurrentFor(record)) return@change false
             val isHoldOver = record.isHoldOver()
-            val question = if (isHoldOver) {
+            val answer = if (isHoldOver) {
                 null
             } else {
-                record.questionsIn(snapshot)
-                    .findMatching(rideStartedAtEpochMillis, choice, snapshot.matches.rides)
+                record.undecidedIn(snapshot).answerFor(rideStartedAtEpochMillis, choice)
             }
-            if (question != null) {
-                record.addAnswer(VehicleAnswer(question, choice))
+            if (answer != null) {
+                record.addAnswer(answer)
                 diagnostics.log(DiagnosticEvent.QuestionAnswered(record.id, isSure = choice != VehicleChoice.NotSure))
             }
             record.publish(snapshot)
             val canBeAccepted = snapshot.isFinished && !snapshot.hasPendingRide
-            val wasWaitingForAnswer = question != null || phase == OngoingJourneyPhase.ASKING
+            val wasWaitingForAnswer = answer != null || phase == OngoingJourneyPhase.ASKING
             if (isHoldOver || (canBeAccepted && wasWaitingForAnswer)) record.accept(snapshot)
             true
         } ?: true
@@ -276,8 +275,8 @@ internal class OngoingJourneyJournal(
 
     private fun OngoingJourneyRecord.publish(snapshot: MatchedSnapshot) {
         latestMatches = snapshot
-        val answered = snapshot.matches.withAnswers(answers)
-        update { it.withRides(answered, record = this).copy(questions = answered.rides.questions()) }
+        val undecided = undecidedIn(snapshot)
+        update { it.withRides(undecided.answered, record = this).copy(questions = undecided.questions) }
     }
 
     /** The vehicle always belongs to the rides, so that an answer shows at once. */
@@ -307,12 +306,13 @@ internal class OngoingJourneyJournal(
 
     /** Asks the open questions first, and otherwise turns the **Verified Rides** into a **Journey**. */
     private suspend fun OngoingJourneyRecord.accept(snapshot: MatchedSnapshot) {
-        val answered = snapshot.matches.withAnswers(answers)
-        val questions = questionsIn(snapshot)
+        val undecided = undecidedIn(snapshot)
+        val questions = undecided.questions
         if (questions.isNotEmpty() && !isHoldOver()) {
             val isAlreadyAsking = phase == OngoingJourneyPhase.ASKING
             update {
-                it.withRides(answered, record = this).copy(phase = OngoingJourneyPhase.ASKING, questions = questions)
+                it.withRides(undecided.answered, record = this)
+                    .copy(phase = OngoingJourneyPhase.ASKING, questions = questions)
             }
             if (!isAlreadyAsking) diagnostics.log(DiagnosticEvent.QuestionsAsked(id, questions.size))
             return
@@ -321,7 +321,7 @@ internal class OngoingJourneyJournal(
         if (phase == OngoingJourneyPhase.ASKING) {
             update { it.copy(phase = OngoingJourneyPhase.VERIFYING, questions = emptyList()) }
         }
-        val settled = answered.withoutQuestions()
+        val settled = undecided.settled()
         val journey = toAcceptedJourney(settled.rides, clock.nowMillis())
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = journey == null ||
@@ -391,11 +391,7 @@ internal data class MatchedSnapshot(
         record.id == journeyId && (record.finishedAtEpochMillis != null) == isFinished
 }
 
-/** The open questions. After the end, the answer only matters for **Verified Rides**. */
-private fun OngoingJourneyRecord.questionsIn(snapshot: MatchedSnapshot): List<VehicleQuestion> =
-    snapshot.matches.withAnswers(answers).rides
-        .filter { !snapshot.isFinished || it.status == RideStatus.VERIFIED }
-        .questions()
+private fun OngoingJourneyRecord.undecidedIn(snapshot: MatchedSnapshot) = UndecidedRides(snapshot.matches, answers)
 
 /** The 24 hours are over and its offline parts were never checked. */
 private fun MatchedRide.asUnconfirmed() = options.first().let { ride ->
