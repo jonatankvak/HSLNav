@@ -11,16 +11,9 @@ import androidx.core.content.getSystemService
 import androidx.lifecycle.LifecycleService
 import androidx.lifecycle.lifecycleScope
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
-import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
 import kotlinx.coroutines.Job
-import kotlinx.coroutines.cancelChildren
-import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.first
-import kotlinx.coroutines.flow.mapNotNull
 import kotlinx.coroutines.launch
 
 /**
@@ -29,13 +22,9 @@ import kotlinx.coroutines.launch
  */
 @AndroidEntryPoint
 class OngoingJourneyService : LifecycleService() {
-    @Inject lateinit var repository: OngoingJourneyRepository
+    @Inject lateinit var coordinator: OngoingJourneyCoordinator
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
-
-    @Inject lateinit var verificationWork: JourneyVerificationWork
-
-    @Inject lateinit var foregroundState: AppForegroundState
 
     private var tracking: Job? = null
     private var wakeLock: PowerManager.WakeLock? = null
@@ -58,26 +47,19 @@ class OngoingJourneyService : LifecycleService() {
         super.onDestroy()
     }
 
-    /** A journey that is already finished is not paused: [verificationWork] verifies it. */
     private suspend fun stopPaused(startId: Int) {
-        val journey = repository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
-        verificationWork.sync(journey)
-        // A later start may have worked.
-        if (journey?.phase == OngoingJourneyPhase.TRACKING && startId == lastStartId) notifications.showPaused()
+        coordinator.onServiceForegroundDenied(isLatestStart = { startId == lastStartId })
         stopSelf(startId)
     }
 
     private suspend fun track(handledStartId: Int) {
-        try {
+        val journey = try {
             holdWakeLock()
-            runTracker()
+            coordinator.runTracking()
         } finally {
             releaseWakeLock()
             tracking = null
         }
-        val journey = repository.state.value.journeyOrNull
-        notifications.syncAlerts(journey, foregroundState.isInForeground)
-        verificationWork.sync(journey)
         if (lastStartId != handledStartId && journey?.phase == OngoingJourneyPhase.TRACKING) {
             tracking = lifecycleScope.launch { track(lastStartId) }
         } else {
@@ -86,26 +68,8 @@ class OngoingJourneyService : LifecycleService() {
         }
     }
 
-    private suspend fun runTracker() = coroutineScope {
-        launch {
-            repository.state.mapNotNull { it.journeyOrNull }.collect { journey ->
-                notifications.update(journey)
-                notifications.syncAlerts(journey, foregroundState.isInForeground)
-            }
-        }
-        launch {
-            // In case Android closes the app before the journey is verified here.
-            val finished = repository.state
-                .mapNotNull { it.journeyOrNull }
-                .first { it.phase == OngoingJourneyPhase.VERIFYING }
-            verificationWork.sync(finished)
-        }
-        repository.run()
-        coroutineContext.cancelChildren()
-    }
-
     private fun showInForeground(): Boolean = try {
-        val notification = notifications.create(repository.state.value.journeyOrNull)
+        val notification = notifications.create(coordinator.currentJourney)
         ServiceCompat.startForeground(
             this,
             OngoingJourneyNotifications.ONGOING_ID,

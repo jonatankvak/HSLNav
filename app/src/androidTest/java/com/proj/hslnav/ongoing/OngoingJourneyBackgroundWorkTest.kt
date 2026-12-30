@@ -78,13 +78,13 @@ class OngoingJourneyBackgroundWorkTest {
 
     @Inject lateinit var workerFactory: HiltWorkerFactory
 
-    @Inject lateinit var actions: OngoingJourneyActions
+    @Inject lateinit var coordinator: OngoingJourneyCoordinator
 
     @Inject lateinit var repository: OngoingJourneyRepository
 
     @Inject lateinit var notifications: OngoingJourneyNotifications
 
-    @Inject lateinit var foregroundState: AppForegroundState
+    @Inject lateinit var platform: OngoingJourneyPlatform
 
     @Inject lateinit var verificationWork: JourneyVerificationWork
 
@@ -118,7 +118,7 @@ class OngoingJourneyBackgroundWorkTest {
 
     @Test
     fun finishActionWorksAfterTheAppWasClosed_andTheJourneyIsVerifiedOnceOnline() = runBlocking<Unit> {
-        actions.finish()
+        coordinator.finishFromNotification()
 
         assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
         val online = work(JourneyVerificationWork.ONLINE)
@@ -128,11 +128,12 @@ class OngoingJourneyBackgroundWorkTest {
         assertEquals(WorkInfo.State.ENQUEUED, work(JourneyVerificationWork.ONLINE).state)
         testDriver.setAllConstraintsMet(online.id)
         awaitEnd()
+        awaitWorkState(JourneyVerificationWork.LAST_ATTEMPT, WorkInfo.State.CANCELLED)
     }
 
     @Test
     fun theLastAttemptNeedsNoInternet() = runBlocking<Unit> {
-        actions.finish()
+        coordinator.finishFromNotification()
 
         val lastAttempt = work(JourneyVerificationWork.LAST_ATTEMPT)
         assertEquals(NetworkType.NOT_REQUIRED, lastAttempt.constraints.requiredNetworkType)
@@ -140,7 +141,7 @@ class OngoingJourneyBackgroundWorkTest {
 
         testDriver.setInitialDelayMet(lastAttempt.id)
         awaitEnd()
-        assertEquals(WorkInfo.State.ENQUEUED, work(JourneyVerificationWork.ONLINE).state)
+        awaitWorkState(JourneyVerificationWork.ONLINE, WorkInfo.State.CANCELLED)
     }
 
     @Test
@@ -191,14 +192,13 @@ class OngoingJourneyBackgroundWorkTest {
                 verifying.copy(phase = OngoingJourneyPhase.TRACKING, questions = listOf(rideBefore, question)),
             ),
         )
-        val answerActions =
-            OngoingJourneyActions(fakeRepository, notifications, verificationWork, foregroundState)
+        val answerCoordinator = OngoingJourneyCoordinator(fakeRepository, platform)
         val vehicleIds = listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7))
 
-        answerActions.answer(rideStartedAtEpochMillis = 2_000L, vehicleIds)
+        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 2_000L, vehicleIds)
         assertEquals(listOf(rideBefore, question), fakeRepository.state.value.journeyOrNull?.questions)
 
-        answerActions.answer(rideStartedAtEpochMillis = 1_000L, vehicleIds)
+        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 1_000L, vehicleIds)
         assertEquals(listOf(2_000L to vehicleIds, 1_000L to vehicleIds), fakeRepository.recordedAnswers)
         assertEquals(listOf(rideBefore), fakeRepository.state.value.journeyOrNull?.questions)
     }
@@ -230,9 +230,7 @@ class OngoingJourneyBackgroundWorkTest {
                 VerifyOngoingJourneyWorker(
                     context = appContext,
                     params = workerParameters,
-                    repository = FakeOngoingJourneyRepository(state),
-                    notifications = notifications,
-                    foregroundState = foregroundState,
+                    coordinator = OngoingJourneyCoordinator(FakeOngoingJourneyRepository(state), platform),
                 )
         }
         return TestListenableWorkerBuilder<VerifyOngoingJourneyWorker>(context)
@@ -256,5 +254,10 @@ class OngoingJourneyBackgroundWorkTest {
 
     private suspend fun awaitEnd() = withTimeout(10_000) {
         repository.state.first { it.journeyOrNull?.phase == OngoingJourneyPhase.ENDED }
+    }
+
+    private suspend fun awaitWorkState(name: String, expected: WorkInfo.State) = withTimeout(10_000) {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(name)
+            .first { infos -> infos.singleOrNull()?.state == expected }
     }
 }
