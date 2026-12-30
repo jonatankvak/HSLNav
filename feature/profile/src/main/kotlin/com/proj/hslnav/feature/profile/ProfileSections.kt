@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavDimens
+import com.proj.hslnav.core.designsystem.HslNavHairlineDivider
 import com.proj.hslnav.core.designsystem.HslNavModeTone
 import com.proj.hslnav.core.designsystem.HslNavProgressBar
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
@@ -90,14 +91,17 @@ internal fun LevelCard(level: PlayerLevel, modifier: Modifier = Modifier) {
 
 @Composable
 internal fun DiscoverySummary(progression: PlayerProgression, modifier: Modifier = Modifier) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space16)) {
-        Row {
-            Metric(progression.discoveredLocationCount, "Stops and stations", Modifier.weight(1f))
-            Metric(progression.journeysCount, "Journeys", Modifier.weight(1f))
-        }
-        Row {
-            Metric(progression.exploredTerritoriesCount, "Territories explored", Modifier.weight(1f))
-            Metric(progression.claimedTerritoriesCount, "Territories claimed", Modifier.weight(1f))
+    HslNavSurfaceCard(modifier = modifier.fillMaxWidth()) {
+        Column(verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12)) {
+                Metric(progression.discoveredLocationCount, "Stops and stations", Modifier.weight(1f))
+                Metric(progression.journeysCount, "Journeys", Modifier.weight(1f))
+            }
+            HslNavHairlineDivider()
+            Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12)) {
+                Metric(progression.exploredTerritoriesCount, "Territories explored", Modifier.weight(1f))
+                Metric(progression.claimedTerritoriesCount, "Territories claimed", Modifier.weight(1f))
+            }
         }
     }
 }
@@ -202,6 +206,9 @@ internal fun Achievements(achievements: List<Achievement>, modifier: Modifier = 
                 horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
             ) {
                 pair.forEach { AchievementStamp(it, Modifier.weight(1f).fillMaxHeight()) }
+                if (pair.size == 1) {
+                    Spacer(modifier = Modifier.weight(1f))
+                }
             }
         }
     }

@@ -127,6 +127,10 @@ internal fun JourneyRevealScreen(
 
     JourneyScreenLayout(
         modifier = modifier.pointerInput(journey.id) { detectTapGestures { isFinished = true } },
+        headerContainerColor = HslNavTheme.colors.rewardSoft,
+        header = {
+            JourneyScreenHeader(title = "Journey complete!", subtitle = journey.title)
+        },
         footer = {
             if (!isFinished) {
                 HslNavSecondaryButton(
@@ -138,7 +142,6 @@ internal fun JourneyRevealScreen(
             BackToMapButton(onBackToMap)
         },
     ) {
-        JourneyScreenHeader(title = "Journey complete!", subtitle = journey.title)
         // A new key drops unfinished animations, so everything is in its final state after a skip.
         key(isFinished) {
             RevealMap(

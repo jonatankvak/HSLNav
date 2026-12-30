@@ -11,11 +11,13 @@ import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.selection.selectable
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -28,8 +30,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
@@ -39,6 +43,40 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+
+/** The status bar fade ends slightly below the status bar for legible system icons. */
+private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
+
+/**
+ * Fades out edge-to-edge scrolling content behind the status bar so the system clock and icons
+ * stay legible. [visible] is read in the draw phase to avoid recomposition during scrolling.
+ */
+@Composable
+fun Modifier.statusBarProtection(
+    color: Color,
+    visible: () -> Boolean = { true },
+): Modifier {
+    val statusBars = WindowInsets.statusBars
+    return drawWithCache {
+        val height = statusBars.getTop(this) * STATUS_BAR_PROTECTION_RATIO
+        val brush = if (height > 0f) {
+            Brush.verticalGradient(
+                0f to color,
+                1f / STATUS_BAR_PROTECTION_RATIO to color.copy(alpha = 0.8f),
+                1f to Color.Transparent,
+                endY = height,
+            )
+        } else {
+            null
+        }
+        onDrawWithContent {
+            drawContent()
+            if (brush != null && visible()) {
+                drawRect(brush = brush, size = size.copy(height = height))
+            }
+        }
+    }
+}
 
 /**
  * Draws a crisp, zero-blur **Street Tactile** bottom offset shadow (`3.dp` for floating cards,
@@ -148,6 +186,7 @@ fun HslNavChallengeCard(
     }
     val clickModifier = if (onClick != null) {
         Modifier
+            .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
             .clip(shape)
             .clickable(role = Role.Button, onClick = onClick)
     } else {
@@ -258,7 +297,7 @@ fun HslNavListRow(
             onClick = onClick,
             role = Role.Button,
         )
-        onClick != null -> Modifier.clickable(onClick = onClick)
+        onClick != null -> Modifier.clickable(role = Role.Button, onClick = onClick)
         selected != null -> Modifier.semantics { this.selected = selected }
         else -> Modifier
     }

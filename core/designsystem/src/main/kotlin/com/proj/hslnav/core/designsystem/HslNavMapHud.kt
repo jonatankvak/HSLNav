@@ -55,6 +55,7 @@ import androidx.compose.ui.unit.sp
 fun HslNavMapOverlayPill(
     modifier: Modifier = Modifier,
     selected: Boolean = false,
+    floatingOverMap: Boolean = true,
     containerColor: Color = if (selected) HslNavTheme.colors.actionSoft else HslNavTheme.colors.surface,
     contentColor: Color = if (selected) HslNavTheme.colors.actionOnSoft else HslNavTheme.colors.inkPrimary,
     borderColor: Color = HslNavTheme.colors.borderStrong,
@@ -82,6 +83,7 @@ fun HslNavMapOverlayPill(
         ) {
             MapOverlayPillSurface(
                 shape = shape,
+                floatingOverMap = floatingOverMap,
                 containerColor = containerColor,
                 contentColor = contentColor,
                 borderColor = borderColor,
@@ -94,6 +96,7 @@ fun HslNavMapOverlayPill(
         MapOverlayPillSurface(
             modifier = modifier,
             shape = shape,
+            floatingOverMap = floatingOverMap,
             containerColor = containerColor,
             contentColor = contentColor,
             borderColor = borderColor,
@@ -106,6 +109,7 @@ fun HslNavMapOverlayPill(
 @Composable
 private fun MapOverlayPillSurface(
     shape: Shape,
+    floatingOverMap: Boolean,
     containerColor: Color,
     contentColor: Color,
     borderColor: Color,
@@ -123,14 +127,19 @@ private fun MapOverlayPillSurface(
     } else {
         Modifier
     }
-    Surface(
-        modifier = modifier
+    val shadowModifier = if (floatingOverMap) {
+        Modifier
             .padding(bottom = HslNavDimens.TactileLip)
             .tactileOffsetShadow(
                 offsetY = HslNavDimens.TactileLip,
                 cornerRadius = HslNavDimens.RadiusPill,
                 color = colors.borderStrong,
-            ),
+            )
+    } else {
+        Modifier
+    }
+    Surface(
+        modifier = modifier.then(shadowModifier),
         shape = shape,
         color = containerColor,
         contentColor = contentColor,
@@ -272,6 +281,7 @@ fun HslNavLivePill(
     elapsedText: String? = null,
     label: String = "LIVE",
     pulsing: Boolean = true,
+    floatingOverMap: Boolean = true,
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -299,6 +309,7 @@ fun HslNavLivePill(
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = description
         },
+        floatingOverMap = floatingOverMap,
         containerColor = colors.liveSoft,
         contentColor = colors.liveOnSoft,
         borderColor = colors.live,

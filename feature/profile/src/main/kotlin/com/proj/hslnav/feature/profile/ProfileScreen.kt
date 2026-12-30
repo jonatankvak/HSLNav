@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
-import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,9 +21,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawWithContent
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.liveRegion
@@ -35,14 +31,12 @@ import com.proj.hslnav.core.designsystem.HslNavConfirmationDialog
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.statusBarProtection
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsSection
 import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsUiState
 import com.proj.hslnav.feature.profile.diagnostics.DiagnosticsViewModel
-
-/** The fade ends a little below the status bar. */
-private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
 
 @Composable
 internal fun ProfileRoute(
@@ -116,27 +110,6 @@ internal fun ProfileScreen(
                 resetFailed = resetFailed,
                 isResetting = isResetting,
                 onResetProgress = onResetProgress,
-            )
-        }
-    }
-}
-
-/** Fades out what scrolls behind the status bar, so that the clock and icons stay readable. */
-@Composable
-private fun Modifier.statusBarProtection(color: Color): Modifier {
-    val statusBars = WindowInsets.statusBars
-    return drawWithContent {
-        drawContent()
-        val height = statusBars.getTop(this) * STATUS_BAR_PROTECTION_RATIO
-        if (height > 0f) {
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to color,
-                    1f / STATUS_BAR_PROTECTION_RATIO to color.copy(alpha = 0.8f),
-                    1f to Color.Transparent,
-                    endY = height,
-                ),
-                size = size.copy(height = height),
             )
         }
     }
