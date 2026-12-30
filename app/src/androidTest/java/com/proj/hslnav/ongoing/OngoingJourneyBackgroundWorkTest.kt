@@ -25,6 +25,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
@@ -34,6 +35,7 @@ import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop
+import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
@@ -41,6 +43,7 @@ import com.proj.hslnav.core.model.VehicleTripStop
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
+import java.time.LocalDate
 import javax.inject.Inject
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
@@ -177,28 +180,41 @@ class OngoingJourneyBackgroundWorkTest {
     @Test
     fun answerActionAnswersTheQuestionAboutItsRide() = runBlocking<Unit> {
         val question = VehicleQuestion(
-            MatchedRide(RideStatus.ONGOING, listOf(rideFrom("A", atMillis = 1_000L), rideFrom("B", atMillis = 2_000L))),
+            MatchedRide(
+                RideStatus.ONGOING,
+                listOf(
+                    rideFrom("A", vehicleNumber = 4, atMillis = 1_000L),
+                    rideFrom("B", vehicleNumber = 7, atMillis = 2_000L),
+                ),
+            ),
         )
         // The notification asks about the last one.
         val rideBefore = VehicleQuestion(
             MatchedRide(
                 RideStatus.VERIFIED,
-                listOf(rideFrom("C", atMillis = 1_000L), rideFrom("D", atMillis = 1_000L)),
+                listOf(
+                    rideFrom("C", vehicleNumber = 1, atMillis = 1_000L),
+                    rideFrom("D", vehicleNumber = 2, atMillis = 1_000L),
+                ),
             ),
         )
         val fakeRepository = FakeOngoingJourneyRepository(
             OngoingJourneyState.Active(
-                verifying.copy(phase = OngoingJourneyPhase.TRACKING, questions = listOf(rideBefore, question)),
+                verifying.copy(
+                    phase = OngoingJourneyPhase.TRACKING,
+                    rides = listOf(rideBefore.ride, question.ride),
+                    questions = listOf(rideBefore, question),
+                ),
             ),
         )
         val answerCoordinator = OngoingJourneyCoordinator(fakeRepository, platform)
-        val vehicleIds = listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7))
+        val choice = VehicleChoice.Vehicles(listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7)))
 
-        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 2_000L, vehicleIds)
+        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 2_000L, choice)
         assertEquals(listOf(rideBefore, question), fakeRepository.state.value.journeyOrNull?.questions)
 
-        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 1_000L, vehicleIds)
-        assertEquals(listOf(2_000L to vehicleIds, 1_000L to vehicleIds), fakeRepository.recordedAnswers)
+        answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 1_000L, choice)
+        assertEquals(listOf(2_000L to choice, 1_000L to choice), fakeRepository.recordedAnswers)
         assertEquals(listOf(rideBefore), fakeRepository.state.value.journeyOrNull?.questions)
     }
 
@@ -208,7 +224,7 @@ class OngoingJourneyBackgroundWorkTest {
         assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.None))
     }
 
-    private fun rideFrom(stop: String, atMillis: Long): Ride {
+    private fun rideFrom(stop: String, vehicleNumber: Int, atMillis: Long): Ride {
         val location = TransitLocation(
             id = stop,
             name = stop,
@@ -216,7 +232,16 @@ class OngoingJourneyBackgroundWorkTest {
             kind = TransitLocationKind.STOP,
             modes = setOf(TransitMode.TRAM),
         )
-        return Ride(vehicle = null, stops = listOf(RideStop(VehicleTripStop(location, null), atMillis)))
+        val vehicle = RideVehicle(
+            id = LiveVehicleId(40, vehicleNumber),
+            mode = TransitMode.TRAM,
+            routeId = "HSL:1004",
+            routeName = "4",
+            directionId = 0,
+            tripId = "trip-$vehicleNumber",
+            serviceDate = LocalDate.of(2026, 12, 27),
+        )
+        return Ride(vehicle = vehicle, stops = listOf(RideStop(VehicleTripStop(location, null), atMillis)))
     }
 
     private suspend fun runWorker(state: OngoingJourneyState): ListenableWorker.Result {

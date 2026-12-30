@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.model.LiveVehicleId
 import kotlinx.coroutines.flow.StateFlow
 
 /** The one **Ongoing Journey**. It is saved as it happens and survives the app being closed. */
@@ -23,11 +22,8 @@ interface OngoingJourneyRepository {
     /**
      * Records the player's answer for an **Undecided Ride** identified by [rideStartedAtEpochMillis].
      * Recomputes pending questions locally from the **Durable Store** if needed after process death.
-     *
-     * @param vehicleIds every vehicle behind the player's choice ([VehicleQuestion.vehicleIdsOf]), or
-     * none for "Not sure", which keeps only what all options share.
      */
-    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>)
+    suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice)
 
     /** Deletes the **Ongoing Journey** once the player has seen how it ended, and does nothing before that. */
     suspend fun dismiss()

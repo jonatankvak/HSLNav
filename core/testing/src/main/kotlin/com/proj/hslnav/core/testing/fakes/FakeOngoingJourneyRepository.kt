@@ -4,8 +4,8 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
-import com.proj.hslnav.core.model.LiveVehicleId
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -31,7 +31,7 @@ class FakeOngoingJourneyRepository(
         private set
     var verifyCount: Int = 0
         private set
-    val recordedAnswers: MutableList<Pair<Long, List<LiveVehicleId>>> = mutableListOf()
+    val recordedAnswers: MutableList<Pair<Long, VehicleChoice>> = mutableListOf()
 
     fun setState(nextState: OngoingJourneyState) {
         mutableState.value = nextState
@@ -65,8 +65,8 @@ class FakeOngoingJourneyRepository(
         )
     }
 
-    override suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
-        recordedAnswers += rideStartedAtEpochMillis to vehicleIds
+    override suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice) {
+        recordedAnswers += rideStartedAtEpochMillis to choice
         val current = mutableState.value.journeyOrNull ?: return
         val answered = current.questions
             .lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }

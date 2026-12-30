@@ -4,8 +4,8 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
-import com.proj.hslnav.core.model.LiveVehicleId
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -83,13 +83,9 @@ class OngoingJourneyCoordinator @Inject constructor(
         syncSideEffects()
     }
 
-    /**
-     * Handles a notification vehicle-question button. Works even after Android closed the app.
-     *
-     * @param vehicleIds every vehicle behind the button, or none for "Not sure".
-     */
-    suspend fun answerFromNotification(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
-        repository.answer(rideStartedAtEpochMillis, vehicleIds)
+    /** Handles a notification vehicle-question button. Works even after Android closed the app. */
+    suspend fun answerFromNotification(rideStartedAtEpochMillis: Long, choice: VehicleChoice) {
+        repository.answer(rideStartedAtEpochMillis, choice)
         syncSideEffects()
     }
 

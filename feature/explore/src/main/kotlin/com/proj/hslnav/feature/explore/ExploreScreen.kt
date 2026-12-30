@@ -41,11 +41,11 @@ import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.maps.TransitMap
-import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.TransitMode
 import kotlin.math.roundToInt
 import kotlinx.coroutines.launch
@@ -96,8 +96,8 @@ internal fun ExploreRoute(
         },
         onStartJourney = requestStartJourney,
         onFinishJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish) },
-        onAnswerVehicleQuestion = { question, vehicleIds ->
-            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, vehicleIds))
+        onAnswerVehicleQuestion = { question, choice ->
+            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, choice))
         },
         onDismissEndedJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded) },
         onDismissStartNotice = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice) },
@@ -122,7 +122,7 @@ fun ExploreScreen(
     onAllowOngoingPreciseLocation: () -> Unit = onAllowPreciseLocation,
     onTurnOnLocation: () -> Unit = {},
     onFinishJourney: () -> Unit = {},
-    onAnswerVehicleQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit = { _, _ -> },
+    onAnswerVehicleQuestion: (VehicleQuestion, VehicleChoice) -> Unit = { _, _ -> },
     onDismissEndedJourney: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
     onMarkProblem: () -> Unit = {},
@@ -259,7 +259,7 @@ private fun ExploreMapStage(
     onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
     onFinishJourney: () -> Unit,
-    onAnswerVehicleQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
+    onAnswerVehicleQuestion: (VehicleQuestion, VehicleChoice) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onDismissStartNotice: () -> Unit,
     onMarkProblem: () -> Unit,

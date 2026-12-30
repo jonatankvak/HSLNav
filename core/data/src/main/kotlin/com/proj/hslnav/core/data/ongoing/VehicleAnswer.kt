@@ -6,50 +6,42 @@ import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.VehicleAnswer
 
-internal fun VehicleAnswer(question: VehicleQuestion, chosen: List<LiveVehicleId>): VehicleAnswer = VehicleAnswer(
+internal fun VehicleAnswer(question: VehicleQuestion, choice: VehicleChoice): VehicleAnswer = VehicleAnswer(
     rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-    offered = question.options.map(question::vehicleIdsOf),
-    chosen = chosen,
+    offered = question.options.map { question.choiceOf(it).vehicleIds },
+    chosen = choice.vehicleIds,
 )
+
+/** It is saved without any chosen vehicle. */
+private val VehicleAnswer.isNotSure: Boolean get() = chosen.isEmpty()
 
 /** The vehicles of the other choices. "Not sure" turns down none. */
 internal val VehicleAnswer.turnedDown: List<LiveVehicleId>
-    get() = if (chosen.isEmpty()) emptyList() else offered.flatten().filterNot(chosen::contains)
+    get() = if (isNotSure) emptyList() else offered.flatten().filterNot(chosen::contains)
 
-/**
- * The next ride can start soon and have the same vehicles, so only the closest one counts. When two
- * start at the same time, it is the one whose vehicles are most like those in the question.
- */
 internal fun VehicleAnswer.isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean =
-    rides.closestTo(rideStartedAtEpochMillis, ::otherVehiclesIn) == ride
-
-/** How many vehicles are only in [ride] or only in the question. */
-private fun VehicleAnswer.otherVehiclesIn(ride: MatchedRide): Int {
-    val inRide = ride.options.mapNotNull { it.vehicle?.id }.toSet()
-    val inQuestion = offered.flatten().toSet()
-    return (inRide - inQuestion).size + (inQuestion - inRide).size
-}
+    rides.askedAbout(rideStartedAtEpochMillis, asked = offered.flatten().toSet()) == ride
 
 /** The rides of the chosen vehicles that are still possible. */
 private fun VehicleAnswer.chosenIn(ride: MatchedRide): List<Ride> = ride.options.filter { it.vehicle?.id in chosen }
 
 /** Null for "Not sure", and when one of the chosen vehicles is no longer possible. */
 internal fun VehicleAnswer.allChosenIn(ride: MatchedRide): List<Ride>? =
-    chosenIn(ride).takeIf { chosen.isNotEmpty() && it.size == chosen.size }
+    chosenIn(ride).takeIf { !isNotSure && it.size == chosen.size }
 
 /**
  * False when the player now has something else to choose from. An answer still counts when the
  * vehicles turn out to serve the same **Transit Locations**, because it also decides the route.
  */
 internal fun VehicleAnswer.stillAnswers(ride: MatchedRide): Boolean =
-    if (chosen.isEmpty()) leavesUnsure(ride) else chosenIn(ride).isNotEmpty()
+    if (isNotSure) leavesUnsure(ride) else chosenIn(ride).isNotEmpty()
 
 /**
  * Leaves only the chosen vehicles, or for "Not sure" what the vehicles share. When the vehicles
  * went different ways after the answer, only the player can tell which of them it was.
  */
 internal fun VehicleAnswer.applyTo(ride: MatchedRide): MatchedRide? = when {
-    chosen.isEmpty() -> ride.whenNotSure()
+    isNotSure -> ride.whenNotSure()
     ride.needsAnswer() -> ride
     else -> ride.copy(options = chosenIn(ride))
 }

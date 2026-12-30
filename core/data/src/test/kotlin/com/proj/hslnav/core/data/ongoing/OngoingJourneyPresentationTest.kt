@@ -107,7 +107,7 @@ class OngoingJourneyPresentationTest {
         val twoRoutes = question(tram4, tram10, tram7)
         assertEquals("Which vehicle were you on?", twoRoutes.promptTitle())
         assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.options.map(twoRoutes::optionLabel))
-        assertEquals(listOf(1, 3), twoRoutes.vehicleIdsOf(tram4).map { it.vehicleNumber })
+        assertEquals(listOf(1, 3), twoRoutes.choiceOf(tram4).vehicleIds.map { it.vehicleNumber })
 
         val otherMatchFirst = question(tram7, tram10, tram4)
         assertEquals("Tram 4 or 7", otherMatchFirst.optionLabel(tram7))

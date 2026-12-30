@@ -4,6 +4,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import kotlinx.coroutines.CancellationException
@@ -100,9 +101,9 @@ class OngoingJourneyCoordinatorTest {
         assertEquals(listOf(afterFinish to false), platform.alertSyncs)
 
         coordinator.onForegroundStarted()
-        val vehicleIds = listOf(LiveVehicleId(40, 4))
-        coordinator.answerFromNotification(rideStartedAtEpochMillis = 5_000L, vehicleIds = vehicleIds)
-        assertEquals(listOf(5_000L to vehicleIds), repository.recordedAnswers)
+        val choice = VehicleChoice.Vehicles(listOf(LiveVehicleId(40, 4)))
+        coordinator.answerFromNotification(rideStartedAtEpochMillis = 5_000L, choice = choice)
+        assertEquals(listOf(5_000L to choice), repository.recordedAnswers)
         assertEquals(afterFinish to true, platform.alertSyncs.last())
     }
 
@@ -416,7 +417,7 @@ class OngoingJourneyCoordinatorTest {
 
         override suspend fun finish() = Unit
 
-        override suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) = Unit
+        override suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice) = Unit
 
         override suspend fun dismiss() = Unit
 

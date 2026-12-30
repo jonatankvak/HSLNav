@@ -8,59 +8,6 @@ import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.VehicleAnswer
-import kotlin.math.abs
-
-/** New locations can move the start of a ride a little after the player has answered. */
-internal const val SAME_RIDE_MILLIS = 10 * 60_000L
-
-/**
- * Matches a tapped question by exact [rideStartedAtEpochMillis] (preferring the last one, like the
- * notification and [OngoingJourney.activeQuestion]), or falls back to the closest ride across all
- * [allRides] within [SAME_RIDE_MILLIS] if a vehicle dropout shifted the start time slightly.
- * Comparing against [allRides] ensures a duplicate or stale tap on an already-resolved ride never
- * misattributes to the next ride.
- */
-internal fun List<VehicleQuestion>.findMatching(
-    rideStartedAtEpochMillis: Long,
-    vehicleIds: List<LiveVehicleId>,
-    allRides: List<MatchedRide>,
-): VehicleQuestion? = lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
-    ?: allRides.closestTo(rideStartedAtEpochMillis) { ride ->
-        if (vehicleIds.isEmpty()) {
-            0
-        } else {
-            val inRide = ride.options.mapNotNull { it.vehicle?.id }.toSet()
-            vehicleIds.count { it !in inRide }
-        }
-    }?.let { closestRaw ->
-        lastOrNull { question ->
-            val belongsToClosest = question.ride.options.all { it in closestRaw.options }
-            val hasVehicles = vehicleIds.isEmpty() ||
-                question.ride.options.any { it.vehicle?.id in vehicleIds }
-            belongsToClosest && hasVehicles
-        }
-    }
-
-/**
- * The closest ride whose start is within [SAME_RIDE_MILLIS] (and no farther than its end, so an
- * earlier ride does not absorb an answer meant for a missing later one). Ties break by [tieBreaker].
- */
-internal fun List<MatchedRide>.closestTo(
-    rideStartedAtEpochMillis: Long,
-    tieBreaker: (MatchedRide) -> Int,
-): MatchedRide? = filter { ride ->
-    val fromStart = ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
-    val fromEnd = abs(ride.endedAtEpochMillis - rideStartedAtEpochMillis)
-    fromStart <= minOf(fromEnd, SAME_RIDE_MILLIS)
-}.minWithOrNull(
-    compareBy<MatchedRide> { ride ->
-        ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
-    }.thenBy(tieBreaker),
-)
-
-/** From every option, so that a question keeps its time when another vehicle becomes the best match. */
-internal val MatchedRide.startedAtEpochMillis: Long
-    get() = options.minOf { it.boardingStop.visitedAtEpochMillis }
 
 /** The last answer that still fits decides, among the vehicles that the answers have left. */
 internal fun RideMatches.withAnswers(answers: List<VehicleAnswer>): RideMatches = settle { ride ->

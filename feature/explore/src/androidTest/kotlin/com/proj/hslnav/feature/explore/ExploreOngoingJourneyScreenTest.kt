@@ -27,6 +27,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
@@ -169,7 +170,7 @@ class ExploreOngoingJourneyScreenTest {
     @Composable
     private fun Questions(
         questions: List<VehicleQuestion>,
-        onAnswer: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
+        onAnswer: (VehicleQuestion, VehicleChoice) -> Unit,
     ) = HslNavTheme {
         ExploreScreen(
             uiState = ExploreUiState(
@@ -201,8 +202,10 @@ class ExploreOngoingJourneyScreenTest {
             tram("4", 900_000L, stopA, stopB),
             tram("7", 900_000L, stopA, stopB),
         )
-        val answers = mutableListOf<Pair<VehicleQuestion, List<LiveVehicleId>>>()
-        composeRule.setContent { Questions(listOf(before, latest)) { question, ids -> answers += question to ids } }
+        val answers = mutableListOf<Pair<VehicleQuestion, VehicleChoice>>()
+        composeRule.setContent {
+            Questions(listOf(before, latest)) { question, choice -> answers += question to choice }
+        }
 
         composeRule.onNodeWithText("Which vehicle were you on?").assertIsDisplayed()
         val tram10 = composeRule.onNodeWithText("Tram 10").assertIsDisplayed()
@@ -211,7 +214,10 @@ class ExploreOngoingJourneyScreenTest {
         tram4Or7.performClick()
         composeRule.onNodeWithText("Not sure").assertHeightIsAtLeast(48.dp).performClick()
         assertEquals(
-            listOf(latest to listOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7)), latest to emptyList()),
+            listOf(
+                latest to VehicleChoice.Vehicles(listOf(LiveVehicleId(1, 4), LiveVehicleId(1, 7))),
+                latest to VehicleChoice.NotSure,
+            ),
             answers,
         )
     }
@@ -244,7 +250,7 @@ class ExploreOngoingJourneyScreenTest {
         val split = question(tram4, tram7.copy(stops = tram7.stops.drop(1)), tram10)
         var questions by mutableStateOf(listOf(together))
         val answers = mutableListOf<Set<LiveVehicleId>>()
-        composeRule.setContent { Questions(questions) { _, ids -> answers += ids.toSet() } }
+        composeRule.setContent { Questions(questions) { _, choice -> answers += choice.vehicleIds.toSet() } }
         fun answersOfPress(pressed: String, next: VehicleQuestion, released: String): List<Set<LiveVehicleId>> {
             answers.clear()
             questions = listOf(together)

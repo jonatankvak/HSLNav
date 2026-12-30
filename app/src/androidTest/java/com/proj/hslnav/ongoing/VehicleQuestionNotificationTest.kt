@@ -8,25 +8,16 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import android.os.SystemClock
-import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.getSystemService
 import androidx.test.core.app.ApplicationProvider
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
-import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
-import com.proj.hslnav.core.data.ongoing.VehicleQuestion
-import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.model.LiveVehicleId
-import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.Ride
-import com.proj.hslnav.core.model.RideStatus
-import com.proj.hslnav.core.model.RideStop
-import com.proj.hslnav.core.model.RideVehicle
-import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitLocationKind
-import com.proj.hslnav.core.model.TransitMode
-import com.proj.hslnav.core.model.VehicleTripStop
+import com.proj.hslnav.core.testing.fixtures.sampleJourneyWithQuestions
+import com.proj.hslnav.core.testing.fixtures.sampleTramRide
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -70,12 +61,13 @@ class VehicleQuestionNotificationTest {
 
     @Test
     fun aButtonAnswersWithEveryVehicleBehindIt() {
-        listOf(listOf(LiveVehicleId(40, 4), LiveVehicleId(90, 7)), emptyList()).forEach { vehicleIds ->
-            val intent = OngoingJourneyActionReceiver.answerIntent(context, 1_000L, vehicleIds)
+        val twoVehicles = VehicleChoice.Vehicles(listOf(LiveVehicleId(40, 4), LiveVehicleId(90, 7)))
+        listOf(twoVehicles, VehicleChoice.NotSure).forEach { choice ->
+            val intent = OngoingJourneyActionReceiver.answerIntent(context, 1_000L, choice)
 
-            assertEquals(vehicleIds, OngoingJourneyActionReceiver.answeredVehicleIds(intent))
+            assertEquals(choice, OngoingJourneyActionReceiver.answeredChoice(intent))
         }
-        assertNull("does not say what was answered", OngoingJourneyActionReceiver.answeredVehicleIds(Intent()))
+        assertNull("does not say what was answered", OngoingJourneyActionReceiver.answeredChoice(Intent()))
     }
 
     @Test
@@ -96,79 +88,37 @@ class VehicleQuestionNotificationTest {
     }
 
     @Test
-    fun aQuestionThatWasSwipedAwayComesBackWithoutSound() {
-        // Without tram 10, the ride starts a little later.
-        show(tram("4", "A", "B"), tram("10", "A", "C", startMillis = -5_000L))
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-        assertFalse(isSilent())
-
-        NotificationManagerCompat.from(context).cancel(OngoingJourneyNotifications.QUESTION_ID)
-        awaitButtons()
-        show(tram("4", "A", "B", "D"), tram("7", "A", "B", "E"))
-        awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertTrue(isSilent())
-
-        show()
-        awaitButtons()
-        show(tram("4", "A", "B", "D"), tram("7", "A", "B", "E"))
-        awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertFalse("the question before was answered", isSilent())
-    }
-
-    @Test
-    fun aQuestionAboutOtherVehiclesMakesASound() {
-        show(tram("4", "A", "B"), tram("10", "A", "C"))
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-
-        show(tram("1", "C", "D"), tram("3", "C", "E"))
-        awaitButtons("Tram 1", "Tram 3", "Not sure")
-        assertTrue(makesSoundAgain())
-    }
-
-    @Test
-    fun theNextRideIsAskedAboutWhileTheQuestionBeforeIsOpen() {
+    fun theSameVehiclesInAnotherRideGetOtherAnswers() {
         val first = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
-        // The way back, with the same trams.
-        val next = listOf(
+        val wayBack = listOf(
             tram("4", "B", "A", startMillis = 600_000L),
             tram("10", "B", "C", startMillis = 600_000L),
         )
         showQuestions(listOf(first))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
         val answersOfFirst = answers()
-        NotificationManagerCompat.from(context).cancel(OngoingJourneyNotifications.QUESTION_ID)
-        awaitButtons()
 
-        showQuestions(listOf(first, next))
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-        assertTrue(makesSoundAgain())
-        assertNotEquals(answersOfFirst, answers())
+        showQuestions(listOf(first, wayBack))
+        await(true) { answers().size == 3 && answers().none(answersOfFirst::contains) }
 
         showQuestions(listOf(first))
         await(answersOfFirst, ::answers)
-        assertTrue("already asked", isSilent())
     }
 
+    /** When a question is silent is tested in OngoingJourneyAlertPolicyTest. */
     @Test
-    fun theLastTimeBeforeTheRevealMakesASoundOnce() {
-        val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
-        showQuestions(listOf(rides))
+    fun aQuestionThatWasAskedBeforeIsSilentForAndroid() {
+        show(tram("4", "A", "B"), tram("10", "A", "C"))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
-        NotificationManagerCompat.from(context).cancel(OngoingJourneyNotifications.QUESTION_ID)
-        awaitButtons()
+        assertFalse(isSilent())
 
-        showQuestions(listOf(rides), OngoingJourneyPhase.VERIFYING)
-        showQuestions(listOf(rides), OngoingJourneyPhase.ASKING)
-        awaitButtons("Tram 4", "Tram 10", "Not sure")
-        assertTrue(makesSoundAgain())
-
-        showQuestions(listOf(listOf(tram("4", "A", "B"), tram("7", "A", "C"))), OngoingJourneyPhase.ASKING)
+        show(tram("4", "A", "B"), tram("7", "A", "C"))
         awaitButtons("Tram 4", "Tram 7", "Not sure")
         assertTrue(isSilent())
     }
 
     @Test
-    fun afterAndroidClosedTheApp_onlyTheLastTimeMakesASoundAgain() {
+    fun afterAndroidClosedTheApp_theQuestionOnTheScreenTellsWhatWasAsked() {
         fun showAfterRestart(rides: List<Ride>, phase: OngoingJourneyPhase) =
             showQuestions(listOf(rides), phase, OngoingJourneyNotifications(context))
         val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
@@ -184,7 +134,6 @@ class VehicleQuestionNotificationTest {
         awaitButtons("Tram 4", "Tram 10", "Not sure")
         assertTrue(makesSoundAgain())
 
-        // The next question, after an answer from the notification.
         showAfterRestart(changed, OngoingJourneyPhase.ASKING)
         awaitButtons("Tram 4", "Tram 7", "Not sure")
         assertFalse(makesSoundAgain())
@@ -218,13 +167,7 @@ class VehicleQuestionNotificationTest {
     ) {
         Thread.sleep(PAUSE_MILLIS)
         notifications.syncAlerts(
-            OngoingJourney(
-                id = "question-test",
-                startedAtEpochMillis = 0L,
-                finishedAtEpochMillis = null,
-                phase = phase,
-                questions = rides.map { VehicleQuestion(MatchedRide(RideStatus.ONGOING, it)) },
-            ),
+            sampleJourneyWithQuestions(undecided = rides, phase = phase),
             isInForeground = false,
         )
     }
@@ -266,26 +209,5 @@ class VehicleQuestionNotificationTest {
         vararg stops: String,
         startMillis: Long = 0L,
         number: Int = route.toInt(),
-    ) = Ride(
-        vehicle = RideVehicle(
-            id = LiveVehicleId(operatorId = 40, vehicleNumber = number),
-            mode = TransitMode.TRAM,
-            routeId = "HSL:$route",
-            routeName = route,
-            directionId = 0,
-            tripId = null,
-            serviceDate = null,
-        ),
-        stops = stops.mapIndexed { index, stop ->
-            RideStop(VehicleTripStop(location(stop), null), startMillis + index * 60_000L)
-        },
-    )
-
-    private fun location(id: String) = TransitLocation(
-        id = id,
-        name = id,
-        position = GeoPoint(latitude = 60.17, longitude = 24.94),
-        kind = TransitLocationKind.STOP,
-        modes = setOf(TransitMode.TRAM),
-    )
+    ) = sampleTramRide(route, *stops, startedAtEpochMillis = startMillis, vehicleNumber = number)
 }

@@ -170,7 +170,7 @@ class OngoingJourneyRepositoryTest {
         world.journeys.saveFailure = IllegalStateException("disk full")
         world.repository.answer(
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
-            vehicleIds = emptyList(),
+            VehicleChoice.NotSure,
         )
         assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
 
@@ -351,7 +351,7 @@ class OngoingJourneyRepositoryTest {
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
         world.repository.answer(
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
-            listOfNotNull(chosen?.id),
+            choiceOf(chosen),
         )
 
         assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
@@ -365,7 +365,7 @@ class OngoingJourneyRepositoryTest {
         val shared = question.options.map { option -> option.stops.map { it.stop.location.id }.toSet() }
             .reduce(Set<String>::intersect)
 
-        world.repository.answer(question.rideStartedAtEpochMillis, vehicleIds = emptyList())
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
         world.finish()
 
         val journey = world.journeys.savedJourneys.single()
@@ -397,7 +397,7 @@ class OngoingJourneyRepositoryTest {
     private suspend fun assertStillOnBoardAfterNotSure(world: OngoingJourneyWorld) {
         world.repository.answer(
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
-            vehicleIds = emptyList(),
+            VehicleChoice.NotSure,
         )
 
         listOf("at once", "after the next match").forEach { moment ->
@@ -417,7 +417,7 @@ class OngoingJourneyRepositoryTest {
         val question = before.questions.single()
         val other = checkNotNull(question.options.first { it.vehicle?.id != before.currentVehicle?.id }.vehicle)
 
-        world.repository.answer(question.rideStartedAtEpochMillis, listOf(other.id))
+        world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(other))
 
         assertEquals(other.id, world.journey?.currentVehicle?.id)
     }
@@ -429,7 +429,7 @@ class OngoingJourneyRepositoryTest {
         world.goTo(world.second + 45)
         assertNotEquals(seen, checkNotNull(world.journey).questions.single())
 
-        world.repository.answer(seen.rideStartedAtEpochMillis, vehicleIds = emptyList())
+        world.repository.answer(seen.rideStartedAtEpochMillis, VehicleChoice.NotSure)
 
         assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
     }
@@ -439,7 +439,7 @@ class OngoingJourneyRepositoryTest {
         val world = undecidedWorld(sharesStops = false, isOnBoard = true)
         world.repository.answer(
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
-            vehicleIds = emptyList(),
+            VehicleChoice.NotSure,
         )
         world.isOnline = false
         val finishedAt = world.second + 90
@@ -478,7 +478,7 @@ class OngoingJourneyRepositoryTest {
         (5..real.leaves(5) + 120 step 5).forEach { second ->
             world.goTo(second)
             checkNotNull(world.journey).questions.forEach { question ->
-                val answer = if (asked.isEmpty()) question.vehicleIdsOf(question.options.first()) else emptyList()
+                val answer = if (asked.isEmpty()) question.choiceOf(question.options.first()) else VehicleChoice.NotSure
                 asked += question.options.map { it.vehicle?.routeName }
                 world.repository.answer(question.rideStartedAtEpochMillis, answer)
             }
@@ -524,7 +524,7 @@ class OngoingJourneyRepositoryTest {
         world.finish()
         world.repository.answer(
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
-            vehicleIds = emptyList(),
+            VehicleChoice.NotSure,
         )
 
         assertNothingSharedIsTheReason(world)

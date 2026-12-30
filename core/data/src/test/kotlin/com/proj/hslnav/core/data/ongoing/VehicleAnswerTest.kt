@@ -16,6 +16,7 @@ import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehicleAnswer
 import com.proj.hslnav.core.model.VehicleTripStop
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -35,7 +36,7 @@ class VehicleAnswerTest {
     @Test
     fun notSureStaysWhenBothTrainsServedTheSameStationsInTheEnd() {
         val asked = ride(train("K", "Pasila", "Ilmala"), train("I", "Pasila"))
-        val notSure = VehicleAnswer(question(asked), chosen = emptyList())
+        val notSure = VehicleAnswer(question(asked), VehicleChoice.NotSure)
 
         val finished = ride(train("K", "Pasila", "Ilmala"), train("I", "Pasila", "Ilmala")).answered(notSure)
 
@@ -57,7 +58,7 @@ class VehicleAnswerTest {
         val answered = later.answered(chose("K", question))
         assertEquals("T", answered.routeName())
         assertEquals(emptyList<VehicleQuestion>(), listOf(answered).questions())
-        val notSure = later.answered(VehicleAnswer(question, chosen = emptyList()))
+        val notSure = later.answered(VehicleAnswer(question, VehicleChoice.NotSure))
         assertEquals(emptyList<VehicleQuestion>(), listOf(notSure).questions())
         assertEquals(setOf("Pasila"), notSure.options.single().transitLocationIds)
     }
@@ -80,7 +81,7 @@ class VehicleAnswerTest {
             val secondQuestion = question(split.answered(chosen))
             assertEquals(listOf("K", "T"), secondQuestion.options.map { it.vehicle?.routeName })
             assertEquals("T", split.answered(chosen, chose("T", secondQuestion)).routeName())
-            val notSure = split.answered(chosen, VehicleAnswer(secondQuestion, chosen = emptyList()))
+            val notSure = split.answered(chosen, VehicleAnswer(secondQuestion, VehicleChoice.NotSure))
             assertEquals(setOf("Pasila", "Kapyla"), notSure.options.single().transitLocationIds)
         }
     }
@@ -136,7 +137,7 @@ class VehicleAnswerTest {
                 status = status,
             )
 
-            val notSure = later.answered(VehicleAnswer(question, chosen = emptyList()))
+            val notSure = later.answered(VehicleAnswer(question, VehicleChoice.NotSure))
             assertEquals(emptyList<VehicleQuestion>(), listOf(notSure).questions())
             assertEquals(setOf("Pasila"), notSure.options.single().transitLocationIds)
             assertEquals("T", later.answered(chose("K", question)).routeName())
@@ -176,7 +177,7 @@ class VehicleAnswerTest {
             val ride = differentWays(status)
             val secondQuestion = question(ride.answered(choseKNotI()))
 
-            val notSure = ride.answered(choseKNotI(), VehicleAnswer(secondQuestion, chosen = emptyList()))
+            val notSure = ride.answered(choseKNotI(), VehicleAnswer(secondQuestion, VehicleChoice.NotSure))
             assertNull(notSure.routeName())
             assertEquals(setOf("Pasila", "Kapyla"), notSure.options.single().transitLocationIds)
 
@@ -224,7 +225,7 @@ class VehicleAnswerTest {
     @Test
     fun anEarlierNotSureNoLongerCountsWhenThePlayerHasTurnedDownEveryTrainThatIsLeft() {
         val asked = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
-        val notSure = VehicleAnswer(question(asked), chosen = emptyList())
+        val notSure = VehicleAnswer(question(asked), VehicleChoice.NotSure)
         val withNewTrain = asked.copy(options = asked.options + train("P", "Pasila", "Huopalahti"))
         val choseP = chose("P", question(withNewTrain.answered(notSure)))
 
@@ -242,7 +243,7 @@ class VehicleAnswerTest {
             val withoutK = differentWays(status)
             val withK = withoutK.copy(options = withoutK.options + k)
             fun notSureAfter(first: VehicleAnswer) =
-                VehicleAnswer(question(withoutK.answered(first)), chosen = emptyList())
+                VehicleAnswer(question(withoutK.answered(first)), VehicleChoice.NotSure)
 
             assertEquals("K", withK.answered(onlyK, notSureAfter(onlyK)).routeName())
             val couldBeAnyOfThem = withK.answered(choseKNotI(), notSureAfter(choseKNotI()))
@@ -302,7 +303,7 @@ class VehicleAnswerTest {
     fun notSureNoLongerMattersWhenOnlyOneChoiceIsLeft() {
         val k = train("K", "Pasila", "Kapyla")
         val t = train("T", "Pasila", "Kapyla")
-        val notSure = VehicleAnswer(question(ride(k, t, train("I", "Pasila", "Ilmala"))), chosen = emptyList())
+        val notSure = VehicleAnswer(question(ride(k, t, train("I", "Pasila", "Ilmala"))), VehicleChoice.NotSure)
 
         assertEquals("K", ride(k).answered(notSure).routeName())
         assertEquals("both had the same stations", "K", ride(k, t).answered(notSure).routeName())
@@ -310,7 +311,7 @@ class VehicleAnswerTest {
 
     @Test
     fun aTrainThatWasNotOfferedIsAskedAboutAgain() {
-        val notSure = VehicleAnswer(question(ride(train("K", "Pasila"), train("I", "Ilmala"))), chosen = emptyList())
+        val notSure = VehicleAnswer(question(ride(train("K", "Pasila"), train("I", "Ilmala"))), VehicleChoice.NotSure)
 
         val withNewTrain = ride(train("K", "Pasila"), train("I", "Ilmala"), train("P", "Huopalahti"))
 
@@ -337,7 +338,7 @@ class VehicleAnswerTest {
             train("I", "Pasila", "Ilmala"),
             status = RideStatus.ONGOING,
         )
-        val notSure = VehicleAnswer(question(asked), chosen = emptyList())
+        val notSure = VehicleAnswer(question(asked), VehicleChoice.NotSure)
 
         val later = ride(
             train("K", "Pasila", "Kapyla", "Oulunkyla"),
@@ -365,12 +366,12 @@ class VehicleAnswerTest {
         )
         val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
 
-        listOf(emptyList(), listOf(vehicleId("I"))).forEach { chosen ->
-            val firstAnswered = matches.withAnswers(listOf(VehicleAnswer(question(first), chosen)))
+        listOf(VehicleChoice.NotSure, VehicleChoice.Vehicles(listOf(vehicleId("I")))).forEach { choice ->
+            val firstAnswered = matches.withAnswers(listOf(VehicleAnswer(question(first), choice)))
             assertEquals(listOf(question(next)), firstAnswered.rides.questions())
             assertEquals(next, firstAnswered.rides.last())
 
-            val nextAnswered = matches.withAnswers(listOf(VehicleAnswer(question(next), chosen)))
+            val nextAnswered = matches.withAnswers(listOf(VehicleAnswer(question(next), choice)))
             assertEquals(listOf(question(first)), nextAnswered.rides.questions())
         }
     }
@@ -389,8 +390,8 @@ class VehicleAnswerTest {
         }
 
         nextAnswers.forEach { next ->
-            listOf(listOf(vehicleId("K")), emptyList()).forEach { chosen ->
-                val answer = VehicleAnswer(question(first), chosen)
+            listOf(VehicleChoice.Vehicles(listOf(vehicleId("K"))), VehicleChoice.NotSure).forEach { choice ->
+                val answer = VehicleAnswer(question(first), choice)
                 assertEquals(matches.withAnswers(listOf(answer)), matches.withAnswers(listOf(answer, next)))
             }
         }
@@ -438,7 +439,7 @@ class VehicleAnswerTest {
         val i = train("I", "Pasila", "Ilmala")
         val p = train("P", "Pasila", "Huopalahti")
         val withNewTrain = ride(i, train("T", "Pasila", "Kapyla"), p)
-        val notSureAboutTOrP = VehicleAnswer(question(withNewTrain.answered(choseKNotI())), chosen = emptyList())
+        val notSureAboutTOrP = VehicleAnswer(question(withNewTrain.answered(choseKNotI())), VehicleChoice.NotSure)
 
         assertEquals("P", ride(i, p).answered(choseKNotI(), notSureAboutTOrP).routeName())
         assertEquals("P was never offered", ride(i, p), ride(i, p).answered(choseKNotI()))
@@ -454,7 +455,7 @@ class VehicleAnswerTest {
         )
         val matches = RideMatches(listOf(clear, next), rejected = emptyList(), vehiclesToFollow = emptySet())
 
-        val answered = matches.withAnswers(listOf(VehicleAnswer(question(asked), chosen = emptyList())))
+        val answered = matches.withAnswers(listOf(VehicleAnswer(question(asked), VehicleChoice.NotSure)))
 
         assertEquals(listOf(clear, next), answered.rides)
     }
@@ -479,7 +480,7 @@ class VehicleAnswerTest {
         val unsure = ride(train("K", "Kapyla", startMinute = 9), train("I", "Ilmala", startMinute = 9))
         val matches = RideMatches(listOf(sure, unsure), rejected = emptyList(), vehiclesToFollow = emptySet())
 
-        val answered = matches.withAnswers(listOf(VehicleAnswer(question(unsure), chosen = emptyList())))
+        val answered = matches.withAnswers(listOf(VehicleAnswer(question(unsure), VehicleChoice.NotSure)))
 
         assertEquals(listOf(sure), answered.rides)
         assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), answered.rejected.map { it.reason })
@@ -488,7 +489,7 @@ class VehicleAnswerTest {
     @Test
     fun aRideWithNothingSharedYetIsKeptUntilItIsOver() {
         val asked = ride(train("K", "Kapyla"), train("I", "Ilmala"), status = RideStatus.ONGOING)
-        val notSure = VehicleAnswer(question(asked), chosen = emptyList())
+        val notSure = VehicleAnswer(question(asked), VehicleChoice.NotSure)
 
         listOf(RideStatus.ONGOING, RideStatus.PENDING).forEach { status ->
             val kept = asked.copy(status = status).answered(notSure)
@@ -512,10 +513,35 @@ class VehicleAnswerTest {
         assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), over.rejected.map { it.reason })
     }
 
+    @Test
+    fun aQuestionIsStillAboutItsRideWhenAVehicleIsLostAndTheStartMoves() {
+        val asked = question(ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala")))
+        fun isAboutRideFrom(startMinute: Int): Boolean {
+            val now = ride(train("I", "Pasila", "Ilmala", startMinute = startMinute))
+            return asked.isAbout(now, listOf(now))
+        }
+
+        assertTrue(isAboutRideFrom(startMinute = 10))
+        assertFalse("too long after the question", isAboutRideFrom(startMinute = 11))
+    }
+
+    @Test
+    fun aQuestionIsNotAboutTheNextRideOrAboutOtherVehicles() {
+        val asked = question(ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala")))
+        val clear = ride(train("K", "Pasila", "Kapyla"))
+        val next = ride(train("K", "Kapyla", "Pasila", startMinute = 8), train("I", "Kapyla", startMinute = 8))
+        val other = ride(train("P", "Pasila", "Ilmala"))
+
+        assertTrue(asked.isAbout(clear, listOf(clear, next)))
+        assertFalse(asked.isAbout(next, listOf(clear, next)))
+        assertFalse(asked.isAbout(other, listOf(other)))
+        assertTrue("the vehicles decide", asked.isAbout(clear, listOf(other, clear)))
+    }
+
     /** Picks the choice that has the train [route] behind it. */
     private fun chose(route: String, question: VehicleQuestion): VehicleAnswer {
-        val choice = question.options.single { vehicleId(route) in question.vehicleIdsOf(it) }
-        return VehicleAnswer(question, question.vehicleIdsOf(choice))
+        val choice = question.options.single { vehicleId(route) in question.choiceOf(it).vehicleIds }
+        return VehicleAnswer(question, question.choiceOf(choice))
     }
 
     private fun question(ride: MatchedRide): VehicleQuestion = listOf(ride).questions().single()
