@@ -155,7 +155,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
         } else {
             answeredBefore.rides.questions()
         }
-        val question = candidates.findMatching(rideStartedAtEpochMillis, vehicleId)
+        val question = candidates.findMatching(rideStartedAtEpochMillis, vehicleId, snapshot.matches.rides)
         if (question != null) recordAnswer(log, question, vehicleId, diagnostics)
         publish(snapshot)
         val isPending = snapshot.matches.rides.any { it.status == RideStatus.PENDING }

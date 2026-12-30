@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
+import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
@@ -37,10 +39,19 @@ internal class OngoingJourneyWorld(
     private val test: TestScope,
     private val sightings: (Int) -> List<LiveVehicle>,
     private val player: (Int) -> Spot?,
+    private val onDiagnosticEvent: ((DiagnosticEvent) -> Unit)? = null,
 ) {
     val store = InMemoryOngoingJourneyStore()
     val journeys = FakeJourneyRepository()
     val diagnostics = FakeDiagnostics()
+    private val observedDiagnostics: Diagnostics = object : Diagnostics {
+        override fun log(event: DiagnosticEvent) {
+            diagnostics.log(event)
+            onDiagnosticEvent?.invoke(event)
+        }
+
+        override fun report(failure: Throwable) = diagnostics.report(failure)
+    }
     var isOnline = true
     lateinit var repository: OngoingJourneyRepository
         private set
@@ -83,8 +94,8 @@ internal class OngoingJourneyWorld(
         val dispatcher = StandardTestDispatcher(test.testScheduler)
         val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher, test.backgroundScope)
         val verifier =
-            OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, diagnostics)
-        repository = DefaultOngoingJourneyRepository(session, verifier, locations, feed, clock, diagnostics)
+            OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, observedDiagnostics)
+        repository = DefaultOngoingJourneyRepository(session, verifier, locations, feed, clock, observedDiagnostics)
         app = test.backgroundScope.launch {
             launch {
                 while (true) {

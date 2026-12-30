@@ -13,23 +13,32 @@ import kotlin.math.abs
 internal const val SAME_RIDE_MILLIS = 10 * 60_000L
 
 /**
- * Matches a tapped question by exact [rideStartedAtEpochMillis], or falls back to the closest
- * matching question within [SAME_RIDE_MILLIS] if a vehicle dropout shifted the start time slightly.
+ * Matches a tapped question by exact [rideStartedAtEpochMillis], or falls back to the closest ride
+ * across all [allRides] within [SAME_RIDE_MILLIS] if a vehicle dropout shifted the start time
+ * slightly. Comparing against [allRides] (not just unanswered questions) ensures a duplicate or
+ * stale tap on an already-resolved ride never misattributes to the next ride.
  */
 internal fun List<VehicleQuestion>.findMatching(
     rideStartedAtEpochMillis: Long,
     vehicleId: LiveVehicleId?,
+    allRides: List<MatchedRide>,
 ): VehicleQuestion? = firstOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
-    ?: filter { question ->
-        val hasVehicle = vehicleId == null || question.ride.options.any { it.vehicle?.id == vehicleId }
-        val fromStart = question.ride.options.minOf {
-            abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis)
+    ?: allRides
+        .filter { ride ->
+            val fromStart = ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+            val fromEnd = abs(ride.endedAtEpochMillis - rideStartedAtEpochMillis)
+            fromStart <= minOf(fromEnd, SAME_RIDE_MILLIS)
         }
-        val fromEnd = abs(question.ride.endedAtEpochMillis - rideStartedAtEpochMillis)
-        hasVehicle && fromStart <= minOf(fromEnd, SAME_RIDE_MILLIS)
-    }.minByOrNull { question ->
-        question.ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
-    }
+        .minByOrNull { ride ->
+            ride.options.minOf { abs(it.boardingStop.visitedAtEpochMillis - rideStartedAtEpochMillis) }
+        }
+        ?.let { closestRaw ->
+            firstOrNull { question ->
+                val belongsToClosest = question.ride.options.all { it in closestRaw.options }
+                val hasVehicle = vehicleId == null || question.ride.options.any { it.vehicle?.id == vehicleId }
+                belongsToClosest && hasVehicle
+            }
+        }
 
 /**
  * @property offered the vehicles behind each choice, the shown one first. The others had served the

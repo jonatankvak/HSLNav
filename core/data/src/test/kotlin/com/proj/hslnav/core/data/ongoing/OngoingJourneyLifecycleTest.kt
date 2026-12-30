@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.rides.TestStop
 import com.proj.hslnav.core.data.rides.TestVehicle
@@ -19,6 +20,7 @@ import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -206,32 +208,65 @@ class OngoingJourneyLifecycleTest {
     }
 
     @Test
-    fun concurrentFinishDuringAnswerMatchDoesNotDropRide() = runTest {
-        val world = undecidedWorld()
+    fun duplicateNotSureTapOnFirstRideDoesNotAnswerSecondRide() = runTest {
+        val world = twoUndecidedRidesWorld()
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        val questions = checkNotNull(world.journey).questions
+        assertEquals(2, questions.size)
+
+        // Rapid double-tap on "Not sure" for Ride 1 must leave Ride 2 unanswered in ASKING.
+        world.repository.answer(questions[0].rideStartedAtEpochMillis, vehicleId = null)
+        world.repository.answer(questions[0].rideStartedAtEpochMillis, vehicleId = null)
+
+        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        assertEquals(
+            listOf(questions[1].rideStartedAtEpochMillis),
+            checkNotNull(world.journey).questions.map { it.rideStartedAtEpochMillis },
+        )
+        assertTrue(world.journeys.savedJourneys.isEmpty())
+    }
+
+    @Test
+    fun concurrentFinishDuringAnswerMatchOnOngoingRideRetriesAndSavesRide() = runTest {
+        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+        val express = expressOf(local, startSecond = 60, route = "10", number = 2)
+        var triggerFinishOnMatch = false
+        val matchedPhases = mutableListOf<String>()
+        lateinit var world: OngoingJourneyWorld
+        var finishJob: Job? = null
+        world = OngoingJourneyWorld(
+            test = this,
+            sightings = { local.sightings(it..it) + express.withPositionsOf(local, it..it) },
+            player = local.passenger(boarding = 0, exit = 4),
+            onDiagnosticEvent = { event ->
+                if (event is DiagnosticEvent.RidesMatched && triggerFinishOnMatch) {
+                    matchedPhases += event.phase
+                    if (event.phase == "TRACKING" && finishJob == null) {
+                        finishJob = backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) {
+                            world.repository.finish()
+                        }
+                    }
+                }
+            },
+        )
+        world.start()
+        // At stop 4 while still on board: ride is ONGOING before finish() and VERIFIED once finish() runs.
+        world.goTo(local.arrivesAt(4) + 5)
+        assertEquals(RideStatus.ONGOING, checkNotNull(world.journey).rides.single().status)
         val question = checkNotNull(world.journey).questions.single()
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
 
         // Restart without running so latestMatches is null, forcing answer() to run match() outside the lock.
         world.killApp()
         world.openApp(isTracking = false)
+        triggerFinishOnMatch = true
 
-        val answerJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            world.repository.answer(question.rideStartedAtEpochMillis, chosen?.id)
-        }
-        val finishJob = launch(start = CoroutineStart.UNDISPATCHED) {
-            world.repository.finish()
-        }
-        advanceUntilIdle()
-        answerJob.join()
-        finishJob.join()
+        world.repository.answer(question.rideStartedAtEpochMillis, chosen?.id)
+        finishJob?.join()
 
-        // Whether finish() ran before or after answer(), the verified ride must never be dropped.
-        if (world.journey?.phase == OngoingJourneyPhase.VERIFYING) {
-            world.verifyAgain()
-            advanceUntilIdle()
-        }
+        assertEquals(listOf("TRACKING", "VERIFYING"), matchedPhases)
         assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        assertEquals(1, world.journeys.savedJourneys.size)
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
     }
 
