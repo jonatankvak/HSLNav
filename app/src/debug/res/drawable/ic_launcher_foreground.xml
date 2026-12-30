@@ -1,0 +1,129 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Compacted H-Network monogram leaving room for the DEV route-plate inside the 66dp safe circle -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.84"
+        android:scaleY="0.84"
+        android:translateY="-6.5">
+        <!-- Tactile Asphalt Ink drop shadow -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M40,39.2V74.2M68,39.2V74.2M40,61.5L68,52.5"
+            android:strokeColor="#14191F"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="12.6" />
+        <!-- Crisp Asphalt Ink outer casing -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M40,36V71M68,36V71M40,58.3L68,49.3"
+            android:strokeColor="#14191F"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="12.6" />
+        <!-- Pure white transit track monogram -->
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M40,36V71M68,36V71M40,58.3L68,49.3"
+            android:strokeColor="#FFFFFF"
+            android:strokeLineCap="round"
+            android:strokeLineJoin="round"
+            android:strokeWidth="7.6" />
+
+        <!-- Top-left node: Metro Orange -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M33.8,36a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="2.3" />
+        <path
+            android:fillColor="#FF6319"
+            android:pathData="M36.6,36a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+
+        <!-- Top-right node: Ferry Cyan -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M61.8,36a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="2.3" />
+        <path
+            android:fillColor="#00B9E4"
+            android:pathData="M64.6,36a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+
+        <!-- Bottom-left node: Bus Blue -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M33.8,71a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="2.3" />
+        <path
+            android:fillColor="#006CB5"
+            android:pathData="M36.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+
+        <!-- Bottom-right node: Commuter Rail Violet -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M61.8,71a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="2.3" />
+        <path
+            android:fillColor="#7D3B8A"
+            android:pathData="M64.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
+
+        <!-- Central interchange discovery hub: Reward Gold -->
+        <path
+            android:fillColor="#FFFFFF"
+            android:pathData="M46,53.8a8,8 0 1,0 16,0a8,8 0 1,0 -16,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="2.3" />
+        <path
+            android:fillColor="#FFB800"
+            android:pathData="M48.9,53.8a5.1,5.1 0 1,0 10.2,0a5.1,5.1 0 1,0 -10.2,0Z"
+            android:strokeColor="#14191F"
+            android:strokeWidth="1.5" />
+        <path
+            android:fillColor="#14191F"
+            android:pathData="M52.3,53.8a1.7,1.7 0 1,0 3.4,0a1.7,1.7 0 1,0 -3.4,0Z" />
+    </group>
+
+    <!-- Tactile Reward Gold DEV route-plate (100% inside 66dp circular safe zone) -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M41.8,67.0L66.2,67.0A5.2,5.2 0 0,1 71.4,72.2L71.4,77.6A5.2,5.2 0 0,1 66.2,82.8L41.8,82.8A5.2,5.2 0 0,1 36.6,77.6L36.6,72.2A5.2,5.2 0 0,1 41.8,67.0Z" />
+    <path
+        android:fillColor="#14191F"
+        android:pathData="M42.0,70.2L66.0,70.2A4.0,4.0 0 0,1 70.0,74.2L70.0,77.8A4.0,4.0 0 0,1 66.0,81.8L42.0,81.8A4.0,4.0 0 0,1 38.0,77.8L38.0,74.2A4.0,4.0 0 0,1 42.0,70.2Z" />
+    <path
+        android:fillColor="#FFB800"
+        android:pathData="M42.0,68.4L66.0,68.4A4.0,4.0 0 0,1 70.0,72.4L70.0,76.0A4.0,4.0 0 0,1 66.0,80.0L42.0,80.0A4.0,4.0 0 0,1 38.0,76.0L38.0,72.4A4.0,4.0 0 0,1 42.0,68.4Z"
+        android:strokeColor="#14191F"
+        android:strokeWidth="1.5" />
+    <!-- Geometric bold DEV lettering -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M44.6,71.5L46.6,71.5C48.2,71.5 49.0,72.7 49.0,74.2C49.0,75.7 48.2,76.9 46.6,76.9L44.6,76.9Z"
+        android:strokeColor="#14191F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.15" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M55.7,71.5L52.3,71.5L52.3,76.9L55.7,76.9M52.3,74.2L55.0,74.2"
+        android:strokeColor="#14191F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.15" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M59.0,71.5L61.1,76.9L63.2,71.5"
+        android:strokeColor="#14191F"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.15" />
+</vector>
