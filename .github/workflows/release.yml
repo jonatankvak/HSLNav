@@ -164,7 +164,9 @@ jobs:
         if: github.ref_type == 'tag'
         env:
           DIGITRANSIT_API_KEY: ""
-        run: ./gradlew verifyModuleBoundaries ktlintCheck detekt test lint --continue --stacktrace
+        run: >-
+          ./gradlew verifyModuleBoundaries ktlintCheck detekt test lint --continue --stacktrace
+          -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
       - name: Build signed release APK, SHA-256 checksum, and mapping.txt
         env:
@@ -185,7 +187,8 @@ jobs:
           printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 --decode > "$keystore_path"
           chmod 600 "$keystore_path"
 
-          RELEASE_KEYSTORE_PATH="$keystore_path" ./gradlew :app:assembleRelease --stacktrace
+          RELEASE_KEYSTORE_PATH="$keystore_path" ./gradlew :app:assembleRelease -x lintVitalRelease --stacktrace \
+            -Dorg.gradle.jvmargs="-Xmx6g -XX:MaxMetaspaceSize=1024m -XX:+UseParallelGC -Dfile.encoding=UTF-8"
 
           source_apk="app/build/outputs/apk/release/app-release.apk"
           if [[ ! -f "$source_apk" ]]; then

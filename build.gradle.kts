@@ -1,3 +1,18 @@
+import org.gradle.api.DefaultTask
+import org.gradle.api.Project
+import org.gradle.api.artifacts.ExternalModuleDependency
+import org.gradle.api.artifacts.ProjectDependency
+import org.gradle.api.artifacts.component.ComponentIdentifier
+import org.gradle.api.artifacts.component.ModuleComponentIdentifier
+import org.gradle.api.artifacts.component.ProjectComponentIdentifier
+import org.gradle.api.artifacts.result.ResolvedComponentResult
+import org.gradle.api.artifacts.result.ResolvedDependencyResult
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.provider.SetProperty
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
+
 // Top-level build file where you can add configuration options common to all sub-projects/modules.
 plugins {
     alias(libs.plugins.android.application) apply false
@@ -41,13 +56,18 @@ val localVerificationTaskNames = setOf(
     "detekt",
     "test",
     "lint",
-    "assembleDebug",
 )
 
 tasks.register("verifyLocal") {
     group = "verification"
     description = "Runs the full local verification suite matching CI (boundaries, ktlint, detekt, tests, lint, debug + unsigned release APKs)."
-    dependsOn("verifyModuleBoundaries", "ktlintCheck", "detekt", ":app:assembleRelease")
+    dependsOn(
+        "verifyModuleBoundaries",
+        "ktlintCheck",
+        "detekt",
+        ":app:assembleDebug",
+        ":app:assembleRelease",
+    )
     dependsOn(
         subprojects.map { subproject ->
             subproject.tasks.matching { task -> task.name in localVerificationTaskNames }
@@ -95,11 +115,216 @@ val allowedTestOnlyProjectDependencies = mapOf(
     ":core:data" to setOf(":core:testing"),
 )
 
-tasks.register("verifyModuleBoundaries") {
+val singleOwnerGroups = mapOf(
+    "com.apollographql.apollo" to ":core:network",
+    "com.apollographql.cache" to ":core:network",
+    "androidx.room" to ":core:database",
+    "org.maplibre" to ":core:maps",
+    "com.google.android.gms" to ":core:location",
+    "org.eclipse.paho" to ":core:network",
+    "com.posthog" to ":app",
+)
+
+abstract class VerifyRegisteredModulesTask : DefaultTask() {
+    @get:Input
+    abstract val leafSubprojectPaths: SetProperty<String>
+
+    @get:Input
+    abstract val allowedModulePaths: SetProperty<String>
+
+    @TaskAction
+    fun verify() {
+        val unregisteredSubprojects = leafSubprojectPaths.get() - allowedModulePaths.get()
+        check(unregisteredSubprojects.isEmpty()) {
+            "Subprojects missing from allowedProjectDependencies: " +
+                unregisteredSubprojects.sorted().joinToString()
+        }
+    }
+}
+
+abstract class VerifySubprojectBoundariesTask : DefaultTask() {
+    @get:Input
+    abstract val modulePath: Property<String>
+
+    @get:Input
+    abstract val registeredModule: Property<Boolean>
+
+    @get:Input
+    abstract val allowedProductionTargets: SetProperty<String>
+
+    @get:Input
+    abstract val allowedTestTargets: SetProperty<String>
+
+    @get:Input
+    abstract val singleOwnerLibraryGroups: MapProperty<String, String>
+
+    @get:Input
+    abstract val declaredProductionProjectDeps: SetProperty<String>
+
+    @get:Input
+    abstract val declaredTestProjectDeps: SetProperty<String>
+
+    @get:Input
+    abstract val declaredAllProjectDeps: SetProperty<String>
+
+    @get:Input
+    abstract val declaredProductionExternalGroups: MapProperty<String, Set<String>>
+
+    @get:Input
+    abstract val resolvedProjectPathsByClasspath: MapProperty<String, Set<String>>
+
+    @get:Input
+    abstract val resolvedModuleGroupsByClasspath: MapProperty<String, Set<String>>
+
+    @TaskAction
+    fun verify() {
+        val sourcePath = modulePath.get()
+        val prodDeps = declaredProductionProjectDeps.get()
+
+        if (registeredModule.get()) {
+            val productionViolations = prodDeps - allowedProductionTargets.get()
+            check(productionViolations.isEmpty()) {
+                "$sourcePath has forbidden production project dependencies: " +
+                    productionViolations.sorted().joinToString()
+            }
+
+            val testViolations = declaredTestProjectDeps.get() - allowedTestTargets.get()
+            check(testViolations.isEmpty()) {
+                "$sourcePath has forbidden test project dependencies: " +
+                    testViolations.sorted().joinToString()
+            }
+        }
+
+        if (sourcePath != ":core:testing") {
+            check(":core:testing" !in prodDeps) {
+                "$sourcePath must only depend on :core:testing in test configurations."
+            }
+        }
+
+        val isFeature = sourcePath.startsWith(":feature:")
+        if (isFeature) {
+            val featureTargets = declaredAllProjectDeps.get().filter { it.startsWith(":feature:") }.toSet()
+            check(featureTargets.isEmpty()) {
+                "$sourcePath must not depend on another feature module: " +
+                    featureTargets.sorted().joinToString()
+            }
+        }
+
+        val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
+        resolvedProjectPathsByClasspath.get().forEach { (configName, projectPaths) ->
+            if ((isFeature || sourcePath == ":core:data") && configName in compileClasspathNames) {
+                val forbiddenProjects = buildList {
+                    if (isFeature && ":core:network" in projectPaths) add(":core:network")
+                    if (isFeature && ":core:database" in projectPaths) add(":core:database")
+                    if (":core:testing" in projectPaths) add(":core:testing")
+                }
+                check(forbiddenProjects.isEmpty()) {
+                    "$sourcePath leaks forbidden implementation projects onto $configName: " +
+                        forbiddenProjects.joinToString()
+                }
+            }
+            if (sourcePath != ":core:testing") {
+                check(":core:testing" !in projectPaths) {
+                    "$sourcePath leaks :core:testing onto $configName."
+                }
+            }
+        }
+
+        val forbiddenHere = singleOwnerLibraryGroups.get().filterValues { it != sourcePath }
+        fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
+            this == ownedGroup || startsWith("$ownedGroup.")
+
+        resolvedModuleGroupsByClasspath.get().forEach { (configName, groups) ->
+            val exposed = groups
+                .mapNotNull { resolvedGroup ->
+                    forbiddenHere.entries
+                        .firstOrNull { (ownedGroup, _) -> resolvedGroup.matchesOwnedGroup(ownedGroup) }
+                        ?.let { (_, owner) -> resolvedGroup to owner }
+                }
+                .sortedBy { it.first }
+            check(exposed.isEmpty()) {
+                "$sourcePath exposes ${exposed.joinToString { it.first }} on $configName; " +
+                    "only ${exposed.map { it.second }.distinct().joinToString()} may use it."
+            }
+        }
+
+        declaredProductionExternalGroups.get().forEach { (configName, groups) ->
+            val directViolations = groups
+                .mapNotNull { group ->
+                    forbiddenHere.entries
+                        .firstOrNull { (ownedGroup, _) -> group.matchesOwnedGroup(ownedGroup) }
+                        ?.let { (_, owner) -> group to owner }
+                }
+                .distinct()
+                .sortedBy { it.first }
+            check(directViolations.isEmpty()) {
+                "$sourcePath declares ${directViolations.joinToString { it.first }} in $configName; " +
+                    "only ${directViolations.map { it.second }.distinct().joinToString()} may use it."
+            }
+        }
+    }
+}
+
+private fun collectResolvedProjectPaths(root: ResolvedComponentResult): Set<String> {
+    val visited = HashSet<ComponentIdentifier>()
+    val projectPaths = HashSet<String>()
+    val stack = ArrayDeque<ResolvedComponentResult>()
+    stack.add(root)
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        if (!visited.add(current.id)) continue
+        (current.id as? ProjectComponentIdentifier)?.let { projectPaths.add(it.projectPath) }
+        current.dependencies.forEach { dep ->
+            if (dep is ResolvedDependencyResult) stack.add(dep.selected)
+        }
+    }
+    return projectPaths
+}
+
+private fun collectResolvedModuleGroups(root: ResolvedComponentResult): Set<String> {
+    val visited = HashSet<ComponentIdentifier>()
+    val moduleGroups = HashSet<String>()
+    val stack = ArrayDeque<ResolvedComponentResult>()
+    stack.add(root)
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        if (!visited.add(current.id)) continue
+        (current.id as? ModuleComponentIdentifier)?.let { moduleGroups.add(it.group) }
+        current.dependencies.forEach { dep ->
+            if (dep is ResolvedDependencyResult) stack.add(dep.selected)
+        }
+    }
+    return moduleGroups
+}
+
+val verifyModuleBoundariesTask = tasks.register<VerifyRegisteredModulesTask>("verifyModuleBoundaries") {
     group = "verification"
     description = "Fails when a module adds a project dependency outside the approved graph."
+    leafSubprojectPaths.set(subprojects.filter { it.subprojects.isEmpty() }.map { it.path }.toSet())
+    allowedModulePaths.set(allowedProjectDependencies.keys)
+}
 
-    doLast {
+subprojects {
+    val subprojectTask = tasks.register<VerifySubprojectBoundariesTask>("verifyModuleBoundaries") {
+        group = "verification"
+        description = "Verifies module dependency boundaries for ${project.path}."
+        modulePath.set(project.path)
+        singleOwnerLibraryGroups.set(singleOwnerGroups)
+
+        val allowedProd = allowedProjectDependencies[project.path]
+        registeredModule.set(allowedProd != null)
+        allowedProductionTargets.set(allowedProd.orEmpty())
+        val allowedTest = allowedProd.orEmpty() +
+            allowedTestOnlyProjectDependencies[project.path].orEmpty() +
+            if (project.path.startsWith(":feature:")) setOf(":core:testing") else emptySet()
+        allowedTestTargets.set(allowedTest)
+    }
+
+    verifyModuleBoundariesTask.configure {
+        dependsOn(subprojectTask)
+    }
+
+    afterEvaluate {
         val dependencySuffixes = listOf("api", "implementation", "compileOnly", "runtimeOnly")
 
         fun String.isDependencyDeclarationConfiguration(): Boolean =
@@ -117,161 +342,17 @@ tasks.register("verifyModuleBoundaries") {
                 !startsWith("test") &&
                 !startsWith("androidTest")
 
-        fun org.gradle.api.Project.projectDependencyPaths(predicate: (String) -> Boolean): Set<String> =
+        fun Project.projectDependencyPaths(predicate: (String) -> Boolean): Set<String> =
             configurations
                 .filter { predicate(it.name) }
                 .flatMap { configuration ->
                     configuration.dependencies
-                        .withType(org.gradle.api.artifacts.ProjectDependency::class.java)
+                        .withType(ProjectDependency::class.java)
                         .map { dependency -> dependency.path }
                 }
                 .toSet()
 
-        fun org.gradle.api.artifacts.Configuration.resolvedProjectPaths(): Set<String> =
-            incoming.resolutionResult.allComponents
-                .mapNotNull {
-                    (it.id as? org.gradle.api.artifacts.component.ProjectComponentIdentifier)?.projectPath
-                }
-                .toSet()
-
-        fun org.gradle.api.artifacts.Configuration.resolvedModuleGroups(): Set<String> =
-            incoming.resolutionResult.allComponents
-                .mapNotNull {
-                    (it.id as? org.gradle.api.artifacts.component.ModuleComponentIdentifier)?.group
-                }
-                .toSet()
-
-        val leafSubprojects = subprojects.filter { it.subprojects.isEmpty() }
-        val unregisteredSubprojects = leafSubprojects.map { it.path }.toSet() - allowedProjectDependencies.keys
-        check(unregisteredSubprojects.isEmpty()) {
-            "Subprojects missing from allowedProjectDependencies: " +
-                unregisteredSubprojects.sorted().joinToString()
-        }
-
-        allowedProjectDependencies.forEach { (sourcePath, allowedProductionTargets) ->
-            val sourceProject = project(sourcePath)
-            val actualProductionTargets =
-                sourceProject.projectDependencyPaths(String::isProductionDependencyConfiguration)
-            val productionViolations = actualProductionTargets - allowedProductionTargets
-            check(productionViolations.isEmpty()) {
-                "$sourcePath has forbidden production project dependencies: " +
-                    productionViolations.sorted().joinToString()
-            }
-
-            val allowedTestTargets = allowedProductionTargets +
-                allowedTestOnlyProjectDependencies[sourcePath].orEmpty() +
-                if (sourcePath.startsWith(":feature:")) setOf(":core:testing") else emptySet()
-            val actualTestTargets =
-                sourceProject.projectDependencyPaths(String::isTestDependencyConfiguration)
-            val testViolations = actualTestTargets - allowedTestTargets
-            check(testViolations.isEmpty()) {
-                "$sourcePath has forbidden test project dependencies: " +
-                    testViolations.sorted().joinToString()
-            }
-        }
-
-        subprojects
-            .filter { it.path != ":core:testing" }
-            .forEach { subproject ->
-                val leakedTestingDeps = subproject
-                    .projectDependencyPaths(String::isProductionDependencyConfiguration)
-                    .filter { it == ":core:testing" }
-                check(leakedTestingDeps.isEmpty()) {
-                    "${subproject.path} must only depend on :core:testing in test configurations."
-                }
-            }
-
-        subprojects
-            .filter { it.path.startsWith(":feature:") }
-            .forEach { featureProject ->
-                val featureTargets = featureProject
-                    .projectDependencyPaths(String::isDependencyDeclarationConfiguration)
-                    .filter { targetPath -> targetPath.startsWith(":feature:") }
-                    .toSet()
-                check(featureTargets.isEmpty()) {
-                    "${featureProject.path} must not depend on another feature module: " +
-                        featureTargets.sorted().joinToString()
-                }
-            }
-
-        val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath")
-        val encapsulationProjects = subprojects
-            .filter { it.path.startsWith(":feature:") } +
-            project(":core:data")
-
-        encapsulationProjects.forEach { targetProject ->
-            val isFeature = targetProject.path.startsWith(":feature:")
-            targetProject.configurations
-                .filter { it.name in compileClasspathNames && it.isCanBeResolved }
-                .forEach { compileClasspath ->
-                    val resolvedProjects = compileClasspath.resolvedProjectPaths()
-                    val forbiddenProjects = buildList {
-                        if (isFeature && ":core:network" in resolvedProjects) add(":core:network")
-                        if (isFeature && ":core:database" in resolvedProjects) add(":core:database")
-                        if (":core:testing" in resolvedProjects) add(":core:testing")
-                    }
-                    check(forbiddenProjects.isEmpty()) {
-                        "${targetProject.path} leaks forbidden implementation projects onto ${compileClasspath.name}: " +
-                            forbiddenProjects.joinToString()
-                    }
-                }
-        }
-
-        val singleOwnerGroups = mapOf(
-            "com.apollographql.apollo" to ":core:network",
-            "com.apollographql.cache" to ":core:network",
-            "androidx.room" to ":core:database",
-            "org.maplibre" to ":core:maps",
-            "com.google.android.gms" to ":core:location",
-            "org.eclipse.paho" to ":core:network",
-            "com.posthog" to ":app",
-        )
-        fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
-            this == ownedGroup || startsWith("$ownedGroup.")
-
-        subprojects.forEach { subproject ->
-            val forbiddenHere = singleOwnerGroups.filterValues { it != subproject.path }
-
-            // Check resolved production compile classpaths (catches direct implementation/api/compileOnly
-            // and any transitive api leaks across :app, :feature:*, and :core:*).
-            subproject.configurations
-                .filter { it.name in compileClasspathNames + "compileClasspath" && it.isCanBeResolved }
-                .forEach { compileClasspath ->
-                    val exposed = compileClasspath.resolvedModuleGroups()
-                        .mapNotNull { resolvedGroup ->
-                            forbiddenHere.entries
-                                .firstOrNull { (ownedGroup, _) -> resolvedGroup.matchesOwnedGroup(ownedGroup) }
-                                ?.let { (_, owner) -> resolvedGroup to owner }
-                        }
-                        .sortedBy { it.first }
-                    check(exposed.isEmpty()) {
-                        "${subproject.path} exposes ${exposed.joinToString { it.first }} on ${compileClasspath.name}; " +
-                            "only ${exposed.map { it.second }.distinct().joinToString()} may use it."
-                    }
-                }
-
-            // Also check direct production dependency declarations (including runtimeOnly) while
-            // leaving test/androidTest configurations exempt.
-            subproject.configurations
-                .filter { it.name.isProductionDependencyConfiguration() }
-                .forEach { config ->
-                    val directViolations = config.dependencies
-                        .withType(org.gradle.api.artifacts.ExternalModuleDependency::class.java)
-                        .mapNotNull { dependency ->
-                            val group = dependency.group ?: return@mapNotNull null
-                            forbiddenHere.entries
-                                .firstOrNull { (ownedGroup, _) -> group.matchesOwnedGroup(ownedGroup) }
-                                ?.let { (_, owner) -> group to owner }
-                        }
-                        .distinct()
-                        .sortedBy { it.first }
-                    check(directViolations.isEmpty()) {
-                        "${subproject.path} declares ${directViolations.joinToString { it.first }} in ${config.name}; " +
-                            "only ${directViolations.map { it.second }.distinct().joinToString()} may use it."
-                    }
-                }
-        }
-
+        val compileClasspathNames = setOf("debugCompileClasspath", "releaseCompileClasspath", "compileClasspath")
         val productionClasspathNames = setOf(
             "debugCompileClasspath",
             "debugRuntimeClasspath",
@@ -280,16 +361,33 @@ tasks.register("verifyModuleBoundaries") {
             "compileClasspath",
             "runtimeClasspath",
         )
-        subprojects
-            .filter { it.path != ":core:testing" }
-            .forEach { subproject ->
-                subproject.configurations
-                    .filter { it.name in productionClasspathNames && it.isCanBeResolved }
-                    .forEach { classpath ->
-                        check(":core:testing" !in classpath.resolvedProjectPaths()) {
-                            "${subproject.path} leaks :core:testing onto ${classpath.name}."
-                        }
+
+        subprojectTask.configure {
+            declaredProductionProjectDeps.set(project.projectDependencyPaths(String::isProductionDependencyConfiguration))
+            declaredTestProjectDeps.set(project.projectDependencyPaths(String::isTestDependencyConfiguration))
+            declaredAllProjectDeps.set(project.projectDependencyPaths(String::isDependencyDeclarationConfiguration))
+
+            configurations
+                .filter { it.name.isProductionDependencyConfiguration() }
+                .forEach { config ->
+                    val groups = config.dependencies
+                        .withType(ExternalModuleDependency::class.java)
+                        .mapNotNull { it.group }
+                        .toSet()
+                    if (groups.isNotEmpty()) {
+                        declaredProductionExternalGroups.put(config.name, groups)
                     }
-            }
+                }
+
+            configurations
+                .filter { it.name in productionClasspathNames && it.isCanBeResolved }
+                .forEach { config ->
+                    val rootComponent = config.incoming.resolutionResult.rootComponent
+                    resolvedProjectPathsByClasspath.put(config.name, rootComponent.map(::collectResolvedProjectPaths))
+                    if (config.name in compileClasspathNames) {
+                        resolvedModuleGroupsByClasspath.put(config.name, rootComponent.map(::collectResolvedModuleGroups))
+                    }
+                }
+        }
     }
 }
