@@ -147,7 +147,7 @@ class FakeLiveVehicleRemoteSource : LiveVehicleRemoteSource {
 
 class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
     val requests = mutableListOf<NetworkTripKey>()
-    var failure: NetworkFailure? = null
+    var failure: Throwable? = null
     var returnNull = false
     var gate: CompletableDeferred<Unit>? = null
     var inFlight = 0

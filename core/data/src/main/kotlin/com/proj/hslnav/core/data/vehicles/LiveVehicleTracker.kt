@@ -15,16 +15,14 @@ import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
 
 internal const val VEHICLE_STALE_AFTER_MILLIS = 30_000L
-internal const val TRIP_CACHE_GRACE_MILLIS = VEHICLE_STALE_AFTER_MILLIS
 internal const val NEARBY_TRACKING_MARGIN_METERS = 100
 internal const val NEARBY_EXIT_MARGIN_METERS = 300
 
-/** The vehicles that one collector follows, and which trips it still needs for them. Not thread-safe. */
+/** The vehicles that one collector follows. Not thread-safe. */
 internal class LiveVehicleTracker {
     private class TrackedVehicle(val latest: NetworkVehiclePosition, val receivedAtMillis: Long)
 
     private val vehicles = linkedMapOf<NetworkVehicleId, TrackedVehicle>()
-    private val tripsLastUsedAtMillis = mutableMapOf<NetworkTripKey, Long>()
     private var activeFilter: NetworkVehicleFilter? = null
 
     var isConnected = false
@@ -33,14 +31,9 @@ internal class LiveVehicleTracker {
     val tripsInUse: Set<NetworkTripKey>
         get() = vehicles.values.mapTo(linkedSetOf()) { it.latest.tripKey }
 
-    /** [tripsInUse], and trips that were in use or remembered within the grace window. */
-    val rememberedTrips: Set<NetworkTripKey>
-        get() = tripsLastUsedAtMillis.keys
-
-    fun onFilterChanged(filter: NetworkVehicleFilter, nowMillis: Long) {
+    fun onFilterChanged(filter: NetworkVehicleFilter) {
         activeFilter = filter
         vehicles.values.removeAll { !filter.retains(it.latest) }
-        forgetUnusedTrips(nowMillis)
     }
 
     fun onPosition(
@@ -64,29 +57,17 @@ internal class LiveVehicleTracker {
         // The feed repeats many messages, and does not promise to keep them in order.
         if (previous == null || position.recordedAtEpochMillis > previous.recordedAtEpochMillis) {
             vehicles[position.vehicleId] = TrackedVehicle(position, nowMillis)
-            rememberTrip(position.tripKey, nowMillis)
         }
-    }
-
-    /** Starts the grace window of a trip again, also when its vehicle is already gone. */
-    fun rememberTrip(key: NetworkTripKey, nowMillis: Long) {
-        tripsLastUsedAtMillis[key] = nowMillis
     }
 
     fun removeStale(nowMillis: Long) {
         vehicles.values.removeAll { nowMillis - it.receivedAtMillis >= VEHICLE_STALE_AFTER_MILLIS }
-        forgetUnusedTrips(nowMillis)
     }
 
     fun snapshot(findTrip: (NetworkTripKey) -> VehicleTrip?): LiveVehicles = LiveVehicles(
         isConnected = isConnected,
         vehicles = vehicles.values.map { it.latest.toDomain(trip = findTrip(it.latest.tripKey)) },
     )
-
-    private fun forgetUnusedTrips(nowMillis: Long) {
-        tripsInUse.forEach { rememberTrip(it, nowMillis) }
-        tripsLastUsedAtMillis.values.removeAll { nowMillis - it >= TRIP_CACHE_GRACE_MILLIS }
-    }
 }
 
 private fun NetworkVehicleFilter.admits(position: NetworkVehiclePosition): Boolean =

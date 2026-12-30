@@ -25,7 +25,8 @@ import kotlinx.coroutines.sync.withPermit
 internal const val MAX_PARALLEL_TRIP_LOOKUPS = 4
 internal const val MAX_FOUND_TRIPS = 200
 internal const val TRIP_RETRY_DELAY_MILLIS = 30_000L
-private const val MAX_RATE_LIMIT_COOLDOWN_MILLIS = 300_000L
+internal const val TRIP_CACHE_GRACE_MILLIS = VEHICLE_STALE_AFTER_MILLIS
+internal const val MAX_RATE_LIMIT_COOLDOWN_MILLIS = 300_000L
 private const val HTTP_TOO_MANY_REQUESTS = 429
 private const val MILLIS_PER_SECOND = 1_000L
 
@@ -46,6 +47,8 @@ internal sealed interface TripLookup {
 }
 
 internal class FinishedTripLookup(val key: NetworkTripKey, val result: TripLookup.Result)
+
+private class LookupEntry(val lookup: TripLookup, var lastUsedAtMillis: Long)
 
 /**
  * Finds the **Vehicle Trips** of **Live Vehicles**. Everything here is shared by all collectors, so
@@ -76,60 +79,66 @@ internal class VehicleTripResolver(
 
     /** Not thread-safe: one collector calls this for one event at a time. */
     inner class CollectorLookups(private val scope: CoroutineScope) {
-        private val lookups = mutableMapOf<NetworkTripKey, TripLookup>()
+        private val lookups = mutableMapOf<NetworkTripKey, LookupEntry>()
         private val finishedLookups = Channel<FinishedTripLookup>(Channel.UNLIMITED)
 
         /** Pass each of these to [onFinished]. */
         val finished: Flow<FinishedTripLookup> = finishedLookups.receiveAsFlow()
 
-        fun foundTrip(key: NetworkTripKey): VehicleTrip? = (lookups[key] as? TripLookup.Found)?.trip
+        fun foundTrip(key: NetworkTripKey): VehicleTrip? = (lookups[key]?.lookup as? TripLookup.Found)?.trip
 
         /**
-         * Fills in the trips that any collector already found, and starts lookups for the others as
-         * far as the limits allow.
+         * Fills in the trips that any collector already found, forgets unused results once their
+         * grace window passes, and starts lookups for the others as far as the limits allow.
          *
          * @param inUse trips that vehicles run now. They stay in the shared found trips.
-         * @param remembered trips whose result must be kept. Other results are forgotten.
          */
-        fun update(inUse: Set<NetworkTripKey>, remembered: Set<NetworkTripKey>) {
-            lookups.entries.removeAll { (key, lookup) -> lookup !is TripLookup.Pending && key !in remembered }
-            inUse.forEach(::useKnownTrip)
-            startLookups(inUse)
+        fun update(inUse: Set<NetworkTripKey>) {
+            val now = clock.elapsedMillis()
+            inUse.forEach { key -> lookups[key]?.lastUsedAtMillis = now }
+            lookups.entries.removeAll { (key, entry) ->
+                key !in inUse &&
+                    entry.lookup !is TripLookup.Pending &&
+                    now - entry.lastUsedAtMillis >= TRIP_CACHE_GRACE_MILLIS
+            }
+            inUse.forEach { useKnownTrip(it, now) }
+            startLookups(inUse, now)
         }
 
         fun onFinished(finished: FinishedTripLookup) {
+            val now = clock.elapsedMillis()
             when (val result = finished.result) {
                 TripLookup.RateLimited -> lookups.remove(finished.key)
-                else -> lookups[finished.key] = result
+                else -> lookups[finished.key] = LookupEntry(result, now)
             }
             logProblem(finished.result)
         }
 
-        private fun useKnownTrip(key: NetworkTripKey) {
+        private fun useKnownTrip(key: NetworkTripKey, nowMillis: Long) {
             // Asked for every trip in use, because that also marks it as recently used.
             val trip = knownTrip(key) ?: return
-            when (lookups[key]) {
+            when (lookups[key]?.lookup) {
                 // A pending lookup brings its own result.
                 TripLookup.Pending, is TripLookup.Found -> Unit
-                else -> lookups[key] = TripLookup.Found(trip)
+                else -> lookups[key] = LookupEntry(TripLookup.Found(trip), nowMillis)
             }
         }
 
-        private fun startLookups(inUse: Set<NetworkTripKey>) {
-            val now = clock.elapsedMillis()
-            val freeSlots = MAX_PARALLEL_TRIP_LOOKUPS - lookups.values.count { it is TripLookup.Pending }
-            if (freeSlots <= 0 || now < rateLimitedUntilMillis.get()) return
-            inUse.filter { needsLookup(it, now) }.take(freeSlots).forEach { key ->
-                lookups[key] = TripLookup.Pending
+        private fun startLookups(inUse: Set<NetworkTripKey>, nowMillis: Long) {
+            val freeSlots = MAX_PARALLEL_TRIP_LOOKUPS - lookups.values.count { it.lookup is TripLookup.Pending }
+            if (freeSlots <= 0 || nowMillis < rateLimitedUntilMillis.get()) return
+            inUse.filter { needsLookup(it, nowMillis) }.take(freeSlots).forEach { key ->
+                lookups[key] = LookupEntry(TripLookup.Pending, nowMillis)
                 scope.launch { finishedLookups.send(FinishedTripLookup(key, findTrip(key))) }
             }
         }
 
-        private fun needsLookup(key: NetworkTripKey, nowMillis: Long): Boolean = when (val lookup = lookups[key]) {
-            null -> true
-            is TripLookup.Failed -> nowMillis >= lookup.retryAtMillis
-            else -> false
-        }
+        private fun needsLookup(key: NetworkTripKey, nowMillis: Long): Boolean =
+            when (val lookup = lookups[key]?.lookup) {
+                null -> true
+                is TripLookup.Failed -> nowMillis >= lookup.retryAtMillis
+                else -> false
+            }
     }
 
     private fun knownTrip(key: NetworkTripKey): VehicleTrip? = synchronized(foundTrips) { foundTrips[key] }

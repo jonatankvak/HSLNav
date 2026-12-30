@@ -563,4 +563,53 @@ class LiveVehicleTripLookupTest : LiveVehicleRepositoryFixture() {
         assertEquals(1, trips.requests.size)
         assertNull(states.last().vehicles.single().trip)
     }
+
+    @Test
+    fun http429CooldownRespectsFloorAndCap() = runTest {
+        trips.failure = NetworkFailure.Http(429, retryAfterSeconds = 5L, IOException("short"))
+        collectNearby()
+        feed.connect()
+        feed.report(position(recordedAt = 1))
+        settle()
+        trips.failure = null
+        advanceTimeBy(15_000L)
+        feed.report(position(recordedAt = 2))
+        runCurrent()
+        assertEquals("short Retry-After is raised to floor", 1, trips.requests.size)
+
+        advanceTimeBy(TRIP_RETRY_DELAY_MILLIS)
+        feed.report(position(recordedAt = 3))
+        settle()
+        assertEquals("trip-76800", states.last().vehicles.single().trip?.id)
+
+        trips.failure = NetworkFailure.Http(429, retryAfterSeconds = 999L, IOException("long"))
+        feed.report(position(vehicleNumber = 2, recordedAt = 4, departureSeconds = 80_000))
+        settle()
+        val afterLong429 = trips.requests.size
+        trips.failure = null
+        repeat(15) { step ->
+            advanceTimeBy(20_000L)
+            feed.report(position(vehicleNumber = 2, recordedAt = 5L + step, departureSeconds = 80_000))
+        }
+        settle()
+        assertEquals(afterLong429 + 1, trips.requests.size)
+        assertEquals("trip-80000", states.last().vehicles.single { it.id.vehicleNumber == 2 }.trip?.id)
+    }
+
+    @Test
+    fun invalidTripResponseIsLoggedAsUnavailableWithoutRetry() = runTest {
+        trips.failure = IllegalArgumentException("bad trip")
+        collectNearby()
+        feed.connect()
+        repeat(3) {
+            feed.report(position(recordedAt = 1L + it))
+            advanceTimeBy(TRIP_RETRY_DELAY_MILLIS / 2)
+        }
+
+        assertEquals(1, trips.requests.size)
+        assertEquals(
+            listOf(DiagnosticEvent.TripLookupFailed("unavailable", "invalid_response")),
+            diagnostics.events.filterIsInstance<DiagnosticEvent.TripLookupFailed>(),
+        )
+    }
 }

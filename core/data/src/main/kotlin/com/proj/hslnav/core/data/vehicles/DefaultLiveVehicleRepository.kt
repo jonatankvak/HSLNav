@@ -70,7 +70,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
 
         val tracker = LiveVehicleTracker()
         val tripLookups = tripResolver.lookupsFor(scope = this)
-        fun updateTripLookups() = tripLookups.update(inUse = tracker.tripsInUse, remembered = tracker.rememberedTrips)
+        fun updateTripLookups() = tripLookups.update(inUse = tracker.tripsInUse)
 
         // Merging handles one input at a time, so the tracker and the lookups need no locking.
         merge(
@@ -80,7 +80,7 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
             tripLookups.finished.map(Input::TripLookupFinished),
         ).collect { input ->
             when (input) {
-                is Input.FilterChanged -> tracker.onFilterChanged(input.filter, clock.elapsedMillis())
+                is Input.FilterChanged -> tracker.onFilterChanged(input.filter)
                 is Input.ConnectionChanged -> {
                     tracker.isConnected = input.isConnected
                     diagnostics.log(DiagnosticEvent.VehicleFeed(input.isConnected, input.reason))
@@ -92,7 +92,6 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
                 )
                 is Input.TripLookupFinished -> {
                     tripLookups.onFinished(input.lookup)
-                    tracker.rememberTrip(input.lookup.key, clock.elapsedMillis())
                     updateTripLookups()
                 }
                 Input.Tick -> {
