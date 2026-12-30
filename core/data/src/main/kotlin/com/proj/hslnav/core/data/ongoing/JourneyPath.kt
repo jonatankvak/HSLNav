@@ -1,11 +1,8 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.RideLimits
-import com.proj.hslnav.core.data.rides.VehicleTrack
-import com.proj.hslnav.core.data.rides.accuracyAllowance
+import com.proj.hslnav.core.data.rides.leftVehicleAtMillis
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RideStatus
@@ -13,12 +10,6 @@ import com.proj.hslnav.core.model.distanceMetersTo
 
 /** Less accurate locations would draw a path the player never took. */
 private const val MAX_PATH_ACCURACY_METERS = 50f
-
-/** In tunnels, less accurate locations cannot show that the player left the vehicle. */
-private const val MAX_EXIT_ACCURACY_METERS = 30f
-
-/** One stray location must not take the player off the vehicle. */
-private const val LOCATIONS_TO_LEAVE = 2
 
 /** Smaller moves are noise while standing still. */
 private const val MIN_PATH_STEP_METERS = 10f
@@ -95,7 +86,8 @@ private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long):
     if (option == null || sightings.isNullOrEmpty()) return emptyList()
     val boardedAt = option.boardingStop.visitedAtEpochMillis
     val isOngoing = ride.status == RideStatus.ONGOING
-    val leftAt = if (isOngoing) leftVehicleAtMillis(sightings, boardedAt) else null
+    // The Ride goes on until the exit is certain, but meanwhile the path must not drive off with the vehicle.
+    val leftAt = if (isOngoing) fixes.leftVehicleAtMillis(sightings, boardedAt) else null
     val end = if (isOngoing) leftAt ?: Long.MAX_VALUE else option.exitStop.visitedAtEpochMillis
     return sightings
         .filter { it.positionAtEpochMillis in boardedAt..minOf(end, untilMillis) }
@@ -105,25 +97,6 @@ private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long):
         .let { if (isOngoing) it else it.untilStop(option.exitStop.stop.location.position) }
         .splitAtSilences()
         .map { VehiclePath(it, leftAt) }
-}
-
-/**
- * When the player was last with the vehicle, or null while they still are. The **Ride** itself goes
- * on until the exit is certain, but meanwhile the path must not drive off with the vehicle.
- */
-private fun OngoingJourneyLog.leftVehicleAtMillis(sightings: List<LiveVehicle>, boardedAtMillis: Long): Long? {
-    val track = VehicleTrack(sightings, trip = null)
-    val accurate = fixes.filter {
-        it.atEpochMillis >= boardedAtMillis &&
-            it.accuracyMeters <= MAX_EXIT_ACCURACY_METERS &&
-            track.positionAt(it.atEpochMillis) != null
-    }
-    val together = accurate.indexOfLast { fix ->
-        val meters = track.positionAt(fix.atEpochMillis)?.distanceMetersTo(fix.position) ?: 0
-        meters <= RideLimits.togetherMeters(track.vehicle.mode) + fix.accuracyAllowance()
-    }
-    val hasLeft = accurate.lastIndex - together >= LOCATIONS_TO_LEAVE
-    return if (hasLeft) accurate.getOrNull(together)?.atEpochMillis ?: boardedAtMillis else null
 }
 
 /** The time of boarding is not exact, so the vehicle can still be on its way to the **Stop**. */

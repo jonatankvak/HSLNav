@@ -9,7 +9,7 @@ import org.junit.Test
 
 /** What counts as proof of a **Ride**, and what must never count. */
 class RideEvidenceTest {
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val tram = TestVehicle(stopsEvery(spacing = 400, count = 9))
     private val end = tram.leaves(8) + 200
 

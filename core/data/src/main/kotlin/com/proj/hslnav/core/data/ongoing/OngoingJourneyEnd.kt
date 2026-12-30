@@ -1,10 +1,8 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.FastTravel
-import com.proj.hslnav.core.data.rides.RideLimits
 import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatches
-import com.proj.hslnav.core.data.rides.fastTravel
+import com.proj.hslnav.core.data.rides.lastFastTravelAtMillis
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RideStatus
 
@@ -31,7 +29,7 @@ internal val MatchedRide.endedAtEpochMillis: Long
 internal fun RideLog.endsByItself(matches: RideMatches, startedAtMillis: Long): Boolean {
     if (matches.rides.any { it.status == RideStatus.ONGOING }) return false
     val lastRideEnd = matches.rides.maxOfOrNull(MatchedRide::endedAtEpochMillis)
-    val lastActive = maxOf(lastRideEnd ?: startedAtMillis, lastTravelMillis() ?: startedAtMillis)
+    val lastActive = maxOf(lastRideEnd ?: startedAtMillis, lastFastTravelAtMillis() ?: startedAtMillis)
     val mayBeOnBoard = matches.vehiclesToFollow.isNotEmpty()
     return if (lastRideEnd == null) {
         !mayBeOnBoard && nowEpochMillis - lastActive >= NO_RIDE_END_MILLIS
@@ -40,11 +38,6 @@ internal fun RideLog.endsByItself(matches: RideMatches, startedAtMillis: Long): 
             (!mayBeOnBoard && nowEpochMillis - lastUnseenMillis(lastActive) >= IDLE_END_MILLIS)
     }
 }
-
-private fun RideLog.lastTravelMillis(): Long? = fixes
-    .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
-    .fastTravel()
-    .maxOfOrNull(FastTravel::endMillis)
 
 private fun RideLog.lastUnseenMillis(sinceMillis: Long): Long {
     val times = listOf(sinceMillis) +

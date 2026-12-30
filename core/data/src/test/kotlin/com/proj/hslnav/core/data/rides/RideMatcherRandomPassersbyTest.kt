@@ -66,8 +66,7 @@ class RideMatcherRandomPassersbyTest {
                 north = start.north + (second - turnsAt).coerceAtLeast(0) * speed + random.nextDouble(-noise, noise),
             )
         }.filter { it.atEpochMillis !in gap.first.toMillis()..gap.last.toMillis() }
-        return RideMatcher(acceptsFakeLocations = false)
-            .match(rideLog(fixes, vehicles.flatMap { it.sightings(0..END) }, END))
+        return RideMatcher().match(rideLog(fixes, vehicles.flatMap { it.sightings(0..END) }, END))
     }
 
     private companion object {

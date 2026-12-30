@@ -79,7 +79,7 @@ class RideMatcherRandomTripsTest {
             player(second).let { Spot(it.east + drift.east, it.north + drift.north) }
         }
         val sightings = vehicle.sightings(0..end).filter { random.nextDouble() > 0.1 }
-        return RideMatcher(acceptsFakeLocations = false).match(rideLog(fixes, sightings, end))
+        return RideMatcher().match(rideLog(fixes, sightings, end))
     }
 
     private fun Trip.jitter(meters: Double) = random.nextDouble(-meters, meters)

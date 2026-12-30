@@ -8,7 +8,7 @@ import org.junit.Test
 
 /** Things that real vehicles and phones do, found by replaying recorded HSL positions. */
 class RideInTrafficTest {
-    private val matcher = RideMatcher(acceptsFakeLocations = false)
+    private val matcher = RideMatcher()
     private val tram = TestVehicle(stopsEvery(spacing = 400, count = 8))
     private val train = TestVehicle(
         stops = stopsEvery(2_000, 6),
