@@ -64,8 +64,8 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
         }
     }
 
-    override suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
-        verifier.answer(rideStartedAtEpochMillis, vehicleIds)
+    override suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice) {
+        verifier.answer(rideStartedAtEpochMillis, choice)
     }
 
     override suspend fun dismiss() {

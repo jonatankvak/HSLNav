@@ -113,13 +113,13 @@ internal class OngoingJourneyVerifier @Inject constructor(
      * the cached snapshot when still current for the journey and phase, or recomputes locally from
      * the **Durable Store** while enforcing the 24-hour hold rule.
      */
-    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
+    suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice) {
         var attempt = 0
         var outcome: AnswerOutcome = AnswerOutcome.StaleSnapshot
         while (attempt < MAX_ANSWER_ATTEMPTS && outcome == AnswerOutcome.StaleSnapshot) {
             attempt += 1
             val snapshot = session.edit { currentMatches() } ?: match()
-            outcome = snapshot?.let { applyAnswer(it, rideStartedAtEpochMillis, vehicleIds) } ?: AnswerOutcome.Done
+            outcome = snapshot?.let { applyAnswer(it, rideStartedAtEpochMillis, choice) } ?: AnswerOutcome.Done
         }
         if (outcome is AnswerOutcome.Accept) acceptRides(outcome.snapshot)
     }
@@ -127,7 +127,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
     private suspend fun applyAnswer(
         snapshot: MatchedSnapshot,
         rideStartedAtEpochMillis: Long,
-        vehicleIds: List<LiveVehicleId>,
+        choice: VehicleChoice,
     ): AnswerOutcome = session.edit { log ->
         val phase = session.phase
         val isFinishing = phase == OngoingJourneyPhase.VERIFYING || phase == OngoingJourneyPhase.ASKING
@@ -138,7 +138,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
                 publish(snapshot)
                 AnswerOutcome.Accept(snapshot)
             }
-            else -> applyCurrentAnswer(log, snapshot, rideStartedAtEpochMillis, vehicleIds)
+            else -> applyCurrentAnswer(log, snapshot, rideStartedAtEpochMillis, choice)
         }
     } ?: AnswerOutcome.Done
 
@@ -146,7 +146,7 @@ internal class OngoingJourneyVerifier @Inject constructor(
         log: OngoingJourneyLog,
         snapshot: MatchedSnapshot,
         rideStartedAtEpochMillis: Long,
-        vehicleIds: List<LiveVehicleId>,
+        choice: VehicleChoice,
     ): AnswerOutcome {
         val phase = session.phase
         val isFinishing = phase == OngoingJourneyPhase.VERIFYING || phase == OngoingJourneyPhase.ASKING
@@ -156,8 +156,8 @@ internal class OngoingJourneyVerifier @Inject constructor(
         } else {
             answeredBefore.rides.questions()
         }
-        val question = candidates.findMatching(rideStartedAtEpochMillis, vehicleIds, snapshot.matches.rides)
-        if (question != null) recordAnswer(log, question, vehicleIds, diagnostics)
+        val question = candidates.findMatching(rideStartedAtEpochMillis, choice, snapshot.matches.rides)
+        if (question != null) recordAnswer(log, question, choice, diagnostics)
         publish(snapshot)
         val isPending = snapshot.matches.rides.any { it.status == RideStatus.PENDING }
         return when {
@@ -272,13 +272,13 @@ private fun OngoingJourneyLog.isHoldOver(nowMillis: Long): Boolean =
 private suspend fun OngoingJourneySession.Editor.recordAnswer(
     log: OngoingJourneyLog,
     question: VehicleQuestion,
-    vehicleIds: List<LiveVehicleId>,
+    choice: VehicleChoice,
     diagnostics: Diagnostics,
 ) {
-    val answer = VehicleAnswer(question, vehicleIds)
+    val answer = VehicleAnswer(question, choice)
     log.answers += answer
     saver.saveAnswer(log.id, answer)
-    diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = vehicleIds.isNotEmpty()))
+    diagnostics.log(DiagnosticEvent.QuestionAnswered(log.id, isSure = choice != VehicleChoice.NotSure))
 }
 
 /** Says how matching went, but not which vehicles, routes or stops were involved. */

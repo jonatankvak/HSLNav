@@ -11,6 +11,7 @@ import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.ongoing.passedStops
@@ -22,7 +23,6 @@ import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.TerritoryOverlay
-import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
@@ -62,7 +62,7 @@ internal sealed interface OngoingJourneyAction {
 
     data object Finish : OngoingJourneyAction
 
-    data class Answer(val question: VehicleQuestion, val vehicleIds: List<LiveVehicleId>) : OngoingJourneyAction
+    data class Answer(val question: VehicleQuestion, val choice: VehicleChoice) : OngoingJourneyAction
 
     data object DismissEnded : OngoingJourneyAction
 
@@ -252,7 +252,7 @@ class ExploreViewModel @Inject constructor(
             OngoingJourneyAction.Start -> startLiveJourney()
             OngoingJourneyAction.Finish -> viewModelScope.launch { ongoingJourneyRepository.finish() }
             is OngoingJourneyAction.Answer -> viewModelScope.launch {
-                ongoingJourneyRepository.answer(action.question.rideStartedAtEpochMillis, action.vehicleIds)
+                ongoingJourneyRepository.answer(action.question.rideStartedAtEpochMillis, action.choice)
             }
             OngoingJourneyAction.DismissEnded -> {
                 areaFeed.selectStop(null)

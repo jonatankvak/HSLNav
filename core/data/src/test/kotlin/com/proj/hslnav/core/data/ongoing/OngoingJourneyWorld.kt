@@ -11,6 +11,7 @@ import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
@@ -140,3 +141,6 @@ internal class OngoingJourneyWorld(
         test.runCurrent()
     }
 }
+
+/** Only this vehicle, although the button can have more behind it. */
+internal fun choiceOf(vehicle: RideVehicle?) = VehicleChoice.Vehicles(listOf(checkNotNull(vehicle).id))

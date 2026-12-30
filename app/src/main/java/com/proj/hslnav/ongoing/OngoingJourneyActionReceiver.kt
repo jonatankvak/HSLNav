@@ -4,6 +4,7 @@ import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import com.proj.hslnav.core.common.coroutines.ApplicationScope
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.model.LiveVehicleId
 import dagger.hilt.android.AndroidEntryPoint
 import javax.inject.Inject
@@ -25,10 +26,10 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
             ACTION_FINISH -> handle { coordinator.finishFromNotification() }
 
             ACTION_ANSWER -> {
-                val vehicleIds = answeredVehicleIds(intent)
-                if (vehicleIds != null && intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
+                val choice = answeredChoice(intent)
+                if (choice != null && intent.hasExtra(EXTRA_RIDE_STARTED_AT)) {
                     val rideStartedAt = intent.getLongExtra(EXTRA_RIDE_STARTED_AT, 0L)
-                    handle { coordinator.answerFromNotification(rideStartedAt, vehicleIds) }
+                    handle { coordinator.answerFromNotification(rideStartedAt, choice) }
                 }
             }
         }
@@ -50,22 +51,22 @@ class OngoingJourneyActionReceiver : BroadcastReceiver() {
         /**
          * Every answer has its own identity. Without it, Android would use the vehicles of a new question
          * also for the buttons that are still on the screen from the one before.
-         *
-         * @param vehicleIds every vehicle behind the button, or none for "Not sure".
          */
-        fun answerIntent(context: Context, rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>): Intent =
+        fun answerIntent(context: Context, rideStartedAtEpochMillis: Long, choice: VehicleChoice): Intent =
             Intent(context, OngoingJourneyActionReceiver::class.java)
                 .setAction(ACTION_ANSWER)
-                .setIdentifier("$rideStartedAtEpochMillis:$vehicleIds")
+                .setIdentifier("$rideStartedAtEpochMillis:${choice.vehicleIds}")
                 .putExtra(EXTRA_RIDE_STARTED_AT, rideStartedAtEpochMillis)
-                .putExtra(EXTRA_OPERATOR_IDS, vehicleIds.map(LiveVehicleId::operatorId).toIntArray())
-                .putExtra(EXTRA_VEHICLE_NUMBERS, vehicleIds.map(LiveVehicleId::vehicleNumber).toIntArray())
+                .putExtra(EXTRA_OPERATOR_IDS, choice.vehicleIds.map(LiveVehicleId::operatorId).toIntArray())
+                .putExtra(EXTRA_VEHICLE_NUMBERS, choice.vehicleIds.map(LiveVehicleId::vehicleNumber).toIntArray())
 
         /** Null when the intent does not say what was answered. That must not count as "Not sure". */
-        internal fun answeredVehicleIds(answerIntent: Intent): List<LiveVehicleId>? {
+        internal fun answeredChoice(answerIntent: Intent): VehicleChoice? {
             val operatorIds = answerIntent.getIntArrayExtra(EXTRA_OPERATOR_IDS)
             val vehicleNumbers = answerIntent.getIntArrayExtra(EXTRA_VEHICLE_NUMBERS)
-            return vehicleNumbers?.let { operatorIds?.zip(it, ::LiveVehicleId) }
+            if (operatorIds == null || vehicleNumbers == null || operatorIds.size != vehicleNumbers.size) return null
+            val vehicleIds = operatorIds.zip(vehicleNumbers, ::LiveVehicleId)
+            return if (vehicleIds.isEmpty()) VehicleChoice.NotSure else VehicleChoice.Vehicles(vehicleIds)
         }
     }
 }

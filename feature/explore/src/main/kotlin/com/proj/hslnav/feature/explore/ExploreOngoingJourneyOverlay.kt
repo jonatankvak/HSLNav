@@ -34,6 +34,7 @@ import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.currentMode
 import com.proj.hslnav.core.data.ongoing.explanationText
@@ -51,7 +52,6 @@ import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
-import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.TransitMode
 import kotlinx.coroutines.delay
 
@@ -62,7 +62,7 @@ internal fun ExploreOngoingJourneyOverlay(
     journey: OngoingJourney,
     onRecenterMap: () -> Unit,
     onFinishJourney: () -> Unit,
-    onAnswerQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
+    onAnswerQuestion: (VehicleQuestion, VehicleChoice) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
@@ -104,7 +104,7 @@ internal fun ExploreOngoingJourneyOverlay(
                     VehicleQuestionBanner(
                         question = activeQuestion,
                         isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
-                        onAnswer = { vehicleIds -> onAnswerQuestion(activeQuestion, vehicleIds) },
+                        onAnswer = { choice -> onAnswerQuestion(activeQuestion, choice) },
                     )
                 }
             }
@@ -301,7 +301,7 @@ private fun VerifyingJourneyCard(
 private fun VehicleQuestionBanner(
     question: VehicleQuestion,
     isBeforeReveal: Boolean,
-    onAnswer: (List<LiveVehicleId>) -> Unit,
+    onAnswer: (VehicleChoice) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -331,12 +331,12 @@ private fun VehicleQuestionBanner(
                 color = colors.inkSecondary,
             )
             question.optionsToShow().forEach { option ->
-                val vehicleIds = question.vehicleIdsOf(option)
+                val choice = question.choiceOf(option)
                 // Without the key, a press that began on one choice would answer with the one that takes its place.
-                key(vehicleIds.toSet()) {
+                key(choice.vehicleIds.toSet()) {
                     HslNavPrimaryButton(
                         text = question.optionLabel(option),
-                        onClick = { onAnswer(vehicleIds) },
+                        onClick = { onAnswer(choice) },
                         modifier = Modifier.fillMaxWidth(),
                         // The end of a long label is what tells the choices apart. The banner scrolls.
                         maxLines = Int.MAX_VALUE,
@@ -345,7 +345,7 @@ private fun VehicleQuestionBanner(
             }
             HslNavSecondaryButton(
                 text = "Not sure",
-                onClick = { onAnswer(emptyList()) },
+                onClick = { onAnswer(VehicleChoice.NotSure) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.VehicleQuestionNotSureButton),

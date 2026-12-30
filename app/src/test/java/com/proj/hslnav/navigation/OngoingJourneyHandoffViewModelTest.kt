@@ -4,6 +4,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
@@ -207,7 +208,7 @@ class OngoingJourneyHandoffViewModelTest {
         )
         assertTrue(opened.isEmpty())
 
-        repository.answer(question.rideStartedAtEpochMillis, vehicleIds = emptyList())
+        repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
         runCurrent()
         assertNull(handoff.prompt.value)
     }

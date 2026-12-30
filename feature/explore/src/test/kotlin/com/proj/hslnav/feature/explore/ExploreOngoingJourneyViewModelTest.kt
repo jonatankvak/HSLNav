@@ -4,6 +4,7 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
@@ -209,14 +210,15 @@ class ExploreOngoingJourneyViewModelTest {
             ),
         )
         val question = VehicleQuestion(MatchedRide(RideStatus.VERIFIED, listOf(ride)))
+        val choice = VehicleChoice.Vehicles(listOf(vehicleId))
 
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish)
-        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, listOf(vehicleId)))
+        viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, choice))
         viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded)
         advanceUntilIdle()
 
         assertEquals(1, ongoingRepo.finishCount)
-        assertEquals(listOf(question.rideStartedAtEpochMillis to listOf(vehicleId)), ongoingRepo.recordedAnswers)
+        assertEquals(listOf(question.rideStartedAtEpochMillis to choice), ongoingRepo.recordedAnswers)
         assertEquals(1, ongoingRepo.dismissCount)
     }
 
