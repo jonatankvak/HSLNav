@@ -27,7 +27,7 @@ private fun encodeVehicleIds(ids: List<LiveVehicleId>): String =
 
 private fun decodeVehicleIds(text: String): List<LiveVehicleId> = text.split(VEHICLE_SEPARATOR).map {
     LiveVehicleId(
-        operatorId = it.substringBefore(VEHICLE_NUMBER_SEPARATOR).toInt(),
-        vehicleNumber = it.substringAfter(VEHICLE_NUMBER_SEPARATOR).toInt(),
+        operatorId = it.substringBefore(VEHICLE_NUMBER_SEPARATOR, missingDelimiterValue = "").toInt(),
+        vehicleNumber = it.substringAfter(VEHICLE_NUMBER_SEPARATOR, missingDelimiterValue = "").toInt(),
     )
 }

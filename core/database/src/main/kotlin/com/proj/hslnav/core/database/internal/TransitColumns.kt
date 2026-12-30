@@ -31,7 +31,10 @@ internal fun parentStationOrNull(
     longitude: Double?,
     modes: Set<TransitMode>,
 ): TransitLocation? {
-    val position = if (latitude != null && longitude != null) GeoPoint(latitude, longitude) else null
-    if (id == null || name == null || position == null) return null
-    return TransitLocation(id, name, position, TransitLocationKind.STATION, modes)
+    if (id.isNullOrBlank() || name.isNullOrBlank()) return null
+    return if (latitude != null && longitude != null) {
+        TransitLocation(id, name, GeoPoint(latitude, longitude), TransitLocationKind.STATION, modes)
+    } else {
+        null
+    }
 }

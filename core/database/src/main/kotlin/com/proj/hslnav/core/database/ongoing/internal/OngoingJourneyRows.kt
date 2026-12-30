@@ -22,7 +22,7 @@ internal fun OngoingJourneyWithLog.toDomain(): SavedOngoingJourney {
         outcome = journey.outcome?.let { text ->
             readOrNull { decodeOutcome(text) } ?: OngoingJourneyOutcome(null, emptyList())
         },
-        fixes = fixes.sortedBy(OngoingJourneyFixEntity::rowId).map(OngoingJourneyFixEntity::toDomain),
+        fixes = fixes.sortedBy(OngoingJourneyFixEntity::rowId).mapNotNull { readOrNull(it::toDomain) },
         sightings = sightings.sortedBy(OngoingJourneySightingEntity::rowId).mapNotNull {
             readOrNull { it.toDomain(tripsByKey[it.tripId to it.serviceDate]) }
         },
