@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.PendingIntent
 import android.content.Context
 import android.content.Intent
+import android.os.Bundle
 import androidx.core.app.NotificationChannelCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
@@ -13,13 +14,15 @@ import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
-import com.proj.hslnav.core.data.ongoing.optionLabel
+import com.proj.hslnav.core.data.ongoing.optionsToShow
 import com.proj.hslnav.core.data.ongoing.promptTitle
+import com.proj.hslnav.core.data.ongoing.shortOptionLabel
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.model.LiveVehicleId
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlin.math.abs
 
 /** The notifications of the **Ongoing Journey**. They never contain coordinates. */
 @Singleton
@@ -28,7 +31,9 @@ class OngoingJourneyNotifications @Inject constructor(
 ) {
     private val manager = NotificationManagerCompat.from(context)
     private var shownOngoing: OngoingSnapshot? = null
-    private var shownQuestionKey: Long? = null
+
+    /** The last one is shown. */
+    private var openQuestions: List<QuestionKey> = emptyList()
     private var shownRevealKey: String? = null
 
     init {
@@ -75,11 +80,11 @@ class OngoingJourneyNotifications @Inject constructor(
             clearAlerts()
             return
         }
-        val activeQuestion = journey.questions.firstOrNull()?.takeIf { journey.phase != OngoingJourneyPhase.ENDED }
+        val activeQuestion = journey.activeQuestion
         if (activeQuestion != null) {
-            showQuestion(activeQuestion)
+            showQuestion(activeQuestion, journey)
         } else {
-            shownQuestionKey = null
+            openQuestions = emptyList()
             manager.cancel(QUESTION_ID)
         }
         if (journey.phase == OngoingJourneyPhase.ENDED) {
@@ -92,7 +97,7 @@ class OngoingJourneyNotifications @Inject constructor(
 
     @Synchronized
     fun clearAlerts() {
-        shownQuestionKey = null
+        openQuestions = emptyList()
         manager.cancel(QUESTION_ID)
         shownRevealKey = null
         manager.cancel(REVEAL_ID)
@@ -114,38 +119,47 @@ class OngoingJourneyNotifications @Inject constructor(
     @Synchronized
     fun clearPaused() = manager.cancel(PAUSED_ID)
 
-    private fun showQuestion(question: VehicleQuestion) {
-        if (shownQuestionKey == question.rideStartedAtEpochMillis) return
-        shownQuestionKey = question.rideStartedAtEpochMillis
+    /** Makes a sound for every ride with a question, and once more before the reveal. */
+    private fun showQuestion(question: VehicleQuestion, journey: OngoingJourney) {
+        val before = openQuestions
+        openQuestions =
+            journey.questions.map { QuestionKey(it, isLastTime = journey.phase == OngoingJourneyPhase.ASKING) }
+        val key = openQuestions.last()
+        if (before.lastOrNull() == key) return
+        val wasAsked = before.any { it.isLastTime == key.isLastTime && it.findSameRide(openQuestions) == key }
+        val hasRoomForAll = question.options.size <= MAX_VEHICLE_ACTIONS
         val builder = context.alertNotificationBuilder()
             .setContentTitle(question.promptTitle())
-            .setContentText(context.getString(R.string.vehicle_question_hint))
+            .setContentText(
+                if (hasRoomForAll) {
+                    context.getString(R.string.vehicle_question_hint)
+                } else {
+                    context.getString(R.string.vehicle_question_more_choices, question.options.size)
+                },
+            )
             .setAutoCancel(true)
-            .setOnlyAlertOnce(true)
+            .setSilent(wasAsked)
+            // After Android closed the app, only the notification on the screen tells what was asked before.
+            .setOnlyAlertOnce(before.isEmpty() && key.isLastTime == isLastTimeOnScreen())
+            .addExtras(Bundle().apply { putBoolean(LAST_TIME_EXTRA, key.isLastTime) })
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
-        question.options.take(MAX_VEHICLE_ACTIONS).forEachIndexed { index, option ->
-            val vehicle = option.vehicle ?: return@forEachIndexed
+        question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
                 0,
-                option.optionLabel(question.options),
-                context.answerQuestionIntent(
-                    requestCode = QUESTION_ACTION_REQUEST_BASE + index,
-                    rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                    vehicleId = vehicle.id,
-                ),
+                question.shortOptionLabel(option),
+                context.answerQuestionIntent(question.rideStartedAtEpochMillis, question.vehicleIdsOf(option)),
             )
         }
         builder.addAction(
             0,
             context.getString(R.string.vehicle_question_not_sure),
-            context.answerQuestionIntent(
-                requestCode = QUESTION_ACTION_NOT_SURE_REQUEST,
-                rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
-                vehicleId = null,
-            ),
+            context.answerQuestionIntent(question.rideStartedAtEpochMillis, vehicleIds = emptyList()),
         )
         show(QUESTION_ID, builder.build())
     }
+
+    private fun isLastTimeOnScreen(): Boolean =
+        manager.activeNotifications.any { it.id == QUESTION_ID && it.notification.extras.getBoolean(LAST_TIME_EXTRA) }
 
     private fun showEnded(journey: OngoingJourney) {
         val key = "${journey.id}:${journey.acceptedJourneyId}"
@@ -162,6 +176,30 @@ class OngoingJourneyNotifications @Inject constructor(
     // Without the permission Android drops the notification, which is fine.
     @SuppressLint("MissingPermission")
     private fun show(id: Int, notification: Notification) = manager.notify(id, notification)
+
+    /**
+     * @property choices without their order, so that the buttons do not swap while the player reaches for one.
+     * @property isLastTime true when the journey waits for the answer.
+     */
+    private data class QuestionKey(
+        val rideStartedAtEpochMillis: Long,
+        val choices: Set<Set<LiveVehicleId>>,
+        val isLastTime: Boolean,
+    ) {
+        constructor(question: VehicleQuestion, isLastTime: Boolean) : this(
+            rideStartedAtEpochMillis = question.rideStartedAtEpochMillis,
+            choices = question.options.map { question.vehicleIdsOf(it).toSet() }.toSet(),
+            isLastTime = isLastTime,
+        )
+
+        /**
+         * Null when the ride no longer has a question. Its start can move when a vehicle is no longer
+         * possible, and the next ride can have the same vehicles.
+         */
+        fun findSameRide(open: List<QuestionKey>): QuestionKey? = open
+            .filter { it.choices.flatten().any(choices.flatten()::contains) }
+            .minByOrNull { abs(it.rideStartedAtEpochMillis - rideStartedAtEpochMillis) }
+    }
 
     private data class OngoingSnapshot(
         val title: String,
@@ -181,11 +219,11 @@ class OngoingJourneyNotifications @Inject constructor(
 private const val CHANNEL_ID = "ongoing_journey"
 private const val ALERT_CHANNEL_ID = "ongoing_journey_alerts"
 private const val MAX_VEHICLE_ACTIONS = 2
+private const val LAST_TIME_EXTRA = "com.proj.hslnav.LAST_TIME"
 private const val OPEN_APP_REQUEST = 0
 private const val FINISH_REQUEST = 1
 private const val OPEN_RESULT_REQUEST = 2
-private const val QUESTION_ACTION_REQUEST_BASE = 10
-private const val QUESTION_ACTION_NOT_SURE_REQUEST = 20
+private const val ANSWER_REQUEST = 3
 
 private fun NotificationManagerCompat.createChannels(context: Context) {
     createNotificationChannel(
@@ -233,12 +271,11 @@ private fun Context.finishJourneyIntent() = PendingIntent.getBroadcast(
 )
 
 private fun Context.answerQuestionIntent(
-    requestCode: Int,
     rideStartedAtEpochMillis: Long,
-    vehicleId: LiveVehicleId?,
+    vehicleIds: List<LiveVehicleId>,
 ) = PendingIntent.getBroadcast(
     this,
-    requestCode,
-    OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleId),
+    ANSWER_REQUEST,
+    OngoingJourneyActionReceiver.answerIntent(this, rideStartedAtEpochMillis, vehicleIds),
     PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
 )

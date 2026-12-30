@@ -18,6 +18,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -38,6 +39,7 @@ import com.proj.hslnav.core.data.ongoing.currentMode
 import com.proj.hslnav.core.data.ongoing.explanationText
 import com.proj.hslnav.core.data.ongoing.formatOngoingElapsed
 import com.proj.hslnav.core.data.ongoing.optionLabel
+import com.proj.hslnav.core.data.ongoing.optionsToShow
 import com.proj.hslnav.core.data.ongoing.promptTitle
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
@@ -60,7 +62,7 @@ internal fun ExploreOngoingJourneyOverlay(
     journey: OngoingJourney,
     onRecenterMap: () -> Unit,
     onFinishJourney: () -> Unit,
-    onAnswerQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit,
+    onAnswerQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onAllowPreciseLocation: () -> Unit,
     onTurnOnLocation: () -> Unit,
@@ -88,7 +90,7 @@ internal fun ExploreOngoingJourneyOverlay(
             )
         }
 
-        val activeQuestion = journey.questions.firstOrNull()
+        val activeQuestion = journey.activeQuestion
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -96,12 +98,15 @@ internal fun ExploreOngoingJourneyOverlay(
                 .verticalScroll(rememberScrollState()),
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
         ) {
-            if (activeQuestion != null && journey.phase != OngoingJourneyPhase.ENDED) {
-                VehicleQuestionBanner(
-                    question = activeQuestion,
-                    isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
-                    onAnswer = { vehicleId -> onAnswerQuestion(activeQuestion, vehicleId) },
-                )
+            if (activeQuestion != null) {
+                // Without the key, a press that began on one ride would answer for the next one.
+                key(activeQuestion.rideStartedAtEpochMillis) {
+                    VehicleQuestionBanner(
+                        question = activeQuestion,
+                        isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
+                        onAnswer = { vehicleIds -> onAnswerQuestion(activeQuestion, vehicleIds) },
+                    )
+                }
             }
 
             when (journey.phase) {
@@ -286,7 +291,7 @@ private fun VerifyingJourneyCard(
 private fun VehicleQuestionBanner(
     question: VehicleQuestion,
     isBeforeReveal: Boolean,
-    onAnswer: (LiveVehicleId?) -> Unit,
+    onAnswer: (List<LiveVehicleId>) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -315,17 +320,22 @@ private fun VehicleQuestionBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary,
             )
-            question.options.forEach { option ->
-                val vehicle = option.vehicle ?: return@forEach
-                HslNavPrimaryButton(
-                    text = option.optionLabel(question.options),
-                    onClick = { onAnswer(vehicle.id) },
-                    modifier = Modifier.fillMaxWidth(),
-                )
+            question.optionsToShow().forEach { option ->
+                val vehicleIds = question.vehicleIdsOf(option)
+                // Without the key, a press that began on one choice would answer with the one that takes its place.
+                key(vehicleIds.toSet()) {
+                    HslNavPrimaryButton(
+                        text = question.optionLabel(option),
+                        onClick = { onAnswer(vehicleIds) },
+                        modifier = Modifier.fillMaxWidth(),
+                        // The end of a long label is what tells the choices apart. The banner scrolls.
+                        maxLines = Int.MAX_VALUE,
+                    )
+                }
             }
             HslNavSecondaryButton(
                 text = "Not sure",
-                onClick = { onAnswer(null) },
+                onClick = { onAnswer(emptyList()) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.VehicleQuestionNotSureButton),

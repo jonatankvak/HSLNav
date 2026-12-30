@@ -114,8 +114,8 @@ internal fun ExploreRoute(
         },
         onStartJourney = requestStartJourney,
         onFinishJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.Finish) },
-        onAnswerVehicleQuestion = { question, vehicleId ->
-            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, vehicleId))
+        onAnswerVehicleQuestion = { question, vehicleIds ->
+            viewModel.onOngoingJourneyAction(OngoingJourneyAction.Answer(question, vehicleIds))
         },
         onDismissEndedJourney = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissEnded) },
         onDismissStartNotice = { viewModel.onOngoingJourneyAction(OngoingJourneyAction.DismissStartNotice) },
@@ -140,7 +140,7 @@ fun ExploreScreen(
     onAllowOngoingPreciseLocation: () -> Unit = onAllowPreciseLocation,
     onTurnOnLocation: () -> Unit = {},
     onFinishJourney: () -> Unit = {},
-    onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit = { _, _ -> },
+    onAnswerVehicleQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit = { _, _ -> },
     onDismissEndedJourney: () -> Unit = {},
     onDismissStartNotice: () -> Unit = {},
     onMarkProblem: () -> Unit = {},
@@ -278,7 +278,7 @@ private fun ExploreMapStage(
     onTurnOnLocation: () -> Unit,
     onStartJourney: () -> Unit,
     onFinishJourney: () -> Unit,
-    onAnswerVehicleQuestion: (VehicleQuestion, LiveVehicleId?) -> Unit,
+    onAnswerVehicleQuestion: (VehicleQuestion, List<LiveVehicleId>) -> Unit,
     onDismissEndedJourney: () -> Unit,
     onDismissStartNotice: () -> Unit,
     onMarkProblem: () -> Unit,

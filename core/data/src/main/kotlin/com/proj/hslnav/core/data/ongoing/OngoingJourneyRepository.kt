@@ -24,9 +24,10 @@ interface OngoingJourneyRepository {
      * Records the player's answer for an **Undecided Ride** identified by [rideStartedAtEpochMillis].
      * Recomputes pending questions locally from the **Durable Store** if needed after process death.
      *
-     * @param vehicleId null for "Not sure", which keeps only what all options share.
+     * @param vehicleIds every vehicle behind the player's choice ([VehicleQuestion.vehicleIdsOf]), or
+     * none for "Not sure", which keeps only what all options share.
      */
-    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleId: LiveVehicleId?)
+    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>)
 
     /** Deletes the **Ongoing Journey** once the player has seen how it ended. */
     suspend fun dismiss()

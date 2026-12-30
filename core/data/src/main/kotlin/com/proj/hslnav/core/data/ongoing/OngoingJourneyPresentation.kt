@@ -3,7 +3,6 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RejectedRide
-import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.TransitMode
@@ -39,7 +38,7 @@ fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
         }
     }
     OngoingJourneyPhase.ASKING -> OngoingJourneyStatusCopy(
-        title = questions.firstOrNull()?.promptTitle() ?: "Confirm your ride",
+        title = activeQuestion?.promptTitle() ?: "Confirm your ride",
         subtitle = "Answer once so the right stops count before your reveal.",
     )
     OngoingJourneyPhase.ENDED -> if (acceptedJourneyId != null) {
@@ -131,23 +130,6 @@ fun OngoingJourney.passedStops(): List<VehicleTripStop> {
     return result
 }
 
-fun VehicleQuestion.promptTitle(): String {
-    val labels = options.map { formatVehicleLabel(it.vehicle?.mode, it.vehicle?.routeName) }.distinct()
-    return when (labels.size) {
-        0 -> "Which vehicle were you on?"
-        1 -> "Were you on ${labels.first().replaceFirstChar { it.lowercase(Locale.ROOT) }}?"
-        2 -> "${labels[0]} or ${labels[1].replaceFirstChar { it.lowercase(Locale.ROOT) }}?"
-        else -> "Which vehicle were you on?"
-    }
-}
-
-/** Readable choice label for a [VehicleQuestion] button; adds destination when route names match. */
-fun Ride.optionLabel(allOptions: List<Ride>): String {
-    val base = formatVehicleLabel(vehicle?.mode, vehicle?.routeName)
-    val hasDuplicateLabel = allOptions.count { formatVehicleLabel(it.vehicle?.mode, it.vehicle?.routeName) == base } > 1
-    return if (hasDuplicateLabel) "$base · to ${exitStop.stop.location.name}" else base
-}
-
 fun RejectedRide.explanationText(): String {
     val reasonText = when (reason) {
         RideRejectionReason.NO_MATCHING_VEHICLE -> "Moved without a matching HSL vehicle"
@@ -195,7 +177,7 @@ private fun LiveVehicle.statusLabel(): String {
     }
 }
 
-private fun formatVehicleLabel(mode: TransitMode?, routeName: String?): String {
+internal fun formatVehicleLabel(mode: TransitMode?, routeName: String?): String {
     if (mode == null) return "Transit vehicle"
     val modeName = when (mode) {
         TransitMode.METRO -> "Metro"

@@ -65,7 +65,7 @@ class OngoingJourneyLogTest {
             VehicleAnswer(
                 100.toMillis(),
                 listOf(listOf(tram.id, LiveVehicleId(90, 7)), listOf(LiveVehicleId(90, 8))),
-                tram.id,
+                listOf(tram.id, LiveVehicleId(90, 7)),
             )
         saver.create(log)
         listOf(101, 106).map(::fix).forEach {

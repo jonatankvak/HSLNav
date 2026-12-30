@@ -17,9 +17,9 @@ class OngoingJourneyActions @Inject constructor(
         showResult()
     }
 
-    /** @param vehicleId null for "Not sure". */
-    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleId: LiveVehicleId?) {
-        repository.answer(rideStartedAtEpochMillis, vehicleId)
+    /** @param vehicleIds every vehicle behind the button, or none for "Not sure". */
+    suspend fun answer(rideStartedAtEpochMillis: Long, vehicleIds: List<LiveVehicleId>) {
+        repository.answer(rideStartedAtEpochMillis, vehicleIds)
         showResult()
     }
 
