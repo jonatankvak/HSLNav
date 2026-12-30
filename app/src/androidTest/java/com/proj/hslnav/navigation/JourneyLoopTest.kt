@@ -19,7 +19,7 @@ import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
+import com.proj.hslnav.core.model.OngoingJourneyOutcome
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
@@ -133,13 +133,11 @@ class JourneyLoopTest {
 
     /** As the app leaves it when an **Ongoing Journey** is accepted while nobody is looking. */
     private fun saveUnseenResult() = runBlocking {
-        ongoingJourneyStore.create(
-            StoredOngoingJourneyInfo(
-                id = journey.id,
-                startedAtEpochMillis = journey.startedAtEpochMillis,
-                finishedAtEpochMillis = journey.finishedAtEpochMillis,
-                outcome = """{"acceptedJourneyId":"${journey.id}"}""",
-            ),
+        ongoingJourneyStore.create(journey.id, journey.startedAtEpochMillis)
+        ongoingJourneyStore.update(
+            journeyId = journey.id,
+            finishedAtEpochMillis = journey.finishedAtEpochMillis,
+            outcome = OngoingJourneyOutcome(acceptedJourneyId = journey.id, rejected = emptyList()),
         )
         // Accepting it in the background leaves it loaded, so Explore starts with an ended journey.
         ongoingJourneyRepository.state.first { it !is OngoingJourneyState.Loading }

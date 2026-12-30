@@ -5,10 +5,12 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.FakeClock
-import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
 import com.proj.hslnav.core.model.TrackedMode
+import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
@@ -25,6 +27,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -181,19 +184,7 @@ class DefaultModeStopCatalogRepositoryTest {
         val now = 10_000L + MODE_STOP_CATALOG_FRESH_TTL_MILLIS * 5
         val cache = InMemoryModeStopCatalogApiCache()
         cache.replaceModeStopCatalog(
-            trackedMode = TrackedMode.FERRY.name,
-            locations = listOf(
-                CachedModeStopCatalogLocation(
-                    trackedMode = TrackedMode.FERRY.name,
-                    locationId = "HSL:1000201",
-                    name = "Suomenlinna (päälaituri)",
-                    latitude = 60.1489,
-                    longitude = 24.9841,
-                    kind = "STOP",
-                    modes = setOf("FERRY"),
-                    updatedAtEpochMillis = 4_000L,
-                ),
-            ),
+            savedCatalog(TrackedMode.FERRY, "HSL:1000201", "Suomenlinna (päälaituri)", updatedAt = 4_000L),
         )
         val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
@@ -212,19 +203,7 @@ class DefaultModeStopCatalogRepositoryTest {
         val now = 10_000L + MODE_STOP_CATALOG_FRESH_TTL_MILLIS * 2
         val cache = InMemoryModeStopCatalogApiCache()
         cache.replaceModeStopCatalog(
-            trackedMode = TrackedMode.FERRY.name,
-            locations = listOf(
-                CachedModeStopCatalogLocation(
-                    trackedMode = TrackedMode.FERRY.name,
-                    locationId = "HSL:stale-ferry",
-                    name = "Stale Ferry",
-                    latitude = 60.1489,
-                    longitude = 24.9841,
-                    kind = "STOP",
-                    modes = setOf("FERRY"),
-                    updatedAtEpochMillis = 4_000L,
-                ),
-            ),
+            savedCatalog(TrackedMode.FERRY, "HSL:stale-ferry", "Stale Ferry", updatedAt = 4_000L),
         )
         val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Configuration()),
@@ -261,19 +240,7 @@ class DefaultModeStopCatalogRepositoryTest {
     fun failedForceRefreshFallsBackToExistingCacheWithoutClearingIt() = runTest {
         val cache = InMemoryModeStopCatalogApiCache()
         cache.replaceModeStopCatalog(
-            trackedMode = TrackedMode.FERRY.name,
-            locations = listOf(
-                CachedModeStopCatalogLocation(
-                    trackedMode = TrackedMode.FERRY.name,
-                    locationId = "HSL:1000201",
-                    name = "Suomenlinna (päälaituri)",
-                    latitude = 60.1489,
-                    longitude = 24.9841,
-                    kind = "STOP",
-                    modes = setOf("FERRY"),
-                    updatedAtEpochMillis = 4_000L,
-                ),
-            ),
+            savedCatalog(TrackedMode.FERRY, "HSL:1000201", "Suomenlinna (päälaituri)", updatedAt = 4_000L),
         )
         val repository = createRepository(
             remoteSource = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException())),
@@ -292,18 +259,12 @@ class DefaultModeStopCatalogRepositoryTest {
         val now = 100_000L
         val cache = InMemoryModeStopCatalogApiCache()
         cache.replaceModeStopCatalog(
-            trackedMode = TrackedMode.METRO.name,
-            locations = listOf(
-                CachedModeStopCatalogLocation(
-                    trackedMode = TrackedMode.METRO.name,
-                    locationId = "HSL:fresh-metro",
-                    name = "Kamppi",
-                    latitude = 60.1689,
-                    longitude = 24.9317,
-                    kind = "STATION",
-                    modes = setOf("METRO"),
-                    updatedAtEpochMillis = now - 1_000L,
-                ),
+            savedCatalog(
+                TrackedMode.METRO,
+                "HSL:fresh-metro",
+                "Kamppi",
+                updatedAt =
+                now - 1_000L,
             ),
         )
         val fetchedModes = mutableListOf<NetworkTrackedMode>()
@@ -335,17 +296,13 @@ class DefaultModeStopCatalogRepositoryTest {
     @Test
     fun cacheStorageFailuresStillServeRemoteOrBundledCatalogs() = runTest {
         val brokenCache = object : ModeStopCatalogApiCache {
-            override fun observeModeStopCatalogLocations() =
-                MutableStateFlow<Map<String, List<CachedModeStopCatalogLocation>>>(emptyMap())
+            override fun observeModeStopCatalogs() = flowOf(emptyMap<TrackedMode, ModeStopCatalog>())
 
-            override suspend fun getModeStopCatalogLocations(
-                trackedMode: String,
-            ): List<CachedModeStopCatalogLocation> = throw SQLException("disk read failed")
+            override suspend fun getModeStopCatalog(mode: TrackedMode): ModeStopCatalog? =
+                throw SQLException("disk read failed")
 
-            override suspend fun replaceModeStopCatalog(
-                trackedMode: String,
-                locations: List<CachedModeStopCatalogLocation>,
-            ): Unit = throw SQLException("disk full")
+            override suspend fun replaceModeStopCatalog(catalog: ModeStopCatalog): Unit =
+                throw SQLException("disk full")
         }
         val workingRemote = object : ModeStopCatalogRemoteSource {
             override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
@@ -362,6 +319,15 @@ class DefaultModeStopCatalogRepositoryTest {
         assertTrue(online.all { it.source == ModeStopCatalogSource.REMOTE })
         assertTrue(offline.all { it.source == ModeStopCatalogSource.OFFLINE_FALLBACK })
     }
+
+    private fun savedCatalog(mode: TrackedMode, id: String, name: String, updatedAt: Long) = ModeStopCatalog(
+        mode = mode,
+        locations = listOf(
+            TransitLocation(id, name, GeoPoint(60.1489, 24.9841), TransitLocationKind.STOP, setOf(mode.transitMode)),
+        ),
+        updatedAtEpochMillis = updatedAt,
+        source = ModeStopCatalogSource.REMOTE,
+    )
 
     private fun sampleRemoteCatalog(
         mode: NetworkTrackedMode,
@@ -404,17 +370,13 @@ private class FailingModeStopCatalogRemoteSource(
 }
 
 internal class InMemoryModeStopCatalogApiCache : ModeStopCatalogApiCache {
-    private val state = MutableStateFlow<Map<String, List<CachedModeStopCatalogLocation>>>(emptyMap())
+    private val state = MutableStateFlow<Map<TrackedMode, ModeStopCatalog>>(emptyMap())
 
-    override fun observeModeStopCatalogLocations(): Flow<Map<String, List<CachedModeStopCatalogLocation>>> = state
+    override fun observeModeStopCatalogs(): Flow<Map<TrackedMode, ModeStopCatalog>> = state
 
-    override suspend fun getModeStopCatalogLocations(trackedMode: String): List<CachedModeStopCatalogLocation> =
-        state.value[trackedMode].orEmpty()
+    override suspend fun getModeStopCatalog(mode: TrackedMode): ModeStopCatalog? = state.value[mode]
 
-    override suspend fun replaceModeStopCatalog(
-        trackedMode: String,
-        locations: List<CachedModeStopCatalogLocation>,
-    ) {
-        state.value = state.value + (trackedMode to locations)
+    override suspend fun replaceModeStopCatalog(catalog: ModeStopCatalog) {
+        state.value += catalog.mode to catalog.copy(source = ModeStopCatalogSource.CACHE)
     }
 }

@@ -6,16 +6,11 @@ import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.diagnosticKind
 import com.proj.hslnav.core.data.toDomain
-import com.proj.hslnav.core.data.toTransitLocationKind
-import com.proj.hslnav.core.data.toTransitModeOrNull
-import com.proj.hslnav.core.database.cache.CachedModeStopCatalogLocation
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.groupByStation
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
@@ -40,15 +35,8 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
     private val diagnostics: Diagnostics,
 ) : ModeStopCatalogRepository {
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> =
-        apiCache.observeModeStopCatalogLocations().map { cachedByMode ->
-            TrackedMode.entries.map { mode ->
-                val cached = cachedByMode[mode.name].orEmpty()
-                if (cached.isNotEmpty()) {
-                    cached.toCachedModeStopCatalog(mode)
-                } else {
-                    bundledModeStopCatalog(mode)
-                }
-            }
+        apiCache.observeModeStopCatalogs().map { cachedByMode ->
+            TrackedMode.entries.map { mode -> cachedByMode[mode] ?: bundledModeStopCatalog(mode) }
         }
 
     override suspend fun getModeStopCatalog(
@@ -57,8 +45,8 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
     ): Result<ModeStopCatalog> {
         val cached = readCache(mode)
         val now = clock.nowMillis()
-        if (!forceRefresh && cached.isFreshAt(now)) {
-            return Result.success(cached.toCachedModeStopCatalog(mode))
+        if (!forceRefresh && cached != null && cached.isFreshAt(now)) {
+            return Result.success(cached)
         }
 
         return try {
@@ -66,17 +54,16 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
             val writeTime = clock.nowMillis()
             val domainLocations = remote.entries.toGroupedTransitLocations()
             if (domainLocations.isNotEmpty()) {
-                writeCache(mode, domainLocations.map { it.toCachedEntry(mode, writeTime) })
-                Result.success(
-                    ModeStopCatalog(
-                        mode = mode,
-                        locations = domainLocations,
-                        updatedAtEpochMillis = writeTime,
-                        source = ModeStopCatalogSource.REMOTE,
-                    ),
+                val catalog = ModeStopCatalog(
+                    mode = mode,
+                    locations = domainLocations,
+                    updatedAtEpochMillis = writeTime,
+                    source = ModeStopCatalogSource.REMOTE,
                 )
+                writeCache(catalog)
+                Result.success(catalog)
             } else {
-                val fallback = fallbackCatalog(mode, cached)
+                val fallback = cached ?: bundledModeStopCatalog(mode)
                 logProblem(fallback.fallbackOutcome(), cause = "empty_remote")
                 Result.success(fallback)
             }
@@ -86,11 +73,11 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
             logProblem("fallback_bundled", error.diagnosticKind())
             Result.success(bundledModeStopCatalog(mode))
         } catch (error: NetworkFailure) {
-            val fallback = fallbackCatalog(mode, cached)
+            val fallback = cached ?: bundledModeStopCatalog(mode)
             logProblem(fallback.fallbackOutcome(), error.diagnosticKind())
             Result.success(fallback)
         } catch (_: IllegalArgumentException) {
-            val fallback = fallbackCatalog(mode, cached)
+            val fallback = cached ?: bundledModeStopCatalog(mode)
             logProblem(fallback.fallbackOutcome(), cause = "invalid_response")
             Result.success(fallback)
         }
@@ -113,33 +100,20 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
     }
 
     // The API cache is disposable (ADR-0003): storage failures must not fail a catalog read.
-    private suspend fun readCache(mode: TrackedMode): List<CachedModeStopCatalogLocation> = try {
-        apiCache.getModeStopCatalogLocations(mode.name)
+    private suspend fun readCache(mode: TrackedMode): ModeStopCatalog? = try {
+        apiCache.getModeStopCatalog(mode)
     } catch (error: SQLException) {
         logger.log(Level.WARNING, "Reading the ${mode.name} stop catalog cache failed", error)
-        emptyList()
+        null
     }
 
-    private suspend fun writeCache(
-        mode: TrackedMode,
-        locations: List<CachedModeStopCatalogLocation>,
-    ) {
+    private suspend fun writeCache(catalog: ModeStopCatalog) {
         try {
-            apiCache.replaceModeStopCatalog(trackedMode = mode.name, locations = locations)
+            apiCache.replaceModeStopCatalog(catalog)
         } catch (error: SQLException) {
-            logger.log(Level.WARNING, "Writing the ${mode.name} stop catalog cache failed", error)
+            logger.log(Level.WARNING, "Writing the ${catalog.mode.name} stop catalog cache failed", error)
         }
     }
-
-    private suspend fun fallbackCatalog(
-        mode: TrackedMode,
-        cached: List<CachedModeStopCatalogLocation>,
-    ): ModeStopCatalog =
-        if (cached.isNotEmpty()) {
-            cached.toCachedModeStopCatalog(mode)
-        } else {
-            bundledModeStopCatalog(mode)
-        }
 
     private suspend fun bundledModeStopCatalog(mode: TrackedMode): ModeStopCatalog = ModeStopCatalog(
         mode = mode,
@@ -162,42 +136,10 @@ private fun List<NetworkModeStopCatalogEntry>.toGroupedTransitLocations(): List<
     ).map { it.location }
         .sortedWith(compareBy(TransitLocation::name, TransitLocation::id))
 
-private fun List<CachedModeStopCatalogLocation>.isFreshAt(nowEpochMillis: Long): Boolean {
-    val updatedAt = maxOfOrNull(CachedModeStopCatalogLocation::updatedAtEpochMillis) ?: 0L
-    val ageMillis = nowEpochMillis - updatedAt
-    return isNotEmpty() && updatedAt > 0L && ageMillis in 0 until MODE_STOP_CATALOG_FRESH_TTL_MILLIS
+private fun ModeStopCatalog.isFreshAt(nowEpochMillis: Long): Boolean {
+    val ageMillis = nowEpochMillis - updatedAtEpochMillis
+    return updatedAtEpochMillis > 0L && ageMillis in 0 until MODE_STOP_CATALOG_FRESH_TTL_MILLIS
 }
-
-private fun List<CachedModeStopCatalogLocation>.toCachedModeStopCatalog(mode: TrackedMode): ModeStopCatalog =
-    ModeStopCatalog(
-        mode = mode,
-        locations = map { entry ->
-            TransitLocation(
-                id = entry.locationId,
-                name = entry.name,
-                position = GeoPoint(entry.latitude, entry.longitude),
-                kind = entry.kind.toTransitLocationKind(),
-                modes = entry.modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull)
-                    .ifEmpty { linkedSetOf(mode.transitMode) },
-            )
-        },
-        updatedAtEpochMillis = maxOfOrNull(CachedModeStopCatalogLocation::updatedAtEpochMillis) ?: 0L,
-        source = ModeStopCatalogSource.CACHE,
-    )
-
-private fun TransitLocation.toCachedEntry(
-    mode: TrackedMode,
-    updatedAtEpochMillis: Long,
-): CachedModeStopCatalogLocation = CachedModeStopCatalogLocation(
-    trackedMode = mode.name,
-    locationId = id,
-    name = name,
-    latitude = position.latitude,
-    longitude = position.longitude,
-    kind = kind.name,
-    modes = modes.mapTo(linkedSetOf(), TransitMode::name),
-    updatedAtEpochMillis = updatedAtEpochMillis,
-)
 
 private fun TrackedMode.toNetworkTrackedMode(): NetworkTrackedMode = when (this) {
     TrackedMode.METRO -> NetworkTrackedMode.METRO

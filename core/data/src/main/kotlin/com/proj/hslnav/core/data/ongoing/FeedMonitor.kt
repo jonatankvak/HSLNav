@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.OfflinePeriod
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.OfflinePeriod
 
 /** Reconnecting faster than this leaves no gap that matters. */
 internal const val MIN_OFFLINE_MILLIS = 10_000L

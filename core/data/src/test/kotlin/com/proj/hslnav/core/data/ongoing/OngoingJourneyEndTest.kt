@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.OfflinePeriod
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestVehicle
@@ -10,6 +9,7 @@ import com.proj.hslnav.core.data.rides.rideLog
 import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.model.MatchedRide
+import com.proj.hslnav.core.model.OfflinePeriod
 import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.model.RideStop

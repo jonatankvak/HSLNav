@@ -592,6 +592,7 @@ private class FailingNearbyTransitRemoteSource(
 
 internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
     private val buckets = linkedMapOf<String, CachedNearbyTransitBucket>()
+    private val accessedAt = hashMapOf<String, Long>()
 
     fun bucketCount(): Int = buckets.size
 
@@ -610,9 +611,8 @@ internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
                 null
             }
             else -> {
-                val touched = existing.copy(lastAccessedAtEpochMillis = accessedAtEpochMillis)
-                buckets[key.storageKey] = touched
-                touched
+                accessedAt[key.storageKey] = accessedAtEpochMillis
+                existing
             }
         }
     }
@@ -623,10 +623,11 @@ internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
         maxBuckets: Int,
     ) {
         buckets[bucket.key.storageKey] = bucket
+        accessedAt[bucket.key.storageKey] = bucket.fetchedAtEpochMillis
         pruneExpired(minFetchedAtEpochMillis)
         val keepKeys = buckets.values
             .sortedWith(
-                compareByDescending<CachedNearbyTransitBucket> { it.lastAccessedAtEpochMillis }
+                compareByDescending<CachedNearbyTransitBucket> { accessedAt.getValue(it.key.storageKey) }
                     .thenByDescending { it.fetchedAtEpochMillis }
                     .thenBy { it.key.storageKey },
             )

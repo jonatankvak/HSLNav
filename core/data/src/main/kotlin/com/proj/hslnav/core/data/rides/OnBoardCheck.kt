@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.data.rides
 
+import com.proj.hslnav.core.model.PlayerFix
+
 /** Decides whether a **Ride** can still be going on, or needs more time before it is settled. */
 internal class OnBoardCheck(
     private val track: VehicleTrack,

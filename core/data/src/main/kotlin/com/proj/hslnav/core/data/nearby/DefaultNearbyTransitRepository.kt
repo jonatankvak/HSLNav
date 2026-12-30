@@ -6,19 +6,11 @@ import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.diagnosticKind
 import com.proj.hslnav.core.data.toDomain
-import com.proj.hslnav.core.data.toTransitLocationKind
-import com.proj.hslnav.core.data.toTransitModeOrNull
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
-import com.proj.hslnav.core.database.cache.CachedNearbyTransitItem
-import com.proj.hslnav.core.database.cache.CachedNearbyTransitStation
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.NearbyTransitItem
-import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.TransitLocationKind
-import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import java.util.logging.Level
@@ -58,7 +50,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         )
 
         return if (!forceRefresh && cachedBucket != null && cachedBucket.isFreshAt(now)) {
-            Result.success(cachedBucket.toDomain())
+            Result.success(cachedBucket.toData())
         } else {
             fetchFromRemoteOrFallback(
                 bucket = bucket,
@@ -92,7 +84,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         if (response.cacheable) {
             val writeTime = clock.nowMillis()
             writeCache(
-                bucket = domainData.toCachedBucket(key = cacheKey, timestampEpochMillis = writeTime),
+                bucket = CachedNearbyTransitBucket(cacheKey, fetchedAtEpochMillis = writeTime, domainData.items),
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
             )
         }
@@ -134,7 +126,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         return when {
             isTransientFailure && cachedBucket != null -> {
                 logProblem("fallback_stale_cache", cause)
-                Result.success(cachedBucket.toDomain())
+                Result.success(cachedBucket.toData())
             }
             isTransientFailure -> {
                 val bundled = bundledAssetSource.getNearbyTransit(
@@ -152,7 +144,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             }
             allowsStaleCache && cachedBucket != null -> {
                 logProblem("fallback_stale_cache", cause)
-                Result.success(cachedBucket.toDomain())
+                Result.success(cachedBucket.toData())
             }
             else -> {
                 logProblem("failed", cause)
@@ -205,60 +197,7 @@ private fun CachedNearbyTransitBucket.isFreshAt(nowEpochMillis: Long): Boolean {
     return ageMillis in 0 until NEARBY_FRESH_TTL_MILLIS
 }
 
-private fun NearbyTransitData.toCachedBucket(
-    key: NearbyTransitCacheKey,
-    timestampEpochMillis: Long,
-): CachedNearbyTransitBucket = CachedNearbyTransitBucket(
-    key = key,
-    fetchedAtEpochMillis = timestampEpochMillis,
-    lastAccessedAtEpochMillis = timestampEpochMillis,
-    items = items.map(NearbyTransitItem::toCachedItem),
-)
-
-private fun NearbyTransitItem.toCachedItem(): CachedNearbyTransitItem = CachedNearbyTransitItem(
-    locationId = location.id,
-    name = location.name,
-    latitude = location.position.latitude,
-    longitude = location.position.longitude,
-    kind = location.kind.name,
-    modes = location.modes.mapTo(linkedSetOf(), TransitMode::name),
-    walkingDistanceMeters = walkingDistanceMeters,
-    parentStation = parentStation?.let { parent ->
-        CachedNearbyTransitStation(
-            locationId = parent.id,
-            name = parent.name,
-            latitude = parent.position.latitude,
-            longitude = parent.position.longitude,
-            modes = parent.modes.mapTo(linkedSetOf(), TransitMode::name),
-        )
-    },
-)
-
-private fun CachedNearbyTransitBucket.toDomain(): NearbyTransitData = NearbyTransitData(
-    items = items.map(CachedNearbyTransitItem::toDomain),
-    isOfflineFallback = false,
-)
-
-private fun CachedNearbyTransitItem.toDomain(): NearbyTransitItem = NearbyTransitItem(
-    location = TransitLocation(
-        id = locationId,
-        name = name,
-        position = GeoPoint(latitude = latitude, longitude = longitude),
-        kind = kind.toTransitLocationKind(),
-        modes = modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull)
-            .ifEmpty { linkedSetOf(TransitMode.OTHER) },
-    ),
-    walkingDistanceMeters = walkingDistanceMeters,
-    parentStation = parentStation?.let { parent ->
-        TransitLocation(
-            id = parent.locationId,
-            name = parent.name,
-            position = GeoPoint(latitude = parent.latitude, longitude = parent.longitude),
-            kind = TransitLocationKind.STATION,
-            modes = parent.modes.mapNotNullTo(linkedSetOf(), String::toTransitModeOrNull),
-        )
-    },
-)
+private fun CachedNearbyTransitBucket.toData() = NearbyTransitData(items)
 
 private fun validateQuery(latitude: Double, longitude: Double, radiusMeters: Int): NearbyTransitFailure.InvalidQuery? =
     when {

@@ -1,15 +1,13 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.PlayerFix
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestVehicle
 import com.proj.hslnav.core.data.rides.offline
 import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.toMillis
-import com.proj.hslnav.core.database.ongoing.StoredOngoingJourneyInfo
-import com.proj.hslnav.core.database.ongoing.StoredVehicleSighting
-import com.proj.hslnav.core.database.ongoing.StoredVehicleTrip
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.PlayerFix
+import com.proj.hslnav.core.model.VehicleAnswer
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -86,27 +84,6 @@ class OngoingJourneyLogTest {
         assertEquals(log.toRideLog(0), loaded.log.toRideLog(0))
         assertEquals(listOf(answer), loaded.log.answers)
         assertEquals(null, loaded.outcome)
-    }
-
-    @Test
-    fun unreadablePartsOfTheSavedLogAreSkipped() = runTest {
-        val store = InMemoryOngoingJourneyStore()
-        val info = StoredOngoingJourneyInfo("live", 100.toMillis(), null, outcome = "not json")
-        val sighting = StoredVehicleSighting(
-            40, 1, "TRAM", "HSL:4", "4", 0, 60.17, 24.94, "GPS", 101.toMillis(), null, null, "trip", "2026-12-27",
-        )
-        store.create(info)
-        store.append(
-            journeyId = "live",
-            fixes = emptyList(),
-            sightings = listOf(sighting, sighting.copy(mode = "HOVERCRAFT")),
-            trips = listOf(StoredVehicleTrip("trip", "2026-12-27", "broken")),
-        )
-
-        val loaded = checkNotNull(OngoingJourneySaver(store).load())
-
-        assertEquals(OngoingJourneyOutcome(null, emptyList()), loaded.outcome)
-        assertEquals(listOf(null), loaded.log.toRideLog(0).vehicleSightings.map { it.trip })
     }
 
     private fun fix(second: Int) = PlayerFix(Spot(second.toDouble()).toGeoPoint(), 10f, second.toMillis())

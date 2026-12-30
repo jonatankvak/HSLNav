@@ -3,6 +3,8 @@ package com.proj.hslnav.core.data.rides
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.OfflinePeriod
+import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode

@@ -8,6 +8,7 @@ import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.model.OngoingJourneyOutcome
 import com.proj.hslnav.core.model.RideStatus
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -70,7 +71,7 @@ internal class OngoingJourneySession @Inject constructor(
         saver.create(new)
         log = new
         latestMatches = null
-        _state.value = OngoingJourneyState.Active(SavedOngoingJourney(new, outcome = null).toOngoingJourney())
+        _state.value = OngoingJourneyState.Active(LoadedOngoingJourney(new, outcome = null).toOngoingJourney())
     }
 
     /** Runs [block] with the current log, or returns null when there is no **Ongoing Journey**. */
@@ -201,7 +202,7 @@ internal data class MatchedSnapshot(
         log.id == journeyId && (log.finishedAtEpochMillis != null) == isFinished
 }
 
-private fun SavedOngoingJourney.toOngoingJourney() = OngoingJourney(
+private fun LoadedOngoingJourney.toOngoingJourney() = OngoingJourney(
     id = log.id,
     startedAtEpochMillis = log.startedAtEpochMillis,
     finishedAtEpochMillis = log.finishedAtEpochMillis,
