@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestStop
 import com.proj.hslnav.core.data.rides.TestVehicle
 import com.proj.hslnav.core.data.rides.passenger
@@ -28,6 +29,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -389,6 +391,34 @@ class OngoingJourneyLifecycleTest {
         val afterRestart = createRepository(innerStore)
         val loaded = afterRestart.state.first { it !is OngoingJourneyState.Loading }
         assertEquals(OngoingJourneyPhase.VERIFYING, loaded.journeyOrNull?.phase)
+    }
+
+    @Test
+    fun aLocationThatArrivesAfterFinishKeepsTheRideInThePath() = runTest {
+        lateinit var world: OngoingJourneyWorld
+        world = OngoingJourneyWorld(
+            test = this,
+            sightings = { tram.sightings(it..it) },
+            // Never where the tram is, so that the path shows which of them it follows.
+            player = { onTram(it).copy(north = 30.0) },
+            onDiagnosticEvent = { if (it is DiagnosticEvent.JourneyFinished) world.reportLocation(Spot(0.0)) },
+        )
+        val beforeNextMatch = mutableListOf<OngoingJourney>()
+        backgroundScope.launch(UnconfinedTestDispatcher(testScheduler)) {
+            world.repository.state.collect { state ->
+                // The next match drops the ride, because the player never got off.
+                state.journeyOrNull
+                    ?.takeIf { it.phase == OngoingJourneyPhase.VERIFYING && it.rides.isNotEmpty() }
+                    ?.let(beforeNextMatch::add)
+            }
+        }
+        world.start()
+        world.goTo(tram.leaves(3) + 21)
+        world.finish()
+
+        val onTheTram = tram.sightings(0..world.second).mapTo(hashSetOf()) { it.position }
+        assertTrue(beforeNextMatch.isNotEmpty())
+        beforeNextMatch.forEach { journey -> assertTrue(journey.path.any { it.position in onTheTram }) }
     }
 
     private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false, stopCount: Int = 6): OngoingJourneyWorld {

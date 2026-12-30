@@ -1,85 +1,130 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.RideMatches
+import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestVehicle
-import com.proj.hslnav.core.data.rides.fixes
-import com.proj.hslnav.core.data.rides.offline
-import com.proj.hslnav.core.data.rides.rideLog
+import com.proj.hslnav.core.data.rides.passenger
 import com.proj.hslnav.core.data.rides.stopsEvery
-import com.proj.hslnav.core.data.rides.toMillis
-import com.proj.hslnav.core.model.MatchedRide
-import com.proj.hslnav.core.model.OfflinePeriod
-import com.proj.hslnav.core.model.Ride
 import com.proj.hslnav.core.model.RideStatus
-import com.proj.hslnav.core.model.RideStop
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.runTest
+import org.junit.Assert.assertEquals
 import org.junit.Test
 
 private const val MINUTE = 60
 
+/** The end of fast travel is only known this exactly, and matching runs every five seconds. */
+private const val TOLERANCE = 40
+
+/** Often enough to follow a vehicle, and it keeps an hour of matching quick. */
+private const val REPORT_SECONDS = 10
+
+/** When an **Ongoing Journey** ends without a tap on Finish. */
 class OngoingJourneyEndTest {
-    private val tram = TestVehicle(stopsEvery(spacing = 400, count = 2))
+    private val stops = stopsEvery(spacing = 400, count = 12)
+    private val tram = TestVehicle(stops)
+    private val onTram = tram.passenger(boarding = 1, exit = 4)
+    private val exit = tram.arrivesAt(4)
 
     @Test
-    fun endsAQuarterAfterTheLastRide() {
-        assertFalse(endsAt(minute = 24, rideEnds = 10))
-        assertTrue(endsAt(minute = 25, rideEnds = 10))
+    fun endsAQuarterAfterTheLastRide() = runTest {
+        val world = startedWorld(onTram)
+
+        world.assertEndsAt(exit + 15 * MINUTE)
     }
 
     @Test
-    fun aRideThatGoesOnNeverEndsTheJourney() {
-        assertFalse(endsAt(minute = 200, rideEnds = 10, status = RideStatus.ONGOING))
+    fun aRideThatGoesOnNeverEndsTheJourney() = runTest {
+        val waiting = TestVehicle(stops.take(4), lastDwellSeconds = 90 * MINUTE)
+        val world = startedWorld(waiting.passenger(boarding = 1, exit = 3), waiting)
+
+        world.goTo(waiting.arrivesAt(3) + 62 * MINUTE)
+
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        assertEquals(RideStatus.ONGOING, world.journey?.rides?.single()?.status)
     }
 
     @Test
-    fun timeUndergroundDoesNotCount() {
-        assertFalse(endsAt(minute = 30, rideEnds = 10, fixMinutes = 0..12))
-        assertFalse("just came up", endsAt(minute = 44, rideEnds = 10, fixMinutes = 30..44, earlier = 0..12))
-        assertTrue(endsAt(minute = 45, rideEnds = 10, fixMinutes = 30..45, earlier = 0..12))
-        assertTrue("no ride is that long", endsAt(minute = 70, rideEnds = 10, fixMinutes = 0..12))
+    fun timeWithoutALocationDoesNotCount() = runTest {
+        val comesUp = exit + 20 * MINUTE
+        val world = startedWorld({ if (it in exit + 2 * MINUTE until comesUp) null else onTram(it) })
+
+        world.assertEndsAt(comesUp + 15 * MINUTE)
     }
 
     @Test
-    fun timeOfflineDoesNotCount() {
-        val offline = offline(from = 12 * MINUTE, to = 20 * MINUTE)
+    fun noRideStaysWithoutALocationForAnHour() = runTest {
+        val world = startedWorld({ if (it < exit + 2 * MINUTE) onTram(it) else null })
 
-        assertFalse(endsAt(minute = 34, rideEnds = 10, offline = listOf(offline)))
-        assertTrue(endsAt(minute = 35, rideEnds = 10, offline = listOf(offline)))
+        world.assertEndsAt(exit + 60 * MINUTE)
     }
 
     @Test
-    fun beingNextToAMovingVehicleDelaysTheEnd() {
-        assertFalse(endsAt(minute = 40, rideEnds = 10, isNextToVehicle = true))
-        assertTrue(endsAt(minute = 70, rideEnds = 10, isNextToVehicle = true))
+    fun timeOfflineDoesNotCount() = runTest {
+        val world = startedWorld(onTram)
+        world.goTo(exit + 2 * MINUTE)
+        world.isOnline = false
+        val backOnline = exit + 10 * MINUTE
+        world.goTo(backOnline)
+        world.isOnline = true
+
+        world.assertEndsAt(backOnline + 15 * MINUTE)
     }
 
     @Test
-    fun waitsAnHourForTheFirstRide() {
-        assertFalse(endsAt(minute = 59, rideEnds = null))
-        assertTrue(endsAt(minute = 60, rideEnds = null))
-        assertFalse(endsAt(minute = 60, rideEnds = null, isNextToVehicle = true))
+    fun beingOnAVehicleThatIsNotKnownYetDelaysTheEnd() = runTest {
+        val unknown = unknownVehicle(startSecond = exit + 2 * MINUTE)
+        val onUnknown = unknown.passenger(boarding = 0, exit = 3)
+        val world = startedWorld({ if (it < exit + MINUTE) onTram(it) else onUnknown(it) }, tram, unknown)
+
+        world.goTo(unknown.arrivesAt(3) + MINUTE)
+        assertEquals(listOf(RideStatus.VERIFIED), world.journey?.rides?.map { it.status })
+
+        world.assertEndsAt(unknown.arrivesAt(3) + 60 * MINUTE)
     }
 
-    private fun endsAt(
-        minute: Int,
-        rideEnds: Int?,
-        status: RideStatus = RideStatus.VERIFIED,
-        fixMinutes: IntRange = 0..minute,
-        earlier: IntRange = IntRange.EMPTY,
-        offline: List<OfflinePeriod> = emptyList(),
-        isNextToVehicle: Boolean = false,
-    ): Boolean {
-        val fixes = listOf(earlier, fixMinutes).filterNot(IntRange::isEmpty)
-            .flatMap { fixes(it.first * MINUTE..it.last * MINUTE) { Spot(0.0) } }
-        val stop = tram.sightings(60..60).single().trip!!.stops.first()
-        val rides = listOfNotNull(rideEnds).map {
-            MatchedRide(status, listOf(Ride(null, listOf(RideStop(stop, (it * MINUTE).toMillis())))))
-        }
-        return rideLog(fixes, emptyList(), minute * MINUTE, offline, isFinished = false).endsByItself(
-            matches = RideMatches(rides, emptyList(), if (isNextToVehicle) setOf(tram.id) else emptySet()),
-            startedAtMillis = 0.toMillis(),
-        )
+    @Test
+    fun waitsAnHourForTheFirstRide() = runTest {
+        val world = startedWorld({ Spot(0.0, north = 900.0) })
+
+        world.assertEndsAt(60 * MINUTE)
+    }
+
+    @Test
+    fun waitsLongerForTheFirstRideWhileOnAVehicleThatIsNotKnownYet() = runTest {
+        val unknown = unknownVehicle(startSecond = MINUTE)
+        val world = startedWorld(unknown.passenger(boarding = 0, exit = 3), unknown)
+
+        world.goTo(unknown.arrivesAt(3) + 62 * MINUTE)
+
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        assertEquals(emptyList<Any>(), world.journey?.rides)
+    }
+
+    /** Its trip was never found, and it halts for a long time at its last stop with the player on board. */
+    private fun unknownVehicle(startSecond: Int) = TestVehicle(
+        stops = stops.drop(4).take(4),
+        startSecond = startSecond,
+        lastDwellSeconds = 90 * MINUTE,
+        route = "7",
+        number = 2,
+        knowsTrip = false,
+    )
+
+    private suspend fun TestScope.startedWorld(player: (Int) -> Spot?, vararg vehicles: TestVehicle = arrayOf(tram)) =
+        OngoingJourneyWorld(
+            test = this,
+            sightings = { second ->
+                if (second % REPORT_SECONDS == 0) vehicles.flatMap { it.sightings(second..second) } else emptyList()
+            },
+            player = player,
+        ).also { it.start() }
+
+    private fun OngoingJourneyWorld.assertEndsAt(second: Int) {
+        goTo(second - 10)
+        assertEquals("too early", OngoingJourneyPhase.TRACKING, journey?.phase)
+        goTo(second + TOLERANCE)
+        val finished = diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyFinished>()
+        assertEquals(listOf(true), finished.map { it.isAutomatic })
     }
 }

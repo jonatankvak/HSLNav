@@ -31,9 +31,27 @@ data class RideLog(
  * @property rejected travel that no ride in [rides] covers, in travel order.
  * @property vehiclesToFollow vehicles the player may be on. Their positions are needed even when
  * they are far from the last fix, such as a **Metro** train in a tunnel.
+ * @property ongoingVehicles the vehicles of the [rides] that go on.
+ * @property lastFastTravelAtEpochMillis when the player last moved as fast as a vehicle, on a **Ride**
+ * or not. Null when they never did.
  */
 data class RideMatches(
     val rides: List<MatchedRide>,
     val rejected: List<RejectedRide>,
     val vehiclesToFollow: Set<LiveVehicleId>,
+    val ongoingVehicles: Map<LiveVehicleId, OngoingVehicle>,
+    val lastFastTravelAtEpochMillis: Long?,
 )
+
+/**
+ * How far the player is known to have come with the vehicle of a **Ride** that goes on.
+ *
+ * @property lastSeenAtEpochMillis its last position that was compared with the player's. Nothing is
+ * known yet about later ones.
+ * @property leftAtEpochMillis when the player was last with it, or null while they still seem to be on
+ * board. This is known before the exit of the **Ride** is certain, and it is no proof of one.
+ */
+data class OngoingVehicle(val lastSeenAtEpochMillis: Long, val leftAtEpochMillis: Long?)
+
+/** False for a location that says too little about where the player is to match **Rides** with it. */
+internal fun isUsableForMatching(accuracyMeters: Float): Boolean = accuracyMeters <= RideLimits.MAX_ACCURACY_METERS

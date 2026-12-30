@@ -1,10 +1,12 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.rides.OngoingVehicle
 import com.proj.hslnav.core.data.rides.RideLog
-import com.proj.hslnav.core.data.rides.leftVehicleAtMillis
+import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
+import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RideStatus
@@ -30,9 +32,14 @@ private const val PASSED_STOP_METERS = 50
 /**
  * The way the player went. On a **Ride** it follows the vehicle, because phones jump between
  * stations in tunnels. Everywhere else it follows the player's own locations.
+ *
+ * @param matches can be older than the log. The vehicle of a **Ride** that goes on is only followed as
+ * far as they know about it, so that the path never drives off without the player.
  */
-internal fun RideLog.toPath(rides: List<MatchedRide>, untilMillis: Long): List<JourneyPathPoint> {
-    val ridePaths = rides.map { RidePath(vehiclePath(it, untilMillis), it.onBoardUntilMillis()) }
+internal fun RideLog.toPath(matches: RideMatches?, untilMillis: Long): List<JourneyPathPoint> {
+    val ongoingVehicles = matches?.ongoingVehicles.orEmpty()
+    val ridePaths = matches?.rides.orEmpty()
+        .map { RidePath(vehiclePath(it, ongoingVehicles, untilMillis), it.onBoardUntilMillis()) }
     val onVehicles = ridePaths.flatMap(RidePath::stretches)
     val onOwn = fixes
         .filter { fix ->
@@ -79,7 +86,11 @@ private fun MatchedRide.onBoardUntilMillis(): Long =
     if (status == RideStatus.ONGOING) Long.MAX_VALUE else endedAtEpochMillis
 
 /** Empty while it is not certain which vehicle it was. */
-private fun RideLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<VehiclePath> {
+private fun RideLog.vehiclePath(
+    ride: MatchedRide,
+    ongoingVehicles: Map<LiveVehicleId, OngoingVehicle>,
+    untilMillis: Long,
+): List<VehiclePath> {
     val option = if (ride.isUndecided) null else ride.options.first()
     val sightings = option?.vehicle?.id?.let { id ->
         vehicleSightings.filter { it.id == id }.sortedBy(LiveVehicle::positionAtEpochMillis)
@@ -88,8 +99,9 @@ private fun RideLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<Vehi
     val boardedAt = option.boardingStop.visitedAtEpochMillis
     val isOngoing = ride.status == RideStatus.ONGOING
     // The Ride goes on until the exit is certain, but meanwhile the path must not drive off with the vehicle.
-    val leftAt = if (isOngoing) fixes.leftVehicleAtMillis(sightings, boardedAt) else null
-    val end = if (isOngoing) leftAt ?: Long.MAX_VALUE else option.exitStop.visitedAtEpochMillis
+    val ongoing = if (isOngoing) option.vehicle?.id?.let(ongoingVehicles::get) else null
+    val leftAt = ongoing?.leftAtEpochMillis
+    val end = leftAt ?: ongoing?.lastSeenAtEpochMillis ?: option.exitStop.visitedAtEpochMillis
     return sightings
         .filter { it.positionAtEpochMillis in boardedAt..minOf(end, untilMillis) }
         .map { PathStep(it.position, it.positionAtEpochMillis, VEHICLE_ACCURACY_METERS) }
