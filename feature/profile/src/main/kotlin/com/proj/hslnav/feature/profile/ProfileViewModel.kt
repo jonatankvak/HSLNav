@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.profile
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.proj.hslnav.core.common.coroutines.StickyContent
 import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
@@ -11,17 +12,10 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
-import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.flow.catch
-import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 sealed interface ProfileUiState {
@@ -32,37 +26,28 @@ sealed interface ProfileUiState {
     data class Content(val progression: PlayerProgression) : ProfileUiState
 }
 
-@OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
     progressionRepository: ProgressionRepository,
     private val journeyRepository: JourneyRepository,
     dataAttributionRepository: DataAttributionRepository,
 ) : ViewModel() {
-    private val retryTrigger = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+    private val progress = StickyContent<ProfileUiState>(
+        scope = viewModelScope,
+        initialValue = ProfileUiState.Loading,
+        errorState = ProfileUiState.Error,
+        onFailure = { error -> logger.log(Level.WARNING, "Could not load progress", error) },
+        load = { progressionRepository.observeProgression().map(ProfileUiState::Content) },
+    )
+    val uiState: StateFlow<ProfileUiState> = progress.state
 
-    // Keeps the last progress while the tab is hidden or if loading fails. Retrying or reopening reloads.
-    val uiState: StateFlow<ProfileUiState> = retryTrigger
-        .onStart { emit(Unit) }
-        .flatMapLatest {
-            progressionRepository.observeProgression()
-                .map<_, ProfileUiState>(ProfileUiState::Content)
-                .catch { error ->
-                    logger.log(Level.WARNING, "Could not load progress", error)
-                    if (!hasContent()) emit(ProfileUiState.Error)
-                }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), ProfileUiState.Loading)
-
-    val dataFreshness: StateFlow<TransitDataFreshness?> = retryTrigger
-        .onStart { emit(Unit) }
-        .flatMapLatest {
-            dataAttributionRepository.observeTransitDataFreshness()
-                .catch { error ->
-                    logger.log(Level.WARNING, "Could not load transit data freshness", error)
-                }
-        }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(StopTimeoutMillis), null)
+    private val transitDataFreshness = StickyContent<TransitDataFreshness?>(
+        scope = viewModelScope,
+        initialValue = null,
+        onFailure = { error -> logger.log(Level.WARNING, "Could not load transit data freshness", error) },
+        load = { dataAttributionRepository.observeTransitDataFreshness() },
+    )
+    val dataFreshness: StateFlow<TransitDataFreshness?> = transitDataFreshness.state
 
     private val _resetFailed = MutableStateFlow(false)
     val resetFailed: StateFlow<Boolean> = _resetFailed.asStateFlow()
@@ -71,7 +56,8 @@ class ProfileViewModel @Inject constructor(
     val isResetting: StateFlow<Boolean> = _isResetting.asStateFlow()
 
     fun onRetry() {
-        retryTrigger.tryEmit(Unit)
+        progress.retry()
+        transitDataFreshness.retry()
     }
 
     fun onResetProgress() {
@@ -89,10 +75,7 @@ class ProfileViewModel @Inject constructor(
         }
     }
 
-    private fun hasContent(): Boolean = uiState.value is ProfileUiState.Content
-
     private companion object {
-        const val StopTimeoutMillis = 5_000L
         val logger: Logger = Logger.getLogger("ProfileViewModel")
     }
 }

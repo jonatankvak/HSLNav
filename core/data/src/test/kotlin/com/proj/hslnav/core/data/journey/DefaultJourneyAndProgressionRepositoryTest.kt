@@ -52,6 +52,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = modeStopCatalogRepository,
             dispatcher = UnconfinedTestDispatcher(testScheduler),
+            sharingScope = backgroundScope,
         )
 
         val acceptedJourney = Journey(
