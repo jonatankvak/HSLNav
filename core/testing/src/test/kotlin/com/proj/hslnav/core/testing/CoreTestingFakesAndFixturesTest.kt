@@ -268,24 +268,23 @@ class CoreTestingFakesAndFixturesTest {
 
         repository.start().getOrThrow()
         val started = checkNotNull(repository.state.value.journeyOrNull)
-        assertEquals(OngoingJourneyPhase.TRACKING, started.phase)
+        assertEquals(OngoingJourneyPhase.Tracking(), started.phase)
         repository.dismiss()
-        assertEquals(OngoingJourneyPhase.TRACKING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Tracking)
 
         repository.finish()
-        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
         repository.finish()
-        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
 
         val ended = OngoingJourney(
             id = "ended-1",
             startedAtEpochMillis = 1_000L,
-            finishedAtEpochMillis = 2_000L,
-            phase = OngoingJourneyPhase.ENDED,
+            phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = 2_000L),
         )
         repository.setState(OngoingJourneyState.Active(ended))
         repository.start().getOrThrow()
-        assertEquals(OngoingJourneyPhase.TRACKING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Tracking)
 
         repository.setState(OngoingJourneyState.Active(ended))
         repository.dismiss()

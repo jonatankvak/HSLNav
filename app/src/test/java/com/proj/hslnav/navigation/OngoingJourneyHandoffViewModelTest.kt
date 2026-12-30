@@ -32,11 +32,10 @@ class OngoingJourneyHandoffViewModelTest {
     private val tracking = OngoingJourney(
         id = "journey",
         startedAtEpochMillis = 1_000L,
-        finishedAtEpochMillis = null,
-        phase = OngoingJourneyPhase.TRACKING,
+        phase = OngoingJourneyPhase.Tracking(),
     )
-    private val unverified = tracking.copy(finishedAtEpochMillis = 2_000L, phase = OngoingJourneyPhase.ENDED)
-    private val accepted = unverified.copy(acceptedJourneyId = "journey")
+    private val unverified = tracking.copy(phase = OngoingJourneyPhase.Ended.NothingVerified(2_000L))
+    private val accepted = tracking.copy(phase = OngoingJourneyPhase.Ended.Accepted(2_000L, "journey"))
 
     /** Where the app went, in order. */
     private val opened = mutableListOf<String>()
@@ -71,7 +70,10 @@ class OngoingJourneyHandoffViewModelTest {
             RejectedRide(null, RideRejectionReason.NO_LATER_STOP, 1L, 2L),
             RejectedRide(null, RideRejectionReason.NO_LATER_STOP, 3L, 4L),
         )
-        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted.copy(rejected = rejected)))
+        val withDroppedRides = tracking.copy(
+            phase = OngoingJourneyPhase.Ended.Accepted(2_000L, "journey", rejected),
+        )
+        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(withDroppedRides))
         showApp(OngoingJourneyHandoffViewModel(repository))
 
         assertEquals(listOf("reveal journey [Did not reach a later stop on the vehicle]"), opened)
@@ -101,7 +103,8 @@ class OngoingJourneyHandoffViewModelTest {
         val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted))
         showApp(OngoingJourneyHandoffViewModel(repository))
 
-        repository.setState(OngoingJourneyState.Active(accepted.copy(id = "next", acceptedJourneyId = "next")))
+        val next = OngoingJourney("next", 3_000L, OngoingJourneyPhase.Ended.Accepted(4_000L, "next"))
+        repository.setState(OngoingJourneyState.Active(next))
         runCurrent()
 
         assertEquals(listOf("reveal journey []", "reveal next []"), opened)
@@ -189,7 +192,9 @@ class OngoingJourneyHandoffViewModelTest {
         collectPrompt(handoff)
         assertNull(handoff.prompt.value)
 
-        repository.setState(OngoingJourneyState.Active(tracking.copy(questions = listOf(question))))
+        repository.setState(
+            OngoingJourneyState.Active(tracking.copy(phase = OngoingJourneyPhase.Tracking(listOf(question)))),
+        )
         runCurrent()
         assertEquals(
             OngoingJourneyPrompt.Question("Tram 4 or tram 10?", isBeforeReveal = false),
@@ -197,9 +202,7 @@ class OngoingJourneyHandoffViewModelTest {
         )
 
         repository.setState(
-            OngoingJourneyState.Active(
-                tracking.copy(phase = OngoingJourneyPhase.ASKING, questions = listOf(question)),
-            ),
+            OngoingJourneyState.Active(tracking.copy(phase = OngoingJourneyPhase.Asking(2_000L, question))),
         )
         runCurrent()
         assertEquals(

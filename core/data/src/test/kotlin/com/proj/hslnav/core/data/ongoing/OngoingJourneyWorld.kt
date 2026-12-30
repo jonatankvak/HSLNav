@@ -3,11 +3,13 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
@@ -38,6 +40,7 @@ import kotlinx.coroutines.test.runCurrent
  *
  * @param sightings what the feed reports at a second.
  * @param player where the player is at a second, or null while the phone has no location.
+ * @param beforeSavingJourney can hold back the moment the accepted journey is saved.
  */
 @OptIn(ExperimentalCoroutinesApi::class)
 internal class OngoingJourneyWorld(
@@ -45,9 +48,16 @@ internal class OngoingJourneyWorld(
     private val sightings: (Int) -> List<LiveVehicle>,
     private val player: (Int) -> Spot?,
     private val onDiagnosticEvent: ((DiagnosticEvent) -> Unit)? = null,
+    private val beforeSavingJourney: suspend () -> Unit = {},
 ) {
     val store = InMemoryOngoingJourneyStore()
     val journeys = FakeJourneyRepository()
+    private val observedJourneys = object : JourneyRepository by journeys {
+        override suspend fun saveAcceptedJourney(journey: Journey): Result<Unit> {
+            beforeSavingJourney()
+            return journeys.saveAcceptedJourney(journey)
+        }
+    }
     val diagnostics = FakeDiagnostics()
     private val observedDiagnostics: Diagnostics = object : Diagnostics {
         override fun log(event: DiagnosticEvent) {
@@ -67,6 +77,12 @@ internal class OngoingJourneyWorld(
 
     val second: Int get() = (test.currentTime / 1_000).toInt()
     val journey: OngoingJourney? get() = repository.state.value.journeyOrNull
+
+    /** Fails in any other phase than [T]. */
+    inline fun <reified T : OngoingJourneyPhase> assertPhase(): T {
+        val phase = journey?.phase
+        return phase as? T ?: throw AssertionError("Expected ${T::class.simpleName}, but was $phase")
+    }
 
     /** How far the player or the network moved the phone's clock. */
     var clockShiftMillis = 0L
@@ -102,7 +118,7 @@ internal class OngoingJourneyWorld(
         app = test.backgroundScope + SupervisorJob(test.backgroundScope.coroutineContext.job)
         repository = DefaultOngoingJourneyRepository(
             store,
-            journeys,
+            observedJourneys,
             locations,
             feed,
             clock,

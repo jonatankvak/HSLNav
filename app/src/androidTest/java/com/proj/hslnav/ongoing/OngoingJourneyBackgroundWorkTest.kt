@@ -95,8 +95,10 @@ class OngoingJourneyBackgroundWorkTest {
     private val verifying = OngoingJourney(
         id = JOURNEY_ID,
         startedAtEpochMillis = 0L,
-        finishedAtEpochMillis = System.currentTimeMillis(),
-        phase = OngoingJourneyPhase.VERIFYING,
+        phase = OngoingJourneyPhase.Verifying(finishedAtEpochMillis = System.currentTimeMillis()),
+    )
+    private val ended = verifying.copy(
+        phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = System.currentTimeMillis()),
     )
     private val context: Context = ApplicationProvider.getApplicationContext()
     private lateinit var testDriver: TestDriver
@@ -122,7 +124,7 @@ class OngoingJourneyBackgroundWorkTest {
     fun finishActionWorksAfterTheAppWasClosed_andTheJourneyIsVerifiedOnceOnline() = runBlocking<Unit> {
         coordinator.finishFromNotification()
 
-        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
         val online = work(JourneyVerificationWork.ONLINE)
         assertEquals(NetworkType.CONNECTED, online.constraints.requiredNetworkType)
 
@@ -156,14 +158,13 @@ class OngoingJourneyBackgroundWorkTest {
         assertEquals(online.id, work(JourneyVerificationWork.ONLINE).id)
         assertNotEquals(lastAttempt.id, work(JourneyVerificationWork.LAST_ATTEMPT).id)
 
-        verificationWork.sync(verifying.copy(phase = OngoingJourneyPhase.ENDED))
+        verificationWork.sync(ended)
         assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.ONLINE).state)
         assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.LAST_ATTEMPT).state)
     }
 
     @Test
     fun workThatIsLeftOverDoesNotShowTheResultAgain() = runTest {
-        val ended = verifying.copy(phase = OngoingJourneyPhase.ENDED)
         notifications.syncAlerts(ended, isInForeground = false)
         awaitResultShown(true)
         // The player swiped it away and Android closed the app.
@@ -201,9 +202,8 @@ class OngoingJourneyBackgroundWorkTest {
         val fakeRepository = FakeOngoingJourneyRepository(
             OngoingJourneyState.Active(
                 verifying.copy(
-                    phase = OngoingJourneyPhase.TRACKING,
+                    phase = OngoingJourneyPhase.Tracking(questions = listOf(rideBefore, question)),
                     rides = listOf(rideBefore.ride, question.ride),
-                    questions = listOf(rideBefore, question),
                 ),
             ),
         )
@@ -277,7 +277,7 @@ class OngoingJourneyBackgroundWorkTest {
         WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get().single()
 
     private suspend fun awaitEnd() = withTimeout(10_000) {
-        repository.state.first { it.journeyOrNull?.phase == OngoingJourneyPhase.ENDED }
+        repository.state.first { it.journeyOrNull?.phase is OngoingJourneyPhase.Ended }
     }
 
     private suspend fun awaitWorkState(name: String, expected: WorkInfo.State) = withTimeout(10_000) {

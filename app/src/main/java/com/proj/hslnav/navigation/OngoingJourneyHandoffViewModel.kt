@@ -5,7 +5,7 @@ import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
-import com.proj.hslnav.core.data.ongoing.explanationText
+import com.proj.hslnav.core.data.ongoing.droppedRideNotes
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
@@ -53,11 +53,11 @@ class OngoingJourneyHandoffViewModel @Inject constructor(
             // Keeps the request until it is known what there is to show.
             if (state is OngoingJourneyState.Loading) return@collect
             val journey = state.journeyOrNull
-            val acceptedJourneyId = journey?.acceptedJourneyId?.takeIf { journey.phase == OngoingJourneyPhase.ENDED }
+            val phase = journey?.phase
             when {
-                acceptedJourneyId != null -> if (acceptedJourneyId != revealedJourneyId) {
-                    revealedJourneyId = acceptedJourneyId
-                    openReveal(acceptedJourneyId, journey.rejected.map { it.explanationText() }.distinct())
+                phase is OngoingJourneyPhase.Ended.Accepted -> if (phase.journeyId != revealedJourneyId) {
+                    revealedJourneyId = phase.journeyId
+                    openReveal(phase.journeyId, phase.droppedRideNotes)
                     viewModelScope.launch { ongoingJourneyRepository.dismiss() }
                 }
                 // Without a journey its reveal may just have opened, and showing Explore would close it.

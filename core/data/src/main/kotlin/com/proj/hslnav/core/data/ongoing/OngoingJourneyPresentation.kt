@@ -22,8 +22,8 @@ data class OngoingJourneyStatusCopy(
 )
 
 fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
-    OngoingJourneyPhase.TRACKING -> trackingStatusCopy()
-    OngoingJourneyPhase.VERIFYING -> {
+    is OngoingJourneyPhase.Tracking -> trackingStatusCopy()
+    is OngoingJourneyPhase.Verifying -> {
         val waitingForInternet = isOffline || rides.any { it.status == RideStatus.PENDING }
         if (waitingForInternet) {
             OngoingJourneyStatusCopy(
@@ -37,21 +37,18 @@ fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
             )
         }
     }
-    OngoingJourneyPhase.ASKING -> OngoingJourneyStatusCopy(
-        title = activeQuestion?.promptTitle() ?: "Confirm your ride",
+    is OngoingJourneyPhase.Asking -> OngoingJourneyStatusCopy(
+        title = phase.activeQuestion.promptTitle(),
         subtitle = "Answer once so the right stops count before your reveal.",
     )
-    OngoingJourneyPhase.ENDED -> if (acceptedJourneyId != null) {
-        OngoingJourneyStatusCopy(
-            title = "Journey ready to reveal",
-            subtitle = "Tap to see your discovered stops and rewards.",
-        )
-    } else {
-        OngoingJourneyStatusCopy(
-            title = "No rides verified",
-            subtitle = "No journey was saved to your history.",
-        )
-    }
+    is OngoingJourneyPhase.Ended.Accepted -> OngoingJourneyStatusCopy(
+        title = "Journey ready to reveal",
+        subtitle = "Tap to see your discovered stops and rewards.",
+    )
+    is OngoingJourneyPhase.Ended.NothingVerified -> OngoingJourneyStatusCopy(
+        title = "No rides verified",
+        subtitle = "No journey was saved to your history.",
+    )
 }
 
 private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when (location) {
@@ -130,7 +127,11 @@ fun OngoingJourney.passedStops(): List<VehicleTripStop> {
     return result
 }
 
-fun RejectedRide.explanationText(): String {
+/** Why **Rides** were dropped, in plain language. Each reason is named once. */
+val OngoingJourneyPhase.Ended.droppedRideNotes: List<String>
+    get() = rejected.map(RejectedRide::explanationText).distinct()
+
+internal fun RejectedRide.explanationText(): String {
     val reasonText = when (reason) {
         RideRejectionReason.NO_MATCHING_VEHICLE -> "Moved without a matching HSL vehicle"
         RideRejectionReason.NEVER_MATCHED_ONLINE -> "Could not match a vehicle while offline"

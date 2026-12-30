@@ -26,7 +26,8 @@ class JourneyVerificationWork @Inject constructor(
     /** Schedules the work while [journey] still has to be verified, and cancels it otherwise. */
     fun sync(journey: OngoingJourney?, nowMillis: Long = System.currentTimeMillis()) {
         val workManager = WorkManager.getInstance(context)
-        if (journey?.phase != OngoingJourneyPhase.VERIFYING) {
+        val phase = journey?.phase
+        if (phase !is OngoingJourneyPhase.Verifying) {
             workManager.cancelUniqueWork(ONLINE)
             workManager.cancelUniqueWork(LAST_ATTEMPT)
             return
@@ -45,7 +46,7 @@ class JourneyVerificationWork @Inject constructor(
             LAST_ATTEMPT,
             ExistingWorkPolicy.REPLACE,
             OneTimeWorkRequestBuilder<VerifyOngoingJourneyWorker>()
-                .setInitialDelay(remainingHoldMillis(journey, nowMillis), TimeUnit.MILLISECONDS)
+                .setInitialDelay(remainingHoldMillis(phase.finishedAtEpochMillis, nowMillis), TimeUnit.MILLISECONDS)
                 .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MILLIS, TimeUnit.MILLISECONDS)
                 .build(),
         )
@@ -59,9 +60,7 @@ class JourneyVerificationWork @Inject constructor(
         const val FALLBACK_DELAY_MILLIS = 60_000L
         private const val RETRY_MILLIS = 60_000L
 
-        fun remainingHoldMillis(journey: OngoingJourney, nowMillis: Long): Long {
-            val finishedAt = journey.finishedAtEpochMillis ?: nowMillis
-            return (finishedAt + MAX_HOLD_MILLIS - nowMillis).coerceIn(0L, MAX_HOLD_MILLIS)
-        }
+        fun remainingHoldMillis(finishedAtEpochMillis: Long, nowMillis: Long): Long =
+            (finishedAtEpochMillis + MAX_HOLD_MILLIS - nowMillis).coerceIn(0L, MAX_HOLD_MILLIS)
     }
 }

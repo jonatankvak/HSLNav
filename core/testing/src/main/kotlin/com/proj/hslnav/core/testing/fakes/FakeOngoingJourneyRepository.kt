@@ -6,6 +6,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
+import com.proj.hslnav.core.data.ongoing.withQuestions
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -40,13 +41,12 @@ class FakeOngoingJourneyRepository(
     override suspend fun start(): Result<Unit> {
         startCount += 1
         val phase = mutableState.value.journeyOrNull?.phase
-        if (startResult.isSuccess && (phase == null || phase == OngoingJourneyPhase.ENDED)) {
+        if (startResult.isSuccess && (phase == null || phase is OngoingJourneyPhase.Ended)) {
             mutableState.value = OngoingJourneyState.Active(
                 OngoingJourney(
                     id = "fake-ongoing-$startCount",
                     startedAtEpochMillis = 1_000L,
-                    finishedAtEpochMillis = null,
-                    phase = OngoingJourneyPhase.TRACKING,
+                    phase = OngoingJourneyPhase.Tracking(),
                 ),
             )
         }
@@ -56,11 +56,13 @@ class FakeOngoingJourneyRepository(
     override suspend fun finish() {
         finishCount += 1
         val current = mutableState.value.journeyOrNull ?: return
-        if (current.phase != OngoingJourneyPhase.TRACKING) return
+        val tracking = current.phase as? OngoingJourneyPhase.Tracking ?: return
         mutableState.value = OngoingJourneyState.Active(
             current.copy(
-                phase = OngoingJourneyPhase.VERIFYING,
-                finishedAtEpochMillis = current.startedAtEpochMillis + 60_000L,
+                phase = OngoingJourneyPhase.Verifying(
+                    finishedAtEpochMillis = current.startedAtEpochMillis + 60_000L,
+                    questions = tracking.questions,
+                ),
             ),
         )
     }
@@ -72,13 +74,13 @@ class FakeOngoingJourneyRepository(
             .lastOrNull { it.rideStartedAtEpochMillis == rideStartedAtEpochMillis }
             ?: return
         mutableState.value = OngoingJourneyState.Active(
-            current.copy(questions = current.questions - answered),
+            current.copy(phase = current.phase.withQuestions(current.questions - answered)),
         )
     }
 
     override suspend fun dismiss() {
         dismissCount += 1
-        if (mutableState.value.journeyOrNull?.phase == OngoingJourneyPhase.ENDED) {
+        if (mutableState.value.journeyOrNull?.phase is OngoingJourneyPhase.Ended) {
             mutableState.value = OngoingJourneyState.None
         }
     }

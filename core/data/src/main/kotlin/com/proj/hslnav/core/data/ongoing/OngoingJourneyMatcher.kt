@@ -38,7 +38,7 @@ internal class OngoingJourneyMatcher(
             try {
                 val matches = matcher.match(rideLog)
                 val elapsedMs = (System.nanoTime() - startedAt) / 1_000_000L
-                logOutcome(matches.toDiagnosticEvent(journeyId, phase.name, rideLog, elapsedMs))
+                logOutcome(matches.toDiagnosticEvent(journeyId, phase.stableName, rideLog, elapsedMs))
                 MatchedSnapshot(journeyId, rideLog.isFinished, rideLog.isOfflineNow, matches)
             } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
                 // A bug in matching must not stop the recording. The log can be matched again later.

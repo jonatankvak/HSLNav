@@ -40,16 +40,15 @@ sealed interface OngoingJourneyPrompt {
 }
 
 /** Null when nothing waits for the player. An accepted journey opens its Reward Reveal by itself. */
-internal fun OngoingJourney.promptOrNull(): OngoingJourneyPrompt? {
-    val question = activeQuestion
-    return when {
-        question != null -> OngoingJourneyPrompt.Question(
+internal fun OngoingJourney.promptOrNull(): OngoingJourneyPrompt? = when (phase) {
+    is OngoingJourneyPhase.Tracking, is OngoingJourneyPhase.Settling -> activeQuestion?.let { question ->
+        OngoingJourneyPrompt.Question(
             title = question.promptTitle(),
-            isBeforeReveal = phase == OngoingJourneyPhase.ASKING,
+            isBeforeReveal = phase is OngoingJourneyPhase.Asking,
         )
-        phase == OngoingJourneyPhase.ENDED && acceptedJourneyId == null -> OngoingJourneyPrompt.NothingVerified
-        else -> null
     }
+    is OngoingJourneyPhase.Ended.NothingVerified -> OngoingJourneyPrompt.NothingVerified
+    is OngoingJourneyPhase.Ended.Accepted -> null
 }
 
 private const val MAX_FONT_SCALE_BESIDE_ACTION = 1.3f

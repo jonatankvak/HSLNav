@@ -60,7 +60,7 @@ class OngoingJourneyService : LifecycleService() {
             releaseWakeLock()
             tracking = null
         }
-        if (lastStartId != handledStartId && journey?.phase == OngoingJourneyPhase.TRACKING) {
+        if (lastStartId != handledStartId && journey?.phase is OngoingJourneyPhase.Tracking) {
             tracking = lifecycleScope.launch { track(lastStartId) }
         } else {
             ServiceCompat.stopForeground(this, ServiceCompat.STOP_FOREGROUND_REMOVE)

@@ -5,6 +5,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
+import com.proj.hslnav.core.data.ongoing.isInSamePhaseAs
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
@@ -12,7 +13,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.filterNot
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.map
@@ -52,7 +53,7 @@ class OngoingJourneyCoordinator @Inject constructor(
         repository.state
             .filterNot { it is OngoingJourneyState.Loading }
             .map { it.journeyOrNull }
-            .distinctUntilChangedBy { it?.id to it?.phase }
+            .distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) }
             .collect { journey ->
                 platform.clearPausedNotification()
                 platform.clearAlerts()
@@ -60,20 +61,20 @@ class OngoingJourneyCoordinator @Inject constructor(
                 verifyJob = null
                 platform.syncVerificationWork(journey)
                 when (journey?.phase) {
-                    OngoingJourneyPhase.TRACKING -> if (platform.hasLocationAccess()) platform.startTrackingHost()
-                    OngoingJourneyPhase.VERIFYING -> verifyJob = launch {
+                    is OngoingJourneyPhase.Tracking -> if (platform.hasLocationAccess()) platform.startTrackingHost()
+                    is OngoingJourneyPhase.Verifying -> verifyJob = launch {
                         try {
                             repository.verify()
                         } finally {
                             val latest = currentJourney
-                            if (latest?.phase != OngoingJourneyPhase.VERIFYING) {
+                            if (latest?.phase !is OngoingJourneyPhase.Verifying) {
                                 platform.syncAlerts(latest, inForeground.get())
                                 platform.syncVerificationWork(latest)
                             }
                         }
                     }
                     // Only saves again what a full phone could not hold when the journey ended.
-                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null ->
+                    is OngoingJourneyPhase.Asking, is OngoingJourneyPhase.Ended, null ->
                         verifyJob = launch { repository.verify() }
                 }
             }
@@ -98,7 +99,7 @@ class OngoingJourneyCoordinator @Inject constructor(
     suspend fun onServiceForegroundDenied(isLatestStart: () -> Boolean) {
         val journey = repository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
         platform.syncVerificationWork(journey)
-        if (journey?.phase == OngoingJourneyPhase.TRACKING && isLatestStart()) {
+        if (journey?.phase is OngoingJourneyPhase.Tracking && isLatestStart()) {
             platform.showPausedNotification()
         }
     }
@@ -120,7 +121,7 @@ class OngoingJourneyCoordinator @Inject constructor(
                     // In case Android closes the app before the journey is verified here.
                     val finished = repository.state
                         .mapNotNull { it.journeyOrNull }
-                        .first { it.phase == OngoingJourneyPhase.VERIFYING }
+                        .first { it.phase is OngoingJourneyPhase.Verifying }
                     platform.syncVerificationWork(finished)
                 }
                 repository.run()
@@ -139,19 +140,19 @@ class OngoingJourneyCoordinator @Inject constructor(
     suspend fun verifyInBackground(): Boolean {
         val initialState = repository.state.first { it !is OngoingJourneyState.Loading }
         // Otherwise work that is left over would show the same result again.
-        if (initialState.journeyOrNull?.phase != OngoingJourneyPhase.VERIFYING) return false
+        if (initialState.journeyOrNull?.phase !is OngoingJourneyPhase.Verifying) return false
         try {
             repository.verify()
         } finally {
             val journey = currentJourney
             platform.syncAlerts(journey, inForeground.get())
-            // Cancel sibling WorkManager requests once verification leaves VERIFYING; while still
-            // VERIFYING, let WorkManager keep its retry backoff without replacing LAST_ATTEMPT.
-            if (journey?.phase != OngoingJourneyPhase.VERIFYING) {
+            // Cancel sibling WorkManager requests once verification leaves Verifying; while still
+            // Verifying, let WorkManager keep its retry backoff without replacing LAST_ATTEMPT.
+            if (journey?.phase !is OngoingJourneyPhase.Verifying) {
                 platform.syncVerificationWork(journey)
             }
         }
-        return currentJourney?.phase == OngoingJourneyPhase.VERIFYING
+        return currentJourney?.phase is OngoingJourneyPhase.Verifying
     }
 
     private fun syncSideEffects() {

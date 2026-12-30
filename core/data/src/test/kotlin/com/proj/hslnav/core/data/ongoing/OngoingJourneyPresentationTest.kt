@@ -18,6 +18,7 @@ import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.model.VehicleTripStop
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -69,9 +70,8 @@ class OngoingJourneyPresentationTest {
         assertTrue(offlineTracking.statusCopy().title.contains("No internet"))
 
         val pendingVerifying = baseJourney(
-            phase = OngoingJourneyPhase.VERIFYING,
+            phase = OngoingJourneyPhase.Verifying(finishedAtEpochMillis = 60_000L),
             isOffline = true,
-            finishedAtEpochMillis = 60_000L,
         )
         assertEquals("Waiting to verify your journey", pendingVerifying.statusCopy().title)
         assertTrue(pendingVerifying.statusCopy().subtitle.orEmpty().contains("24 hours"))
@@ -220,11 +220,73 @@ class OngoingJourneyPresentationTest {
                 },
             ),
         )
-        val journey = baseJourney().copy(questions = listOf(question("1"), question("2")))
+        val questions = listOf(question("1"), question("2"))
+        val verifying = OngoingJourneyPhase.Verifying(60_000L, questions)
+        val asking = verifying.asking(questions)
 
-        assertEquals(journey.questions.last(), journey.activeQuestion)
-        assertEquals("Tram 20 or tram 21?", journey.copy(phase = OngoingJourneyPhase.ASKING).statusCopy().title)
-        assertEquals(null, journey.copy(phase = OngoingJourneyPhase.ENDED).activeQuestion)
+        listOf(OngoingJourneyPhase.Tracking(questions), verifying, asking).forEach { phase ->
+            assertEquals(questions, baseJourney(phase).questions)
+            assertEquals(questions.last(), baseJourney(phase).activeQuestion)
+        }
+        assertEquals("Tram 20 or tram 21?", baseJourney(asking).statusCopy().title)
+    }
+
+    @Test
+    fun anAnsweredQuestionLeavesTheOthersOpenAndTheLastOneEndsAsking() {
+        val questions = listOf(1, 2).map { number ->
+            VehicleQuestion(
+                MatchedRide(
+                    RideStatus.VERIFIED,
+                    listOf(Ride(rideVehicle(TransitMode.TRAM, "4", number), listOf(RideStop(stopA, 1L)))),
+                ),
+            )
+        }
+        val asking = OngoingJourneyPhase.Verifying(60_000L).asking(questions)
+
+        assertEquals(OngoingJourneyPhase.Asking(60_000L, questions[0]), asking.withQuestions(questions.take(1)))
+        assertEquals(OngoingJourneyPhase.Verifying(60_000L), asking.withQuestions(emptyList()))
+        val ended = OngoingJourneyPhase.Ended.NothingVerified(60_000L)
+        assertEquals("nothing is asked after the end", ended, ended.withQuestions(questions))
+    }
+
+    @Test
+    fun aJourneyStaysInItsPhaseWhileItsQuestionsChange() {
+        val question = VehicleQuestion(
+            MatchedRide(
+                RideStatus.VERIFIED,
+                listOf(Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L)))),
+            ),
+        )
+        val tracking = baseJourney()
+
+        assertTrue(tracking.isInSamePhaseAs(baseJourney(OngoingJourneyPhase.Tracking(listOf(question)))))
+        assertTrue(null.isInSamePhaseAs(null))
+        assertFalse(tracking.isInSamePhaseAs(baseJourney(OngoingJourneyPhase.Verifying(60_000L))))
+        assertFalse(tracking.isInSamePhaseAs(tracking.copy(id = "next")))
+        assertFalse(tracking.isInSamePhaseAs(null))
+    }
+
+    @Test
+    fun droppedRideNotesNameEachReasonOnce() {
+        val tooSlow = RejectedRide(null, RideRejectionReason.NOT_CLEARLY_ON_BOARD, 1L, 2L)
+        val noLaterStop = RejectedRide(null, RideRejectionReason.NO_LATER_STOP, 3L, 4L)
+        val rejected = listOf(tooSlow, noLaterStop, tooSlow.copy(startedAtEpochMillis = 5L))
+        val notes = listOf("Too slow to confirm you were on board", "Did not reach a later stop on the vehicle")
+
+        assertEquals(notes, OngoingJourneyPhase.Ended.Accepted(60_000L, "journey", rejected).droppedRideNotes)
+        assertEquals(notes, OngoingJourneyPhase.Ended.NothingVerified(60_000L, rejected).droppedRideNotes)
+    }
+
+    @Test
+    fun endedJourneysTellWhetherThereIsSomethingToReveal() {
+        assertEquals(
+            "Journey ready to reveal",
+            baseJourney(OngoingJourneyPhase.Ended.Accepted(60_000L, "journey")).statusCopy().title,
+        )
+        assertEquals(
+            "No rides verified",
+            baseJourney(OngoingJourneyPhase.Ended.NothingVerified(60_000L)).statusCopy().title,
+        )
     }
 
     @Test
@@ -276,16 +338,14 @@ class OngoingJourneyPresentationTest {
     }
 
     private fun baseJourney(
-        phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING,
+        phase: OngoingJourneyPhase = OngoingJourneyPhase.Tracking(),
         location: PlayerLocationStatus = PlayerLocationStatus.AVAILABLE,
         isOffline: Boolean = false,
         currentVehicle: LiveVehicle? = null,
         rides: List<MatchedRide> = emptyList(),
-        finishedAtEpochMillis: Long? = null,
     ) = OngoingJourney(
         id = "ongoing-1",
         startedAtEpochMillis = 1_000L,
-        finishedAtEpochMillis = finishedAtEpochMillis,
         phase = phase,
         rides = rides,
         currentVehicle = currentVehicle,

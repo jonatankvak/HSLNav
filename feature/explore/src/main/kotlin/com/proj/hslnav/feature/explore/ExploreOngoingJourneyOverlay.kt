@@ -29,6 +29,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -37,7 +38,7 @@ import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.currentMode
-import com.proj.hslnav.core.data.ongoing.explanationText
+import com.proj.hslnav.core.data.ongoing.droppedRideNotes
 import com.proj.hslnav.core.data.ongoing.formatOngoingElapsed
 import com.proj.hslnav.core.data.ongoing.optionLabel
 import com.proj.hslnav.core.data.ongoing.optionsToShow
@@ -81,6 +82,7 @@ internal fun ExploreOngoingJourneyOverlay(
                 .testTag(ExploreTestTags.RecenterButton),
         )
 
+        val phase = journey.phase
         val activeQuestion = journey.activeQuestion
         Column(
             modifier = Modifier
@@ -94,37 +96,38 @@ internal fun ExploreOngoingJourneyOverlay(
                 key(activeQuestion.rideStartedAtEpochMillis) {
                     VehicleQuestionBanner(
                         question = activeQuestion,
-                        isBeforeReveal = journey.phase == OngoingJourneyPhase.ASKING,
+                        isBeforeReveal = phase is OngoingJourneyPhase.Asking,
                         onAnswer = { choice -> onAnswerQuestion(activeQuestion, choice) },
                     )
                 }
             }
 
-            when (journey.phase) {
-                OngoingJourneyPhase.TRACKING -> LiveTransitPassCard(
+            when (phase) {
+                is OngoingJourneyPhase.Tracking -> LiveTransitPassCard(
                     journey = journey,
                     onAllowPreciseLocation = onAllowPreciseLocation,
                     onTurnOnLocation = onTurnOnLocation,
                 )
 
-                OngoingJourneyPhase.VERIFYING -> VerifyingJourneyCard(journey = journey)
+                is OngoingJourneyPhase.Verifying -> VerifyingJourneyCard(
+                    journey = journey,
+                    finishedAtEpochMillis = phase.finishedAtEpochMillis,
+                )
 
-                OngoingJourneyPhase.ASKING -> {
-                    if (activeQuestion == null) {
-                        VerifyingJourneyCard(journey = journey)
-                    }
-                }
+                is OngoingJourneyPhase.Ended.NothingVerified -> EndedNoRidesCard(
+                    reasons = remember(phase) { phase.droppedRideNotes },
+                )
 
-                OngoingJourneyPhase.ENDED -> {
-                    if (journey.acceptedJourneyId == null) {
-                        EndedNoRidesCard(journey = journey)
-                    }
-                }
+                // The question above is all there is to do.
+                is OngoingJourneyPhase.Asking -> Unit
+
+                // Its Reward Reveal opens by itself.
+                is OngoingJourneyPhase.Ended.Accepted -> Unit
             }
         }
 
-        when (journey.phase) {
-            OngoingJourneyPhase.TRACKING -> HslNavPrimaryButton(
+        when (phase) {
+            is OngoingJourneyPhase.Tracking -> HslNavPrimaryButton(
                 text = "Finish journey",
                 onClick = onFinishJourney,
                 variant = HslNavButtonVariant.Live,
@@ -133,17 +136,15 @@ internal fun ExploreOngoingJourneyOverlay(
                     .testTag(ExploreTestTags.FinishJourneyButton),
             )
 
-            OngoingJourneyPhase.ENDED -> if (journey.acceptedJourneyId == null) {
-                HslNavPrimaryButton(
-                    text = "Back to map",
-                    onClick = onDismissEndedJourney,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag(ExploreTestTags.DismissEndedJourneyButton),
-                )
-            }
+            is OngoingJourneyPhase.Ended.NothingVerified -> HslNavPrimaryButton(
+                text = "Back to map",
+                onClick = onDismissEndedJourney,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag(ExploreTestTags.DismissEndedJourneyButton),
+            )
 
-            OngoingJourneyPhase.VERIFYING, OngoingJourneyPhase.ASKING -> Unit
+            is OngoingJourneyPhase.Settling, is OngoingJourneyPhase.Ended.Accepted -> Unit
         }
     }
 }
@@ -179,10 +180,7 @@ private fun LiveTransitPassCard(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
-            OngoingElapsedTimer(
-                startedAtEpochMillis = journey.startedAtEpochMillis,
-                finishedAtEpochMillis = journey.finishedAtEpochMillis,
-            )
+            OngoingElapsedTimer(startedAtEpochMillis = journey.startedAtEpochMillis)
             Text(
                 text = "Elapsed time",
                 style = MaterialTheme.typography.labelSmall,
@@ -242,6 +240,7 @@ private fun LiveTransitPassCard(
 @Composable
 private fun VerifyingJourneyCard(
     journey: OngoingJourney,
+    finishedAtEpochMillis: Long,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -259,10 +258,9 @@ private fun VerifyingJourneyCard(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             HslNavLivePill(label = "CHECKING", pulsing = false, floatingOverMap = false)
-            OngoingElapsedTimer(
-                startedAtEpochMillis = journey.startedAtEpochMillis,
-                finishedAtEpochMillis = journey.finishedAtEpochMillis,
-                compact = true,
+            ElapsedTimeText(
+                elapsedMillis = finishedAtEpochMillis - journey.startedAtEpochMillis,
+                style = MaterialTheme.typography.titleMedium,
             )
         }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
@@ -347,13 +345,10 @@ private fun VehicleQuestionBanner(
 
 @Composable
 private fun EndedNoRidesCard(
-    journey: OngoingJourney,
+    reasons: List<String>,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
-    val reasons = remember(journey.rejected) {
-        journey.rejected.map { it.explanationText() }.distinct()
-    }
     HslNavSurfaceCard(
         modifier = modifier
             .fillMaxWidth()
@@ -394,27 +389,31 @@ private fun EndedNoRidesCard(
 @Composable
 private fun OngoingElapsedTimer(
     startedAtEpochMillis: Long,
-    finishedAtEpochMillis: Long?,
     modifier: Modifier = Modifier,
-    compact: Boolean = false,
 ) {
-    var nowMillis by remember(startedAtEpochMillis, finishedAtEpochMillis) {
-        mutableLongStateOf(finishedAtEpochMillis ?: System.currentTimeMillis())
-    }
-    LaunchedEffect(startedAtEpochMillis, finishedAtEpochMillis) {
-        if (finishedAtEpochMillis != null) {
-            nowMillis = finishedAtEpochMillis
-            return@LaunchedEffect
-        }
+    var nowMillis by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(Unit) {
         while (true) {
             nowMillis = System.currentTimeMillis()
             delay(TIMER_TICK_MILLIS)
         }
     }
-    val elapsedText = formatOngoingElapsed((finishedAtEpochMillis ?: nowMillis) - startedAtEpochMillis)
+    ElapsedTimeText(
+        elapsedMillis = nowMillis - startedAtEpochMillis,
+        style = MaterialTheme.typography.displaySmall,
+        modifier = modifier,
+    )
+}
+
+@Composable
+private fun ElapsedTimeText(
+    elapsedMillis: Long,
+    style: TextStyle,
+    modifier: Modifier = Modifier,
+) {
     HslNavTabularText(
-        text = elapsedText,
-        style = if (compact) MaterialTheme.typography.titleMedium else MaterialTheme.typography.displaySmall,
+        text = formatOngoingElapsed(elapsedMillis),
+        style = style,
         color = HslNavTheme.colors.inkPrimary,
         modifier = modifier,
     )

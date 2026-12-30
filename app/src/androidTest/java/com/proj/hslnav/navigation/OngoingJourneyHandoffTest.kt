@@ -112,16 +112,13 @@ class OngoingJourneyHandoffTest {
     private fun trackingWithQuestion() = OngoingJourney(
         id = journey.id,
         startedAtEpochMillis = journey.startedAtEpochMillis,
-        finishedAtEpochMillis = null,
-        phase = OngoingJourneyPhase.TRACKING,
-        questions = listOf(sampleVehicleQuestion()),
+        phase = OngoingJourneyPhase.Tracking(questions = listOf(sampleVehicleQuestion())),
     )
 
     private fun unverified() = OngoingJourney(
         id = journey.id,
         startedAtEpochMillis = journey.startedAtEpochMillis,
-        finishedAtEpochMillis = journey.finishedAtEpochMillis,
-        phase = OngoingJourneyPhase.ENDED,
+        phase = OngoingJourneyPhase.Ended.NothingVerified(journey.finishedAtEpochMillis),
     )
 
     /** Explore reads the real repository here. Its own banner is covered by the tests of `:feature:explore`. */
@@ -156,9 +153,7 @@ class OngoingJourneyHandoffTest {
                 OngoingJourney(
                     id = journey.id,
                     startedAtEpochMillis = journey.startedAtEpochMillis,
-                    finishedAtEpochMillis = journey.finishedAtEpochMillis,
-                    phase = OngoingJourneyPhase.ENDED,
-                    acceptedJourneyId = journey.id,
+                    phase = OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id),
                 ),
             ),
         )

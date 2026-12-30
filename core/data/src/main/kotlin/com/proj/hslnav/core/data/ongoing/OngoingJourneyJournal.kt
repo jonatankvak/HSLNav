@@ -91,7 +91,7 @@ internal class OngoingJourneyJournal(
 
     /** Begins a new journey unless one is not over yet. Fails when it cannot be saved. */
     suspend fun begin() = onceLoaded {
-        if (phase != null && phase != OngoingJourneyPhase.ENDED) return@onceLoaded
+        if (phase != null && phase !is OngoingJourneyPhase.Ended) return@onceLoaded
         val new = OngoingJourneyRecord.create(store, UUID.randomUUID().toString(), clock.nowMillis())
         open(new)
         diagnostics.log(DiagnosticEvent.JourneyStarted(new.id))
@@ -117,7 +117,7 @@ internal class OngoingJourneyJournal(
                 diagnostics.log(quality)
             }
             // The path follows a new location at once, without waiting for the next match. After Finish, none is added.
-            val isTracking = phase == OngoingJourneyPhase.TRACKING
+            val isTracking = phase is OngoingJourneyPhase.Tracking
             update {
                 it.copy(
                     location = location.toStatus(),
@@ -171,7 +171,7 @@ internal class OngoingJourneyJournal(
     /** Shows the matches while tracking, and finishes a journey that is over by itself. */
     suspend fun showMatches(snapshot: MatchedSnapshot) {
         change { record ->
-            if (phase != OngoingJourneyPhase.TRACKING || !snapshot.isCurrentFor(record)) return@change
+            if (phase !is OngoingJourneyPhase.Tracking || !snapshot.isCurrentFor(record)) return@change
             val matches = snapshot.matches
             val now = clock.nowMillis()
             val needed = matches.vehiclesToFollow +
@@ -189,7 +189,7 @@ internal class OngoingJourneyJournal(
     /** Does nothing when tracking is already over, for example after a second tap on Finish. */
     suspend fun finish() {
         change { record ->
-            if (phase == OngoingJourneyPhase.TRACKING) record.finishTracking(clock.nowMillis(), isAutomatic = false)
+            if (phase is OngoingJourneyPhase.Tracking) record.finishTracking(clock.nowMillis(), isAutomatic = false)
         }
     }
 
@@ -201,7 +201,7 @@ internal class OngoingJourneyJournal(
      */
     suspend fun answer(snapshot: MatchedSnapshot, rideStartedAtEpochMillis: Long, choice: VehicleChoice): Boolean =
         change { record ->
-            if (phase == OngoingJourneyPhase.ENDED) return@change true
+            if (phase is OngoingJourneyPhase.Ended) return@change true
             if (!snapshot.isCurrentFor(record)) return@change false
             val isHoldOver = record.isHoldOver()
             val answer = if (isHoldOver) {
@@ -213,9 +213,10 @@ internal class OngoingJourneyJournal(
                 record.addAnswer(answer)
                 diagnostics.log(DiagnosticEvent.QuestionAnswered(record.id, isSure = choice != VehicleChoice.NotSure))
             }
+            // Before publishing, because without open questions the journey no longer waits for an answer.
+            val wasWaitingForAnswer = answer != null || phase is OngoingJourneyPhase.Asking
             record.publish(snapshot)
             val canBeAccepted = snapshot.isFinished && !snapshot.hasPendingRide
-            val wasWaitingForAnswer = answer != null || phase == OngoingJourneyPhase.ASKING
             if (isHoldOver || (canBeAccepted && wasWaitingForAnswer)) record.accept(snapshot)
             true
         } ?: true
@@ -225,7 +226,7 @@ internal class OngoingJourneyJournal(
         // The player can dismiss the finished journey and start the next one before it was matched again.
         if (!snapshot.isFinished) return
         change { record ->
-            if (phase == OngoingJourneyPhase.ENDED || !snapshot.isCurrentFor(record)) return@change
+            if (phase is OngoingJourneyPhase.Ended || !snapshot.isCurrentFor(record)) return@change
             record.publish(snapshot)
             if (!snapshot.hasPendingRide || record.isHoldOver()) record.accept(snapshot)
         }
@@ -234,14 +235,15 @@ internal class OngoingJourneyJournal(
     /** For a journey that cannot be matched. It must not block the next one forever. */
     suspend fun endWithoutMatches() {
         change { record ->
-            if (phase != OngoingJourneyPhase.ENDED && record.isHoldOver()) record.conclude(journey = null, emptyList())
+            val settling = phase as? OngoingJourneyPhase.Settling ?: return@change
+            if (record.isHoldOver()) record.conclude(settling, journey = null, emptyList())
         }
     }
 
     /** Deletes the journey once it has ended. */
     suspend fun dismiss() {
         change { record ->
-            if (phase == OngoingJourneyPhase.ENDED) {
+            if (phase is OngoingJourneyPhase.Ended) {
                 if (!record.delete()) undeleted = record
                 open(null)
             }
@@ -283,7 +285,9 @@ internal class OngoingJourneyJournal(
     private fun OngoingJourneyRecord.publish(snapshot: MatchedSnapshot) {
         latestMatches = snapshot
         val undecided = undecidedIn(snapshot)
-        update { it.withRides(undecided.answered, record = this).copy(questions = undecided.questions) }
+        update {
+            it.withRides(undecided.answered, record = this).copy(phase = it.phase.withQuestions(undecided.questions))
+        }
     }
 
     /** The vehicle always belongs to the rides, so that an answer shows at once. */
@@ -291,20 +295,19 @@ internal class OngoingJourneyJournal(
         val vehicle = answered.rides.lastOrNull { it.status == RideStatus.ONGOING }?.options?.first()?.vehicle
         return copy(
             rides = answered.rides,
-            rejected = answered.rejected,
             currentVehicle = vehicle?.let { record.lastSighting(it.id) },
             path = record.pathWith(answered),
         )
     }
 
     private suspend fun OngoingJourneyRecord.finishTracking(atMillis: Long, isAutomatic: Boolean) {
+        val tracking = phase as? OngoingJourneyPhase.Tracking ?: return
         val answered = currentAnswered()
         latestMatches = null
         finish(atMillis)
         update {
             it.copy(
-                phase = OngoingJourneyPhase.VERIFYING,
-                finishedAtEpochMillis = atMillis,
+                phase = OngoingJourneyPhase.Verifying(atMillis, tracking.questions),
                 currentVehicle = null,
                 path = pathWith(answered),
             )
@@ -314,20 +317,19 @@ internal class OngoingJourneyJournal(
 
     /** Asks the open questions first, and otherwise turns the **Verified Rides** into a **Journey**. */
     private suspend fun OngoingJourneyRecord.accept(snapshot: MatchedSnapshot) {
+        val settling = phase as? OngoingJourneyPhase.Settling ?: return
         val undecided = undecidedIn(snapshot)
         val questions = undecided.questions
         if (questions.isNotEmpty() && !isHoldOver()) {
-            val isAlreadyAsking = phase == OngoingJourneyPhase.ASKING
-            update {
-                it.withRides(undecided.answered, record = this)
-                    .copy(phase = OngoingJourneyPhase.ASKING, questions = questions)
+            update { it.withRides(undecided.answered, record = this).copy(phase = settling.asking(questions)) }
+            if (settling !is OngoingJourneyPhase.Asking) {
+                diagnostics.log(DiagnosticEvent.QuestionsAsked(id, questions.size))
             }
-            if (!isAlreadyAsking) diagnostics.log(DiagnosticEvent.QuestionsAsked(id, questions.size))
             return
         }
-        // If accepting fails below, the journey stays in VERIFYING so it is tried again later.
-        if (phase == OngoingJourneyPhase.ASKING) {
-            update { it.copy(phase = OngoingJourneyPhase.VERIFYING, questions = emptyList()) }
+        // If accepting fails below, the journey stays in Verifying so it is tried again later.
+        if (settling is OngoingJourneyPhase.Asking) {
+            update { it.copy(phase = OngoingJourneyPhase.Verifying(settling.finishedAtEpochMillis)) }
         }
         val settled = undecided.settled()
         val journey = toAcceptedJourney(settled, clock.nowMillis())
@@ -336,20 +338,18 @@ internal class OngoingJourneyJournal(
             journeys.getJourneyById(journey.id) != null ||
             journeys.saveAcceptedJourney(journey).onFailure(diagnostics::report).isSuccess
         val unconfirmed = settled.rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
-        if (isSaved) conclude(journey, settled.rejected + unconfirmed)
+        if (isSaved) conclude(settling, journey, settled.rejected + unconfirmed)
     }
 
-    private suspend fun OngoingJourneyRecord.conclude(journey: Journey?, rejected: List<RejectedRide>) {
+    private suspend fun OngoingJourneyRecord.conclude(
+        settling: OngoingJourneyPhase.Settling,
+        journey: Journey?,
+        rejected: List<RejectedRide>,
+    ) {
         latestMatches = null
-        end(OngoingJourneyOutcome(journey?.id, rejected))
-        update {
-            it.copy(
-                phase = OngoingJourneyPhase.ENDED,
-                rejected = rejected,
-                questions = emptyList(),
-                acceptedJourneyId = journey?.id,
-            )
-        }
+        val outcome = OngoingJourneyOutcome(journey?.id, rejected)
+        end(outcome)
+        update { it.copy(phase = outcome.toEndedPhase(settling.finishedAtEpochMillis)) }
         diagnostics.log(
             DiagnosticEvent.JourneyEnded(
                 journeyId = id,
@@ -375,16 +375,23 @@ internal class OngoingJourneyJournal(
     private fun OngoingJourneyRecord.toOngoingJourney() = OngoingJourney(
         id = id,
         startedAtEpochMillis = startedAtEpochMillis,
-        finishedAtEpochMillis = finishedAtEpochMillis,
-        phase = when {
-            outcome != null -> OngoingJourneyPhase.ENDED
-            finishedAtEpochMillis != null -> OngoingJourneyPhase.VERIFYING
-            else -> OngoingJourneyPhase.TRACKING
-        },
+        phase = toPhase(),
         path = pathWith(matches = null),
-        rejected = outcome?.rejected.orEmpty(),
-        acceptedJourneyId = outcome?.acceptedJourneyId,
     )
+}
+
+private fun OngoingJourneyRecord.toPhase(): OngoingJourneyPhase {
+    val finishedAt = finishedAtEpochMillis ?: return OngoingJourneyPhase.Tracking()
+    return outcome?.toEndedPhase(finishedAt) ?: OngoingJourneyPhase.Verifying(finishedAt)
+}
+
+private fun OngoingJourneyOutcome.toEndedPhase(finishedAtEpochMillis: Long): OngoingJourneyPhase.Ended {
+    val journeyId = acceptedJourneyId
+    return if (journeyId != null) {
+        OngoingJourneyPhase.Ended.Accepted(finishedAtEpochMillis, journeyId, rejected)
+    } else {
+        OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis, rejected)
+    }
 }
 
 /** What there is to match, copied so that recording can go on meanwhile. */

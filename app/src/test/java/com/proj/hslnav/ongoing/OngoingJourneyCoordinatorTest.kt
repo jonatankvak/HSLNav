@@ -7,6 +7,8 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
+import com.proj.hslnav.core.testing.fixtures.sampleAskingPhase
+import com.proj.hslnav.core.testing.fixtures.sampleVehicleQuestion
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -27,16 +29,12 @@ class OngoingJourneyCoordinatorTest {
     private val tracking = OngoingJourney(
         id = "journey-1",
         startedAtEpochMillis = 1_000L,
-        finishedAtEpochMillis = null,
-        phase = OngoingJourneyPhase.TRACKING,
+        phase = OngoingJourneyPhase.Tracking(),
     )
-    private val verifying = tracking.copy(
-        finishedAtEpochMillis = 61_000L,
-        phase = OngoingJourneyPhase.VERIFYING,
-    )
-    private val ended = verifying.copy(
-        phase = OngoingJourneyPhase.ENDED,
-        acceptedJourneyId = "journey-1",
+    private val verifying = tracking.copy(phase = OngoingJourneyPhase.Verifying(finishedAtEpochMillis = 61_000L))
+    private val asking = tracking.copy(phase = sampleAskingPhase(listOf(sampleVehicleQuestion())))
+    private val ended = tracking.copy(
+        phase = OngoingJourneyPhase.Ended.Accepted(finishedAtEpochMillis = 61_000L, journeyId = "journey-1"),
     )
 
     @Test
@@ -74,7 +72,7 @@ class OngoingJourneyCoordinatorTest {
         assertEquals(0, platform.startTrackingHostCount)
         assertEquals(listOf(tracking), platform.workSyncs)
 
-        // Transitioning to VERIFYING triggers foreground verification; leaving to TRACKING starts host when permitted.
+        // Transitioning to Verifying triggers foreground verification; leaving to Tracking starts host when permitted.
         repository.setState(OngoingJourneyState.Active(verifying))
         runCurrent()
         assertEquals(1, repository.verifyCount)
@@ -218,7 +216,7 @@ class OngoingJourneyCoordinatorTest {
         val platform = FakeOngoingJourneyPlatform()
         val coordinator = OngoingJourneyCoordinator(repository, platform)
 
-        // Still VERIFYING -> retry, sync alerts, do not re-enqueue/replace WorkManager requests.
+        // Still Verifying -> retry, sync alerts, do not re-enqueue/replace WorkManager requests.
         assertTrue(coordinator.verifyInBackground())
         assertTrue(platform.workSyncs.isEmpty())
         assertEquals(listOf(verifying to false), platform.alertSyncs)
@@ -274,17 +272,20 @@ class OngoingJourneyCoordinatorTest {
         assertEquals(1, platform.startTrackingHostCount)
         assertEquals(1, platform.workSyncs.size)
 
-        // Repeated same-phase emission (e.g., path/offline update) must not re-start host or re-sync work.
+        // Repeated same-phase emission (e.g., offline or question update) must not re-start host or re-sync work.
         stateFlow.value = OngoingJourneyState.Active(tracking.copy(isOffline = true))
+        runCurrent()
+        val withQuestion = OngoingJourneyPhase.Tracking(listOf(sampleVehicleQuestion()))
+        stateFlow.value = OngoingJourneyState.Active(tracking.copy(phase = withQuestion))
         runCurrent()
         assertEquals(1, platform.startTrackingHostCount)
         assertEquals(1, platform.workSyncs.size)
 
-        // Entering VERIFYING launches verify(); moving to ASKING cancels the in-flight verifyJob.
+        // Entering Verifying launches verify(); moving to Asking cancels the in-flight verifyJob.
         stateFlow.value = OngoingJourneyState.Active(verifying)
         runCurrent()
         assertFalse(verifyCancelled)
-        stateFlow.value = OngoingJourneyState.Active(verifying.copy(phase = OngoingJourneyPhase.ASKING))
+        stateFlow.value = OngoingJourneyState.Active(asking)
         runCurrent()
         assertTrue(verifyCancelled)
 
@@ -327,7 +328,6 @@ class OngoingJourneyCoordinatorTest {
     fun verifyInBackgroundPreservesWorkOnCancelWhileVerifying_andCancelsWorkOnAsking() = runTest {
         val stateFlow = MutableStateFlow<OngoingJourneyState>(OngoingJourneyState.Active(verifying))
         var shouldCancel = true
-        val asking = verifying.copy(phase = OngoingJourneyPhase.ASKING)
         val repository = ScriptedOngoingJourneyRepository(
             stateFlow = stateFlow,
             onVerify = {
