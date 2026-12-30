@@ -514,20 +514,6 @@ class LiveVehicleTripLookupTest : LiveVehicleRepositoryFixture() {
     }
 
     @Test
-    fun invalidServiceDateDoesNotCrashOrQueryTripSource() = runTest {
-        collectNearby()
-        feed.connect()
-        feed.report(position(vehicleNumber = 1, serviceDate = "not-a-date", departureSeconds = 70_000))
-        feed.report(position(vehicleNumber = 2, serviceDate = "2026-12-23", departureSeconds = 71_000))
-        settle()
-
-        assertEquals(listOf(71_000), trips.requests.map { it.departureSeconds })
-        val byId = states.last().vehicles.associateBy { it.id.vehicleNumber }
-        assertNull(byId.getValue(1).trip)
-        assertEquals("trip-71000", byId.getValue(2).trip?.id)
-    }
-
-    @Test
     fun parallelTripLookupsRespectConcurrencyCap() = runTest {
         val gate = CompletableDeferred<Unit>()
         trips.gate = gate

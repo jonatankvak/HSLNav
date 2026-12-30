@@ -1,7 +1,11 @@
 package com.proj.hslnav.core.network.vehicles
 
-import com.proj.hslnav.core.network.NetworkTransitMode
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehiclePositionSource
 import java.time.Instant
+import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -20,13 +24,17 @@ class HfpMessageParserTest {
 
         assertEquals(
             NetworkVehiclePosition(
-                vehicleId = NetworkVehicleId(operatorId = 40, vehicleNumber = 446),
-                mode = NetworkTransitMode.TRAM,
+                vehicleId = LiveVehicleId(operatorId = 40, vehicleNumber = 446),
+                mode = TransitMode.TRAM,
                 routeName = "3",
-                tripKey = NetworkTripKey("HSL:1003", directionId = 1, "2026-12-23", departureSeconds = 76_800),
-                latitude = 60.191756,
-                longitude = 24.926232,
-                source = NetworkPositionSource.GPS,
+                tripKey = NetworkTripKey(
+                    "HSL:1003",
+                    directionId = 1,
+                    LocalDate.of(2026, 12, 23),
+                    departureSeconds = 76_800,
+                ),
+                position = GeoPoint(60.191756, 24.926232),
+                source = VehiclePositionSource.GPS,
                 recordedAtEpochMillis = Instant.parse("2026-12-23T19:27:08.256Z").toEpochMilli(),
                 currentStopId = null,
                 nextStopId = "HSL:1171444",
@@ -46,17 +54,17 @@ class HfpMessageParserTest {
         )
 
         assertNotNull(position)
-        assertEquals(NetworkTransitMode.METRO, position?.mode)
+        assertEquals(TransitMode.METRO, position?.mode)
         assertEquals("HSL:31M1", position?.tripKey?.routeId)
         assertEquals("HSL:2441604", position?.currentStopId)
-        assertEquals(NetworkPositionSource.MANUAL, position?.source)
+        assertEquals(VehiclePositionSource.MANUAL, position?.source)
     }
 
     @Test
     fun vehicleIsIdentifiedByItsOwnerNotTheOperatorRunningTheTrip() {
         val position = parse(topicOperator = "0018", payloadOperator = 6)
 
-        assertEquals(NetworkVehicleId(operatorId = 18, vehicleNumber = 7), position?.vehicleId)
+        assertEquals(LiveVehicleId(operatorId = 18, vehicleNumber = 7), position?.vehicleId)
     }
 
     @Test
@@ -66,14 +74,14 @@ class HfpMessageParserTest {
 
         assertEquals(
             listOf(
-                NetworkTransitMode.BUS,
-                NetworkTransitMode.BUS,
-                NetworkTransitMode.BUS,
-                NetworkTransitMode.TRAM,
-                NetworkTransitMode.COMMUTER_RAIL,
-                NetworkTransitMode.METRO,
-                NetworkTransitMode.FERRY,
-                NetworkTransitMode.OTHER,
+                TransitMode.BUS,
+                TransitMode.BUS,
+                TransitMode.BUS,
+                TransitMode.TRAM,
+                TransitMode.COMMUTER_RAIL,
+                TransitMode.METRO,
+                TransitMode.FERRY,
+                TransitMode.OTHER,
             ),
             modes,
         )
@@ -117,6 +125,7 @@ class HfpMessageParserTest {
         assertNull("bad direction", parse(direction = "3"))
         assertNull("bad timestamp", parse(recordedAt = "yesterday"))
         assertNull("extreme timestamp overflow", parse(recordedAt = "+1000000000-01-01T00:00:00Z"))
+        assertNull("bad operating day", parse(operatingDay = "not-a-date"))
         assertNull("bad start", parse(start = "25:99"))
         assertNull("blank routeId", parse(route = "   "))
         assertNull("blank routeName", parse(routeName = " "))
@@ -142,11 +151,12 @@ class HfpMessageParserTest {
         source: String = "GPS",
         start: String = "12:00",
         recordedAt: String = "2026-12-23T10:05:00Z",
+        operatingDay: String = "2026-12-23",
     ) = parseHfpPosition(
         topic = "$TOPIC_PREFIX/$mode/$topicOperator/$topicVehicle/" +
             "$route/$direction/Malmi/$start/$nextStop/2/60;24/19/73/44",
         payload = """{"VP":{"desi":"$routeName","dir":"$direction","oper":$payloadOperator,"veh":7,""" +
-            """"tst":"$recordedAt","lat":$latitude,"long":24.93,"oday":"2026-12-23","start":"$start",""" +
+            """"tst":"$recordedAt","lat":$latitude,"long":24.93,"oday":"$operatingDay","start":"$start",""" +
             """"loc":"$source","stop":null,"route":"$route"}}""",
     )
 

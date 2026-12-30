@@ -29,14 +29,11 @@ internal fun NetworkVehicleFilter.toHfpTopics(): Set<String> = when (this) {
  * receive less data but need dozens of topics that change every few seconds on a moving vehicle.
  */
 private fun NetworkVehicleFilter.Around.cellTopics(): Set<String> {
-    require(latitude.isFinite()) { "Latitude must be finite." }
-    require(longitude.isFinite()) { "Longitude must be finite." }
     require(radiusMeters in 1..MAX_RADIUS_METERS) {
         "Radius must be between 1 and $MAX_RADIUS_METERS metres."
     }
-    if (latitude !in -MAX_LATITUDE..MAX_LATITUDE || longitude !in -180.0..180.0) {
-        return emptySet()
-    }
+    val (latitude, longitude) = center
+    if (latitude !in -MAX_LATITUDE..MAX_LATITUDE) return emptySet()
 
     val latitudeMargin = radiusMeters / METERS_PER_LATITUDE_DEGREE
     val longitudeMargin = latitudeMargin / cos(Math.toRadians(latitude))

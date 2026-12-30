@@ -3,23 +3,23 @@ package com.proj.hslnav.core.data.vehicles
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehiclePositionSource
+import com.proj.hslnav.core.model.VehicleTrip
+import com.proj.hslnav.core.model.VehicleTripStop
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocation
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.vehicles.LiveVehicleRemoteSource
-import com.proj.hslnav.core.network.vehicles.NetworkPositionSource
 import com.proj.hslnav.core.network.vehicles.NetworkTripKey
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFeedEvent
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFilter
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleTrip
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleTripStop
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
 import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.io.IOException
+import java.time.LocalDate
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -87,16 +87,14 @@ abstract class LiveVehicleRepositoryFixture {
         latitude: Double = 60.17,
         longitude: Double = 24.94,
         recordedAt: Long = 1,
-        serviceDate: String = "2026-12-23",
         departureSeconds: Int = 76_800,
     ) = NetworkVehiclePosition(
-        vehicleId = NetworkVehicleId(40, vehicleNumber),
-        mode = NetworkTransitMode.TRAM,
+        vehicleId = LiveVehicleId(40, vehicleNumber),
+        mode = TransitMode.TRAM,
         routeName = "3",
-        tripKey = NetworkTripKey("HSL:1003", 1, serviceDate, departureSeconds),
-        latitude = latitude,
-        longitude = longitude,
-        source = NetworkPositionSource.GPS,
+        tripKey = NetworkTripKey("HSL:1003", 1, LocalDate.of(2026, 12, 23), departureSeconds),
+        position = GeoPoint(latitude, longitude),
+        source = VehiclePositionSource.GPS,
         recordedAtEpochMillis = recordedAt,
         currentStopId = null,
         nextStopId = "HSL:2",
@@ -155,7 +153,7 @@ class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
     var maxObservedInFlight = 0
         private set
 
-    override suspend fun findTrip(key: NetworkTripKey): NetworkVehicleTrip? {
+    override suspend fun findTrip(key: NetworkTripKey): VehicleTrip? {
         requests += key
         inFlight += 1
         maxObservedInFlight = maxOf(maxObservedInFlight, inFlight)
@@ -163,17 +161,17 @@ class FakeVehicleTripRemoteSource : VehicleTripRemoteSource {
             gate?.await()
             failure?.let { throw it }
             if (returnNull) return null
-            return NetworkVehicleTrip(
+            return VehicleTrip(
                 id = "trip-${key.departureSeconds}",
+                serviceDate = key.serviceDate,
                 stops = listOf("HSL:1", "HSL:2", "HSL:3").map { id ->
-                    NetworkVehicleTripStop(
-                        location = NetworkTransitLocation(
+                    VehicleTripStop(
+                        location = TransitLocation(
                             id = id,
                             name = "Stop $id",
-                            latitude = 60.17,
-                            longitude = 24.94,
-                            kind = NetworkTransitLocationKind.STOP,
-                            modes = setOf(NetworkTransitMode.TRAM),
+                            position = GeoPoint(60.17, 24.94),
+                            kind = TransitLocationKind.STOP,
+                            modes = setOf(TransitMode.TRAM),
                         ),
                         parentStation = null,
                     )

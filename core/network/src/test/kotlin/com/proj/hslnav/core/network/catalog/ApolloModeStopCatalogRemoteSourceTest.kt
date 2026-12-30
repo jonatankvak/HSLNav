@@ -6,13 +6,14 @@ import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.api.Optional
 import com.apollographql.apollo.testing.QueueTestNetworkTransport
 import com.apollographql.apollo.testing.enqueueTestResponse
+import com.proj.hslnav.core.model.TrackedMode
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.digitransit.generated.ModeStopCatalogQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
 import com.proj.hslnav.core.network.digitransit.generated.type.Mode
-import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
+import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode as GraphQlTransitMode
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -35,7 +36,7 @@ class ApolloModeStopCatalogRemoteSourceTest {
         val data = ModeStopCatalogQuery.Data(
             routes = listOf(
                 ModeStopCatalogQuery.Route(
-                    mode = TransitMode.SUBWAY,
+                    mode = GraphQlTransitMode.SUBWAY,
                     stops = listOf(
                         ModeStopCatalogQuery.Stop(
                             gtfsId = "HSL:1020601",
@@ -60,16 +61,16 @@ class ApolloModeStopCatalogRemoteSourceTest {
         client.enqueueTestResponse(operation, data)
 
         val catalog = ApolloModeStopCatalogRemoteSource(client, "test-key")
-            .getModeStopCatalog(NetworkTrackedMode.METRO)
+            .getModeStopCatalog(TrackedMode.METRO)
 
-        assertEquals(NetworkTrackedMode.METRO, catalog.mode)
+        assertEquals(TrackedMode.METRO, catalog.mode)
         assertEquals(2, catalog.entries.size)
         assertEquals("HSL:1020601", catalog.entries[0].location.id)
-        assertEquals(NetworkTransitLocationKind.STOP, catalog.entries[0].location.kind)
+        assertEquals(TransitLocationKind.STOP, catalog.entries[0].location.kind)
         assertEquals("HSL:1000002", catalog.entries[0].parentStation?.id)
-        assertEquals(setOf(NetworkTransitMode.METRO), catalog.entries[0].location.modes)
+        assertEquals(setOf(TransitMode.METRO), catalog.entries[0].location.modes)
         assertEquals("HSL:1000001", catalog.entries[1].location.id)
-        assertEquals(NetworkTransitLocationKind.STATION, catalog.entries[1].location.kind)
+        assertEquals(TransitLocationKind.STATION, catalog.entries[1].location.kind)
         assertNull(catalog.entries[1].parentStation)
     }
 
@@ -79,23 +80,23 @@ class ApolloModeStopCatalogRemoteSourceTest {
             .networkTransport(QueueTestNetworkTransport())
             .build()
 
-        ApolloModeStopCatalogRemoteSource(client, "").getModeStopCatalog(NetworkTrackedMode.FERRY)
+        ApolloModeStopCatalogRemoteSource(client, "").getModeStopCatalog(TrackedMode.FERRY)
     }
 
     @Test
     fun mapsTramCommuterRailAndFerryModesWithExpectedGraphQlQueries() = runTest {
         val cases = listOf(
-            Triple(NetworkTrackedMode.TRAM, Mode.TRAM, TransitMode.TRAM to NetworkTransitMode.TRAM),
+            Triple(TrackedMode.TRAM, Mode.TRAM, GraphQlTransitMode.TRAM to TransitMode.TRAM),
             Triple(
-                NetworkTrackedMode.COMMUTER_RAIL,
+                TrackedMode.COMMUTER_RAIL,
                 Mode.RAIL,
-                TransitMode.RAIL to NetworkTransitMode.COMMUTER_RAIL,
+                GraphQlTransitMode.RAIL to TransitMode.COMMUTER_RAIL,
             ),
-            Triple(NetworkTrackedMode.FERRY, Mode.FERRY, TransitMode.FERRY to NetworkTransitMode.FERRY),
+            Triple(TrackedMode.FERRY, Mode.FERRY, GraphQlTransitMode.FERRY to TransitMode.FERRY),
         )
 
         cases.forEach { (trackedMode, graphQlMode, modePair) ->
-            val (routeMode, expectedNetworkMode) = modePair
+            val (routeMode, expectedMode) = modePair
             val client = ApolloClient.Builder()
                 .networkTransport(QueueTestNetworkTransport())
                 .build()
@@ -125,15 +126,15 @@ class ApolloModeStopCatalogRemoteSourceTest {
             assertEquals(trackedMode, catalog.mode)
             val entry = catalog.entries.single()
             assertEquals("HSL:${trackedMode.name}", entry.location.id)
-            assertEquals(NetworkTransitLocationKind.STOP, entry.location.kind)
-            assertEquals(setOf(expectedNetworkMode), entry.location.modes)
+            assertEquals(TransitLocationKind.STOP, entry.location.kind)
+            assertEquals(setOf(expectedMode), entry.location.modes)
         }
     }
 
     @Test(expected = NetworkFailure.InvalidPayload::class)
     fun nullRoutesThrowsInvalidPayload() {
         ModeStopCatalogQuery.Data(routes = null)
-            .toNetworkModeStopCatalog(NetworkTrackedMode.METRO)
+            .toNetworkModeStopCatalog(TrackedMode.METRO)
     }
 
     @Test
@@ -141,7 +142,7 @@ class ApolloModeStopCatalogRemoteSourceTest {
         val data = ModeStopCatalogQuery.Data(
             routes = listOf(
                 ModeStopCatalogQuery.Route(
-                    mode = TransitMode.TRAM,
+                    mode = GraphQlTransitMode.TRAM,
                     stops = listOf(
                         ModeStopCatalogQuery.Stop(
                             gtfsId = "HSL:bad-lat",
@@ -186,11 +187,40 @@ class ApolloModeStopCatalogRemoteSourceTest {
             ),
         )
 
-        val catalog = data.toNetworkModeStopCatalog(NetworkTrackedMode.TRAM)
+        val catalog = data.toNetworkModeStopCatalog(TrackedMode.TRAM)
 
         val entry = catalog.entries.single()
         assertEquals("HSL:valid", entry.location.id)
         assertNull(entry.parentStation)
+    }
+
+    @Test
+    fun skipsBlankNamesAndUnsupportedLocationTypesAndIgnoresUnknownRouteModes() {
+        val valid = ModeStopCatalogQuery.Stop(
+            gtfsId = "HSL:valid",
+            name = "Valid Stop",
+            lat = 60.17,
+            lon = 24.94,
+            locationType = LocationType.STOP,
+            parentStation = null,
+        )
+        val data = ModeStopCatalogQuery.Data(
+            routes = listOf(
+                ModeStopCatalogQuery.Route(
+                    mode = GraphQlTransitMode.FUNICULAR,
+                    stops = listOf(
+                        valid.copy(gtfsId = "HSL:blank-name", name = " "),
+                        valid.copy(gtfsId = "HSL:entrance", locationType = LocationType.ENTRANCE),
+                        valid,
+                    ),
+                ),
+            ),
+        )
+
+        val entry = data.toNetworkModeStopCatalog(TrackedMode.TRAM).entries.single()
+
+        assertEquals("HSL:valid", entry.location.id)
+        assertEquals(setOf(TransitMode.TRAM), entry.location.modes)
     }
 
     @Test(expected = NetworkFailure.InvalidPayload::class)
@@ -198,7 +228,7 @@ class ApolloModeStopCatalogRemoteSourceTest {
         val data = ModeStopCatalogQuery.Data(
             routes = listOf(
                 ModeStopCatalogQuery.Route(
-                    mode = TransitMode.TRAM,
+                    mode = GraphQlTransitMode.TRAM,
                     stops = listOf(
                         ModeStopCatalogQuery.Stop(
                             gtfsId = "HSL:bad-lon",
@@ -213,6 +243,6 @@ class ApolloModeStopCatalogRemoteSourceTest {
             ),
         )
 
-        data.toNetworkModeStopCatalog(NetworkTrackedMode.TRAM)
+        data.toNetworkModeStopCatalog(TrackedMode.TRAM)
     }
 }

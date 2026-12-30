@@ -5,7 +5,6 @@ import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFilter
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import java.time.LocalDate
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -61,7 +60,7 @@ class DefaultLiveVehicleRepositoryTest : LiveVehicleRepositoryFixture() {
         settle()
 
         assertEquals(1, feed.connectionCount)
-        assertEquals(listOf(60.17, 60.20), feed.filters.map { (it as NetworkVehicleFilter.Around).latitude })
+        assertEquals(listOf(60.17, 60.20), feed.filters.map { (it as NetworkVehicleFilter.Around).center.latitude })
     }
 
     @Test
@@ -103,7 +102,7 @@ class DefaultLiveVehicleRepositoryTest : LiveVehicleRepositoryFixture() {
         feed.report(position(latitude = 60.20, longitude = 24.95, recordedAt = 2))
         settle()
         assertEquals(2, feed.connectionCount)
-        assertEquals(60.20, (feed.filters.last() as NetworkVehicleFilter.Around).latitude, 0.0)
+        assertEquals(60.20, (feed.filters.last() as NetworkVehicleFilter.Around).center.latitude, 0.0)
         assertTrue(states.last().isConnected)
         assertEquals(1, states.last().vehicles.size)
     }
@@ -178,6 +177,6 @@ class DefaultLiveVehicleRepositoryTest : LiveVehicleRepositoryFixture() {
         collect(repository().observeVehicle(LiveVehicleId(40, 446)))
         settle()
 
-        assertEquals(listOf(NetworkVehicleFilter.Vehicle(NetworkVehicleId(40, 446))), feed.filters)
+        assertEquals(listOf(NetworkVehicleFilter.Vehicle(LiveVehicleId(40, 446))), feed.filters)
     }
 }

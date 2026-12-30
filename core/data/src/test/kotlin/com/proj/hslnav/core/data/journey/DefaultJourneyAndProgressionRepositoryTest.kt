@@ -14,12 +14,12 @@ import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
+import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
-import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
@@ -38,7 +38,7 @@ class DefaultJourneyAndProgressionRepositoryTest {
         val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined))
         val modeStopCatalogRepository = DefaultModeStopCatalogRepository(
             remoteSource = object : ModeStopCatalogRemoteSource {
-                override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
+                override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog =
                     throw NetworkFailure.Configuration()
             },
             apiCache = catalogCache,

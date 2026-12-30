@@ -5,12 +5,13 @@ package com.proj.hslnav.core.network.vehicles
 import com.apollographql.apollo.ApolloClient
 import com.apollographql.apollo.testing.QueueTestNetworkTransport
 import com.apollographql.apollo.testing.enqueueTestResponse
+import com.proj.hslnav.core.model.TransitLocationKind
+import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.digitransit.generated.VehicleTripQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
-import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
+import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode as GraphQlTransitMode
+import java.time.LocalDate
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -27,11 +28,12 @@ class ApolloVehicleTripRemoteSourceTest {
         val trip = source.findTrip(KEY)
 
         assertEquals("HSL:trip", trip?.id)
+        assertEquals(KEY.serviceDate, trip?.serviceDate)
         assertEquals(listOf("HSL:2", "HSL:1", "HSL:2"), trip?.stops?.map { it.location.id })
         val first = trip?.stops?.first()
         assertEquals("HSL:20", first?.parentStation?.id)
-        assertEquals(NetworkTransitLocationKind.STATION, first?.parentStation?.kind)
-        assertEquals(setOf(NetworkTransitMode.METRO), first?.location?.modes)
+        assertEquals(TransitLocationKind.STATION, first?.parentStation?.kind)
+        assertEquals(setOf(TransitMode.METRO), first?.location?.modes)
         assertNull(trip?.stops?.last()?.parentStation)
     }
 
@@ -55,7 +57,7 @@ class ApolloVehicleTripRemoteSourceTest {
 
         val trip = source.findTrip(KEY)
 
-        assertEquals(NetworkTransitLocationKind.STOP, trip?.stops?.single()?.location?.kind)
+        assertEquals(TransitLocationKind.STOP, trip?.stops?.single()?.location?.kind)
     }
 
     @Test(expected = NetworkFailure.InvalidPayload::class)
@@ -118,7 +120,7 @@ class ApolloVehicleTripRemoteSourceTest {
         lat = latitude,
         lon = longitude,
         locationType = locationType,
-        routes = listOf(VehicleTripQuery.Route(TransitMode.SUBWAY)),
+        routes = listOf(VehicleTripQuery.Route(GraphQlTransitMode.SUBWAY)),
         parentStation = parentStationId?.let {
             VehicleTripQuery.ParentStation(
                 gtfsId = it,
@@ -126,13 +128,13 @@ class ApolloVehicleTripRemoteSourceTest {
                 lat = 60.17,
                 lon = 24.94,
                 locationType = LocationType.STATION,
-                routes = listOf(VehicleTripQuery.Route1(TransitMode.SUBWAY)),
+                routes = listOf(VehicleTripQuery.Route1(GraphQlTransitMode.SUBWAY)),
             )
         },
     )
 
     private companion object {
-        val KEY = NetworkTripKey("HSL:31M1", directionId = 0, "2026-12-23", departureSeconds = 76_000)
+        val KEY = NetworkTripKey("HSL:31M1", directionId = 0, LocalDate.of(2026, 12, 23), departureSeconds = 76_000)
         val QUERY = VehicleTripQuery("HSL:31M1", 0, "2026-12-23", 76_000)
     }
 }

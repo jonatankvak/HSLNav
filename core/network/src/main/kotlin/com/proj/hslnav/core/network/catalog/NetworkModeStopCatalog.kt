@@ -1,20 +1,15 @@
 package com.proj.hslnav.core.network.catalog
 
-import com.proj.hslnav.core.network.NetworkTransitLocation
+import com.proj.hslnav.core.model.TrackedMode
+import com.proj.hslnav.core.model.TransitLocation
 
-enum class NetworkTrackedMode {
-    METRO,
-    FERRY,
-    COMMUTER_RAIL,
-    TRAM,
-}
-
+/** One **Stop** of a route, before **Station Grouping**. The same one can appear for several routes. */
 data class NetworkModeStopCatalogEntry(
-    val location: NetworkTransitLocation,
-    val parentStation: NetworkTransitLocation? = null,
+    val location: TransitLocation,
+    val parentStation: TransitLocation? = null,
 )
 
 data class NetworkModeStopCatalog(
-    val mode: NetworkTrackedMode,
+    val mode: TrackedMode,
     val entries: List<NetworkModeStopCatalogEntry>,
 )

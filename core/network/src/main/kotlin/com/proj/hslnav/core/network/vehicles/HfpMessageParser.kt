@@ -1,6 +1,9 @@
 package com.proj.hslnav.core.network.vehicles
 
-import com.proj.hslnav.core.network.NetworkTransitMode
+import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.model.VehiclePositionSource
+import com.proj.hslnav.core.network.geoPointOrNull
 import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
@@ -55,20 +58,18 @@ internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePos
     require(message.routeName.isNotBlank()) { "Route name must not be blank." }
     require(message.routeId.isNotBlank()) { "Route ID must not be blank." }
     val source = message.source.toPositionSource()
-    val latitude = message.latitude?.takeIf { it in -90.0..90.0 }
-    val longitude = message.longitude?.takeIf { it in -180.0..180.0 }
-    if (source == null || latitude == null || longitude == null) {
+    val position = geoPointOrNull(message.latitude, message.longitude)
+    if (source == null || position == null) {
         null
     } else {
         val recordedAt = Instant.parse(message.recordedAt)
         NetworkVehiclePosition(
             // The payload names the operator running the trip, which can differ from the vehicle's owner.
-            vehicleId = NetworkVehicleId(operatorId, vehicleNumber),
+            vehicleId = LiveVehicleId(operatorId, vehicleNumber),
             mode = levels[MODE_LEVEL].toTransitMode(),
             routeName = message.routeName,
             tripKey = message.toTripKey(recordedAt),
-            latitude = latitude,
-            longitude = longitude,
+            position = position,
             source = source,
             recordedAtEpochMillis = recordedAt.toEpochMilli(),
             currentStopId = message.currentStop.toStopId(),
@@ -86,11 +87,12 @@ internal fun parseHfpPosition(topic: String, payload: String): NetworkVehiclePos
 
 private fun HfpPosition.toTripKey(recordedAt: Instant): NetworkTripKey {
     require(direction in 1..2) { "Direction must be 1 or 2." }
+    val serviceDate = LocalDate.parse(operatingDay)
     return NetworkTripKey(
         routeId = "HSL:${routeId.withoutVariant()}",
         directionId = direction - 1,
-        serviceDate = operatingDay,
-        departureSeconds = departureSeconds(LocalDate.parse(operatingDay), LocalTime.parse(startTime), recordedAt),
+        serviceDate = serviceDate,
+        departureSeconds = departureSeconds(serviceDate, LocalTime.parse(startTime), recordedAt),
     )
 }
 
@@ -121,19 +123,19 @@ private fun departureSeconds(operatingDay: LocalDate, start: LocalTime, recorded
 private fun String?.toStopId(): String? =
     takeUnless { it.isNullOrBlank() || it == END_OF_LINE }?.let { "HSL:$it" }
 
-private fun String?.toPositionSource(): NetworkPositionSource? = when (this) {
-    "GPS" -> NetworkPositionSource.GPS
-    "ODO" -> NetworkPositionSource.ODOMETER
-    "DR" -> NetworkPositionSource.DEAD_RECKONING
-    "MAN" -> NetworkPositionSource.MANUAL
+private fun String?.toPositionSource(): VehiclePositionSource? = when (this) {
+    "GPS" -> VehiclePositionSource.GPS
+    "ODO" -> VehiclePositionSource.ODOMETER
+    "DR" -> VehiclePositionSource.DEAD_RECKONING
+    "MAN" -> VehiclePositionSource.MANUAL
     else -> null
 }
 
-private fun String.toTransitMode(): NetworkTransitMode = when (this) {
-    "bus", "ubus", "robot" -> NetworkTransitMode.BUS
-    "tram" -> NetworkTransitMode.TRAM
-    "metro" -> NetworkTransitMode.METRO
-    "train" -> NetworkTransitMode.COMMUTER_RAIL
-    "ferry" -> NetworkTransitMode.FERRY
-    else -> NetworkTransitMode.OTHER
+private fun String.toTransitMode(): TransitMode = when (this) {
+    "bus", "ubus", "robot" -> TransitMode.BUS
+    "tram" -> TransitMode.TRAM
+    "metro" -> TransitMode.METRO
+    "train" -> TransitMode.COMMUTER_RAIL
+    "ferry" -> TransitMode.FERRY
+    else -> TransitMode.OTHER
 }

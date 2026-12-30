@@ -1,5 +1,6 @@
 package com.proj.hslnav.core.network.vehicles
 
+import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.network.NetworkFailure
 import java.net.SocketTimeoutException
 import java.util.concurrent.atomic.AtomicBoolean
@@ -57,7 +58,7 @@ class MqttLiveVehicleRemoteSourceTest {
         broker.publish(TOPIC, PAYLOAD)
         val received = events.receive() as NetworkVehicleFeedEvent.PositionReceived
 
-        assertEquals(NetworkVehicleId(40, 1), received.position.vehicleId)
+        assertEquals(LiveVehicleId(40, 1), received.position.vehicleId)
         collection.cancelAndJoin()
     }
 
@@ -157,7 +158,7 @@ class MqttLiveVehicleRemoteSourceTest {
 
         assertEquals(NetworkVehicleFeedEvent.Connected, events[0])
         val received = events[1] as NetworkVehicleFeedEvent.PositionReceived
-        assertEquals(NetworkVehicleId(40, 1), received.position.vehicleId)
+        assertEquals(LiveVehicleId(40, 1), received.position.vehicleId)
     }
 
     @Test
@@ -264,7 +265,7 @@ class MqttLiveVehicleRemoteSourceTest {
             """"lat":60.191756,"long":24.926232,"oday":"2026-12-23","start":"21:20","loc":"GPS","stop":null,""" +
             """"route":"1003"}}"""
 
-        fun vehicle(number: Int) = NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = 40, number))
+        fun vehicle(number: Int) = NetworkVehicleFilter.Vehicle(LiveVehicleId(operatorId = 40, number))
 
         fun topic(number: Int) = "/hfp/v2/journey/ongoing/vp/+/0040/0000$number/#"
     }

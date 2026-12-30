@@ -1,12 +1,13 @@
 package com.proj.hslnav.core.network
 
-import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode
+import com.proj.hslnav.core.model.TransitMode
+import com.proj.hslnav.core.network.digitransit.generated.type.TransitMode as GraphQlTransitMode
 
-internal fun TransitMode?.toNetworkMode(): NetworkTransitMode = when (this) {
-    TransitMode.BUS -> NetworkTransitMode.BUS
-    TransitMode.TRAM -> NetworkTransitMode.TRAM
-    TransitMode.SUBWAY -> NetworkTransitMode.METRO
-    TransitMode.RAIL -> NetworkTransitMode.COMMUTER_RAIL
-    TransitMode.FERRY -> NetworkTransitMode.FERRY
-    else -> NetworkTransitMode.OTHER
+internal fun GraphQlTransitMode?.toTransitMode(): TransitMode = when (this) {
+    GraphQlTransitMode.BUS -> TransitMode.BUS
+    GraphQlTransitMode.TRAM -> TransitMode.TRAM
+    GraphQlTransitMode.SUBWAY -> TransitMode.METRO
+    GraphQlTransitMode.RAIL -> TransitMode.COMMUTER_RAIL
+    GraphQlTransitMode.FERRY -> TransitMode.FERRY
+    else -> TransitMode.OTHER
 }

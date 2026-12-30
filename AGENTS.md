@@ -113,7 +113,7 @@ HSLNav uses feature and core modules so the first playable can grow without coup
 :core:common        Coroutine scope and dispatchers injected by every other module
 :core:data          Repositories, ride matching, Ongoing Journey tracking, progression derivation, bundled assets, and mapping
 :core:database      Room durable journey store and local API cache persistence
-:core:network       Apollo, Digitransit operations, the HSL live vehicle feed, and network DTOs
+:core:network       Apollo, Digitransit operations, the HSL live vehicle feed, and their mapping to domain models
 :core:model         Stable, platform-independent domain models
 :core:testing       Test-only fake repositories and Helsinki domain fixtures
 ```

@@ -13,13 +13,9 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocation
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
-import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.net.UnknownHostException
@@ -55,49 +51,45 @@ class DefaultModeStopCatalogRepositoryTest {
     @Test
     fun groupsRemoteChildStopsByParentStationAndDeduplicatesAcrossRoutes() = runTest {
         val cache = InMemoryModeStopCatalogApiCache()
-        val kamppiParent = NetworkTransitLocation(
+        val kamppiParent = TransitLocation(
             id = "HSL:1000002",
             name = "Kamppi",
-            latitude = 60.1689,
-            longitude = 24.9317,
-            kind = NetworkTransitLocationKind.STATION,
-            modes = setOf(NetworkTransitMode.METRO),
+            position = GeoPoint(60.1689, 24.9317),
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.METRO),
         )
         val remote = object : ModeStopCatalogRemoteSource {
-            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
+            override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog =
                 NetworkModeStopCatalog(
                     mode = mode,
                     entries = listOf(
                         NetworkModeStopCatalogEntry(
-                            location = NetworkTransitLocation(
+                            location = TransitLocation(
                                 id = "HSL:1020601",
                                 name = "Kamppi platform 1",
-                                latitude = 60.1689,
-                                longitude = 24.9317,
-                                kind = NetworkTransitLocationKind.STOP,
-                                modes = setOf(NetworkTransitMode.METRO),
+                                position = GeoPoint(60.1689, 24.9317),
+                                kind = TransitLocationKind.STOP,
+                                modes = setOf(TransitMode.METRO),
                             ),
                             parentStation = kamppiParent,
                         ),
                         NetworkModeStopCatalogEntry(
-                            location = NetworkTransitLocation(
+                            location = TransitLocation(
                                 id = "HSL:1020602",
                                 name = "Kamppi platform 2",
-                                latitude = 60.1689,
-                                longitude = 24.9317,
-                                kind = NetworkTransitLocationKind.STOP,
-                                modes = setOf(NetworkTransitMode.METRO),
+                                position = GeoPoint(60.1689, 24.9317),
+                                kind = TransitLocationKind.STOP,
+                                modes = setOf(TransitMode.METRO),
                             ),
                             parentStation = kamppiParent,
                         ),
                         NetworkModeStopCatalogEntry(
-                            location = NetworkTransitLocation(
+                            location = TransitLocation(
                                 id = "HSL:1000001",
                                 name = "Rautatientori",
-                                latitude = 60.1712,
-                                longitude = 24.9414,
-                                kind = NetworkTransitLocationKind.STATION,
-                                modes = setOf(NetworkTransitMode.METRO),
+                                position = GeoPoint(60.1712, 24.9414),
+                                kind = TransitLocationKind.STATION,
+                                modes = setOf(TransitMode.METRO),
                             ),
                             parentStation = null,
                         ),
@@ -125,7 +117,7 @@ class DefaultModeStopCatalogRepositoryTest {
         val cache = InMemoryModeStopCatalogApiCache()
         var remoteCalls = 0
         val remote = object : ModeStopCatalogRemoteSource {
-            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog {
+            override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog {
                 remoteCalls++
                 return sampleRemoteCatalog(mode, locationId = "HSL:remote-$remoteCalls")
             }
@@ -158,7 +150,7 @@ class DefaultModeStopCatalogRepositoryTest {
         val cache = InMemoryModeStopCatalogApiCache()
         var remoteCalls = 0
         val remote = object : ModeStopCatalogRemoteSource {
-            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog {
+            override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog {
                 remoteCalls++
                 return sampleRemoteCatalog(mode, locationId = "HSL:v$remoteCalls")
             }
@@ -267,9 +259,9 @@ class DefaultModeStopCatalogRepositoryTest {
                 now - 1_000L,
             ),
         )
-        val fetchedModes = mutableListOf<NetworkTrackedMode>()
+        val fetchedModes = mutableListOf<TrackedMode>()
         val remote = object : ModeStopCatalogRemoteSource {
-            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog {
+            override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog {
                 fetchedModes += mode
                 return sampleRemoteCatalog(mode, locationId = "HSL:${mode.name}")
             }
@@ -284,13 +276,13 @@ class DefaultModeStopCatalogRepositoryTest {
         val defaultRefresh = repository.refreshAllModeStopCatalogs().getOrThrow()
         assertEquals(TrackedMode.entries.size, defaultRefresh.size)
         assertEquals(
-            setOf(NetworkTrackedMode.FERRY, NetworkTrackedMode.COMMUTER_RAIL, NetworkTrackedMode.TRAM),
+            setOf(TrackedMode.FERRY, TrackedMode.COMMUTER_RAIL, TrackedMode.TRAM),
             fetchedModes.toSet(),
         )
 
         fetchedModes.clear()
         repository.refreshAllModeStopCatalogs(forceRefresh = true).getOrThrow()
-        assertEquals(NetworkTrackedMode.entries.toSet(), fetchedModes.toSet())
+        assertEquals(TrackedMode.entries.toSet(), fetchedModes.toSet())
     }
 
     @Test
@@ -305,7 +297,7 @@ class DefaultModeStopCatalogRepositoryTest {
                 throw SQLException("disk full")
         }
         val workingRemote = object : ModeStopCatalogRemoteSource {
-            override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog =
+            override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog =
                 sampleRemoteCatalog(mode, locationId = "HSL:${mode.name}")
         }
         val offlineRemote = FailingModeStopCatalogRemoteSource(NetworkFailure.Transport(IllegalStateException()))
@@ -330,19 +322,18 @@ class DefaultModeStopCatalogRepositoryTest {
     )
 
     private fun sampleRemoteCatalog(
-        mode: NetworkTrackedMode,
+        mode: TrackedMode,
         locationId: String,
     ): NetworkModeStopCatalog = NetworkModeStopCatalog(
         mode = mode,
         entries = listOf(
             NetworkModeStopCatalogEntry(
-                location = NetworkTransitLocation(
+                location = TransitLocation(
                     id = locationId,
                     name = "Rautatientori",
-                    latitude = 60.1712,
-                    longitude = 24.9414,
-                    kind = NetworkTransitLocationKind.STATION,
-                    modes = setOf(NetworkTransitMode.METRO),
+                    position = GeoPoint(60.1712, 24.9414),
+                    kind = TransitLocationKind.STATION,
+                    modes = setOf(TransitMode.METRO),
                 ),
             ),
         ),
@@ -366,7 +357,7 @@ private fun createRepository(
 private class FailingModeStopCatalogRemoteSource(
     private val failure: Throwable,
 ) : ModeStopCatalogRemoteSource {
-    override suspend fun getModeStopCatalog(mode: NetworkTrackedMode): NetworkModeStopCatalog = throw failure
+    override suspend fun getModeStopCatalog(mode: TrackedMode): NetworkModeStopCatalog = throw failure
 }
 
 internal class InMemoryModeStopCatalogApiCache : ModeStopCatalogApiCache {
