@@ -1,18 +1,14 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
-import com.proj.hslnav.core.data.privacy.DiagnosticsConsentRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fakes.FakeDiagnosticsConsentRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -34,8 +30,6 @@ internal fun TestScope.createExploreViewModel(
     modeStopCatalogRepository: ModeStopCatalogRepository = FakeModeStopCatalogRepository(),
     locationRepository: LocationRepository = FakeLocationRepository(),
     ongoingJourneyRepository: OngoingJourneyRepository = FakeOngoingJourneyRepository(),
-    diagnostics: Diagnostics = FakeDiagnostics(),
-    diagnosticsConsentRepository: DiagnosticsConsentRepository = FakeDiagnosticsConsentRepository(),
 ) = ExploreViewModel(
     nearbyTransitRepository = nearbyTransitRepository,
     territoryRepository = territoryRepository,
@@ -44,8 +38,6 @@ internal fun TestScope.createExploreViewModel(
     locationRepository = locationRepository,
     dispatchers = testExploreDispatchers(),
     ongoingJourneyRepository = ongoingJourneyRepository,
-    diagnostics = diagnostics,
-    diagnosticsConsentRepository = diagnosticsConsentRepository,
 )
 
 internal fun TestScope.testExploreDispatchers(): ExploreDispatchers =

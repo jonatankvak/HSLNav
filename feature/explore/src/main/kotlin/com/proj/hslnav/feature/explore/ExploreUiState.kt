@@ -36,7 +36,6 @@ data class ExploreUiState(
     val ongoingJourney: OngoingJourney? = null,
     val startJourneyError: Boolean = false,
     val preciseLocationNeededForStart: Boolean = false,
-    val canMarkProblem: Boolean = false,
 ) {
     val isOngoingJourneyActive: Boolean = ongoingJourney != null
 

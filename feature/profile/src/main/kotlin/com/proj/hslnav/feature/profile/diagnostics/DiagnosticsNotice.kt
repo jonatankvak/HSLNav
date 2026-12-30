@@ -39,7 +39,7 @@ internal class DiagnosticsNotice(controller: DataController) {
                 "vehicle (such as tram or metro), why travel did not count, how accurate your phone's location " +
                 "was, and whether you were offline.\n" +
                 "• Connection problems with the services HSLNav uses.\n" +
-                "• When you mark a problem or answer a question about a ride, and whether you were sure, but not " +
+                "• When you answer a question about a ride, and whether you were sure, but not " +
                 "your answer.\n" +
                 "• Your phone model, Android version, app version, and random IDs for this installation, " +
                 "each use of the app, and each journey. They link your reports to each other, but not to your name.",

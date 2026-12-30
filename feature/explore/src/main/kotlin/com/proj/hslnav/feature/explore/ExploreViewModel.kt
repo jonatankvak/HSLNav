@@ -5,8 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.common.coroutines.StickyContent
-import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
-import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -15,8 +13,6 @@ import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.ongoing.passedStops
-import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
-import com.proj.hslnav.core.data.privacy.DiagnosticsConsentRepository
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
@@ -47,7 +43,6 @@ import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.scan
-import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -89,7 +84,6 @@ private data class ExploreUiInputs(
     val progressionState: ExploreProgressionState,
     val ongoingJourney: OngoingJourney?,
     val controls: ExploreControls,
-    val canMarkProblem: Boolean,
 )
 
 /** Each source keeps its last value while nobody collects it. */
@@ -98,7 +92,6 @@ private class ExploreUiSources(
     private val location: StateFlow<ExploreLocation>,
     private val progressionState: StateFlow<ExploreProgressionState>,
     private val controls: StateFlow<ExploreControls>,
-    private val canMarkProblem: StateFlow<Boolean>,
 ) {
     /**
      * Follows every source while Explore is shown. While it is not, only the **Ongoing Journey** is followed: it can
@@ -116,9 +109,9 @@ private class ExploreUiSources(
                 location,
                 progressionState,
                 ongoingJourney,
-                combine(controls, canMarkProblem, ::Pair),
-            ) { area, location, progression, ongoing, (controls, canMarkProblem) ->
-                ExploreUiInputs(area, location, progression, ongoing, controls, canMarkProblem)
+                controls,
+            ) { area, location, progression, ongoing, controls ->
+                ExploreUiInputs(area, location, progression, ongoing, controls)
             }
         } else {
             // The path grows all the time, and nobody sees it now.
@@ -132,7 +125,6 @@ private class ExploreUiSources(
         progressionState = progressionState.value,
         ongoingJourney = ongoingJourney,
         controls = controls.value,
-        canMarkProblem = canMarkProblem.value,
     )
 }
 private val logger = Logger.getLogger("ExploreViewModel")
@@ -150,8 +142,6 @@ class ExploreViewModel @Inject constructor(
     private val locationRepository: LocationRepository,
     private val dispatchers: ExploreDispatchers,
     private val ongoingJourneyRepository: OngoingJourneyRepository,
-    private val diagnostics: Diagnostics,
-    diagnosticsConsentRepository: DiagnosticsConsentRepository,
 ) : ViewModel() {
     private val controls = MutableStateFlow(ExploreControls())
     private val areaFeed = ExploreAreaFeed(viewModelScope, nearbyTransitRepository, territoryRepository, dispatchers)
@@ -196,18 +186,11 @@ class ExploreViewModel @Inject constructor(
         },
     ).state
 
-    // A marked problem is only useful when the report is sent.
-    private val canMarkProblem: StateFlow<Boolean> =
-        diagnosticsConsentRepository.consent
-            .map { it is DiagnosticsConsent.Granted }
-            .stateIn(viewModelScope, SharingStarted.WhileSubscribed(), false)
-
     private val sources = ExploreUiSources(
         area = areaFeed.area,
         location = locationState,
         progressionState = progressionState,
         controls = controls,
-        canMarkProblem = canMarkProblem,
     )
     private val mutableUiState = MutableStateFlow(
         sources.lastInputs(ongoingJourneyRepository.state.value.journeyOrNull)
@@ -294,11 +277,6 @@ class ExploreViewModel @Inject constructor(
         controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
     }
 
-    fun onMarkProblem() {
-        val ongoing = ongoingJourneyRepository.state.value.journeyOrNull
-        diagnostics.log(DiagnosticEvent.ProblemMarked(ongoing?.id, ongoing?.phase?.name))
-    }
-
     fun onRetry() {
         areaFeed.retry()
     }
@@ -345,7 +323,6 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     ongoingJourney = ongoingJourney,
     startJourneyError = controls.startJourneyError,
     preciseLocationNeededForStart = controls.preciseLocationNeededForStart,
-    canMarkProblem = canMarkProblem,
 )
 
 private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {

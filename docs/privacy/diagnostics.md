@@ -40,7 +40,6 @@ It is written by developers from the sources listed in ADR 0006. It is not legal
 | `vehicle_feed` | `is_connected`, `cause` | Was HSL's live feed down? |
 | `trip_lookup_failed` | `outcome`, `cause` | Could a vehicle's stops not be loaded? |
 | `transit_data_problem` | `api`, `outcome`, `cause` | Did the player see saved or bundled stops instead of current ones? |
-| `problem_marked` | `journey_id`, `phase` | Where in the journey did the player see something wrong? |
 
 `cause` is only the kind of failure, such as `http_500` or `transport_timeout`. The number in `transport_mqtt_32000` is a reason code of the MQTT library. Messages can repeat what was requested.
 
