@@ -19,6 +19,14 @@ class RoomSchemaArgProvider(
     override fun asArguments(): Iterable<String> = listOf("room.schemaLocation=${schemaDir.path}")
 }
 
+class RoomSchemaTestArgProvider(
+    @get:InputDirectory
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    val schemaDir: File,
+) : CommandLineArgumentProvider {
+    override fun asArguments(): Iterable<String> = listOf("-Droom.schemaDir=${schemaDir.path}")
+}
+
 android {
     namespace = "com.proj.hslnav.core.database"
 
@@ -30,7 +38,7 @@ android {
         // Lets JVM tests construct framework exceptions such as android.database.SQLException.
         unitTests.isReturnDefaultValues = true
         unitTests.all {
-            it.systemProperty("room.schemaDir", file("schemas").absolutePath)
+            it.jvmArgumentProviders.add(RoomSchemaTestArgProvider(file("schemas")))
         }
     }
 }

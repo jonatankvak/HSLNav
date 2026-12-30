@@ -1,5 +1,7 @@
 import java.io.StringReader
 import java.util.Properties
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.testing.Test
 
 plugins {
     id("hslnav.android.application")
@@ -64,6 +66,13 @@ android {
     buildFeatures {
         buildConfig = true
     }
+}
+
+tasks.withType<Test>().configureEach {
+    // DiagnosticEventsAreDocumentedTest reads docs/privacy/diagnostics.md.
+    inputs.file(rootProject.layout.projectDirectory.file("docs/privacy/diagnostics.md"))
+        .withPropertyName("diagnosticsRecordDoc")
+        .withPathSensitivity(PathSensitivity.NONE)
 }
 
 dependencies {
