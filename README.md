@@ -30,10 +30,10 @@ HelStop is organized into 12 production Gradle modules plus `:core:testing`, wit
 
 ### Architecture & Runtime Walkthrough (Video)
 
-https://github.com/user-attachments/assets/1864f771-2867-4288-acfb-770534bc1ae5
+https://github.com/user-attachments/assets/89640af8-da63-4c65-b4e5-2948cd0ef289
 
 <details>
-<summary>Video chapters (7:07)</summary>
+<summary>Video chapters (7:06)</summary>
 
 - **0:00** — The Big Picture & Core Gameplay Loop
 - **0:47** — 13-Module Layered Architecture
