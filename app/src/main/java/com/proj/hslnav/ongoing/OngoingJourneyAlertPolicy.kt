@@ -4,7 +4,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyStatusCopy
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
-import com.proj.hslnav.core.data.ongoing.isAbout
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
