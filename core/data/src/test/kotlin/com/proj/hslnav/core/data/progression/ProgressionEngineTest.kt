@@ -112,7 +112,7 @@ class ProgressionEngineTest {
         val repeatJourney = journey("j-2", 3_000L, 4_000L, listOf(kamppi.copy(visitedAtEpochMillis = 3_100L)))
         val journeys = listOf(repeatJourney, firstJourney)
 
-        val history = deriveJourneyHistory(journeys, territories)
+        val history = ProgressionEngine.deriveHistory(journeys, territories)
 
         assertEquals(
             listOf(JourneyHistoryEntry(repeatJourney, xpEarned = 5), JourneyHistoryEntry(firstJourney, xpEarned = 55)),
@@ -124,7 +124,7 @@ class ProgressionEngineTest {
         )
         assertEquals(
             emptyList<JourneyHistoryEntry>(),
-            deriveJourneyHistory(emptyList(), territories),
+            ProgressionEngine.deriveHistory(emptyList(), territories),
         )
     }
 
@@ -417,7 +417,7 @@ class ProgressionEngineTest {
 
         // Feed in shuffled order to verify sorting
         val shuffled = listOf(journeys[3], journeys[0], journeys[4], journeys[1], journeys[2])
-        val actual = deriveJourneyHistory(shuffled, territories)
+        val actual = ProgressionEngine.deriveHistory(shuffled, territories)
 
         var previousPrefixXp = 0
         val expected = journeys.mapIndexed { index, j ->
@@ -457,7 +457,7 @@ class ProgressionEngineTest {
             )
         }
 
-        val history = deriveJourneyHistory(journeys.asReversed(), territories)
+        val history = ProgressionEngine.deriveHistory(journeys.asReversed(), territories)
 
         assertEquals(500, history.size)
         assertEquals("j-500", history.first().journey.id)

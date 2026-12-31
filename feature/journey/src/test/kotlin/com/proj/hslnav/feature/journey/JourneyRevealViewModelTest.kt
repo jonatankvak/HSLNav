@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.journey
 
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import kotlinx.coroutines.Dispatchers
@@ -19,10 +18,9 @@ import org.junit.Test
 class JourneyRevealViewModelTest {
 
     private val journey = sampleMetroJourney()
-    private val dispatcher = UnconfinedTestDispatcher()
 
     @Before
-    fun setUp() = Dispatchers.setMain(dispatcher)
+    fun setUp() = Dispatchers.setMain(UnconfinedTestDispatcher())
 
     @After
     fun tearDown() = Dispatchers.resetMain()
@@ -30,16 +28,15 @@ class JourneyRevealViewModelTest {
     @Test
     fun showsTheRewardsOfTheSavedJourney() = runTest {
         val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
+        val reveal = checkNotNull(progressionRepository.getJourneyReveal(journey.id))
         val viewModel = JourneyRevealViewModel(
             journeyId = journey.id,
             droppedRideNotes = emptyList(),
-            journeyRepository = FakeJourneyRepository(listOf(journey)),
             progressionRepository = progressionRepository,
-            computation = dispatcher,
         )
 
         assertEquals(
-            JourneyRevealUiState.Content(journey, progressionRepository.summarizeJourneyRewards(journey)),
+            JourneyRevealUiState.Content(journey, reveal.rewards),
             viewModel.loadedState(),
         )
     }
@@ -47,19 +44,18 @@ class JourneyRevealViewModelTest {
     @Test
     fun surfacesDroppedRideNotesWhenProvided() = runTest {
         val progressionRepository = FakeProgressionRepository(initialJourneys = listOf(journey))
+        val reveal = checkNotNull(progressionRepository.getJourneyReveal(journey.id))
         val notes = listOf("Bus 550 · Offline stretch could not be confirmed")
         val viewModel = JourneyRevealViewModel(
             journeyId = journey.id,
             droppedRideNotes = notes,
-            journeyRepository = FakeJourneyRepository(listOf(journey)),
             progressionRepository = progressionRepository,
-            computation = dispatcher,
         )
 
         assertEquals(
             JourneyRevealUiState.Content(
                 journey = journey,
-                rewards = progressionRepository.summarizeJourneyRewards(journey),
+                rewards = reveal.rewards,
                 droppedRideNotes = notes,
             ),
             viewModel.loadedState(),
@@ -71,9 +67,7 @@ class JourneyRevealViewModelTest {
         val viewModel = JourneyRevealViewModel(
             journeyId = journey.id,
             droppedRideNotes = emptyList(),
-            journeyRepository = FakeJourneyRepository(),
             progressionRepository = FakeProgressionRepository(),
-            computation = dispatcher,
         )
 
         assertEquals(JourneyRevealUiState.Error, viewModel.loadedState())

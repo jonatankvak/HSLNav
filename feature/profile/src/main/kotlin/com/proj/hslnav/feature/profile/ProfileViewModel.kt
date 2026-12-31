@@ -4,7 +4,6 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.StickyContent
 import com.proj.hslnav.core.data.attribution.DataAttributionRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
@@ -28,8 +27,7 @@ sealed interface ProfileUiState {
 
 @HiltViewModel
 class ProfileViewModel @Inject constructor(
-    progressionRepository: ProgressionRepository,
-    private val journeyRepository: JourneyRepository,
+    private val progressionRepository: ProgressionRepository,
     dataAttributionRepository: DataAttributionRepository,
 ) : ViewModel() {
     private val progress = StickyContent<ProfileUiState>(
@@ -65,7 +63,7 @@ class ProfileViewModel @Inject constructor(
         _resetFailed.value = false
         viewModelScope.launch {
             try {
-                val result = journeyRepository.resetAllJourneys()
+                val result = progressionRepository.resetAllProgress()
                 _resetFailed.value = result.isFailure
                 // Loading may have failed earlier and left old progress on screen, so load it again.
                 if (result.isSuccess) onRetry()

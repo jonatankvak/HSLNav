@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.data.progression.InMemoryJourneyDurableStore
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestStop
 import com.proj.hslnav.core.data.rides.TestVehicle
@@ -15,7 +16,6 @@ import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.RideStatus
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CompletableDeferred
@@ -390,7 +390,7 @@ class OngoingJourneyLifecycleTest {
         fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository =
             DefaultOngoingJourneyRepository(
                 backingStore,
-                FakeJourneyRepository(),
+                InMemoryJourneyDurableStore(),
                 FakeLocationRepository(),
                 feed,
                 clock,

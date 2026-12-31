@@ -4,8 +4,8 @@ import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
@@ -42,7 +42,7 @@ private const val MAX_NEARBY_ACCURACY_METERS = 500f
 @Suppress("LongParameterList")
 internal class DefaultOngoingJourneyRepository @Inject constructor(
     store: OngoingJourneyStore,
-    journeys: JourneyRepository,
+    journeys: JourneyDurableStore,
     private val locations: LocationRepository,
     private val liveVehicles: LiveVehicleRepository,
     clock: DeviceClock,

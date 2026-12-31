@@ -7,6 +7,7 @@ import com.proj.hslnav.core.model.AchievementTier
 import com.proj.hslnav.core.model.DiscoveredLocation
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyHistoryEntry
+import com.proj.hslnav.core.model.JourneyReveal
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.ModeStopCatalog
@@ -87,7 +88,8 @@ object ProgressionEngine {
         )
     }
 
-    internal fun deriveHistory(
+    /** Every **Journey**, newest first, with the XP it earned on top of the **Journeys** before it. */
+    fun deriveHistory(
         journeys: List<Journey>,
         territories: List<Territory>,
     ): List<JourneyHistoryEntry> {
@@ -102,6 +104,23 @@ object ProgressionEngine {
                 previousXp = currentXp
             }
         }.asReversed()
+    }
+
+    /** What the **Journey** added to the ones before it in [JourneyOrder], or null when [journeys] lacks it. */
+    fun deriveReveal(
+        journeyId: String,
+        journeys: List<Journey>,
+        territories: List<Territory>,
+        modeStopCatalogs: List<ModeStopCatalog>,
+    ): JourneyReveal? {
+        val journey = journeys.find { it.id == journeyId } ?: return null
+        val rewards = summarizeJourneyRewards(
+            priorJourneys = journeys.filter { JourneyOrder.compare(it, journey) < 0 },
+            acceptedJourney = journey,
+            territories = territories,
+            modeStopCatalogs = modeStopCatalogs,
+        )
+        return JourneyReveal(journey, rewards)
     }
 
     fun summarizeJourneyRewards(
@@ -519,24 +538,6 @@ object ProgressionEngine {
         }
     }
 
-    private fun List<JourneyVisitedStop>.groupVisitedStopsByStation(): List<GroupedJourneyLocation> =
-        groupByStation(
-            locationOf = JourneyVisitedStop::toStopLocation,
-            parentStationOf = JourneyVisitedStop::parentStationLocationOrNull,
-        ).map { grouped ->
-            GroupedJourneyLocation(
-                location = grouped.location,
-                exactStopIds = grouped.sourceItems.mapTo(linkedSetOf(), JourneyVisitedStop::stopId),
-                earliestVisitedAtEpochMillis = grouped.sourceItems.minOf(JourneyVisitedStop::visitedAtEpochMillis),
-            )
-        }
-
-    private data class GroupedJourneyLocation(
-        val location: TransitLocation,
-        val exactStopIds: Set<String>,
-        val earliestVisitedAtEpochMillis: Long,
-    )
-
     private data class MutableDiscovery(
         var location: TransitLocation,
         val firstDiscoveredAtEpochMillis: Long,
@@ -574,3 +575,21 @@ object ProgressionEngine {
     fun territoryClaimAchievementId(territoryId: String): String =
         "territory-claim-$territoryId"
 }
+
+private fun List<JourneyVisitedStop>.groupVisitedStopsByStation(): List<GroupedJourneyLocation> =
+    groupByStation(
+        locationOf = JourneyVisitedStop::toStopLocation,
+        parentStationOf = JourneyVisitedStop::parentStationLocationOrNull,
+    ).map { grouped ->
+        GroupedJourneyLocation(
+            location = grouped.location,
+            exactStopIds = grouped.sourceItems.mapTo(linkedSetOf(), JourneyVisitedStop::stopId),
+            earliestVisitedAtEpochMillis = grouped.sourceItems.minOf(JourneyVisitedStop::visitedAtEpochMillis),
+        )
+    }
+
+private data class GroupedJourneyLocation(
+    val location: TransitLocation,
+    val exactStopIds: Set<String>,
+    val earliestVisitedAtEpochMillis: Long,
+)

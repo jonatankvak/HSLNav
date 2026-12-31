@@ -5,13 +5,10 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.location.LocationState
-import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.model.PlayerLevel
 import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
@@ -39,114 +36,49 @@ import org.junit.Test
 class CoreTestingFakesAndFixturesTest {
 
     @Test
-    fun fakeJourneyRepository_sortsChronologicallyRejectsDuplicatesAndSupportsFailures() = runTest {
-        val lateJourney = sampleJourney(id = "j-late", startedAtEpochMillis = 40_000L)
-        val earlyJourneyB = sampleJourney(id = "j-b", startedAtEpochMillis = 10_000L)
-        val earlyJourneyA = sampleJourney(id = "j-a", startedAtEpochMillis = 10_000L)
-        val middleJourney = sampleJourney(id = "j-mid", startedAtEpochMillis = 25_000L)
+    fun fakeProgressionRepository_derivesEverythingFromTheSameJourneys() = runTest {
+        val metroJourney = sampleMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
+        val tramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
+        val repository = FakeProgressionRepository(initialJourneys = listOf(metroJourney))
+        assertEquals(2, repository.observeProgression().first().discoveredLocationCount)
+        assertNull(repository.getJourneyReveal(tramJourney.id))
 
-        val repository = FakeJourneyRepository(listOf(lateJourney, earlyJourneyB))
-        assertEquals(listOf("j-b", "j-late"), repository.getJourneys().map { it.id })
+        repository.setJourneys(listOf(tramJourney, metroJourney))
 
-        assertTrue(repository.saveAcceptedJourney(earlyJourneyA).isSuccess)
-        assertTrue(repository.saveAcceptedJourney(middleJourney).isSuccess)
-        assertEquals(
-            listOf("j-a", "j-b", "j-mid", "j-late"),
-            repository.observeJourneys().first().map { it.id },
-        )
-        assertEquals(listOf(earlyJourneyA, middleJourney), repository.savedJourneys)
+        val progression = repository.observeProgression().first()
+        assertEquals(2, progression.journeysCount)
+        assertEquals(3, progression.discoveredLocationCount)
+        assertEquals(listOf(tramJourney, metroJourney), repository.observeJourneyHistory().first().map { it.journey })
 
-        // Duplicate ID is rejected without mutating stored journeys
-        assertTrue(repository.saveAcceptedJourney(earlyJourneyA).isFailure)
-        assertEquals(4, repository.getJourneys().size)
+        // Rautatientori was already discovered in metroJourney; only Lasipalatsi is new.
+        val tramReveal = checkNotNull(repository.getJourneyReveal(tramJourney.id))
+        assertEquals(tramJourney, tramReveal.journey)
+        assertEquals(listOf(lasipalatsiStop().id), tramReveal.rewards.newlyDiscoveredLocations.map { it.id })
+        assertEquals(listOf(rautatientoriStation().id), tramReveal.rewards.repeatVisitLocations.map { it.id })
 
-        // setJourneys re-sorts chronologically
-        repository.setJourneys(listOf(lateJourney, earlyJourneyA))
-        assertEquals(listOf("j-a", "j-late"), repository.getJourneys().map { it.id })
-
-        // Injected save and reset failures propagate without mutating state
-        val saveError = IllegalStateException("disk full")
-        repository.saveFailure = saveError
-        val failedSave = repository.saveAcceptedJourney(middleJourney)
-        assertSame(saveError, failedSave.exceptionOrNull())
-        assertEquals(2, repository.getJourneys().size)
-        repository.saveFailure = null
-
-        val resetError = IllegalStateException("db locked")
-        repository.resetFailure = resetError
-        val failedReset = repository.resetAllJourneys()
-        assertSame(resetError, failedReset.exceptionOrNull())
-        assertEquals(1, repository.resetCallCount)
-        assertEquals(2, repository.getJourneys().size)
-        repository.resetFailure = null
-
-        assertTrue(repository.resetAllJourneys().isSuccess)
-        assertEquals(2, repository.resetCallCount)
-        assertTrue(repository.getJourneys().isEmpty())
+        // The later tramJourney does not count for metroJourney.
+        val metroRewards = checkNotNull(repository.getJourneyReveal(metroJourney.id)).rewards
+        assertTrue(metroRewards.repeatVisitLocations.isEmpty())
+        assertEquals(progression.totalXp, metroRewards.totalXpEarned + tramReveal.rewards.totalXpEarned)
     }
 
     @Test
-    fun fakeProgressionRepository_deduplicatesRepeatVisitsIsIdempotentPreAndPostSaveAndSupportsOverride() =
-        runTest {
-            val metroJourney = sampleMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
-            val tramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
-            val repository = FakeProgressionRepository(initialJourneys = listOf(metroJourney))
+    fun fakeProgressionRepository_resetClearsJourneysAndExplicitProgressionUnlessItFails() = runTest {
+        val populated = samplePopulatedPlayerProgression()
+        val repository = FakeProgressionRepository(initialJourneys = listOf(sampleMetroJourney()))
+        repository.setProgression(populated)
+        assertEquals(populated, repository.observeProgression().first())
 
-            assertEquals(1, repository.getCurrentProgression().journeysCount)
-            assertEquals(2, repository.observeProgression().first().discoveredLocationCount)
+        val resetError = IllegalStateException("db locked")
+        repository.resetFailure = resetError
+        assertSame(resetError, repository.resetAllProgress().exceptionOrNull())
+        assertEquals(populated, repository.observeProgression().first())
+        assertEquals(1, repository.observeJourneyHistory().first().size)
 
-            // Pre-save preview: Rautatientori was discovered in metroJourney; only Lasipalatsi is new
-            val preSaveSummary = repository.summarizeJourneyRewards(tramJourney)
-            assertEquals(tramJourney.id, preSaveSummary.journeyId)
-            assertEquals(listOf(lasipalatsiStop().id), preSaveSummary.newlyDiscoveredLocations.map { it.id })
-            assertEquals(listOf(rautatientoriStation().id), preSaveSummary.repeatVisitLocations.map { it.id })
-
-            // Post-save reveal: summarizing again after persisting tramJourney is idempotent
-            repository.setJourneys(listOf(metroJourney, tramJourney))
-            assertEquals(2, repository.getCurrentProgression().journeysCount)
-            assertEquals(3, repository.getCurrentProgression().discoveredLocationCount)
-
-            val postSaveSummary = repository.summarizeJourneyRewards(tramJourney)
-            assertEquals(preSaveSummary, postSaveSummary)
-            assertEquals(listOf(tramJourney, tramJourney), repository.summarizedJourneys)
-
-            // Explicit progression override still works
-            val populated = samplePopulatedPlayerProgression()
-            repository.setProgression(populated)
-            assertEquals(populated, repository.getCurrentProgression())
-
-            // Custom rewardSummaryProvider takes precedence when configured
-            val customSummary = JourneyRewardSummary(
-                journeyId = tramJourney.id,
-                newlyDiscoveredLocations = emptyList(),
-                repeatVisitLocations = emptyList(),
-                updatedTerritories = emptyList(),
-                newlyUnlockedAchievements = emptyList(),
-                completedChallenges = emptyList(),
-                nextSuggestedChallenge = null,
-                discoveryXp = 0,
-                repeatJourneyXp = 5,
-                achievementXp = 0,
-                challengeXp = 0,
-                totalXpEarned = 5,
-                previousLevel = PlayerLevel(1, 0, 0, 50),
-                newLevel = PlayerLevel(1, 5, 0, 50),
-            )
-            repository.rewardSummaryProvider = { customSummary }
-            assertSame(customSummary, repository.summarizeJourneyRewards(tramJourney))
-        }
-
-    @Test
-    fun fakeProgressionRepository_summarizeJourneyRewardsExcludesLaterJourneys() = runTest {
-        val earlierMetroJourney = sampleMetroJourney(id = "metro-1", startedAtEpochMillis = 10_000L)
-        val laterTramJourney = sampleLiveTramJourney(id = "tram-2", startedAtEpochMillis = 30_000L)
-        val repository = FakeProgressionRepository(initialJourneys = listOf(earlierMetroJourney, laterTramJourney))
-
-        val earlierSummary = repository.summarizeJourneyRewards(earlierMetroJourney)
-
-        assertEquals(earlierMetroJourney.id, earlierSummary.journeyId)
-        assertTrue(earlierSummary.repeatVisitLocations.isEmpty())
-        assertTrue(earlierSummary.newlyDiscoveredLocations.any { it.id == rautatientoriStation().id })
+        repository.resetFailure = null
+        assertTrue(repository.resetAllProgress().isSuccess)
+        assertEquals(0, repository.observeProgression().first().totalXp)
+        assertTrue(repository.observeJourneyHistory().first().isEmpty())
     }
 
     @Test

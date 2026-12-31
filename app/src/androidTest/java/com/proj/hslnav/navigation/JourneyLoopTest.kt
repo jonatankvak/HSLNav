@@ -16,9 +16,9 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.MainActivity
 import com.proj.hslnav.MainThreadRule
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.model.OngoingJourneyOutcome
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
@@ -58,7 +58,7 @@ class JourneyLoopTest {
     @get:Rule(order = 3)
     val composeRule = createEmptyComposeRule()
 
-    @Inject lateinit var journeyRepository: JourneyRepository
+    @Inject lateinit var journeyStore: JourneyDurableStore
 
     @Inject lateinit var ongoingJourneyStore: OngoingJourneyStore
 
@@ -96,7 +96,7 @@ class JourneyLoopTest {
         waitForText("Discover 3 transit locations")
         composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
         assertNull(runBlocking { ongoingJourneyStore.load() })
-        assertEquals(listOf(journey.id), runBlocking { journeyRepository.getJourneys() }.map { it.id })
+        assertEquals(listOf(journey.id), runBlocking { journeyStore.getJourneys() }.map { it.id })
     }
 
     @Test
@@ -153,7 +153,7 @@ class JourneyLoopTest {
         scenario = ActivityScenario.launch(MainActivity::class.java)
     }
 
-    private fun saveJourney() = runBlocking { journeyRepository.saveAcceptedJourney(journey).getOrThrow() }
+    private fun saveJourney() = runBlocking { journeyStore.saveAcceptedJourney(journey) }
 
     /** As the app leaves it when an **Ongoing Journey** ends while nobody is looking. */
     private fun saveUnseenResult(
@@ -174,7 +174,7 @@ class JourneyLoopTest {
 
     private fun deleteJourneys() = runBlocking {
         ongoingJourneyStore.delete(journey.id)
-        journeyRepository.resetAllJourneys().getOrThrow()
+        journeyStore.resetAllJourneys()
     }
 
     private fun openTab(label: String) {

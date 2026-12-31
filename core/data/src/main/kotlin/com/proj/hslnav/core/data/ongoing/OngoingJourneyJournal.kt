@@ -4,10 +4,10 @@ import android.util.Log
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.RideMatches
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
@@ -43,7 +43,7 @@ private const val MAX_ANSWER_ATTEMPTS = 2
  */
 internal class OngoingJourneyJournal(
     private val store: OngoingJourneyStore,
-    private val journeys: JourneyRepository,
+    private val journeys: JourneyDurableStore,
     private val clock: DeviceClock,
     private val diagnostics: Diagnostics,
     private val dispatcher: CoroutineDispatcher,

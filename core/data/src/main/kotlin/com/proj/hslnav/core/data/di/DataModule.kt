@@ -4,8 +4,6 @@ import com.proj.hslnav.core.data.attribution.DataAttributionRepository
 import com.proj.hslnav.core.data.attribution.DefaultDataAttributionRepository
 import com.proj.hslnav.core.data.catalog.DefaultModeStopCatalogRepository
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
-import com.proj.hslnav.core.data.journey.DefaultJourneyRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.nearby.DefaultNearbyTransitRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.DefaultOngoingJourneyRepository
@@ -30,12 +28,6 @@ abstract class DataModule {
     abstract fun bindNearbyTransitRepository(
         implementation: DefaultNearbyTransitRepository,
     ): NearbyTransitRepository
-
-    @Binds
-    @Singleton
-    abstract fun bindJourneyRepository(
-        implementation: DefaultJourneyRepository,
-    ): JourneyRepository
 
     @Binds
     @Singleton
