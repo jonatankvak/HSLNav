@@ -6,6 +6,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.location.LocationState
+import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -144,7 +145,13 @@ class ExploreOngoingJourneyViewModelTest {
         assertNotNull(litStop)
         assertTrue(checkNotNull(litStop).discovered)
         assertTrue(litStop.newlyDiscovered)
-        assertNotNull(state.activeJourneyTrail)
+        assertEquals(
+            JourneyTrail(
+                id = "ongoing-live-1",
+                points = listOf(GeoPoint(60.170, 24.940), GeoPoint(60.168, 24.960)),
+            ),
+            state.activeJourneyTrail,
+        )
         // XP waits for the reveal.
         assertEquals(0, state.progression.totalXp)
     }

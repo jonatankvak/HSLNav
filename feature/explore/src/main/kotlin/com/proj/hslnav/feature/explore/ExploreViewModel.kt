@@ -18,8 +18,10 @@ import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
-import com.proj.hslnav.core.location.LocationState
+import com.proj.hslnav.core.maps.JourneyTrail
 import com.proj.hslnav.core.maps.TerritoryOverlay
+import com.proj.hslnav.core.maps.TerritoryOverlayStatus
+import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TerritoryProgress
@@ -38,7 +40,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
-import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
@@ -81,7 +82,6 @@ private data class ExploreProgressionState(
 
 private data class ExploreUiInputs(
     val area: ExploreArea,
-    val location: ExploreLocation,
     val progressionState: ExploreProgressionState,
     val ongoingJourney: OngoingJourney?,
     val controls: ExploreControls,
@@ -90,7 +90,6 @@ private data class ExploreUiInputs(
 /** Each source keeps its last value while nobody collects it. */
 private class ExploreUiSources(
     private val area: StateFlow<ExploreArea>,
-    private val location: StateFlow<ExploreLocation>,
     private val progressionState: StateFlow<ExploreProgressionState>,
     private val controls: StateFlow<ExploreControls>,
 ) {
@@ -107,12 +106,11 @@ private class ExploreUiSources(
         if (shown) {
             combine(
                 area,
-                location,
                 progressionState,
                 ongoingJourney,
                 controls,
-            ) { area, location, progression, ongoing, controls ->
-                ExploreUiInputs(area, location, progression, ongoing, controls)
+            ) { area, progression, ongoing, controls ->
+                ExploreUiInputs(area, progression, ongoing, controls)
             }
         } else {
             // The path grows all the time, and nobody sees it now.
@@ -122,15 +120,15 @@ private class ExploreUiSources(
 
     fun lastInputs(ongoingJourney: OngoingJourney?) = ExploreUiInputs(
         area = area.value,
-        location = location.value,
         progressionState = progressionState.value,
         ongoingJourney = ongoingJourney,
         controls = controls.value,
     )
 }
+
 private val logger = Logger.getLogger("ExploreViewModel")
 
-private fun logStreamFailure(stream: String, error: Throwable) {
+internal fun logStreamFailure(stream: String, error: Throwable) {
     logger.log(Level.WARNING, "Explore $stream stream failed; keeping the last known value", error)
 }
 
@@ -145,7 +143,13 @@ class ExploreViewModel @Inject constructor(
     private val ongoingJourneyRepository: OngoingJourneyRepository,
 ) : ViewModel() {
     private val controls = MutableStateFlow(ExploreControls())
-    private val areaFeed = ExploreAreaFeed(viewModelScope, nearbyTransitRepository, territoryRepository, dispatchers)
+    private val areaFeed = ExploreAreaFeed(
+        scope = viewModelScope,
+        locationRepository = locationRepository,
+        nearbyTransitRepository = nearbyTransitRepository,
+        territoryRepository = territoryRepository,
+        dispatchers = dispatchers,
+    )
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
     // screen never replaces a player's progress with the new-player placeholder.
@@ -174,22 +178,8 @@ class ExploreViewModel @Inject constructor(
         },
     ).state
 
-    // Collecting again starts with Locating, so keep the last fix until a new one arrives.
-    private val locationState: StateFlow<ExploreLocation> = StickyContent(
-        scope = viewModelScope,
-        initialValue = ExploreLocation(),
-        stopTimeoutMillis = 0L,
-        onFailure = { error -> logStreamFailure("location", error) },
-        load = { lastLocation ->
-            locationRepository.observeLocation()
-                .dropWhile { it == LocationState.Locating && lastLocation?.state is LocationState.Fix }
-                .map(areaFeed::moveTo)
-        },
-    ).state
-
     private val sources = ExploreUiSources(
         area = areaFeed.area,
-        location = locationState,
         progressionState = progressionState,
         controls = controls,
     )
@@ -219,7 +209,6 @@ class ExploreViewModel @Inject constructor(
                 modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
             }
         }
-        areaFeed.load(forceRefresh = false)
     }
 
     fun onRefreshLocation() {
@@ -300,7 +289,7 @@ private fun newPlayerProgressionState(territories: List<Territory>): ExploreProg
 private fun PlayerProgression.toProgressionState(territories: List<Territory>) = ExploreProgressionState(
     progression = this,
     territoryOverlays = territoryProgress
-        .map(TerritoryProgress::toExploreTerritoryOverlay)
+        .map(TerritoryProgress::toTerritoryOverlay)
         .ifEmpty { territories.map(Territory::toUnclaimedTerritoryOverlay) },
     discoveredLocationIds = toDiscoveredLocationIds(),
 )
@@ -308,12 +297,12 @@ private fun PlayerProgression.toProgressionState(territories: List<Territory>) =
 private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiState(
     nearbyTransitState = area.nearbyTransitState,
     selectedModeFilter = area.modeFilter,
-    userPosition = location.userPosition,
-    locationState = location.state,
+    userPosition = area.location.userPosition,
+    locationState = area.location.state,
     recenterRequest = controls.recenterRequest,
     territories = progressionState.territoryOverlays,
     activeJourneyTrail = ongoingJourney.toActiveJourneyTrail(),
-    currentTerritory = location.toCurrentTerritory(progressionState.progression),
+    currentTerritory = area.location.toCurrentTerritory(progressionState.progression),
     progression = progressionState.progression,
     stops = previousStops.updated(
         visibleItems = area.visibleItems,
@@ -338,3 +327,29 @@ private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): 
         claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0,
     )
 }
+
+private fun OngoingJourney?.toActiveJourneyTrail(): JourneyTrail? =
+    this?.takeIf { it.path.size >= 2 }?.let { journey ->
+        JourneyTrail(
+            id = "ongoing-${journey.id}",
+            points = journey.path.map(JourneyPathPoint::position),
+        )
+    }
+
+private fun TerritoryProgress.toTerritoryOverlay(): TerritoryOverlay = TerritoryOverlay(
+    id = territory.id,
+    name = territory.name,
+    rings = territory.polygons.map { it.exteriorRing },
+    status = when {
+        isClaimed -> TerritoryOverlayStatus.CLAIMED
+        discoveredCount > 0 -> TerritoryOverlayStatus.IN_PROGRESS
+        else -> TerritoryOverlayStatus.UNCLAIMED
+    },
+)
+
+private fun Territory.toUnclaimedTerritoryOverlay(): TerritoryOverlay = TerritoryOverlay(
+    id = id,
+    name = name,
+    rings = polygons.map { it.exteriorRing },
+    status = TerritoryOverlayStatus.UNCLAIMED,
+)

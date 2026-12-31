@@ -287,9 +287,9 @@ class ExploreScreenTest {
                     uiState = ExploreUiState(
                         locationState = LocationState.PermissionRequired,
                         nearbyTransitState = NearbyTransitUiState.Error(
-                            reason = NearbyTransitUiError.RATE_LIMITED,
+                            title = "Too many requests",
+                            message = "Digitransit rate limit reached. Try again in 15s.",
                             retryable = true,
-                            retryAfterSeconds = 15,
                         ),
                     ),
                     onSelectModeFilter = {},

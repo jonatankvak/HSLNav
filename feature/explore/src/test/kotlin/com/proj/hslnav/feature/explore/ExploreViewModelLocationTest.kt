@@ -2,16 +2,18 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
+import com.proj.hslnav.core.data.territory.ServiceAreaPosition
+import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.maps.HelsinkiCenter
+import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
-import com.proj.hslnav.core.testing.fixtures.sampleKallioTerritory
-import com.proj.hslnav.core.testing.fixtures.sampleTerritory
+import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.delay
@@ -23,6 +25,7 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -45,60 +48,114 @@ class ExploreViewModelLocationTest {
     }
 
     @Test
-    fun unavailableLocation_fallsBackToCityPreviewAndReportsWhy() = runTest(testDispatcher) {
+    fun withoutAUsableFix_showsCityPreviewAndReportsWhy() = runTest(testDispatcher) {
         val locationRepository = FakeLocationRepository()
         val viewModel = createExploreViewModel(
             nearbyTransitRepository = FakeNearbyTransitRepository(),
-            territoryRepository = FakeTerritoryRepository(listOf(sampleTerritory(), sampleKallioTerritory())),
+            territoryRepository = FakeTerritoryRepository(sampleHelsinkiTerritories()),
             locationRepository = locationRepository,
         )
         collectUiStates(viewModel)
 
-        listOf(LocationState.PermissionRequired, LocationState.ProviderDisabled).forEach { unavailable ->
+        listOf(
+            LocationState.PermissionRequired,
+            LocationState.ProviderDisabled,
+            LocationState.Locating,
+            fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea),
+        ).forEach { unusable ->
             locationRepository.setState(fixAt(HelsinkiTestCoordinates.Kallio))
             advanceUntilIdle()
             assertEquals(HelsinkiTestCoordinates.Kallio, viewModel.uiState.value.userPosition)
 
-            locationRepository.setState(unavailable)
+            locationRepository.setState(unusable)
             advanceUntilIdle()
-            assertTrue(viewModel.uiState.value.isCityPreview)
-            assertNull(viewModel.uiState.value.userPosition)
-            assertEquals(unavailable, viewModel.uiState.value.locationState)
-            assertEquals("Central Helsinki", viewModel.uiState.value.currentTerritory.name)
+            val state = viewModel.uiState.value
+            assertTrue(state.isCityPreview)
+            assertNull(state.userPosition)
+            assertEquals(unusable, state.locationState)
+            assertEquals(ExploreCurrentTerritory("Central Helsinki", claimCount = 24), state.currentTerritory)
         }
     }
 
     @Test
-    fun shortMoves_keepStopsAndSelectionAndReloadOnlyAfterLeavingTheLoadedArea() = runTest(testDispatcher) {
-        val start = HelsinkiCenter
-        val locationRepository = FakeLocationRepository(fixAt(start))
-        val repository = FakeNearbyTransitRepository(
-            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
-        )
+    fun fixInsideTheServiceArea_isResolvedOnce() = runTest(testDispatcher) {
+        val territories = CountingTerritoryRepository()
+        val fix = fixAt(HelsinkiTestCoordinates.Kallio)
         val viewModel = createExploreViewModel(
-            nearbyTransitRepository = repository,
-            locationRepository = locationRepository,
+            territoryRepository = territories,
+            locationRepository = FakeLocationRepository(fix),
         )
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(fix, viewModel.uiState.value.locationState)
+        assertEquals("Kallio & Sörnäinen", viewModel.uiState.value.currentTerritory.name)
+        assertEquals(listOf(HelsinkiTestCoordinates.Kallio), territories.located)
+    }
+
+    @Test
+    fun stops_loadBeforeExploreIsShown() = runTest(testDispatcher) {
+        val repository = centralHelsinkiStopsRepository()
+        val locationRepository = FakeLocationRepository(fixAt(HelsinkiTestCoordinates.Kallio))
+        createExploreViewModel(repository, locationRepository = locationRepository)
+        advanceUntilIdle()
+
+        val request = repository.requests.single()
+        assertEquals(HelsinkiCenter, GeoPoint(request.latitude, request.longitude))
+        assertFalse(locationRepository.isObserved)
+    }
+
+    @Test
+    fun stops_reloadOnlyAfterMovingAHundredMetersAndKeepTheSelection() = runTest(testDispatcher) {
+        val locationRepository = FakeLocationRepository(fixAt(HelsinkiCenter))
+        val repository = centralHelsinkiStopsRepository()
+        val viewModel = createExploreViewModel(repository, locationRepository = locationRepository)
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
         viewModel.onSelectStop("HSL:1000103")
         advanceUntilIdle()
-        val loadsBeforeMoving = repository.forceRefreshCalls.size
         states.clear()
 
-        // About 55 m: the puck moves, the loaded stops still apply.
-        val nearby = start.copy(latitude = start.latitude + 0.0005)
+        // The puck moves, the loaded stops still apply.
+        val nearby = HelsinkiCenter.north(meters = 95)
         locationRepository.setState(fixAt(nearby))
         advanceUntilIdle()
         assertEquals(nearby, viewModel.uiState.value.userPosition)
-        assertEquals(loadsBeforeMoving, repository.forceRefreshCalls.size)
+        assertEquals(1, repository.requests.size)
 
-        // About 220 m: stops reload in the background.
-        locationRepository.setState(fixAt(start.copy(latitude = start.latitude + 0.002)))
+        // Stops reload in the background.
+        locationRepository.setState(fixAt(HelsinkiCenter.north(meters = 105)))
         advanceUntilIdle()
-        assertEquals(loadsBeforeMoving + 1, repository.forceRefreshCalls.size)
+        assertEquals(2, repository.requests.size)
         assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
         assertTrue(states.all { it.selectedStopId == "HSL:1000103" })
+    }
+
+    @Test
+    fun loadedStops_stayVisibleUntilThePlayerIsEightHundredMetersAway() = runTest(testDispatcher) {
+        val locationRepository = FakeLocationRepository(fixAt(HelsinkiCenter))
+        val viewModel = createExploreViewModel(locationRepository = locationRepository)
+        val states = collectUiStates(viewModel)
+        advanceUntilIdle()
+        viewModel.onSelectStop("HSL:1000103")
+        advanceUntilIdle()
+        states.clear()
+
+        val stillNearby = HelsinkiCenter.north(meters = 790)
+        locationRepository.setState(fixAt(stillNearby))
+        advanceUntilIdle()
+        assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
+        states.clear()
+
+        val farAway = stillNearby.north(meters = 810)
+        locationRepository.setState(fixAt(farAway))
+        advanceUntilIdle()
+        // The new position never shows with the old stops.
+        val firstAtNewPosition = states.first { it.userPosition == farAway }
+        assertEquals(NearbyTransitUiState.Loading, firstAtNewPosition.nearbyTransitState)
+        assertTrue(firstAtNewPosition.stops.nearby.isEmpty())
+        assertNull(firstAtNewPosition.selectedStopId)
+        assertTrue(states.last().nearbyTransitState is NearbyTransitUiState.Content)
     }
 
     @Test
@@ -178,6 +235,19 @@ class ExploreViewModelLocationTest {
         viewModel.onRefreshLocation()
 
         assertEquals(1, locationRepository.refreshCallCount)
+    }
+}
+
+private fun GeoPoint.north(meters: Int) = copy(latitude = latitude + meters / 111_195.0)
+
+private class CountingTerritoryRepository(
+    private val delegate: TerritoryRepository = FakeTerritoryRepository(sampleHelsinkiTerritories()),
+) : TerritoryRepository by delegate {
+    val located = mutableListOf<GeoPoint>()
+
+    override suspend fun locateInServiceArea(position: GeoPoint): ServiceAreaPosition? {
+        located += position
+        return delegate.locateInServiceArea(position)
     }
 }
 

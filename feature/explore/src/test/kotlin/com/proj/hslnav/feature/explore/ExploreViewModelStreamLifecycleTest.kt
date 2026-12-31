@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.explore
 
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
+import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -102,6 +103,38 @@ class ExploreViewModelStreamLifecycleTest {
         val state = viewModel.uiState.value
         assertEquals(NearbyTransitUiState.Content(), state.nearbyTransitState)
         assertEquals(liveProgression.totalXp, state.progression.totalXp)
+    }
+
+    @Test
+    fun locationStreamFailure_keepsTheLastFixAndObservesAgainOnReturn() = runTest(testDispatcher) {
+        val locationRepository = FailingLocationRepository(fixAt(HelsinkiTestCoordinates.Kallio))
+        val viewModel = createExploreViewModel(locationRepository = locationRepository)
+        val firstVisit = launch { viewModel.uiState.collect {} }
+        advanceUntilIdle()
+        assertEquals(HelsinkiTestCoordinates.Kallio, viewModel.uiState.value.userPosition)
+        assertEquals(NearbyTransitUiState.Content(), viewModel.uiState.value.nearbyTransitState)
+
+        firstVisit.cancel()
+        advanceTimeBy(6_000)
+        runCurrent()
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(2, locationRepository.subscriptions)
+        assertEquals(HelsinkiTestCoordinates.Kallio, viewModel.uiState.value.userPosition)
+    }
+}
+
+private class FailingLocationRepository(
+    private val fix: LocationState.Fix,
+) : LocationRepository by FakeLocationRepository() {
+    var subscriptions = 0
+        private set
+
+    override fun observeLocation(): Flow<LocationState> = flow {
+        subscriptions++
+        emit(fix)
+        error("location unavailable")
     }
 }
 

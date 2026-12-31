@@ -37,8 +37,8 @@ internal fun NearbyStatus(
         )
 
         is NearbyTransitUiState.Error -> StatusMessage(
-            title = nearbyTransitState.reason.title(),
-            message = nearbyTransitState.message(),
+            title = nearbyTransitState.title,
+            message = nearbyTransitState.message,
             actionLabel = if (nearbyTransitState.retryable) "Retry" else null,
             onAction = onRetry,
             actionTag = ExploreTestTags.RetryButton,
@@ -130,26 +130,4 @@ private fun StatusMessage(
             )
         }
     }
-}
-
-private fun NearbyTransitUiError.title(): String = when (this) {
-    NearbyTransitUiError.CONNECTION -> "Unable to load stops"
-    NearbyTransitUiError.RATE_LIMITED -> "Too many requests"
-    NearbyTransitUiError.CONFIGURATION -> "Transit data unavailable"
-    NearbyTransitUiError.INVALID_REQUEST -> "Invalid area query"
-    NearbyTransitUiError.INVALID_RESPONSE -> "Unexpected transit data"
-    NearbyTransitUiError.UNKNOWN -> "Could not load stops"
-}
-
-private fun NearbyTransitUiState.Error.message(): String = when (reason) {
-    NearbyTransitUiError.CONNECTION -> "Check your internet connection and try again."
-    NearbyTransitUiError.RATE_LIMITED -> if (retryAfterSeconds != null) {
-        "Digitransit rate limit reached. Try again in ${retryAfterSeconds}s."
-    } else {
-        "Digitransit rate limit reached. Please try again shortly."
-    }
-    NearbyTransitUiError.CONFIGURATION -> "Digitransit API key is missing or not authorized."
-    NearbyTransitUiError.INVALID_REQUEST -> "Unable to query stops for this location."
-    NearbyTransitUiError.INVALID_RESPONSE -> "The transit service returned an unreadable response."
-    NearbyTransitUiError.UNKNOWN -> "Something went wrong while fetching nearby stops."
 }
