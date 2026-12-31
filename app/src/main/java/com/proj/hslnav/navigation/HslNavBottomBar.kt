@@ -1,4 +1,4 @@
-package com.proj.hslnav.core.designsystem
+package com.proj.hslnav.navigation
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -37,6 +37,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.proj.hslnav.core.designsystem.HslNavDimens
+import com.proj.hslnav.core.designsystem.HslNavTheme
 
 /** Above this font scale the label no longer fits beside the icon on a small phone, so it goes below. */
 private const val MAX_FONT_SCALE_BESIDE_ICON = 1.15f
@@ -53,8 +55,8 @@ private val MinLabelSize = 9.sp
  */
 @Composable
 fun HslNavBottomBar(
-    selectedTab: HslNavBottomTab,
-    onSelectTab: (HslNavBottomTab) -> Unit,
+    selectedTab: TopLevelDestination,
+    onSelectTab: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -89,7 +91,7 @@ fun HslNavBottomBar(
                 ),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                HslNavBottomTab.entries.forEach { tab ->
+                TopLevelDestination.entries.forEach { tab ->
                     BottomBarTab(
                         tab = tab,
                         isSelected = tab == selectedTab,
@@ -105,7 +107,7 @@ fun HslNavBottomBar(
 
 @Composable
 private fun BottomBarTab(
-    tab: HslNavBottomTab,
+    tab: TopLevelDestination,
     isSelected: Boolean,
     isStacked: Boolean,
     onClick: () -> Unit,

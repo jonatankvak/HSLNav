@@ -1,6 +1,6 @@
 # App module
 
-Owns the Android application, manifest, activity, Hilt component root, and platform configuration bindings. Product UI and data behavior belong to feature/core modules.
+Owns the Android application, manifest, activity, Hilt component root, platform configuration bindings, and the app shell in `navigation/` (`TopLevelDestination` and its `HslNavBottomBar`). Other product UI and data behavior belong to feature/core modules.
 
 ## Ongoing Journey
 

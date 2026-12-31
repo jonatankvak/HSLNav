@@ -13,8 +13,6 @@ import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.proj.hslnav.core.designsystem.HslNavBottomBar
-import com.proj.hslnav.core.designsystem.HslNavBottomTab
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import org.junit.Assert.assertFalse
 import org.junit.Rule
@@ -42,7 +40,7 @@ class HslNavBottomBarTest {
                     // 320 dp is the narrowest that Android's display size setting makes a phone. The
                     // longest label is selected, because then it is also bold.
                     HslNavBottomBar(
-                        selectedTab = HslNavBottomTab.Journeys,
+                        selectedTab = TopLevelDestination.Journeys,
                         onSelectTab = {},
                         modifier = Modifier.width(320.dp),
                     )
@@ -50,7 +48,7 @@ class HslNavBottomBarTest {
             }
         }
 
-        HslNavBottomTab.entries.forEach { tab ->
+        TopLevelDestination.entries.forEach { tab ->
             val layouts = mutableListOf<TextLayoutResult>()
             composeRule.onNodeWithText(tab.label)
                 .assertHeightIsAtLeast(48.dp)
