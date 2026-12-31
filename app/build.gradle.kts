@@ -38,7 +38,7 @@ android {
     namespace = "com.proj.hslnav"
 
     defaultConfig {
-        applicationId = "com.proj.hslnav"
+        applicationId = "com.helstop.app"
         testInstrumentationRunner = "com.proj.hslnav.HslNavTestRunner"
         listOf(
             "DIGITRANSIT_API_KEY",

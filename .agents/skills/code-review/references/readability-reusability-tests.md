@@ -23,7 +23,7 @@ ignore `@Composable` functions, so pay special attention to Compose bloat.)*
   dead helpers, or unticketed `TODO`s without context.
 
 ### 2. Consistency Across the Codebase
-- **Follow established HSLNav conventions**:
+- **Follow established HelStop conventions**:
   - Responsibility-based packages (`catalog/`, `journey/`, `nearby/`,
     `progression/`, `territory/`) and `Default*Repository` / `Room*Store` /
     `Apollo*RemoteSource` naming.
@@ -53,7 +53,7 @@ ignore `@Composable` functions, so pay special attention to Compose bloat.)*
 
 Apply Fowler's code-smell heuristics across the diff as **judgement calls**
 (label as `Should Fix` or `Suggestion`, never as a mechanical rule violation).
-Two rules bind this baseline: **documented HSLNav standards and ADRs override**
+Two rules bind this baseline: **documented HelStop standards and ADRs override**
 whenever they endorse a pattern, and **skip anything ktlint, Detekt, or
 `verifyModuleBoundaries` already enforces**.
 

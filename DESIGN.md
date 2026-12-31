@@ -1,6 +1,6 @@
-# HSLNav Design Contract — Helsinki Street Tactile
+# HelStop Design Contract — Helsinki Street Tactile
 
-This document is the authoritative visual, cartographic, typographic, and motion contract for **HSLNav**. It replaces the earlier **Nordic Slate & Baltic Mist** monochrome direction.
+This document is the authoritative visual, cartographic, typographic, and motion contract for **HelStop**. It replaces the earlier **Nordic Slate & Baltic Mist** monochrome direction.
 
 Figma source (v2 — Helsinki Street Tactile): https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=62-2
 
@@ -10,7 +10,7 @@ Figma source (v2 — Helsinki Street Tactile): https://www.figma.com/design/WmgA
 
 > **Bold Daylight Street meets Tactile Transit Game.**
 
-HSLNav is a Helsinki public-transport exploration game, not a clinical commuter utility. The interface should feel like a living Helsinki street map crossed with a crisp, tactile transit poster and a joyful personal explorer's passport:
+HelStop is a Helsinki public-transport exploration game, not a clinical commuter utility. The interface should feel like a living Helsinki street map crossed with a crisp, tactile transit poster and a joyful personal explorer's passport:
 
 - **Urban & unmistakable**: Grounded in warm concrete/paper daylight surfaces, crisp dark asphalt ink outlines, geometric transit-signage typography, and authentic Helsinki HSL mode colors.
 - **Game-like without clutter**: Color always *means* something (a transport mode, a discovery, or a reward). Structural chrome stays warm and neutral so the Helsinki map, unlocked transit network, and gold progression rewards command attention.
@@ -183,7 +183,7 @@ All animations are built in **pure Jetpack Compose** (`Animatable`, `spring`, `C
 
 ### 6.2 Haptics & Audio Policy
 
-Sound effects are **off / deferred** for First Playable so HSLNav remains polite on quiet Helsinki trams and metros. Physical game feel comes from structured Android haptics (respecting system haptic settings):
+Sound effects are **off / deferred** for First Playable so HelStop remains polite on quiet Helsinki trams and metros. Physical game feel comes from structured Android haptics (respecting system haptic settings):
 
 | Event | Haptic Feedback |
 |---|---|

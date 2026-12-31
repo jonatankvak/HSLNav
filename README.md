@@ -1,8 +1,8 @@
-# HSLNav
+# HelStop
 
 > **Travel around Helsinki. Discover the network. Build a personal map of everywhere you have been.**
 
-**HSLNav** is an Android public-transport exploration game for the Helsinki region (**HSL Service Area**). Rather than acting as a route planner or turn-by-turn navigation app, HSLNav turns everyday bus, tram, metro, commuter rail, and ferry rides into a personal discovery map—matching live rides to real HSL vehicles, revealing visited **Stops** and **Stations**, advancing **Territory** and **Mode Stop Catalog** progress, and awarding XP, levels, **Achievements**, and **Suggested Challenges**.
+**HelStop** is an Android public-transport exploration game for the Helsinki region (**HSL Service Area**). Rather than acting as a route planner or turn-by-turn navigation app, HelStop turns everyday bus, tram, metro, commuter rail, and ferry rides into a personal discovery map—matching live rides to real HSL vehicles, revealing visited **Stops** and **Stations**, advancing **Territory** and **Mode Stop Catalog** progress, and awarding XP, levels, **Achievements**, and **Suggested Challenges**.
 
 ---
 
@@ -17,7 +17,7 @@ Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map & 
 | <img src="docs/screenshots/explore.png" alt="Explore discovery map" width="180" /> | <img src="docs/screenshots/ongoing-journey.png" alt="Ongoing journey live transit pass" width="180" /> | <img src="docs/screenshots/journey-reveal.png" alt="Journey reward reveal" width="180" /> | <img src="docs/screenshots/profile.png" alt="Profile explorer passport" width="180" /> | <img src="docs/screenshots/journey-detail.png" alt="Journey details replay map" width="180" /> |
 
 1. **Explore**: Edge-to-edge OpenFreeMap `liberty` daylight map showing Helsinki **Territories** (unclaimed mist veil, gold in-progress, Tram Green claimed), hollow undiscovered stops vs. HSL-colored discovered stops and multi-mode **Stations**, mode filter chips, nearby stops sheet, **Suggested Challenge**, and one-tap **Start journey**.
-2. **Ongoing Journey**: Stays on Explore with a calm **Live Transit Pass** card and foreground location service (`OngoingJourneyService`). Behind the scenes, HSLNav compares device location against HSL's real-time HFP MQTT vehicle feed and Digitransit **Vehicle Trips** to match **Rides**, asking a single clear **Vehicle Question** only when two vehicles could change which **Transit Locations** count ([ADR-0004](docs/adr/0004-ride-based-journeys.md)).
+2. **Ongoing Journey**: Stays on Explore with a calm **Live Transit Pass** card and foreground location service (`OngoingJourneyService`). Behind the scenes, HelStop compares device location against HSL's real-time HFP MQTT vehicle feed and Digitransit **Vehicle Trips** to match **Rides**, asking a single clear **Vehicle Question** only when two vehicles could change which **Transit Locations** count ([ADR-0004](docs/adr/0004-ride-based-journeys.md)).
 3. **Reward Reveal**: Choreographed, tap-to-skip post-journey celebration displaying the animated path replay, newly discovered stops, **Territory** milestones and claims, rolling XP & level-up progress, **Achievement** unlocks, completed **Challenges**, and the next **Suggested Challenge**.
 4. **Profile (Helsinki Explorer Passport)**: Purely derived **Progression** summary ([ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md)) covering level & XP, discovery metrics, **Mode Stop Catalog** mastery (Metro, Tram, Commuter Rail, Ferry), **Territory** progress, collectible **Achievement** stamps, data & map credits, optional diagnostics controls, and confirmed full progress reset.
 5. **Journey History & Details**: Chronological log of immutable accepted **Journeys**. Opening any journey renders its recorded trail and visited stops fitted to an interactive basemap alongside per-ride mode pills and stop timestamps.
@@ -26,7 +26,7 @@ Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map & 
 
 ## Architecture & Module Boundaries
 
-HSLNav is organized into 12 production Gradle modules plus `:core:testing`, with strict compile-time dependency boundaries verified by `./gradlew verifyModuleBoundaries`.
+HelStop is organized into 12 production Gradle modules plus `:core:testing`, with strict compile-time dependency boundaries verified by `./gradlew verifyModuleBoundaries`.
 
 ### Architecture & Runtime Walkthrough (Video)
 
@@ -112,7 +112,7 @@ flowchart TD
 
 ## Quick Start (Zero-Config Clone & Run)
 
-No API keys, signing keystores, or external accounts are required to build, test, or run HSLNav.
+No API keys, signing keystores, or external accounts are required to build, test, or run HelStop.
 
 ### Prerequisites
 

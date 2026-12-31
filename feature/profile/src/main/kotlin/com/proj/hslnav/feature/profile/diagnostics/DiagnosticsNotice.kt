@@ -9,14 +9,14 @@ import com.proj.hslnav.core.data.privacy.DataController
 internal class DiagnosticsNotice(controller: DataController) {
     /** Shown with the question itself: who asks, for what purpose, which data, and that it is a free choice. */
     val summary: List<String> = listOf(
-        "HSLNav can send reports about crashes and about how the app behaves during a journey. They are used only " +
+        "HelStop can send reports about crashes and about how the app behaves during a journey. They are used only " +
             "to find and fix problems in the app.",
         "The reports contain technical events with their time, your phone model, Android and app version, and a " +
             "random ID for this installation. They never contain your name, your location, or the stops and routes " +
             "you travel.",
         "${controller.name} is responsible for the reports. They are stored in the EU by PostHog, a service for " +
             "app developers.",
-        "This is your choice. HSLNav works the same either way, and you can change your mind at any time in " +
+        "This is your choice. HelStop works the same either way, and you can change your mind at any time in " +
             "Profile. Please say yes only if you are 16 or older.",
     )
 
@@ -28,7 +28,7 @@ internal class DiagnosticsNotice(controller: DataController) {
         ),
         Section(
             "What it is for",
-            "Finding and fixing crashes, errors, and journeys that HSLNav handles wrongly. It is not used for " +
+            "Finding and fixing crashes, errors, and journeys that HelStop handles wrongly. It is not used for " +
                 "advertising, for measuring how much you use the app, or for any decision about you.",
         ),
         Section(
@@ -38,7 +38,7 @@ internal class DiagnosticsNotice(controller: DataController) {
                 "• Journey events: when a journey starts and ends, how many rides and stops it had, the kind of " +
                 "vehicle (such as tram or metro), why travel did not count, how accurate your phone's location " +
                 "was, and whether you were offline.\n" +
-                "• Connection problems with the services HSLNav uses.\n" +
+                "• Connection problems with the services HelStop uses.\n" +
                 "• When you answer a question about a ride, and whether you were sure, but not " +
                 "your answer.\n" +
                 "• Your phone model, Android version, app version, and random IDs for this installation, " +

@@ -1,6 +1,6 @@
 # Core design system
 
-Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` and Figma `v2 — Helsinki Street Tactile`, `node-id=62-2`), bundled typography, pure-Compose tactile motion, and reusable Street Tactile Compose primitives. It must not contain feature or transit-data behavior.
+Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` and Figma `v2 — Helsinki Street Tactile`, `node-id=62-2`), bundled typography, pure-Compose tactile motion, and reusable Street Tactile Compose primitives. It must not contain feature or transit-data behavior.
 
 ## Key exports
 
@@ -9,7 +9,7 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
   - `HslNavColors.modeColors(mode)` resolves the `HslModeColorSpec` of a `:core:model` `TransitMode`
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HslNavTypography`, `TextStyle.tabularNums()`, and `HslNavTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
-- **Icons (`HslNavIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HSLNav uses; features use `HslNavIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
+- **Icons (`HslNavIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses; features use `HslNavIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
 - **Transport Mode presentation (`HslNavModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HslNavModePill`, and `HslNavModeBadge`
 - **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavDialogs.kt`)**:
   - `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`

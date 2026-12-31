@@ -54,7 +54,7 @@ fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
 private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when (location) {
     PlayerLocationStatus.PERMISSION_REQUIRED -> OngoingJourneyStatusCopy(
         title = "Location permission needed",
-        subtitle = "Allow precise location so HSLNav can match your ride.",
+        subtitle = "Allow precise location so HelStop can match your ride.",
     )
     PlayerLocationStatus.APPROXIMATE_ONLY -> OngoingJourneyStatusCopy(
         title = "Precise location needed",

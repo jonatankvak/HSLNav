@@ -71,7 +71,7 @@ jobs:
           version_code="$(read_prop VERSION_CODE)"
           short_sha="$(git rev-parse --short=7 HEAD)"
           release_tag="v${version_name}-${version_code}"
-          apk_name="hslnav-${version_name}-${version_code}-${short_sha}.apk"
+          apk_name="helstop-${version_name}-${version_code}-${short_sha}.apk"
 
           if [[ "$REF_TYPE" == "tag" ]]; then
             # Triggered directly by pushing a v* tag: validate formats, tag consistency,
@@ -254,7 +254,7 @@ jobs:
             "build/release/${APK_NAME}"
             "build/release/${APK_NAME}.sha256"
             --repo "$GITHUB_REPOSITORY"
-            --title "HSLNav ${RELEASE_TAG}"
+            --title "HelStop ${RELEASE_TAG}"
             --generate-notes
           )
           if [[ "$REF_TYPE" == "tag" ]]; then

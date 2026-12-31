@@ -2,7 +2,7 @@
 name: code-review
 description: >-
   Conducts a structured, multi-pass Android/Kotlin/Compose code review tailored
-  to HSLNav. Evaluates architecture against Android best practices and project
+  to HelStop. Evaluates architecture against Android best practices and project
   ADRs, bugs and concurrency/lifecycle hazards, Compose/MapLibre/runtime
   performance, readability/consistency/reusability, security/accessibility
   hygiene, and test coverage of important flows. Use when the user invokes
@@ -10,10 +10,10 @@ description: >-
   files, or a module before pushing or merging.
 ---
 
-# HSLNav Code Review
+# HelStop Code Review
 
 Perform a thorough, high-signal code review grounded in modern Android/Kotlin
-best practices and HSLNav's architecture (`AGENTS.md`, `GLOSSARY.md`,
+best practices and HelStop's architecture (`AGENTS.md`, `GLOSSARY.md`,
 `DESIGN.md`, and `docs/adr/*`).
 
 **Review-only by default**: Do not edit code or commit changes during a review
@@ -86,7 +86,7 @@ Read the reference files under `references/` that apply to the touched layers:
 
 ### Official Android CLI specialist skills (when installed)
 
-In addition to the HSLNav references above, load the matching official Google
+In addition to the HelStop references above, load the matching official Google
 Android skills installed globally via `android skills add` whenever the diff
 touches their domain (and read their referenced `references/*.md` files before
 flagging findings they govern):
@@ -99,7 +99,7 @@ flagging findings they govern):
 | `android-permissions-security` | Diff touches `AndroidManifest.xml`, location services, or runtime permissions — 3-state permission flow, foreground/background location split, and manifest security |
 
 If one of these skills is not yet installed in the local agent environment,
-continue using the HSLNav `references/*.md` checklists and mention the one-line
+continue using the HelStop `references/*.md` checklists and mention the one-line
 install command at the end of the report:
 
 ```bash

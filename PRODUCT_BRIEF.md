@@ -1,8 +1,8 @@
-# HSLNav Product Brief
+# HelStop Product Brief
 
 ## Product idea
 
-HSLNav is a public-transport exploration game for the Helsinki region.
+HelStop is a public-transport exploration game for the Helsinki region.
 
 It is not primarily a route planner or turn-by-turn navigation app. It makes everyday travel more enjoyable by recognizing real public-transport journeys and turning them into visible progress, discoveries, challenges, and achievements.
 
@@ -15,11 +15,11 @@ Travel around Helsinki. Discover the network. Build a personal map of everywhere
 This section describes the long-term product. The first version discovers stops and stations only; routes, route segments, and first-time-mode rewards come later. See [ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md). [ADR-0004](docs/adr/0004-ride-based-journeys.md) describes how journeys are recognized.
 
 1. The player travels using public transport.
-2. HSLNav recognizes the journey with minimal interaction.
+2. HelStop recognizes the journey with minimal interaction.
 3. Stops, stations, routes, transport modes, and areas are discovered.
 4. The journey awards progress, XP, and relevant achievements.
 5. The player's transit map becomes richer and more colorful.
-6. HSLNav suggests a new achievable challenge for a future journey.
+6. HelStop suggests a new achievable challenge for a future journey.
 
 ## Product pillars
 

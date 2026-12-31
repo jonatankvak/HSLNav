@@ -5,8 +5,10 @@ import android.os.strictmode.Violation
 import android.util.Log
 import java.util.concurrent.CopyOnWriteArrayList
 
+/** The Kotlin packages of this app. The application ID is different (`com.helstop.app`). */
+internal const val OWN_CODE = "com.proj.hslnav"
+
 private const val TAG = "MainThreadGuard"
-private const val OWN_CODE = "com.proj.hslnav"
 private val PLATFORM =
     listOf("android.", "com.android.", "dalvik.", "java.", "javax.", "jdk.", "kotlin.", "libcore.", "sun.")
 

@@ -8,6 +8,7 @@ import com.posthog.android.PostHogAndroidConfig
 import com.posthog.internal.PostHogMemoryPreferences
 import com.posthog.logs.PostHogLogSeverity
 import com.proj.hslnav.BuildConfig
+import com.proj.hslnav.OWN_CODE
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.privacy.DiagnosticsConsent
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -99,6 +100,8 @@ internal class PostHogSink @Inject constructor(@param:ApplicationContext private
         aiStoragePrefix = File(directory, "ai").path
 
         errorTrackingConfig.autoCapture = true
+        // The SDK only knows the application ID, which our Kotlin packages do not start with.
+        errorTrackingConfig.inAppIncludes += OWN_CODE
         addBeforeSend { it.onlyDeclared() }
 
         logs.serviceName = "hslnav-android"

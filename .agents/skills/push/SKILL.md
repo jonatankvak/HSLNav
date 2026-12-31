@@ -5,7 +5,7 @@ description: >-
   checks (verifyLocal: verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
   assembleDebug, and :app:assembleRelease), capturing before/after UI
   screenshots when applicable, pushing the branch, opening a compliant PR/MR on
-  HSLNav, running an independent post-push code review on major updates, and
+  HelStop, running an independent post-push code review on major updates, and
   attaching an explainer video to PRs that are hard to follow.
   This is the only way an agent may commit changes in this repository.
 ---

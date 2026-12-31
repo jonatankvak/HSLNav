@@ -1,10 +1,10 @@
-# HSLNav Agent Guide
+# HelStop Agent Guide
 
 Read this file before planning or editing the project. For deeper product context, read `PRODUCT_BRIEF.md` and `FIRST_PLAYABLE.md`.
 
 ## Product overview
 
-HSLNav is a public-transport exploration game for the Helsinki region. It is not primarily a route planner or turn-by-turn navigation app.
+HelStop is a public-transport exploration game for the Helsinki region. It is not primarily a route planner or turn-by-turn navigation app. It was called HSLNav before `JON-120`; Kotlin packages, `HslNav*` names, Gradle plugin IDs, and the repository keep that name because players never see them.
 
 The core promise is:
 
@@ -100,7 +100,7 @@ Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agent
 
 ## Architecture
 
-HSLNav uses feature and core modules so the first playable can grow without coupling transport, persistence, and UI concerns. Keep module APIs narrow and introduce another module only when it has clear ownership and a useful build boundary.
+HelStop uses feature and core modules so the first playable can grow without coupling transport, persistence, and UI concerns. Keep module APIs narrow and introduce another module only when it has clear ownership and a useful build boundary.
 
 ```text
 :app                Application, composition root, platform configuration, and the Ongoing Journey service

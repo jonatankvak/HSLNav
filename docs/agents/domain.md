@@ -1,10 +1,10 @@
 # Domain Docs
 
-How engineering skills consume HSLNav's domain documentation before exploring, designing, or reviewing code.
+How engineering skills consume HelStop's domain documentation before exploring, designing, or reviewing code.
 
 ## Before exploring, read these
 
-- **`GLOSSARY.md`** at the repo root: authoritative domain language for HSLNav.
+- **`GLOSSARY.md`** at the repo root: authoritative domain language for HelStop.
 - **`docs/adr/`**: architectural decision records touching the area you are working in.
 
 ## File structure

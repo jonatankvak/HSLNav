@@ -4,7 +4,7 @@ status: accepted
 
 # Send diagnostics to PostHog, only with the player's consent
 
-After a real trip, it has to be possible to see how the app behaved without connecting the phone (`JON-49`). HSLNav sends crash reports and a small list of app and journey events to PostHog's EU cloud. It asks once, when the app is first opened, and sends nothing before the player agrees. The developer is asked like everyone else.
+After a real trip, it has to be possible to see how the app behaved without connecting the phone (`JON-49`). HelStop sends crash reports and a small list of app and journey events to PostHog's EU cloud. It asks once, when the app is first opened, and sends nothing before the player agrees. The developer is asked like everyone else.
 
 [`docs/privacy/diagnostics.md`](../privacy/diagnostics.md) lists what is sent and what to do when that changes.
 

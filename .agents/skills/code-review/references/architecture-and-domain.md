@@ -1,7 +1,7 @@
 # Pass 1: Architecture, Domain & Platform Hygiene
 
 Check the changes against modern Android architecture best practices and
-HSLNav's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
+HelStop's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
 `docs/adr/*`).
 
 ## 1. Android Architecture & Layer Boundaries
