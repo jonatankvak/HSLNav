@@ -68,13 +68,15 @@ fun JourneyMap(
     BoxWithConstraints(
         modifier = modifier
             // Otherwise the map credits would keep clear of a navigation bar that is not there.
-            .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-            .semantics { contentDescription = "Map of the journey with ${journey.locationCount}" },
+            .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
         FittedJourneyMap(
             journey = journey,
             fitPadding = journeyFitPadding(DpSize(maxWidth, maxHeight), safeArea, direction, hasTopStartButton),
-            modifier = Modifier.fillMaxSize(),
+            // On the map itself, because that is what gets focus. It replaces MapLibre's own "Map".
+            modifier = Modifier
+                .fillMaxSize()
+                .semantics { contentDescription = "Map of the journey with ${journey.locationCountText}" },
         )
     }
 }

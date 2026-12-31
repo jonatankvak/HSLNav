@@ -69,7 +69,7 @@ class JourneyRevealScreenTest {
             }
         }
 
-        composeRule.onNodeWithContentDescription("Journey path with 2 stops").assertExists()
+        composeRule.onNodeWithContentDescription("Journey path with 2 places").assertExists()
     }
 
     @Test

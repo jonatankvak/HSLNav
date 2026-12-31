@@ -21,8 +21,9 @@ data class JourneyMapData(
     internal fun bounds(minSpanDegrees: Double): GeoBounds? =
         (trail.points + locations.map(TransitMapItem::position)).toBounds(minSpanDegrees)
 
-    internal val locationCount: String
-        get() = if (locations.size == 1) "1 stop" else "${locations.size} stops"
+    /** Says places, because the lists beside the maps count every visit to a **Stop**. */
+    internal val locationCountText: String
+        get() = if (locations.size == 1) "1 place" else "${locations.size} places"
 }
 
 /**

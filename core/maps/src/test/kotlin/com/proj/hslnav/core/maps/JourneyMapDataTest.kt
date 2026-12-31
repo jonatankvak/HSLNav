@@ -28,7 +28,7 @@ class JourneyMapDataTest {
         assertEquals(pasila, station.position)
         assertEquals(TransitLocationKind.STATION, station.kind)
         assertEquals(setOf(TransitMode.TRAM, TransitMode.COMMUTER_RAIL), station.modes)
-        assertEquals("1 stop", map.locationCount)
+        assertEquals("1 place", map.locationCountText)
     }
 
     @Test
@@ -38,7 +38,7 @@ class JourneyMapDataTest {
         assertEquals(listOf("HSL:lasipalatsi", "HSL:pasila"), map.locations.map { it.id })
         assertEquals(lasipalatsi.stopPosition, map.locations.first().position)
         assertEquals(TransitLocationKind.STOP, map.locations.first().kind)
-        assertEquals("2 stops", map.locationCount)
+        assertEquals("2 places", map.locationCountText)
     }
 
     @Test

@@ -12,8 +12,8 @@ internal object TrailStyle {
 }
 
 /**
- * Sizes of a discovered **Transit Location** (`DESIGN.md` §5). Outlines are drawn outside the radius,
- * as MapLibre does.
+ * Sizes of a discovered **Transit Location**, the same on every map. Outlines are drawn outside the
+ * radius, as MapLibre does.
  */
 internal enum class DiscoveredMarkerStyle(
     val haloRadius: Dp,

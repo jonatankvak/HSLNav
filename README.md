@@ -70,7 +70,7 @@ flowchart TD
 | `:feature:journey` | Choreographed Reward Reveal, Journey History, Journey Details | Same feature boundary guarantees |
 | `:feature:profile` | Level/XP card, mode & territory progress, Achievements, attribution, consent UI | Pure Compose UI without map dependency |
 | `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, Transport Mode labels, pills & badges, motion & haptics | Depends only on `:core:model`; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
-| `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
+| `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, the basemap-free `JourneyPathMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
 | `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
 | `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport that returns `:core:model` types; only module allowed to depend on `Apollo` & `Paho MQTT` |
 | `:core:database` | Room durable tables (`Journeys`, `OngoingJourney`) and disposable TTL-managed API cache tables | Only module allowed to depend on `androidx.room` |

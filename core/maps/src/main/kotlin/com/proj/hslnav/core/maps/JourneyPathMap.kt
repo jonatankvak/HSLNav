@@ -49,7 +49,7 @@ fun JourneyPathMap(
             .background(colors.surface, shape)
             .border(HslNavDimens.BorderStrong, colors.borderStrong, shape)
             .padding(HslNavDimens.Space24)
-            .semantics { contentDescription = "Journey path with ${journey.locationCount}" }
+            .semantics { contentDescription = "Journey path with ${journey.locationCountText}" }
             .drawWithCache {
                 val bounds = journey.bounds(MinSpanDegrees)
                 if (bounds == null || size.width <= 0f || size.height <= 0f) {
