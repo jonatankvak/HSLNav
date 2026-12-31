@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.database.cache
 
-import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheDao
-import com.proj.hslnav.core.database.cache.internal.ModeStopCatalogCacheEntity
+import android.database.SQLException
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
@@ -9,17 +9,19 @@ import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class RoomModeStopCatalogApiCacheTest {
-    private val dao = FakeModeStopCatalogCacheDao()
-    private val apiCache = RoomModeStopCatalogApiCache(dao)
+    @get:Rule
+    internal val database = InMemoryDatabaseRule()
+    private val apiCache = RoomModeStopCatalogApiCache(database.room.modeStopCatalogCacheDao())
 
     private val kamppi = TransitLocation(
         id = "HSL:1000002",
@@ -56,32 +58,76 @@ class RoomModeStopCatalogApiCacheTest {
     }
 
     @Test
+    fun observersSeeAReplacedCatalog() = runTest {
+        val observed = apiCache.observeModeStopCatalogs().produceIn(backgroundScope)
+        assertEquals(emptyMap<TrackedMode, ModeStopCatalog>(), observed.receive())
+
+        val metro = catalog(TrackedMode.METRO, kamppi)
+        apiCache.replaceModeStopCatalog(metro)
+
+        assertEquals(mapOf(TrackedMode.METRO to metro.fromCache()), observed.receive())
+    }
+
+    @Test
+    fun locationsAreSortedByNameAndThenById() = runTest {
+        val sameName = kamppi.copy(id = "HSL:1000001")
+        val laterName = kamppi.copy(id = "HSL:1000000", name = "Rautatientori")
+        apiCache.replaceModeStopCatalog(catalog(TrackedMode.METRO, laterName, kamppi, sameName))
+
+        val sorted = listOf(sameName, kamppi, laterName)
+        assertEquals(sorted, apiCache.getModeStopCatalog(TrackedMode.METRO)?.locations)
+        assertEquals(sorted, apiCache.observeModeStopCatalogs().first()[TrackedMode.METRO]?.locations)
+    }
+
+    @Test
+    fun anEmptyCatalogRemovesTheMode() = runTest {
+        apiCache.replaceModeStopCatalog(catalog(TrackedMode.METRO, kamppi))
+        apiCache.replaceModeStopCatalog(catalog(TrackedMode.METRO))
+
+        assertNull(apiCache.getModeStopCatalog(TrackedMode.METRO))
+    }
+
+    @Test
+    fun aFailedReplacementKeepsTheOldCatalog() = runTest {
+        val metro = catalog(TrackedMode.METRO, kamppi)
+        apiCache.replaceModeStopCatalog(metro)
+        database.failInsertsInto("mode_stop_catalog_locations")
+
+        val failure = runCatching { apiCache.replaceModeStopCatalog(catalog(TrackedMode.METRO, suomenlinna)) }
+
+        assertTrue("$failure", failure.exceptionOrNull() is SQLException)
+        assertEquals(metro.fromCache(), apiCache.getModeStopCatalog(TrackedMode.METRO))
+    }
+
+    @Test
     fun rowsKeepTheFormatOfEarlierVersions() = runTest {
         apiCache.replaceModeStopCatalog(catalog(TrackedMode.METRO, kamppi))
 
         assertEquals(
             listOf(
-                ModeStopCatalogCacheEntity(
-                    trackedMode = "METRO",
-                    locationId = "HSL:1000002",
-                    name = "Kamppi",
-                    latitude = 60.1689,
-                    longitude = 24.9317,
-                    kind = "STATION",
-                    modesCsv = "BUS,METRO",
-                    updatedAtEpochMillis = 5_000L,
+                mapOf(
+                    "trackedMode" to "METRO",
+                    "locationId" to "HSL:1000002",
+                    "name" to "Kamppi",
+                    "latitude" to "60.1689",
+                    "longitude" to "24.9317",
+                    "kind" to "STATION",
+                    "modesCsv" to "BUS,METRO",
+                    "updatedAtEpochMillis" to "5000",
                 ),
             ),
-            dao.getCatalogLocations("METRO"),
+            database.rows("mode_stop_catalog_locations"),
         )
     }
 
     @Test
     fun unknownNamesFallBackAndTheNewestRowGivesTheTime() = runTest {
-        val known = ModeStopCatalogCacheEntity("FERRY", "HSL:1", "A", 60.1, 24.9, "STOP", "FERRY", 4_000L)
-        val unknown = known.copy(locationId = "HSL:2", name = "B", kind = "PIER", modesCsv = "HOVERCRAFT")
-        dao.insertCatalogLocations(
-            listOf(known, unknown.copy(updatedAtEpochMillis = 6_000L), known.copy(trackedMode = "HOVERCRAFT")),
+        database.execute(
+            "INSERT INTO mode_stop_catalog_locations (trackedMode, locationId, name, latitude, longitude, kind, " +
+                "modesCsv, updatedAtEpochMillis) VALUES " +
+                "('FERRY', 'HSL:1', 'A', 60.1, 24.9, 'STOP', 'FERRY', 4000), " +
+                "('FERRY', 'HSL:2', 'B', 60.1, 24.9, 'PIER', 'HOVERCRAFT', 6000), " +
+                "('HOVERCRAFT', 'HSL:1', 'A', 60.1, 24.9, 'STOP', 'FERRY', 4000)",
         )
 
         val ferry = checkNotNull(apiCache.getModeStopCatalog(TrackedMode.FERRY))
@@ -100,30 +146,4 @@ class RoomModeStopCatalogApiCacheTest {
     )
 
     private fun ModeStopCatalog.fromCache() = copy(source = ModeStopCatalogSource.CACHE)
-}
-
-private class FakeModeStopCatalogCacheDao : ModeStopCatalogCacheDao {
-    private val entries = MutableStateFlow<List<ModeStopCatalogCacheEntity>>(emptyList())
-
-    override fun observeAllCatalogLocations(): Flow<List<ModeStopCatalogCacheEntity>> = entries
-
-    override suspend fun getCatalogLocations(trackedMode: String): List<ModeStopCatalogCacheEntity> =
-        entries.value.filter { it.trackedMode == trackedMode }
-
-    override suspend fun deleteCatalogLocations(trackedMode: String) {
-        entries.value = entries.value.filterNot { it.trackedMode == trackedMode }
-    }
-
-    override suspend fun insertCatalogLocations(entries: List<ModeStopCatalogCacheEntity>) {
-        val incomingKeys = entries.mapTo(hashSetOf()) { it.trackedMode to it.locationId }
-        this.entries.value =
-            (this.entries.value.filterNot { (it.trackedMode to it.locationId) in incomingKeys } + entries)
-                .sortedWith(
-                    compareBy(
-                        ModeStopCatalogCacheEntity::trackedMode,
-                        ModeStopCatalogCacheEntity::name,
-                        ModeStopCatalogCacheEntity::locationId,
-                    ),
-                )
-    }
 }

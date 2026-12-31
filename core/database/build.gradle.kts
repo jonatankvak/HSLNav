@@ -35,7 +35,8 @@ android {
     }
 
     testOptions {
-        // Lets JVM tests construct framework exceptions such as android.database.SQLException.
+        // Lets JVM tests build a Room database and get framework exceptions such as
+        // android.database.SQLException.
         unitTests.isReturnDefaultValues = true
         unitTests.all {
             it.jvmArgumentProviders.add(RoomSchemaTestArgProvider(file("schemas")))
@@ -55,6 +56,11 @@ dependencies {
     implementation(libs.kotlinx.serialization.json)
     ksp(libs.androidx.room.compiler)
     testImplementation(libs.junit)
+    // The -jvm artifact has SQLite for the computer that runs the tests. The one Gradle would pick for
+    // an Android module only has it for phones. Room already brings the Android copy of sqlite-jvm.
+    testImplementation(libs.androidx.sqlite.bundled.jvm) {
+        exclude(group = "androidx.sqlite", module = "sqlite-jvm")
+    }
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)

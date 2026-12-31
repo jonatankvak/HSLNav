@@ -119,6 +119,7 @@ val singleOwnerGroups = mapOf(
     "com.apollographql.apollo" to ":core:network",
     "com.apollographql.cache" to ":core:network",
     "androidx.room" to ":core:database",
+    "androidx.sqlite" to ":core:database",
     "org.maplibre" to ":core:maps",
     "com.google.android.gms" to ":core:location",
     "org.eclipse.paho" to ":core:network",
