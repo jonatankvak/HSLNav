@@ -53,9 +53,9 @@ class JourneyDetailViewModelTest {
 
         assertEquals(journey.title, state.title)
         assertFalse(state.isSimulated)
-        assertEquals(journey.path.map { it.position }, state.trail.points)
+        assertEquals(journey.path.map { it.position }, state.map.trail.points)
         assertEquals(journey.visitedStops.map { it.toTransitLocation().name }, state.stops.map { it.name })
-        assertTrue(state.mapStops.all { it.discovered })
+        assertTrue(state.map.locations.all { it.discovered })
         val ride = state.rides.single()
         assertEquals(TransitMode.TRAM to "4", ride.mode to ride.routeName)
         assertEquals(state.stops.first().name to state.stops.last().name, ride.fromName to ride.toName)
@@ -89,7 +89,7 @@ class JourneyDetailViewModelTest {
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
         assertEquals(3, (state as JourneyDetailUiState.Content).stops.size)
-        assertEquals(2, state.mapStops.size)
+        assertEquals(2, state.map.locations.size)
     }
 
     @Test
@@ -98,8 +98,8 @@ class JourneyDetailViewModelTest {
 
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
-        assertTrue((state as JourneyDetailUiState.Content).trail.points.isEmpty())
-        assertEquals(2, state.mapStops.size)
+        assertTrue((state as JourneyDetailUiState.Content).map.trail.points.isEmpty())
+        assertEquals(2, state.map.locations.size)
     }
 
     @Test

@@ -147,7 +147,7 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
     Rendered `25%` larger with a **double-ring hub halo** (white inner ring + `1.5dp` dark ink outer ring) so major interchanges visually anchor the Helsinki network.
 - **Journey Trails (Recorded Paths)**:
   - Explore shows only the path of the ongoing journey, with a `live` (`#D93829`) core line. Paths of accepted journeys are shown one at a time in Journey Details (§7.5), so they never pile up on the map. Trails are not discovered routes or segments, which are deferred by `docs/adr/0002-stops-only-v1-domain-model.md`.
-  - In Journey Details, drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
+  - In Journey Details and on the Journey Replay Map (§7.3), drawn with a `2dp` `#FFFFFF` / `#14191F` casing underneath a bold `4dp` `action` (`#008552`) core line for every journey, because older journeys do not record which mode was ridden (`LineCap.Round`, `LineJoin.Round`).
 - **User Location Puck**:
   - Solid `borderStrong` + bright `action` / `modeBus` beacon core with a crisp white halo and a soft expanding radar pulse ring.
 

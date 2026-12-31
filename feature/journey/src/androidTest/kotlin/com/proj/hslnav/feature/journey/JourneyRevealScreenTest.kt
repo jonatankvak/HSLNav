@@ -2,6 +2,7 @@ package com.proj.hslnav.feature.journey
 
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.junit4.v2.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
@@ -56,6 +57,19 @@ class JourneyRevealScreenTest {
         showReveal(reducedMotion = true)
 
         composeRule.onNodeWithText("+${rewards.totalXpEarned} XP").assertExists()
+    }
+
+    @Test
+    fun aStopVisitedTwiceIsDrawnOnce() {
+        val again = journey.visitedStops.first().copy(visitedAtEpochMillis = journey.finishedAtEpochMillis)
+        val revisiting = journey.copy(visitedStops = journey.visitedStops + again)
+        composeRule.setContent {
+            HslNavTheme {
+                JourneyRevealScreen(revisiting, rewards, onBackToMap = {}, reducedMotion = false)
+            }
+        }
+
+        composeRule.onNodeWithContentDescription("Journey path with 2 stops").assertExists()
     }
 
     @Test

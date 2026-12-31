@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.maps
 
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.HelsinkiCenter
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
@@ -22,14 +23,10 @@ import org.maplibre.spatialk.geojson.Position
 class TransitMapGeoJsonTest {
 
     @Test
-    fun openFreeMapStyleUrisPointToKeylessOpenFreeMapEndpoints() {
+    fun openFreeMapStyleUriPointsToTheKeylessEndpoint() {
         assertEquals(
             "https://tiles.openfreemap.org/styles/liberty",
             OpenFreeMapLibertyStyleUri,
-        )
-        assertEquals(
-            "https://tiles.openfreemap.org/styles/positron",
-            OpenFreeMapPositronStyleUri,
         )
     }
 

@@ -17,6 +17,7 @@ import com.proj.hslnav.core.designsystem.HslNavColors
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.HelsinkiCenter
 import com.proj.hslnav.core.model.TransitMode
 import kotlin.time.Duration
 import kotlinx.coroutines.Job
@@ -49,11 +50,8 @@ import org.maplibre.spatialk.geojson.FeatureCollection
 import org.maplibre.spatialk.geojson.LineString
 import org.maplibre.spatialk.geojson.Point
 
-const val OpenFreeMapPositronStyleUri = "https://tiles.openfreemap.org/styles/positron"
-const val OpenFreeMapLibertyStyleUri = "https://tiles.openfreemap.org/styles/liberty"
-const val DefaultMapZoom = 13.2
-
-val HelsinkiCenter = GeoPoint(latitude = 60.1699, longitude = 24.9384)
+internal const val OpenFreeMapLibertyStyleUri = "https://tiles.openfreemap.org/styles/liberty"
+private const val DefaultMapZoom = 13.2
 
 @Composable
 fun TransitMap(
@@ -63,7 +61,6 @@ fun TransitMap(
     modifier: Modifier = Modifier,
     territories: List<TerritoryOverlay> = emptyList(),
     activeJourneyTrail: JourneyTrail? = null,
-    styleUri: String = OpenFreeMapLibertyStyleUri,
     onItemClick: ((String) -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
@@ -79,7 +76,7 @@ fun TransitMap(
     val userCollection = remember(userPosition) { userPosition.toUserFeatureCollection() }
 
     val mapState = rememberMapState(
-        baseStyle = BaseStyle.Uri(styleUri),
+        baseStyle = BaseStyle.Uri(OpenFreeMapLibertyStyleUri),
         initialCameraPosition = CameraPosition(
             center = initialCenter.toPosition(),
             zoom = DefaultMapZoom,
@@ -241,7 +238,7 @@ internal fun JourneyTrailLayers(
         id = JourneyTrailInkCasingLayer,
         source = trailSource,
         color = const(colors.borderStrong),
-        width = const(8.dp),
+        width = const(TrailStyle.InkCasingWidth),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
@@ -249,7 +246,7 @@ internal fun JourneyTrailLayers(
         id = JourneyTrailCasingLayer,
         source = trailSource,
         color = const(colors.surface),
-        width = const(6.dp),
+        width = const(TrailStyle.CasingWidth),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
@@ -257,7 +254,7 @@ internal fun JourneyTrailLayers(
         id = JourneyTrailLayer,
         source = trailSource,
         color = const(lineColor),
-        width = const(4.dp),
+        width = const(TrailStyle.CoreWidth),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
     )
@@ -302,32 +299,32 @@ internal fun TransitLocationLayers(
         id = NewlyDiscoveredStopsHaloLayer,
         source = discoveredStopsSource,
         filter = newlyDiscoveredFilter,
-        radius = const(12.dp),
+        radius = const(DiscoveredMarkerStyle.Stop.haloRadius),
         color = const(colors.reward),
-        opacity = const(0.26f),
+        opacity = const(DiscoveredMarkerStyle.HALO_OPACITY),
     )
     CircleLayer(
         id = NewlyDiscoveredStationsHaloLayer,
         source = discoveredStationsSource,
         filter = newlyDiscoveredFilter,
-        radius = const(15.dp),
+        radius = const(DiscoveredMarkerStyle.Station.haloRadius),
         color = const(colors.reward),
-        opacity = const(0.26f),
+        opacity = const(DiscoveredMarkerStyle.HALO_OPACITY),
     )
 
     // Discovered stops: single source styled by PropertyPrimaryMode (white inner halo + dark ink ring)
     CircleLayer(
         id = DiscoveredStopsRingLayer,
         source = discoveredStopsSource,
-        radius = const(7.5.dp),
+        radius = const(DiscoveredMarkerStyle.Stop.ringRadius),
         color = const(colors.surface),
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(1.5.dp),
+        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth),
     )
     CircleLayer(
         id = DiscoveredStopsLayer,
         source = discoveredStopsSource,
-        radius = const(5.dp),
+        radius = const(DiscoveredMarkerStyle.Stop.coreRadius),
         color = primaryModeColor,
     )
 
@@ -335,23 +332,23 @@ internal fun TransitLocationLayers(
     CircleLayer(
         id = DiscoveredStationsOuterRingLayer,
         source = discoveredStationsSource,
-        radius = const(10.5.dp),
+        radius = const(DiscoveredMarkerStyle.Station.ringRadius),
         color = const(colors.surface),
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(1.5.dp),
+        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth),
     )
     CircleLayer(
         id = DiscoveredStationsLayer,
         source = discoveredStationsSource,
-        radius = const(7.5.dp),
+        radius = const(DiscoveredMarkerStyle.Station.coreRadius),
         color = primaryModeColor,
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(1.5.dp),
+        strokeWidth = const(DiscoveredMarkerStyle.Station.coreOutlineWidth),
     )
     CircleLayer(
         id = DiscoveredStationsCenterPipLayer,
         source = discoveredStationsSource,
-        radius = const(2.2.dp),
+        radius = const(DiscoveredMarkerStyle.Station.pipRadius),
         color = const(colors.surface),
     )
 }

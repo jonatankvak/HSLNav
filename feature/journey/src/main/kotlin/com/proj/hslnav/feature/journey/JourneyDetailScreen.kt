@@ -3,7 +3,6 @@ package com.proj.hslnav.feature.journey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.asPaddingValues
-import androidx.compose.foundation.layout.consumeWindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -28,13 +26,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLayoutDirection
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.unit.DpRect
-import androidx.compose.ui.unit.LayoutDirection
-import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.proj.hslnav.core.designsystem.HslNavDimens
@@ -69,7 +62,9 @@ internal fun JourneyDetailScreen(
     uiState: JourneyDetailUiState,
     onClose: () -> Unit,
     modifier: Modifier = Modifier,
-    mapContent: @Composable (JourneyDetailUiState.Content) -> Unit = { JourneyDetailMap(it) },
+    mapContent: @Composable (JourneyDetailUiState.Content) -> Unit = {
+        JourneyMap(journey = it.map, hasTopStartButton = true, modifier = Modifier.fillMaxSize())
+    },
 ) {
     Box(modifier = modifier.fillMaxSize().background(HslNavTheme.colors.canvas)) {
         when (uiState) {
@@ -112,39 +107,6 @@ private fun JourneyDetailMessage(title: String, subtitle: String, modifier: Modi
         // Room for the close button.
         Spacer(modifier = Modifier.height(HslNavDimens.MinTouchTarget))
         JourneyScreenHeader(title = title, subtitle = subtitle)
-    }
-}
-
-@Composable
-private fun JourneyDetailMap(journey: JourneyDetailUiState.Content, modifier: Modifier = Modifier) {
-    val insets = WindowInsets.safeDrawing
-        .only(WindowInsetsSides.Top + WindowInsetsSides.Horizontal)
-        .asPaddingValues()
-    val direction = LocalLayoutDirection.current
-    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
-        // The close button must not cover the journey. A low map has more room beside the button.
-        val isLow = maxWidth > maxHeight * LOW_MAP_RATIO
-        val besideButton = if (isLow) CloseButtonSpace else 0.dp
-        val isLeftToRight = direction == LayoutDirection.Ltr
-        JourneyMap(
-            trail = journey.trail,
-            stops = journey.mapStops,
-            fitPadding = DpRect(
-                left = insets.calculateLeftPadding(direction) + HslNavDimens.Space24 +
-                    if (isLeftToRight) besideButton else 0.dp,
-                top = insets.calculateTopPadding() + HslNavDimens.Space24 +
-                    if (isLow) 0.dp else CloseButtonSpace,
-                right = insets.calculateRightPadding(direction) + HslNavDimens.Space24 +
-                    if (isLeftToRight) 0.dp else besideButton,
-                // A low map has no room to spare, and the credits cover only one corner of it.
-                bottom = HslNavDimens.Space24 + if (isLow) 0.dp else MapCreditsSpace,
-            ),
-            modifier = Modifier
-                .fillMaxSize()
-                // The list below the map is what reaches the navigation bar.
-                .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom))
-                .semantics { contentDescription = "Map of the journey with ${stopCount(journey.stops.size)}" },
-        )
     }
 }
 
@@ -257,13 +219,5 @@ private const val MapWeight = 0.45f
 /** Large text needs the room, because names and times are shown nowhere else. */
 private const val RowMaxLines = 5
 
-/** In portrait the map is about square. */
-private const val LOW_MAP_RATIO = 1.5f
-
-/** What the close button takes up beyond the usual space around the journey. */
-private val CloseButtonSpace = HslNavDimens.MinTouchTarget + HslNavDimens.TactileLip
-
-/** The map credits along the bottom edge. */
-private val MapCreditsSpace = 40.dp
 private const val MillisPerMinute = 60_000L
 private const val MinutesPerHour = 60L
