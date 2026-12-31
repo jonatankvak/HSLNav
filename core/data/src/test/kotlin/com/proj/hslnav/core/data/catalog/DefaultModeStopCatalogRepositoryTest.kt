@@ -61,6 +61,37 @@ class DefaultModeStopCatalogRepositoryTest {
     }
 
     @Test
+    fun missingApiKeyStillServesCatalogsCachedByAnEarlierBuild() = runTest {
+        cache.replaceModeStopCatalog(savedCatalog(TrackedMode.FERRY, "HSL:1000201", updatedAt = 4_000L))
+        now += MODE_STOP_CATALOG_FRESH_TTL_MILLIS * 2
+        remote.respond = { throw NetworkFailure.Configuration() }
+        val repository = createRepository()
+
+        repository.refreshIfStale()
+
+        val ferry = repository.observedCatalog(TrackedMode.FERRY)
+        assertEquals(ModeStopCatalogSource.CACHE, ferry.source)
+        assertEquals(setOf("HSL:1000201"), ferry.locationIds())
+        assertEquals(
+            TrackedMode.entries.map { if (it == TrackedMode.FERRY) "fallback_stale_cache" else "fallback_bundled" },
+            diagnostics.events.map { (it as DiagnosticEvent.TransitDataProblem).outcome },
+        )
+    }
+
+    @Test
+    fun failedAutomaticRefreshIsNotRepeated() = runTest {
+        remote.respond = { throw NetworkFailure.Transport(UnknownHostException()) }
+        val repository = createRepository()
+
+        repeat(2) {
+            repository.observeModeStopCatalogs().first()
+            runCurrent()
+        }
+
+        assertEquals(TrackedMode.entries, remote.requestedModes)
+    }
+
+    @Test
     fun nothingIsRefreshedUntilCatalogsAreObserved() = runTest {
         val repository = createRepository()
         val catalogs = repository.observeModeStopCatalogs()
