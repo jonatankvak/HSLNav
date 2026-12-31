@@ -32,12 +32,9 @@ internal fun TestScope.createExploreViewModel(
     territoryRepository = territoryRepository,
     progressionRepository = progressionRepository,
     locationRepository = locationRepository,
-    dispatchers = testExploreDispatchers(),
+    dispatcher = StandardTestDispatcher(testScheduler),
     ongoingJourneyRepository = ongoingJourneyRepository,
 )
-
-internal fun TestScope.testExploreDispatchers(): ExploreDispatchers =
-    StandardTestDispatcher(testScheduler).let { ExploreDispatchers(computation = it, io = it) }
 
 /** Shows Explore until the test ends, and returns every state it showed. */
 @OptIn(ExperimentalCoroutinesApi::class)

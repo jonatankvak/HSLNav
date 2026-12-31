@@ -3,7 +3,6 @@ package com.proj.hslnav.feature.explore
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
-import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.common.coroutines.StickyContent
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
@@ -44,11 +43,6 @@ import kotlinx.coroutines.flow.scan
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-
-class ExploreDispatchers @Inject constructor(
-    @param:DefaultDispatcher val computation: CoroutineDispatcher,
-    @param:IoDispatcher val io: CoroutineDispatcher,
-)
 
 private data class ExploreControls(
     val recenterRequest: Int = 0,
@@ -120,7 +114,7 @@ class ExploreViewModel @Inject constructor(
     private val territoryRepository: TerritoryRepository,
     private val progressionRepository: ProgressionRepository,
     private val locationRepository: LocationRepository,
-    private val dispatchers: ExploreDispatchers,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     private val ongoingJourneyRepository: OngoingJourneyRepository,
 ) : ViewModel() {
     private val controls = MutableStateFlow(ExploreControls())
@@ -141,7 +135,7 @@ class ExploreViewModel @Inject constructor(
         load = { lastProgression ->
             progressionRepository.observeProgression()
                 .map { progression ->
-                    withContext(dispatchers.computation) {
+                    withContext(dispatcher) {
                         progression.toProgressionState(territoryRepository.getTerritories())
                     }
                 }
@@ -149,7 +143,7 @@ class ExploreViewModel @Inject constructor(
                     // Show the unclaimed territories while the saved progress is still loading.
                     if (lastProgression == null) {
                         emit(
-                            withContext(dispatchers.computation) {
+                            withContext(dispatcher) {
                                 newPlayerProgressionState(territoryRepository.getTerritories())
                             },
                         )
@@ -181,7 +175,7 @@ class ExploreViewModel @Inject constructor(
                 .scan(mutableUiState.value) { previous, inputs ->
                     inputs.toUiState(previousStops = previous.stops)
                 }
-                .flowOn(dispatchers.computation)
+                .flowOn(dispatcher)
                 .collect { mutableUiState.value = it }
         }
     }
