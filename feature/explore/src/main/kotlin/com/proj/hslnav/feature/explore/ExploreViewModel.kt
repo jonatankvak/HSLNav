@@ -5,7 +5,6 @@ import androidx.lifecycle.viewModelScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.coroutines.IoDispatcher
 import com.proj.hslnav.core.common.coroutines.StickyContent
-import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
@@ -120,7 +119,6 @@ class ExploreViewModel @Inject constructor(
     nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
     private val progressionRepository: ProgressionRepository,
-    private val modeStopCatalogRepository: ModeStopCatalogRepository,
     private val locationRepository: LocationRepository,
     private val dispatchers: ExploreDispatchers,
     private val ongoingJourneyRepository: OngoingJourneyRepository,
@@ -185,11 +183,6 @@ class ExploreViewModel @Inject constructor(
                 }
                 .flowOn(dispatchers.computation)
                 .collect { mutableUiState.value = it }
-        }
-        viewModelScope.launch {
-            withContext(dispatchers.io) {
-                modeStopCatalogRepository.refreshAllModeStopCatalogs(forceRefresh = false)
-            }
         }
     }
 

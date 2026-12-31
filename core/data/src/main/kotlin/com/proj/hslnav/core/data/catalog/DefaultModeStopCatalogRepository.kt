@@ -1,6 +1,8 @@
 package com.proj.hslnav.core.data.catalog
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.coroutines.ApplicationScope
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
@@ -18,83 +20,78 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
-import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withContext
 
 internal const val MODE_STOP_CATALOG_FRESH_TTL_MILLIS: Long = 30L * 24L * 60L * 60L * 1_000L
 
 @Singleton
-class DefaultModeStopCatalogRepository @Inject internal constructor(
+internal class DefaultModeStopCatalogRepository @Inject constructor(
     private val remoteSource: ModeStopCatalogRemoteSource,
     private val apiCache: ModeStopCatalogApiCache,
     private val bundledAssetSource: BundledModeStopCatalogAssetSource,
     private val clock: DeviceClock,
     private val diagnostics: Diagnostics,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
+    @ApplicationScope applicationScope: CoroutineScope,
 ) : ModeStopCatalogRepository {
+    private val refreshLock = Mutex()
+
+    // Starting it again does nothing, so it runs once however many collectors there are.
+    private val firstRefresh = applicationScope.launch(start = CoroutineStart.LAZY) { refreshIfStale() }
+
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> =
-        apiCache.observeModeStopCatalogs().map { cachedByMode ->
-            TrackedMode.entries.map { mode -> cachedByMode[mode] ?: bundledModeStopCatalog(mode) }
-        }
-
-    override suspend fun getModeStopCatalog(
-        mode: TrackedMode,
-        forceRefresh: Boolean,
-    ): Result<ModeStopCatalog> {
-        val cached = readCache(mode)
-        val now = clock.nowMillis()
-        if (!forceRefresh && cached != null && cached.isFreshAt(now)) {
-            return Result.success(cached)
-        }
-
-        return try {
-            val remote = remoteSource.getModeStopCatalog(mode)
-            val writeTime = clock.nowMillis()
-            val locations = remote.entries.toGroupedTransitLocations()
-            if (locations.isNotEmpty()) {
-                val catalog = ModeStopCatalog(
-                    mode = mode,
-                    locations = locations,
-                    updatedAtEpochMillis = writeTime,
-                    source = ModeStopCatalogSource.REMOTE,
-                )
-                writeCache(catalog)
-                Result.success(catalog)
-            } else {
-                val fallback = cached ?: bundledModeStopCatalog(mode)
-                logProblem(fallback.fallbackOutcome(), cause = "empty_remote")
-                Result.success(fallback)
+        apiCache.observeModeStopCatalogs()
+            .map { cachedByMode ->
+                TrackedMode.entries.map { mode -> cachedByMode[mode] ?: bundledModeStopCatalog(mode) }
             }
-        } catch (error: CancellationException) {
-            throw error
-        } catch (error: NetworkFailure.Configuration) {
-            logProblem("fallback_bundled", error.diagnosticKind())
-            Result.success(bundledModeStopCatalog(mode))
-        } catch (error: NetworkFailure) {
-            val fallback = cached ?: bundledModeStopCatalog(mode)
-            logProblem(fallback.fallbackOutcome(), error.diagnosticKind())
-            Result.success(fallback)
-        } catch (_: IllegalArgumentException) {
-            val fallback = cached ?: bundledModeStopCatalog(mode)
-            logProblem(fallback.fallbackOutcome(), cause = "invalid_response")
-            Result.success(fallback)
+            .onStart { firstRefresh.start() }
+
+    override suspend fun refreshIfStale(forceRefresh: Boolean) = withContext(dispatcher) {
+        // A refresh that waited here finds the catalogs of the one before it fresh.
+        refreshLock.withLock {
+            TrackedMode.entries.forEach { mode ->
+                val cached = readCache(mode)
+                if (forceRefresh || cached == null || !cached.isFreshAt(clock.nowMillis())) {
+                    refresh(mode, cached)
+                }
+            }
         }
     }
 
-    private fun logProblem(outcome: String, cause: String) =
-        diagnostics.log(DiagnosticEvent.TransitDataProblem("mode_stop_catalog", outcome, cause))
-
-    private fun ModeStopCatalog.fallbackOutcome(): String =
-        if (source == ModeStopCatalogSource.CACHE) "fallback_stale_cache" else "fallback_bundled"
-
-    override suspend fun refreshAllModeStopCatalogs(forceRefresh: Boolean): Result<List<ModeStopCatalog>> {
-        val refreshed = mutableListOf<ModeStopCatalog>()
-        for (mode in TrackedMode.entries) {
-            val catalog = getModeStopCatalog(mode = mode, forceRefresh = forceRefresh)
-                .getOrElse { return Result.failure(it) }
-            refreshed += catalog
+    private suspend fun refresh(mode: TrackedMode, cached: ModeStopCatalog?) {
+        try {
+            val locations = remoteSource.getModeStopCatalog(mode).entries.toGroupedTransitLocations()
+            if (locations.isEmpty()) {
+                logFallback(cached, cause = "empty_remote")
+            } else {
+                writeCache(
+                    ModeStopCatalog(
+                        mode = mode,
+                        locations = locations,
+                        updatedAtEpochMillis = clock.nowMillis(),
+                        source = ModeStopCatalogSource.REMOTE,
+                    ),
+                )
+            }
+        } catch (error: NetworkFailure) {
+            logFallback(cached, error.diagnosticKind())
+        } catch (_: IllegalArgumentException) {
+            logFallback(cached, cause = "invalid_response")
         }
-        return Result.success(refreshed)
+    }
+
+    private fun logFallback(cached: ModeStopCatalog?, cause: String) {
+        val outcome = if (cached != null) "fallback_stale_cache" else "fallback_bundled"
+        diagnostics.log(DiagnosticEvent.TransitDataProblem("mode_stop_catalog", outcome, cause))
     }
 
     // The API cache is disposable (ADR-0003): storage failures must not fail a catalog read.

@@ -37,7 +37,7 @@ abstract class DataModule {
 
     @Binds
     @Singleton
-    abstract fun bindModeStopCatalogRepository(
+    internal abstract fun bindModeStopCatalogRepository(
         implementation: DefaultModeStopCatalogRepository,
     ): ModeStopCatalogRepository
 
