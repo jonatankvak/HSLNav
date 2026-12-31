@@ -4,6 +4,7 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.rides.TestVehicle
 import com.proj.hslnav.core.data.rides.passenger
 import com.proj.hslnav.core.data.rides.stopsEvery
+import com.proj.hslnav.core.data.rides.withPositionsOf
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -41,6 +42,31 @@ class JourneyDiagnosticsTest {
         val places = journey.visitedStops.flatMap { listOf(it.stopId, it.stopName) } +
             journey.rides.mapNotNull { it.vehicle?.routeId } + journey.title
         places.forEach { assertFalse("$it in $logged", Regex("\\b${Regex.escape(it)}\\b").containsMatchIn(logged)) }
+    }
+
+    @Test
+    fun aVehicleThatIsOnlyBehindIsLoggedAsUndecidedOnceTheRideIsOver() = runTest {
+        // Runs along with the tram, but does not stop on the way.
+        val express = TestVehicle(
+            stops = listOf(tram.stops[1], tram.stops[4]),
+            startSecond = tram.arrivesAt(1),
+            metersPerSecond = 1_200.0 / (tram.arrivesAt(4) - tram.leaves(1)),
+            route = "10",
+            number = 2,
+        )
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { tram.sightings(it..it) + express.withPositionsOf(tram, it..it) },
+            player = onTram,
+        )
+        world.start()
+        world.goTo(tram.leaves(3) + 10)
+        assertEquals("both are possible", 2, world.journey?.rides?.single()?.options?.size)
+        assertEquals(0, world.lastMatched().undecidedCount)
+
+        world.goTo(tram.arrivesAt(4) + 120)
+
+        assertEquals(1, world.lastMatched().undecidedCount)
     }
 
     @Test
@@ -131,6 +157,9 @@ class JourneyDiagnosticsTest {
         assertFalse(locating.isProblem)
         assertTrue(locating.copy(status = PlayerLocationStatus.TURNED_OFF.name).isProblem)
     }
+
+    private fun OngoingJourneyWorld.lastMatched() =
+        diagnostics.events.filterIsInstance<DiagnosticEvent.RidesMatched>().last()
 
     private fun OngoingJourneyWorld.finishedEvents() =
         diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyFinished>()

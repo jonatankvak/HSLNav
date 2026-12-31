@@ -1,6 +1,5 @@
 package com.proj.hslnav.core.data.ongoing
 
-import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.data.rides.rideMatches
 import com.proj.hslnav.core.model.GeoPoint
@@ -462,17 +461,14 @@ class VehicleAnswerTest {
     }
 
     @Test
-    fun aTrainThatIsOnlyBehindIsNotReportedAsUndecidedDuringTheRide() {
-        fun undecidedCount(ride: MatchedRide) = rideMatches(ride)
-            .toDiagnosticEvent("id", "TRACKING", RideLog(emptyList(), emptyList(), emptyList(), 0L, false), 0L)
-            .undecidedCount
+    fun aTrainThatIsOnlyBehindNeedsNoAnswerUntilTheRideIsOver() {
         val behind = ride(train("K", "Pasila", "Ilmala"), train("I", "Pasila"), status = RideStatus.ONGOING)
         val elsewhere = ride(train("K", "Pasila", "Ilmala"), train("I", "Kapyla"), status = RideStatus.ONGOING)
 
-        assertEquals(0, undecidedCount(behind))
-        assertEquals(1, undecidedCount(elsewhere))
-        assertEquals(1, undecidedCount(behind.copy(status = RideStatus.PENDING)))
-        assertEquals(1, undecidedCount(behind.copy(status = RideStatus.VERIFIED)))
+        assertFalse(behind.needsAnswer())
+        assertTrue(elsewhere.needsAnswer())
+        assertTrue(behind.copy(status = RideStatus.PENDING).needsAnswer())
+        assertTrue(behind.copy(status = RideStatus.VERIFIED).needsAnswer())
     }
 
     @Test
