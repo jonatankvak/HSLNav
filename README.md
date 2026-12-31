@@ -122,8 +122,8 @@ No API keys, signing keystores, or external accounts are required to build, test
 ### Clone, Build & Run
 
 ```bash
-git clone https://github.com/jonatankvak/HSLNav.git
-cd HSLNav
+git clone https://github.com/jonatankvak/HelStop.git
+cd HelStop
 
 # Build the debug APK (zero secrets required)
 ./gradlew assembleDebug

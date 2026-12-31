@@ -1,6 +1,6 @@
 # Issue tracker: Linear
 
-Issues, specs, and decision maps for HelStop live in Linear under team `JON` (`JonatanKvak Workspace`). Pull requests live on GitHub (`jonatankvak/HSLNav`) and reference `JON-<id>` per `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
+Issues, specs, and decision maps for HelStop live in Linear under team `JON` (`JonatanKvak Workspace`). Pull requests live on GitHub (`jonatankvak/HelStop`) and reference `JON-<id>` per `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
 
 Use the **Linear MCP** tools (`CreateIssue`, `UpdateIssue`, `RetrieveEntities`, `ListIssues`, `PostComment`, `ListIssueLabels`, `GetCurrentUser`) for full support of sub-issues and native blocking relationships. In T3 Code, also call `link_issue` for every issue you file or take on, and use `read_issue` / `list_issues` / `comment_on_issue` / `set_issue_state` when sufficient.
 
