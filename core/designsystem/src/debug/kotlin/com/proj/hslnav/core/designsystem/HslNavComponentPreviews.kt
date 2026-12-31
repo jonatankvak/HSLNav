@@ -16,17 +16,6 @@ import com.proj.hslnav.core.model.TransitMode
 
 // Previews live in the debug source set so they (and ui-tooling) never ship in release builds.
 
-@Preview(showBackground = true)
-@Composable
-private fun HslNavBottomBarPreview() {
-    HslNavTheme {
-        HslNavBottomBar(
-            selectedTab = HslNavBottomTab.Explore,
-            onSelectTab = {},
-        )
-    }
-}
-
 @Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
 private fun HslNavControlsPreview() {

@@ -3,8 +3,6 @@ package com.proj.hslnav.navigation
 import androidx.compose.foundation.layout.Column
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.tooling.preview.Preview
-import com.proj.hslnav.core.designsystem.HslNavBottomBar
-import com.proj.hslnav.core.designsystem.HslNavBottomTab
 import com.proj.hslnav.core.designsystem.HslNavTheme
 
 // Previews live in the debug source set so they (and ui-tooling) never ship in release builds.
@@ -15,7 +13,7 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 private fun OngoingJourneyQuestionPromptPreview() {
     PromptAboveBottomBar(
         prompt = OngoingJourneyPrompt.Question("Which vehicle were you on?", isBeforeReveal = true),
-        selectedTab = HslNavBottomTab.Journeys,
+        selectedTab = TopLevelDestination.Journeys,
     )
 }
 
@@ -25,12 +23,12 @@ private fun OngoingJourneyQuestionPromptPreview() {
 private fun OngoingJourneyNothingVerifiedPromptPreview() {
     PromptAboveBottomBar(
         prompt = OngoingJourneyPrompt.NothingVerified,
-        selectedTab = HslNavBottomTab.Profile,
+        selectedTab = TopLevelDestination.Profile,
     )
 }
 
 @Composable
-private fun PromptAboveBottomBar(prompt: OngoingJourneyPrompt, selectedTab: HslNavBottomTab) {
+private fun PromptAboveBottomBar(prompt: OngoingJourneyPrompt, selectedTab: TopLevelDestination) {
     HslNavTheme {
         Column {
             OngoingJourneyPromptBar(prompt = prompt, onOpen = {})

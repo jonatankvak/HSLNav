@@ -22,7 +22,6 @@ import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
-import com.proj.hslnav.core.designsystem.HslNavBottomBar
 import com.proj.hslnav.core.designsystem.HslNavMotion
 import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import com.proj.hslnav.feature.explore.navigation.ExploreDestination
@@ -82,7 +81,8 @@ internal fun HslNavAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTopLevel = TopLevelDestination.fromDestination(currentDestination)
-    val showBottomBar = HslNavBottomBarPolicy.shouldShowBottomBar(currentDestination)
+    // There is no destination yet on the first frame, and the app starts on a tab.
+    val showBottomBar = currentDestination == null || currentTopLevel != null
     val reducedMotion = rememberReducedMotionEnabled()
 
     Column(modifier = modifier.fillMaxSize()) {
@@ -109,12 +109,8 @@ internal fun HslNavAppShell(
         }
         if (showBottomBar) {
             HslNavBottomBar(
-                selectedTab = currentTopLevel?.tab ?: TopLevelDestination.Explore.tab,
-                onSelectTab = { tab ->
-                    navController.navigateToTopLevelDestination(
-                        TopLevelDestination.fromTab(tab),
-                    )
-                },
+                selectedTab = currentTopLevel ?: TopLevelDestination.Explore,
+                onSelectTab = navController::navigateToTopLevelDestination,
                 modifier = Modifier.testTag(HslNavAppTestTags.BottomBar),
             )
         }

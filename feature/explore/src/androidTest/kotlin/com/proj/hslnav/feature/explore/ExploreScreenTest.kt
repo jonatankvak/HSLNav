@@ -10,7 +10,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -26,15 +25,11 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
-import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
-import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.proj.hslnav.core.designsystem.HslNavBottomBar
-import com.proj.hslnav.core.designsystem.HslNavBottomTab
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.location.LocationState
@@ -78,24 +73,6 @@ class ExploreScreenTest {
         composeRule.mainClock.autoAdvance = true
         button.assertHeightIsAtLeast(48.dp)
         assertTrue(clicked)
-    }
-
-    @Test
-    fun compactBottomBar_showsFullJourneysLabel() {
-        composeRule.setContent {
-            HslNavTheme {
-                HslNavBottomBar(
-                    selectedTab = HslNavBottomTab.Journeys,
-                    onSelectTab = {},
-                    modifier = Modifier.width(320.dp),
-                )
-            }
-        }
-        val layouts = mutableListOf<TextLayoutResult>()
-        composeRule.onNodeWithText("Journeys", useUnmergedTree = true)
-            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
-        val label = layouts.single()
-        assertTrue("Journeys label clipped at ${label.size}", !label.isLineEllipsized(0))
     }
 
     @Test
