@@ -11,7 +11,7 @@
         android:strokeColor="#14191F"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="12.6" />
+        android:strokeWidth="7.4" />
     <!-- Crisp Asphalt Ink outer casing -->
     <path
         android:fillColor="#00000000"
@@ -19,7 +19,7 @@
         android:strokeColor="#14191F"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="12.6" />
+        android:strokeWidth="7.4" />
     <!-- Pure white transit track monogram -->
     <path
         android:fillColor="#00000000"
@@ -27,14 +27,14 @@
         android:strokeColor="#FFFFFF"
         android:strokeLineCap="round"
         android:strokeLineJoin="round"
-        android:strokeWidth="7.6" />
+        android:strokeWidth="4.4" />
 
     <!-- Top-left node: Metro Orange -->
     <path
         android:fillColor="#FFFFFF"
         android:pathData="M33.8,36a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
         android:strokeColor="#14191F"
-        android:strokeWidth="2.3" />
+        android:strokeWidth="1.4" />
     <path
         android:fillColor="#FF6319"
         android:pathData="M36.6,36a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
@@ -44,7 +44,7 @@
         android:fillColor="#FFFFFF"
         android:pathData="M61.8,36a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
         android:strokeColor="#14191F"
-        android:strokeWidth="2.3" />
+        android:strokeWidth="1.4" />
     <path
         android:fillColor="#00B9E4"
         android:pathData="M64.6,36a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
@@ -54,7 +54,7 @@
         android:fillColor="#FFFFFF"
         android:pathData="M33.8,71a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
         android:strokeColor="#14191F"
-        android:strokeWidth="2.3" />
+        android:strokeWidth="1.4" />
     <path
         android:fillColor="#006CB5"
         android:pathData="M36.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
@@ -64,7 +64,7 @@
         android:fillColor="#FFFFFF"
         android:pathData="M61.8,71a6.2,6.2 0 1,0 12.4,0a6.2,6.2 0 1,0 -12.4,0Z"
         android:strokeColor="#14191F"
-        android:strokeWidth="2.3" />
+        android:strokeWidth="1.4" />
     <path
         android:fillColor="#7D3B8A"
         android:pathData="M64.6,71a3.4,3.4 0 1,0 6.8,0a3.4,3.4 0 1,0 -6.8,0Z" />
@@ -74,7 +74,7 @@
         android:fillColor="#FFFFFF"
         android:pathData="M46,53.8a8,8 0 1,0 16,0a8,8 0 1,0 -16,0Z"
         android:strokeColor="#14191F"
-        android:strokeWidth="2.3" />
+        android:strokeWidth="1.4" />
     <path
         android:fillColor="#FFB800"
         android:pathData="M48.9,53.8a5.1,5.1 0 1,0 10.2,0a5.1,5.1 0 1,0 -10.2,0Z"

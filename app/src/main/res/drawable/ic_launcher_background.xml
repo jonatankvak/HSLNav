@@ -14,10 +14,10 @@
         android:pathData="M0,36H108M0,72H108M40,0V108M68,0V108"
         android:strokeAlpha="0.55"
         android:strokeColor="#006B42"
-        android:strokeWidth="1.2" />
+        android:strokeWidth="0.7" />
     <!-- Subtle bottom depth band -->
     <path
         android:fillAlpha="0.45"
         android:fillColor="#006B42"
-        android:pathData="M0,88h108v20h-108z" />
+        android:pathData="M0,78h108v30h-108z" />
 </vector>
