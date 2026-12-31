@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.network.nearby
 
 import com.apollographql.apollo.ApolloClient
-import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.network.NetworkFailure
@@ -36,60 +35,34 @@ class ApolloNearbyTransitRemoteSource @Inject constructor(
 internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData(): NetworkNearbyTransitData {
     val connection = stopsByRadius ?: throw NetworkFailure.InvalidPayload("data.stopsByRadius")
     val edges = connection.edges ?: throw NetworkFailure.InvalidPayload("data.stopsByRadius.edges")
-    var rejectedItem = false
-    val items = edges.mapIndexedNotNull { index, edge ->
+    val entries = edges.mapIndexedNotNull { index, edge ->
         try {
-            edge.toNearbyTransitItem(index)
+            edge.toNearbyTransitEntry(index)
         } catch (_: NetworkFailure.InvalidPayload) {
-            rejectedItem = true
             null
         }
     }
-    if (edges.isNotEmpty() && items.isEmpty()) {
+    if (edges.isNotEmpty() && entries.isEmpty()) {
         throw NetworkFailure.InvalidPayload("data.stopsByRadius.edges")
     }
 
     return NetworkNearbyTransitData(
-        items = items.mergeDuplicateLocations(),
-        cacheable = !rejectedItem,
+        entries = entries,
+        cacheable = entries.size == edges.size,
     )
 }
 
-private fun NearbyTransitQuery.Edge?.toNearbyTransitItem(index: Int): NearbyTransitItem {
-    val node = this?.node
-        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node")
-    val stop = node.stop
-        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.stop")
-    val distance = node.distance
-        ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
-    if (distance < 0) {
-        throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
-    }
+private fun NearbyTransitQuery.Edge?.toNearbyTransitEntry(index: Int): NetworkNearbyTransitEntry {
+    val field = "stopsByRadius.edges[$index].node"
+    val stop = this?.node?.stop ?: throw NetworkFailure.InvalidPayload("$field.stop")
+    val distance = node.distance?.takeIf { it >= 0 } ?: throw NetworkFailure.InvalidPayload("$field.distance")
 
-    return NearbyTransitItem(
+    return NetworkNearbyTransitEntry(
         location = stop.toTransitLocation(index),
         walkingDistanceMeters = distance,
         parentStation = stop.parentStation?.toTransitLocation(index),
     )
 }
-
-private fun List<NearbyTransitItem>.mergeDuplicateLocations(): List<NearbyTransitItem> =
-    groupBy { it.location.id }
-        .map { (_, group) ->
-            val nearest = group.minBy { it.walkingDistanceMeters }
-            nearest.copy(
-                location = nearest.location.copy(
-                    modes = group.flatMapTo(linkedSetOf()) { it.location.modes },
-                ),
-                parentStation = group.mapNotNull { it.parentStation }.firstOrNull()?.let { parent ->
-                    parent.copy(
-                        modes = group.mapNotNull { it.parentStation }
-                            .flatMapTo(linkedSetOf()) { it.modes },
-                    )
-                },
-            )
-        }
-        .sortedBy { it.walkingDistanceMeters }
 
 private fun NearbyTransitQuery.Stop.toTransitLocation(index: Int): TransitLocation {
     val field = "stopsByRadius.edges[$index].node.stop"

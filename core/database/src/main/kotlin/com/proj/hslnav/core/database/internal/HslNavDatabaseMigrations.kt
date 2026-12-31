@@ -13,7 +13,7 @@ internal object HslNavDatabaseMigrations {
      * `nearby_transit_cache_items`) may be dropped and recreated during a migration when their
      * schema changes.
      */
-    val ALL: Array<Migration> = arrayOf(Migration3To4)
+    val ALL: Array<Migration> = arrayOf(Migration3To4, Migration4To5)
 }
 
 internal interface DatabaseBuilderPolicyTarget {

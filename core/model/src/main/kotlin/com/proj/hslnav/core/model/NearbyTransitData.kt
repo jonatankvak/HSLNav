@@ -5,8 +5,8 @@ data class NearbyTransitData(
     val isOfflineFallback: Boolean = false,
 )
 
+/** A **Transit Location** near the searched place. */
 data class NearbyTransitItem(
     val location: TransitLocation,
     val walkingDistanceMeters: Int,
-    val parentStation: TransitLocation? = null,
 )

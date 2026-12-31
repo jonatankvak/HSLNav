@@ -49,21 +49,3 @@ fun <T> List<T>.groupByStation(
         )
     }
 }
-
-fun List<NearbyTransitItem>.groupNearbyByStation(): List<NearbyTransitItem> =
-    groupByStation(
-        locationOf = NearbyTransitItem::location,
-        parentStationOf = NearbyTransitItem::parentStation,
-    ).map { grouped ->
-        NearbyTransitItem(
-            location = grouped.location,
-            walkingDistanceMeters = grouped.sourceItems.minOf(NearbyTransitItem::walkingDistanceMeters),
-            parentStation = null,
-        )
-    }.sortedWith(
-        compareBy(
-            NearbyTransitItem::walkingDistanceMeters,
-            { it.location.name },
-            { it.location.id },
-        ),
-    )

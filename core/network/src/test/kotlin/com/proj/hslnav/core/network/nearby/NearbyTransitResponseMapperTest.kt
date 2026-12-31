@@ -11,7 +11,7 @@ import org.junit.Test
 
 class NearbyTransitResponseMapperTest {
     @Test
-    fun keepsDirectPlatformAndParentStationProvenance() {
+    fun keepsEveryPlatformWithItsParentStationUngrouped() {
         val response = NearbyTransitQuery.Data(
             stopsByRadius = NearbyTransitQuery.StopsByRadius(
                 edges = listOf(
@@ -21,13 +21,15 @@ class NearbyTransitResponseMapperTest {
             ),
         )
 
-        val items = response.toNetworkNearbyTransitData().items
+        val entries = response.toNetworkNearbyTransitData().entries
 
-        assertEquals(2, items.size)
-        assertEquals("HSL:platform-2", items.first().location.id)
-        assertEquals(TransitLocationKind.STOP, items.first().location.kind)
-        assertEquals("HSL:station", items.first().parentStation?.id)
-        assertEquals(TransitLocationKind.STATION, items.first().parentStation?.kind)
+        assertEquals(listOf("HSL:platform-1", "HSL:platform-2"), entries.map { it.location.id })
+        assertEquals(listOf(180, 120), entries.map { it.walkingDistanceMeters })
+        entries.forEach { entry ->
+            assertEquals(TransitLocationKind.STOP, entry.location.kind)
+            assertEquals("HSL:station", entry.parentStation?.id)
+            assertEquals(TransitLocationKind.STATION, entry.parentStation?.kind)
+        }
     }
 
     @Test(expected = NetworkFailure.InvalidPayload::class)
@@ -57,7 +59,7 @@ class NearbyTransitResponseMapperTest {
             ),
         ).toNetworkNearbyTransitData()
 
-        assertEquals(listOf("HSL:valid"), mapped.items.map { it.location.id })
+        assertEquals(listOf("HSL:valid"), mapped.entries.map { it.location.id })
         assertFalse(mapped.cacheable)
     }
 
@@ -97,7 +99,7 @@ class NearbyTransitResponseMapperTest {
             ),
         ).toNetworkNearbyTransitData()
 
-        assertEquals(listOf("HSL:good"), mapped.items.map { it.location.id })
+        assertEquals(listOf("HSL:good"), mapped.entries.map { it.location.id })
         assertFalse(mapped.cacheable)
     }
 
@@ -136,8 +138,8 @@ class NearbyTransitResponseMapperTest {
             NearbyTransitQuery.StopsByRadius(listOf(nullTypeEdge, entranceEdge)),
         ).toNetworkNearbyTransitData()
 
-        assertEquals(listOf("HSL:null-type"), mapped.items.map { it.location.id })
-        assertEquals(TransitLocationKind.STOP, mapped.items.single().location.kind)
+        assertEquals(listOf("HSL:null-type"), mapped.entries.map { it.location.id })
+        assertEquals(TransitLocationKind.STOP, mapped.entries.single().location.kind)
         assertFalse(mapped.cacheable)
     }
 }

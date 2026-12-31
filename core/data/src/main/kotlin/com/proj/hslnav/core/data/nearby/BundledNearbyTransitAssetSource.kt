@@ -44,13 +44,7 @@ class BundledNearbyTransitAssetSource @Inject constructor(
             } else {
                 null
             }
-        }.sortedWith(
-            compareBy(
-                NearbyTransitItem::walkingDistanceMeters,
-                { it.location.name },
-                { it.location.id },
-            ),
-        )
+        }.sortedWith(NearestFirst)
 
         return NearbyTransitData(
             items = items,

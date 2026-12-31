@@ -1,7 +1,5 @@
 package com.proj.hslnav.core.database.internal
 
-import com.proj.hslnav.core.model.GeoPoint
-import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 
@@ -22,19 +20,3 @@ internal fun String.toTransitLocationKind(): TransitLocationKind =
 
 internal inline fun <reified T : Enum<T>> enumValueOrNull(name: String): T? =
     enumValues<T>().firstOrNull { it.name == name }
-
-/** The parent **Station** of a **Stop**, or null unless all of its columns are filled. */
-internal fun parentStationOrNull(
-    id: String?,
-    name: String?,
-    latitude: Double?,
-    longitude: Double?,
-    modes: Set<TransitMode>,
-): TransitLocation? {
-    if (id.isNullOrBlank() || name.isNullOrBlank()) return null
-    return if (latitude != null && longitude != null) {
-        TransitLocation(id, name, GeoPoint(latitude, longitude), TransitLocationKind.STATION, modes)
-    } else {
-        null
-    }
-}

@@ -9,7 +9,7 @@ The stores and caches take and return `:core:model` types. How those values beco
 - `journey/`: **Durable Store** for permanent user-owned accepted journeys with their **Rides** (`JourneyDurableStore`, `RoomJourneyDurableStore`, internal entities, `JourneyRows` mapping, and `JourneyDao`). Never expires.
 - `ongoing/`: **Durable Store** for the one **Ongoing Journey** (`OngoingJourneyStore`, `RoomOngoingJourneyStore`, `SavedOngoingJourney`, internal entities, `OngoingJourneyRows` and `OngoingJourneyAnswerRows` mapping, `OngoingJourneyJson`, and DAOs): player locations, vehicle positions, **Vehicle Trips**, offline periods, answers, and the outcome. It stays on the phone. Vehicle data is deleted once the journey is accepted, and the rest once the player has seen the result.
 - `cache/`: Disposable **API Cache** tables safe to clear without losing user progression (`ModeStopCatalogApiCache`, `RoomModeStopCatalogApiCache`, `NearbyTransitApiCache`, `RoomNearbyTransitApiCache`, `CachedNearbyTransitBucket`, internal cache entities and DAOs).
-- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared column encoding of modes, kinds, and parent **Stations** (`TransitColumns`).
+- `internal/`: Internal `HslNavRoomDatabase` (`hslnav.db`), explicit migration registry (`HslNavDatabaseMigrations`), and shared column encoding of modes and kinds (`TransitColumns`).
 - `di/`: Hilt bindings (`DatabaseModule` for the stores, `DaoModule` for their DAOs) and `@DatabaseAllowDestructiveMigration` qualifier, alongside the public `HslNavDatabaseProvider` lifecycle holder.
 
 ## Tests

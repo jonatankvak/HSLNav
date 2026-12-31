@@ -4,7 +4,7 @@ Owns repository contracts and implementations, bundled static classpath assets (
 
 ## Package layout
 
-- `nearby/`: Nearby transit repository coordinating `NearbyTransitRemoteSource`, `NearbyTransitApiCache` (spatial bucketing, TTL/LRU), `BundledNearbyTransitAssetSource`, and failure mapping.
+- `nearby/`: Nearby transit repository coordinating `NearbyTransitRemoteSource`, `NearbyTransitApiCache` (spatial bucketing, TTL/LRU), `BundledNearbyTransitAssetSource`, and failure mapping. Applies **Station Grouping** before caching, so every source returns **Transit Locations**.
 - `catalog/`: Mode stop catalog repository coordinating `ModeStopCatalogRemoteSource`, `ModeStopCatalogApiCache`, and `BundledModeStopCatalogAssetSource`.
 - `vehicles/`: **Live Vehicles** near the player, followed anywhere, or one at a time, each with its **Vehicle Trip** (`LiveVehicleRepository`). Owns reconnecting, removing silent vehicles, and retrying trip lookups. Nothing is stored.
 - `rides/`: Pure ride matching (`RideMatcher`). Compares a log of player locations and **Live Vehicles** with the rules in `docs/adr/0004-ride-based-journeys.md`, and returns matched rides, rejected travel with a reason, the vehicles to keep following, and what `ongoing/` needs for the path and the automatic end: when the player last travelled fast, and when they left the vehicle of a ride that goes on. Every limit is in `RideLimits` and stays provisional until it is checked on real **Rides**. Nothing is stored.

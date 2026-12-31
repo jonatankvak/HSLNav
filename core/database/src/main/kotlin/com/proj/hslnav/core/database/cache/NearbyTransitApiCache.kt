@@ -13,6 +13,4 @@ interface NearbyTransitApiCache {
         minFetchedAtEpochMillis: Long,
         maxBuckets: Int,
     )
-
-    suspend fun pruneExpired(minFetchedAtEpochMillis: Long)
 }

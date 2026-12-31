@@ -6,7 +6,6 @@ import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheDao
 import com.proj.hslnav.core.database.cache.internal.NearbyTransitCacheItemEntity
 import com.proj.hslnav.core.database.internal.decodeModesCsv
 import com.proj.hslnav.core.database.internal.encodeModesCsv
-import com.proj.hslnav.core.database.internal.parentStationOrNull
 import com.proj.hslnav.core.database.internal.toTransitLocationKind
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -53,10 +52,6 @@ class RoomNearbyTransitApiCache @Inject internal constructor(
             maxBuckets = maxBuckets.coerceAtLeast(1),
         )
     }
-
-    override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) {
-        nearbyTransitCacheDao.deleteExpiredBuckets(minFetchedAtEpochMillis)
-    }
 }
 
 private fun NearbyTransitItem.toEntity(
@@ -72,11 +67,6 @@ private fun NearbyTransitItem.toEntity(
     kind = location.kind.name,
     modesCsv = location.modes.encodeModesCsv(),
     walkingDistanceMeters = walkingDistanceMeters,
-    parentStationId = parentStation?.id,
-    parentStationName = parentStation?.name,
-    parentStationLatitude = parentStation?.position?.latitude,
-    parentStationLongitude = parentStation?.position?.longitude,
-    parentStationModesCsv = parentStation?.modes.orEmpty().encodeModesCsv(),
 )
 
 private fun NearbyTransitCacheBucketWithItems.toCachedBucket() = CachedNearbyTransitBucket(
@@ -100,11 +90,4 @@ private fun NearbyTransitCacheItemEntity.toDomain() = NearbyTransitItem(
         modes = modesCsv.decodeModesCsv().ifEmpty { setOf(TransitMode.OTHER) },
     ),
     walkingDistanceMeters = walkingDistanceMeters,
-    parentStation = parentStationOrNull(
-        id = parentStationId,
-        name = parentStationName,
-        latitude = parentStationLatitude,
-        longitude = parentStationLongitude,
-        modes = parentStationModesCsv.decodeModesCsv(),
-    ),
 )

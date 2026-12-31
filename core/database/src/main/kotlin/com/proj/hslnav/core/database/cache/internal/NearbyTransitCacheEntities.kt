@@ -46,11 +46,6 @@ internal data class NearbyTransitCacheItemEntity(
     val kind: String,
     val modesCsv: String,
     val walkingDistanceMeters: Int,
-    val parentStationId: String?,
-    val parentStationName: String?,
-    val parentStationLatitude: Double?,
-    val parentStationLongitude: Double?,
-    val parentStationModesCsv: String,
 )
 
 internal data class NearbyTransitCacheBucketWithItems(

@@ -1,7 +1,6 @@
 package com.proj.hslnav.core.model
 
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Test
 
 class StationGroupingTest {
@@ -14,45 +13,26 @@ class StationGroupingTest {
             kind = TransitLocationKind.STATION,
             modes = setOf(TransitMode.METRO),
         )
-        val rawItems = listOf(
-            NearbyTransitItem(location = parentStation, walkingDistanceMeters = 180),
-            NearbyTransitItem(
-                location = TransitLocation(
-                    id = "HSL:1020601",
-                    name = "Rautatientori laituri 1",
-                    position = GeoPoint(latitude = 60.1710, longitude = 24.9410),
-                    kind = TransitLocationKind.STOP,
-                    modes = setOf(TransitMode.TRAM),
-                ),
-                walkingDistanceMeters = 95,
-                parentStation = parentStation,
-            ),
-            NearbyTransitItem(
-                location = TransitLocation(
-                    id = "HSL:1020602",
-                    name = "Rautatientori laituri 2",
-                    position = GeoPoint(latitude = 60.1714, longitude = 24.9418),
-                    kind = TransitLocationKind.STOP,
-                    modes = setOf(TransitMode.COMMUTER_RAIL),
-                ),
-                walkingDistanceMeters = 130,
-                parentStation = parentStation,
-            ),
-        )
+        val platforms = listOf(TransitMode.TRAM, TransitMode.COMMUTER_RAIL).mapIndexed { index, mode ->
+            TransitLocation(
+                id = "HSL:102060$index",
+                name = "Rautatientori laituri $index",
+                position = GeoPoint(latitude = 60.1710, longitude = 24.9410),
+                kind = TransitLocationKind.STOP,
+                modes = setOf(mode),
+            )
+        }
 
-        val grouped = rawItems.groupNearbyByStation()
+        val grouped = (platforms + parentStation).groupByStation(
+            locationOf = { it },
+            parentStationOf = { location -> parentStation.takeIf { location in platforms } },
+        ).single()
 
-        assertEquals(1, grouped.size)
-        val station = grouped.single()
-        assertEquals("HSL:1000001", station.location.id)
-        assertEquals("Rautatientori", station.location.name)
-        assertEquals(TransitLocationKind.STATION, station.location.kind)
         assertEquals(
-            setOf(TransitMode.METRO, TransitMode.TRAM, TransitMode.COMMUTER_RAIL),
-            station.location.modes,
+            parentStation.copy(modes = setOf(TransitMode.METRO, TransitMode.TRAM, TransitMode.COMMUTER_RAIL)),
+            grouped.location,
         )
-        assertEquals(95, station.walkingDistanceMeters)
-        assertNull(station.parentStation)
+        assertEquals(platforms + parentStation, grouped.sourceItems)
     }
 
     @Test

@@ -370,11 +370,6 @@ class HslNavRoomDatabaseIntegrationTest {
             kind = "STOP",
             modesCsv = "TRAM",
             walkingDistanceMeters = 100,
-            parentStationId = null,
-            parentStationName = null,
-            parentStationLatitude = null,
-            parentStationLongitude = null,
-            parentStationModesCsv = "",
         )
 
     private fun catalogEntity(mode: String, id: String, name: String) = ModeStopCatalogCacheEntity(

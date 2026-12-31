@@ -4,7 +4,6 @@
   <CurrentIssues>
     <ID>ThrowsCount:ApolloModeStopCatalogRemoteSource.kt:ApolloModeStopCatalogRemoteSource$override suspend fun getModeStopCatalog: NetworkModeStopCatalog</ID>
     <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:ApolloNearbyTransitRemoteSource$override suspend fun getNearbyTransit: NetworkNearbyTransitData</ID>
-    <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:private fun NearbyTransitQuery.Edge?.toNearbyTransitItem: NearbyTransitItem</ID>
     <ID>ThrowsCount:ApolloNearbyTransitRemoteSource.kt:internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData: NetworkNearbyTransitData</ID>
   </CurrentIssues>
 </SmellBaseline>

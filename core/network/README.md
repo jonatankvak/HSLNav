@@ -4,7 +4,7 @@ Owns Apollo, Digitransit GraphQL operations, HSL's live vehicle feed, generated 
 
 ## Package layout
 
-- `nearby/`: Nearby transit remote source (`NearbyTransitRemoteSource`, `ApolloNearbyTransitRemoteSource`) and its result with cacheability (`NetworkNearbyTransitData`).
+- `nearby/`: Nearby transit remote source (`NearbyTransitRemoteSource`, `ApolloNearbyTransitRemoteSource`) and its result before **Station Grouping**, with cacheability (`NetworkNearbyTransitData`).
 - `catalog/`: Mode stop catalog remote source (`ModeStopCatalogRemoteSource`, `ApolloModeStopCatalogRemoteSource`) and its result before **Station Grouping** (`NetworkModeStopCatalog`).
 - `vehicles/`: Live vehicle feed (`LiveVehicleRemoteSource`, `MqttLiveVehicleRemoteSource`) and the lookup of the trip a vehicle is running (`VehicleTripRemoteSource`, `ApolloVehicleTripRemoteSource`).
 - Root (`com.proj.hslnav.core.network`): Shared transport failures (`NetworkFailure`, `NetworkFailureMapping`) and shared response checks and mapping (`PayloadValidation`, `TransitModeMapping`).

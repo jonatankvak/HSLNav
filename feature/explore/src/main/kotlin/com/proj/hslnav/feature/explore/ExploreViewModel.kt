@@ -131,7 +131,6 @@ class ExploreViewModel @Inject constructor(
         locationRepository = locationRepository,
         nearbyTransitRepository = nearbyTransitRepository,
         territoryRepository = territoryRepository,
-        dispatchers = dispatchers,
     )
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the

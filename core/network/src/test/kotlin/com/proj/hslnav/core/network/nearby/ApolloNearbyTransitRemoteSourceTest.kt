@@ -11,7 +11,6 @@ import com.apollographql.apollo.testing.MapTestNetworkTransport
 import com.apollographql.apollo.testing.QueueTestNetworkTransport
 import com.apollographql.apollo.testing.enqueueTestResponse
 import com.apollographql.apollo.testing.registerTestResponse
-import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.digitransit.generated.NearbyTransitQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
@@ -43,9 +42,9 @@ class ApolloNearbyTransitRemoteSourceTest {
         val first = remoteSource.getNearbyTransit(60.17, 24.94, 500)
         val second = remoteSource.getNearbyTransit(60.17, 24.94, 500)
 
-        assertEquals("HSL:first", first.items.single().location.id)
+        assertEquals("HSL:first", first.entries.single().location.id)
         assertTrue(first.cacheable)
-        assertEquals("HSL:second", second.items.single().location.id)
+        assertEquals("HSL:second", second.entries.single().location.id)
         assertTrue(second.cacheable)
     }
 
@@ -61,7 +60,7 @@ class ApolloNearbyTransitRemoteSourceTest {
 
         val result = remoteSource.getNearbyTransit(60.17, 24.94, 500)
 
-        assertEquals(emptyList<NearbyTransitItem>(), result.items)
+        assertEquals(emptyList<NetworkNearbyTransitEntry>(), result.entries)
         assertTrue(result.cacheable)
     }
 
@@ -80,7 +79,7 @@ class ApolloNearbyTransitRemoteSourceTest {
 
         val result = remoteSource.getNearbyTransit(60.17, 24.94, 500)
 
-        assertEquals("HSL:valid", result.items.single().location.id)
+        assertEquals("HSL:valid", result.entries.single().location.id)
         assertFalse(result.cacheable)
     }
 
@@ -98,8 +97,8 @@ class ApolloNearbyTransitRemoteSourceTest {
 
         val ids = coroutineScope {
             listOf(
-                async { remoteSource.getNearbyTransit(60.17, 24.94, 500).items.single().location.id },
-                async { remoteSource.getNearbyTransit(60.18, 24.95, 900).items.single().location.id },
+                async { remoteSource.getNearbyTransit(60.17, 24.94, 500).entries.single().location.id },
+                async { remoteSource.getNearbyTransit(60.18, 24.95, 900).entries.single().location.id },
             ).awaitAll()
         }
 
