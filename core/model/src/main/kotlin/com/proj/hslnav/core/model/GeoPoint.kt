@@ -19,6 +19,9 @@ data class GeoPoint(
     }
 }
 
+/** Where **City Preview** is anchored. */
+val HelsinkiCenter = GeoPoint(latitude = 60.1699, longitude = 24.9384)
+
 /** Great-circle distance, rounded to whole meters. */
 fun GeoPoint.distanceMetersTo(other: GeoPoint): Int {
     val dLat = Math.toRadians(other.latitude - latitude)

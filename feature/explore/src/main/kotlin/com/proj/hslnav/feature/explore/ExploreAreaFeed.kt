@@ -4,8 +4,8 @@ import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
 import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
-import com.proj.hslnav.core.maps.HelsinkiCenter
 import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.HelsinkiCenter
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.Territory

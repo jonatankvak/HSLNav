@@ -1,13 +1,11 @@
 package com.proj.hslnav.feature.journey
 
-import com.proj.hslnav.core.maps.JourneyTrail
-import com.proj.hslnav.core.maps.TransitMapItem
+import com.proj.hslnav.core.maps.JourneyMapData
+import com.proj.hslnav.core.maps.toMapData
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyHistoryEntry
-import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneySource
-import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.TransitMode
 
 sealed interface JourneyDetailUiState {
@@ -24,8 +22,7 @@ sealed interface JourneyDetailUiState {
         val xpEarned: Int,
         val rides: List<JourneyDetailRide>,
         val stops: List<JourneyDetailStop>,
-        val trail: JourneyTrail,
-        val mapStops: List<TransitMapItem>,
+        val map: JourneyMapData,
     ) : JourneyDetailUiState
 }
 
@@ -55,18 +52,7 @@ internal fun JourneyHistoryEntry.toDetail() = JourneyDetailUiState.Content(
     xpEarned = xpEarned,
     rides = journey.rides.mapNotNull(journey::toDetailRide),
     stops = journey.visitedStops.map { JourneyDetailStop(it.toTransitLocation().name, it.visitedAtEpochMillis) },
-    trail = JourneyTrail(id = journey.id, points = journey.path.map(JourneyPathPoint::position)),
-    mapStops = journey.visitedStops.distinctBy(JourneyVisitedStop::transitLocationId).map { stop ->
-        val location = stop.toTransitLocation()
-        TransitMapItem(
-            id = location.id,
-            name = location.name,
-            position = location.position,
-            kind = location.kind,
-            modes = location.modes,
-            discovered = true,
-        )
-    },
+    map = journey.toMapData(),
 )
 
 private fun Journey.toDetailRide(ride: JourneyRide): JourneyDetailRide? {

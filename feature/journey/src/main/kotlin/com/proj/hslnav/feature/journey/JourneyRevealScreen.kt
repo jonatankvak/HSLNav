@@ -43,10 +43,12 @@ import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
+import com.proj.hslnav.core.maps.JourneyMapData
+import com.proj.hslnav.core.maps.JourneyPathMap
+import com.proj.hslnav.core.maps.toMapData
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.TransitLocation
-import com.proj.hslnav.core.model.dominantTransitMode
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -113,8 +115,8 @@ internal fun JourneyRevealScreen(
     // Set by a tap, by the last beat, or right away with reduced motion. Saved so that rotating the
     // device does not replay the reveal.
     var isFinished by rememberSaveable(journey.id) { mutableStateOf(reducedMotion) }
-    val newLocationIds = remember(rewards.newlyDiscoveredLocations) {
-        rewards.newlyDiscoveredLocations.mapTo(mutableSetOf(), TransitLocation::id)
+    val journeyMap = remember(journey, rewards.newlyDiscoveredLocations) {
+        journey.toMapData(rewards.newlyDiscoveredLocations.mapTo(mutableSetOf(), TransitLocation::id))
     }
 
     LaunchedEffect(journey.id, isFinished) {
@@ -145,8 +147,7 @@ internal fun JourneyRevealScreen(
         // A new key drops unfinished animations, so everything is in its final state after a skip.
         key(isFinished) {
             RevealMap(
-                journey = journey,
-                newLocationIds = newLocationIds,
+                journey = journeyMap,
                 areStopsRevealed = isRevealed(RevealBeat.Stops),
                 isFinished = isFinished,
             )
@@ -283,34 +284,23 @@ private fun RevealSection(
 
 @Composable
 private fun RevealMap(
-    journey: Journey,
-    newLocationIds: Set<String>,
+    journey: JourneyMapData,
     areStopsRevealed: Boolean,
     isFinished: Boolean,
     modifier: Modifier = Modifier,
 ) {
     val initialProgress = if (isFinished) 1f else 0f
-    val pathFraction = remember(journey.id) { Animatable(initialProgress) }
-    val stopScales = remember(journey.id) { journey.visitedStops.map { Animatable(initialProgress) } }
-    val pathPositions = remember(journey.id, journey.path) { journey.path.map { it.position } }
-    val mapStops = remember(journey.id, journey.visitedStops, newLocationIds) {
-        journey.visitedStops.map { stop ->
-            JourneyMapStop(
-                position = stop.stopPosition,
-                mode = stop.modes.dominantTransitMode(),
-                isNewDiscovery = stop.transitLocationId in newLocationIds,
-            )
-        }
-    }
+    val pathFraction = remember(journey) { Animatable(initialProgress) }
+    val locationScales = remember(journey) { journey.locations.map { Animatable(initialProgress) } }
 
-    LaunchedEffect(journey.id, isFinished) {
+    LaunchedEffect(journey, isFinished) {
         if (!isFinished) {
             pathFraction.animateTo(1f, tween(durationMillis = 550))
         }
     }
-    LaunchedEffect(journey.id, areStopsRevealed, isFinished) {
+    LaunchedEffect(journey, areStopsRevealed, isFinished) {
         if (areStopsRevealed && !isFinished) {
-            stopScales.forEachIndexed { index, scale ->
+            locationScales.forEachIndexed { index, scale ->
                 launch {
                     delay(index * 80L)
                     scale.animateTo(1f, spring(dampingRatio = 0.48f, stiffness = 420f))
@@ -319,10 +309,9 @@ private fun RevealMap(
         }
     }
     JourneyPathMap(
-        path = pathPositions,
-        stops = mapStops,
+        journey = journey,
         pathFraction = { pathFraction.value },
-        stopScale = { index -> stopScales.getOrNull(index)?.value ?: 1f },
+        locationScale = { index -> locationScales[index].value },
         modifier = modifier.fillMaxWidth(),
     )
 }

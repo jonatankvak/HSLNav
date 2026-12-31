@@ -5,8 +5,10 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isFocusable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -75,6 +77,14 @@ class JourneyDetailScreenTest {
                 .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
             assertFalse(text, layouts.single().hasVisualOverflow)
         }
+    }
+
+    @Test
+    fun theMapThatGetsFocusDescribesTheJourney() {
+        val detail = JourneyHistoryEntry(sampleLiveTramJourney(), xpEarned = 65).toDetail()
+        composeRule.setContent { HslNavTheme { JourneyDetailScreen(uiState = detail, onClose = {}) } }
+
+        composeRule.onNode(hasContentDescription("Map of the journey with 2 places") and isFocusable()).assertExists()
     }
 
     @Test
