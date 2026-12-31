@@ -21,7 +21,7 @@ dependencyResolutionManagement {
     }
 }
 
-rootProject.name = "HSLNav"
+rootProject.name = "HelStop"
 include(":app")
 include(":core:common")
 include(":core:model")

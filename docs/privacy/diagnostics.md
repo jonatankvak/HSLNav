@@ -1,6 +1,6 @@
 # Crash and problem reports: what is sent, and why
 
-This is the record of processing for HSLNav's diagnostics (GDPR Article 30) and the working guide for keeping it lawful. The decisions behind it are in [ADR 0006](../adr/0006-diagnostics-with-consent.md). The text the player reads is in `DiagnosticsNotice.kt`; the two must say the same.
+This is the record of processing for HelStop's diagnostics (GDPR Article 30) and the working guide for keeping it lawful. The decisions behind it are in [ADR 0006](../adr/0006-diagnostics-with-consent.md). The text the player reads is in `DiagnosticsNotice.kt`; the two must say the same.
 
 It is written by developers from the sources listed in ADR 0006. It is not legal advice.
 

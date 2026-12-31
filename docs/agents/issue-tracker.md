@@ -1,12 +1,12 @@
 # Issue tracker: Linear
 
-Issues, specs, and decision maps for HSLNav live in Linear under team `JON` (`JonatanKvak Workspace`). Pull requests live on GitHub (`jonatankvak/HSLNav`) and reference `JON-<id>` per `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
+Issues, specs, and decision maps for HelStop live in Linear under team `JON` (`JonatanKvak Workspace`). Pull requests live on GitHub (`jonatankvak/HelStop`) and reference `JON-<id>` per `docs/adr/0001-ci-cd-verification-and-release-pipeline.md`.
 
 Use the **Linear MCP** tools (`CreateIssue`, `UpdateIssue`, `RetrieveEntities`, `ListIssues`, `PostComment`, `ListIssueLabels`, `GetCurrentUser`) for full support of sub-issues and native blocking relationships. In T3 Code, also call `link_issue` for every issue you file or take on, and use `read_issue` / `list_issues` / `comment_on_issue` / `set_issue_state` when sufficient.
 
 ## Conventions
 
-- **Team**: Always target team key `JON` (never file GitHub Issues for HSLNav task tracking).
+- **Team**: Always target team key `JON` (never file GitHub Issues for HelStop task tracking).
 - **Create an issue**: Linear MCP `CreateIssue` with `team: { key: "JON" }`, `title`, and Markdown `description`. Call `link_issue` in T3 Code when working on or filing it.
 - **Read an issue**: `read_issue` (by `JON-<id>` or URL) or Linear MCP `RetrieveEntities` (`entities: [{ type: "Issue", id: "JON-<id>" }]`; introspect fields with `DescribeEntityTypes` before using `selectByType` for descriptions, comments, children, or relations).
 - **List issues**: `list_issues` or Linear MCP `ListIssues` with `view: { type: "Team", teamId: "d9d80fd4-9ad8-402a-a176-25b17fcc6280", facet: "active" }` (or `"backlog"` / `"all"`).

@@ -1,7 +1,7 @@
 ---
 name: kickoff-work
 description: >-
-  Standard workflow for starting new work on HSLNav from a Linear issue link or
+  Standard workflow for starting new work on HelStop from a Linear issue link or
   JON-<id> key (or a release/* version-bump PR). Pulls full issue context, links
   the issue, creates a compliant worktree and branch from origin/main, and
   pauses to confirm with the user before exploring or implementing.

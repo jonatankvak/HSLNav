@@ -1,0 +1,25 @@
+package com.helstop.app.navigation
+
+import com.helstop.feature.journey.navigation.JourneyHistoryDestination
+import com.helstop.feature.profile.navigation.ProfileDestination
+import kotlinx.serialization.json.Json
+import org.junit.Assert.assertEquals
+import org.junit.Test
+
+class HelStopNavigationPolicyTest {
+
+    @Test
+    fun tabRoutes_roundTripThroughKotlinSerialization() {
+        val journeysJson = Json.encodeToString(JourneyHistoryDestination.serializer(), JourneyHistoryDestination)
+        val profileJson = Json.encodeToString(ProfileDestination.serializer(), ProfileDestination)
+
+        assertEquals(
+            JourneyHistoryDestination,
+            Json.decodeFromString(JourneyHistoryDestination.serializer(), journeysJson),
+        )
+        assertEquals(
+            ProfileDestination,
+            Json.decodeFromString(ProfileDestination.serializer(), profileJson),
+        )
+    }
+}

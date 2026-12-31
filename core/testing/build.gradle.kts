@@ -1,9 +1,9 @@
 plugins {
-    id("hslnav.android.library")
+    id("helstop.android.library")
 }
 
 android {
-    namespace = "com.proj.hslnav.core.testing"
+    namespace = "com.helstop.core.testing"
 }
 
 dependencies {

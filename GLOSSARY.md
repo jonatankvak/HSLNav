@@ -1,6 +1,6 @@
-# HSLNav
+# HelStop
 
-HSLNav is a Helsinki-region public-transport exploration game where completed transit trips reveal the HSL network and build a personal map of discovered places.
+HelStop is a Helsinki-region public-transport exploration game where completed transit trips reveal the HSL network and build a personal map of discovered places.
 
 ## Language
 

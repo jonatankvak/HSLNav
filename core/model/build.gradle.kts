@@ -1,5 +1,5 @@
 plugins {
-    id("hslnav.kotlin.library")
+    id("helstop.kotlin.library")
 }
 
 dependencies {

@@ -5,8 +5,8 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.process.CommandLineArgumentProvider
 
 plugins {
-    id("hslnav.android.library")
-    id("hslnav.hilt")
+    id("helstop.android.library")
+    id("helstop.hilt")
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
 }
@@ -28,7 +28,7 @@ class RoomSchemaTestArgProvider(
 }
 
 android {
-    namespace = "com.proj.hslnav.core.database"
+    namespace = "com.helstop.core.database"
 
     sourceSets {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")

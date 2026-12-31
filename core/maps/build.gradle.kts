@@ -1,10 +1,10 @@
 plugins {
-    id("hslnav.android.library")
-    id("hslnav.android.compose")
+    id("helstop.android.library")
+    id("helstop.android.compose")
 }
 
 android {
-    namespace = "com.proj.hslnav.core.maps"
+    namespace = "com.helstop.core.maps"
 }
 
 dependencies {

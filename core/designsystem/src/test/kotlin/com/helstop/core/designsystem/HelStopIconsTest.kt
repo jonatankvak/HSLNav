@@ -1,0 +1,34 @@
+package com.helstop.core.designsystem
+
+import androidx.compose.ui.unit.dp
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertSame
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+class HelStopIconsTest {
+
+    @Test
+    fun icons_buildValid24dpVectorsAndReuseSingletonInstances() {
+        val iconGetters = listOf(
+            "Explore" to { HelStopIcons.Explore },
+            "Journeys" to { HelStopIcons.Journeys },
+            "Profile" to { HelStopIcons.Profile },
+            "Check" to { HelStopIcons.Check },
+            "ArrowForward" to { HelStopIcons.ArrowForward },
+            "Recenter" to { HelStopIcons.Recenter },
+            "Close" to { HelStopIcons.Close },
+        )
+
+        iconGetters.forEach { (label, getter) ->
+            val first = getter()
+            val second = getter()
+            assertSame("$label must reuse cached ImageVector instance", first, second)
+            assertEquals("$label defaultWidth", 24.dp, first.defaultWidth)
+            assertEquals("$label defaultHeight", 24.dp, first.defaultHeight)
+            assertEquals("$label viewportWidth", 256f, first.viewportWidth)
+            assertEquals("$label viewportHeight", 256f, first.viewportHeight)
+            assertTrue("$label must contain vector path nodes", first.root.size > 0)
+        }
+    }
+}

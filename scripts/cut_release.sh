@@ -105,7 +105,7 @@ fi
 
 if [[ -z "$WORKTREE_DIR" ]]; then
   PARENT_DIR="$(dirname "$MAIN_ROOT")"
-  WORKTREE_DIR="${PARENT_DIR}/HSLNav-${NEXT_NAME}-${NEXT_CODE}"
+  WORKTREE_DIR="${PARENT_DIR}/HelStop-${NEXT_NAME}-${NEXT_CODE}"
 fi
 
 if [[ -e "$WORKTREE_DIR" ]]; then

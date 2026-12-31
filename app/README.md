@@ -1,6 +1,6 @@
 # App module
 
-Owns the Android application, manifest, activity, Hilt component root, platform configuration bindings, and the app shell in `navigation/` (`TopLevelDestination` and its `HslNavBottomBar`). Other product UI and data behavior belong to feature/core modules.
+Owns the Android application, manifest, activity, Hilt component root, platform configuration bindings, and the app shell in `navigation/` (`TopLevelDestination` and its `HelStopBottomBar`). Other product UI and data behavior belong to feature/core modules.
 
 ## Ongoing Journey
 
@@ -19,10 +19,10 @@ The fake-ride tool puts the player on a real HSL vehicle that is running right n
 Open the app first, because Android may pause it in the background. Then:
 
 ```bash
-adb shell pm grant com.proj.hslnav.debug android.permission.ACCESS_FINE_LOCATION
+adb shell pm grant com.helstop.app.debug android.permission.ACCESS_FINE_LOCATION
 
 # Defined as a function so the examples stay short.
-fake_ride() { adb shell am broadcast -n com.proj.hslnav.debug/com.proj.hslnav.fakeride.FakeRideReceiver "$@"; }
+fake_ride() { adb shell am broadcast -n com.helstop.app.debug/com.helstop.app.fakeride.FakeRideReceiver "$@"; }
 
 fake_ride -a START --es mode tram                              # any tram near Rautatientori
 fake_ride -a START --es route 7                                # by route name or ID

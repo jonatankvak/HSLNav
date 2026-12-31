@@ -6,7 +6,7 @@ plugins {
     alias(libs.plugins.detekt)
 }
 
-group = "com.proj.hslnav.buildlogic"
+group = "com.helstop.buildlogic"
 
 dependencies {
     compileOnly(libs.android.gradlePlugin)
@@ -36,32 +36,32 @@ detekt {
 gradlePlugin {
     plugins {
         register("androidApplication") {
-            id = "hslnav.android.application"
-            implementationClass = "HslAndroidApplicationConventionPlugin"
+            id = "helstop.android.application"
+            implementationClass = "HelStopAndroidApplicationConventionPlugin"
         }
         register("androidLibrary") {
-            id = "hslnav.android.library"
-            implementationClass = "HslAndroidLibraryConventionPlugin"
+            id = "helstop.android.library"
+            implementationClass = "HelStopAndroidLibraryConventionPlugin"
         }
         register("androidCompose") {
-            id = "hslnav.android.compose"
-            implementationClass = "HslAndroidComposeConventionPlugin"
+            id = "helstop.android.compose"
+            implementationClass = "HelStopAndroidComposeConventionPlugin"
         }
         register("androidFeature") {
-            id = "hslnav.android.feature"
-            implementationClass = "HslAndroidFeatureConventionPlugin"
+            id = "helstop.android.feature"
+            implementationClass = "HelStopAndroidFeatureConventionPlugin"
         }
         register("kotlinLibrary") {
-            id = "hslnav.kotlin.library"
-            implementationClass = "HslKotlinLibraryConventionPlugin"
+            id = "helstop.kotlin.library"
+            implementationClass = "HelStopKotlinLibraryConventionPlugin"
         }
         register("hilt") {
-            id = "hslnav.hilt"
-            implementationClass = "HslHiltConventionPlugin"
+            id = "helstop.hilt"
+            implementationClass = "HelStopHiltConventionPlugin"
         }
         register("codeQuality") {
-            id = "hslnav.code.quality"
-            implementationClass = "HslCodeQualityConventionPlugin"
+            id = "helstop.code.quality"
+            implementationClass = "HelStopCodeQualityConventionPlugin"
         }
     }
 }

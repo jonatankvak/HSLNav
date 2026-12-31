@@ -15,7 +15,7 @@ ij_kotlin_allow_trailing_comma = true
 ij_kotlin_allow_trailing_comma_on_call_site = true
 
 # Compose-aware ktlint rules: @Composable functions use PascalCase naming,
-# and Compose design tokens (e.g. HslNavDimens / HslNavMotion) use PascalCase const vals.
+# and Compose design tokens (e.g. HelStopDimens / HelStopMotion) use PascalCase const vals.
 ktlint_function_naming_ignore_when_annotated_with = Composable
 ktlint_standard_property-naming = disabled
 

@@ -1,10 +1,10 @@
 plugins {
-    id("hslnav.android.library")
-    id("hslnav.hilt")
+    id("helstop.android.library")
+    id("helstop.hilt")
 }
 
 android {
-    namespace = "com.proj.hslnav.core.location"
+    namespace = "com.helstop.core.location"
 }
 
 dependencies {
