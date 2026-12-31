@@ -174,6 +174,18 @@ class OngoingJourneyAlertsTest {
     }
 
     @Test
+    fun thePausedNotificationStaysWhenTrackingStopsInTheBackground() = runTest {
+        state.value = OngoingJourneyState.Active(sampleJourneyWithQuestions(emptyList()))
+        val tracking = track()
+        coordinator.onServiceForegroundDenied(isLatestStart = { true })
+
+        tracking.cancel()
+        runCurrent()
+
+        assertTrue(platform.isPausedOnScreen)
+    }
+
+    @Test
     fun aJourneyThatIsGoneTakesItsAlertsWithIt() = runTest {
         track()
         ask(listOf(tram4, tram10))
