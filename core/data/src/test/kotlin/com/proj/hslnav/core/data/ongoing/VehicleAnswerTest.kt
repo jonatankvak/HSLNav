@@ -534,6 +534,33 @@ class VehicleAnswerTest {
     }
 
     @Test
+    fun aSecondTapDoesNotAnswerTheNextRideWhenTheFirstOneWasDropped() {
+        val first = ride(train("K", "Kapyla"), train("I", "Ilmala"))
+        val next = ride(
+            train("K", "Pasila", "Kapyla", startMinute = 8),
+            train("I", "Pasila", "Ilmala", startMinute = 8),
+        )
+        val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val tapped = question(first).rideStartedAtEpochMillis
+
+        val firstTap = checkNotNull(matches.with().answerFor(tapped, VehicleChoice.NotSure))
+
+        assertEquals("nothing is shared", listOf(next), matches.with(firstTap).answered.rides)
+        assertNull(matches.with(firstTap).answerFor(tapped, VehicleChoice.NotSure))
+    }
+
+    @Test
+    fun aTapAnswersTheLastOfTwoRidesThatStartAtTheSameTime() {
+        val first = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
+        val last = ride(train("U", "Pasila", "Kapyla"), train("E", "Pasila", "Ilmala"))
+        val matches = RideMatches(listOf(first, last), rejected = emptyList(), vehiclesToFollow = emptySet())
+
+        val tap = matches.with().answerFor(question(last).rideStartedAtEpochMillis, VehicleChoice.NotSure)
+
+        assertEquals(answer(question(last), VehicleChoice.NotSure), tap)
+    }
+
+    @Test
     fun aTapStillAnswersItsQuestionWhenTheStartOfTheRideHasMoved() {
         val now = ride(
             train("K", "Pasila", "Kapyla", startMinute = 3),
