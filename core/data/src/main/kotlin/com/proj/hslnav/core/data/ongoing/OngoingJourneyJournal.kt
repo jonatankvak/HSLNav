@@ -1,26 +1,22 @@
 package com.proj.hslnav.core.data.ongoing
 
-import android.database.SQLException
 import android.util.Log
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.rides.RideLog
+import com.proj.hslnav.core.data.rides.RideMatcher
 import com.proj.hslnav.core.data.rides.RideMatches
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
-import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.MatchedRide
-import com.proj.hslnav.core.model.OngoingJourneyOutcome
-import com.proj.hslnav.core.model.PlayerFix
-import com.proj.hslnav.core.model.RejectedRide
-import com.proj.hslnav.core.model.RideRejectionReason
-import com.proj.hslnav.core.model.RideStatus
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.NonCancellable
@@ -33,19 +29,18 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 
-/** **Pending Rides** hold back the reveal for at most this long. */
-const val MAX_HOLD_MILLIS = 24 * 60 * 60_000L
+/** Match again once if finishing or a new journey made the matches outdated meanwhile. */
+private const val MAX_ANSWER_ATTEMPTS = 2
 
 /**
- * Keeps the one **Ongoing Journey**: what was recorded, its copy in the **Durable Store**, and the
- * [state] the player sees.
+ * Keeps the one **Ongoing Journey**: what was recorded, its copy in the **Durable Store**, how its
+ * **Rides** match, and the [state] the player sees.
  *
- * Every change goes through a function here, which keeps all three together. Only locations and vehicles
- * wait for the next [saveSteps]. Changes from the screen, the location stream and the feed never overlap,
- * and leaving the screen does not stop one halfway.
+ * Every function can be called at any time and from any thread. Changes from the screen, the location
+ * stream and the feed never overlap, and leaving the screen does not stop one halfway. Matching takes
+ * longer the longer the journey is, so it works on a copy and recording never waits for it. Matches that
+ * are outdated by then change nothing.
  */
-// Each function needs the same lock, and splitting them would let others change the record without it.
-@Suppress("TooManyFunctions")
 internal class OngoingJourneyJournal(
     private val store: OngoingJourneyStore,
     private val journeys: JourneyRepository,
@@ -59,365 +54,201 @@ internal class OngoingJourneyJournal(
     /** The first collection reads the saved journey, if nothing else has done so yet. */
     val state: StateFlow<OngoingJourneyState> = _state.asStateFlow()
 
-    val phase: OngoingJourneyPhase? get() = _state.value.journeyOrNull?.phase
-
+    private val show: (OngoingJourney) -> Unit = { _state.value = OngoingJourneyState.Active(it) }
+    private val matching = RideMatching(diagnostics, dispatcher)
     private val lock = Mutex()
-    private var record: OngoingJourneyRecord? = null
+    private var current: JournalEntry? = null
+        set(value) {
+            field = value
+            if (value != null) show(value.journey) else _state.value = OngoingJourneyState.None
+        }
 
     /** Dismissed, but still in the **Durable Store** because deleting it failed. */
     private var undeleted: OngoingJourneyRecord? = null
-    private var feed: FeedMonitor? = null
-    private var latestMatches: MatchedSnapshot? = null
-    private var lastLocationQuality: DiagnosticEvent.LocationQuality? = null
 
     init {
         applicationScope.launch {
             _state.subscriptionCount.first { it > 0 }
-            ensureLoaded()
+            change { }
         }
     }
 
-    /** Reads the saved journey once if it has not been loaded yet. */
-    private suspend fun ensureLoaded() = onceLoaded { }
+    /** Begins a new journey unless one is not over yet. Fails when it cannot be saved. */
+    suspend fun begin(): Result<Unit> = change { entry ->
+        if (entry != null && entry.phase !is OngoingJourneyPhase.Ended) return@change Result.success(Unit)
+        OngoingJourneyRecord.create(store, UUID.randomUUID().toString(), clock.nowMillis())
+            .onFailure(diagnostics::report)
+            .map { record ->
+                current = JournalEntry(record, journeys, clock, diagnostics, show)
+                diagnostics.log(DiagnosticEvent.JourneyStarted(record.id))
+            }
+    }
+
+    /** Does nothing when tracking is already over. */
+    suspend fun finish() {
+        change { it?.finish(clock.nowMillis(), isAutomatic = false) }
+    }
+
+    /** Records an answer for the **Undecided Ride** starting near [rideStartedAtEpochMillis]. */
+    suspend fun answer(rideStartedAtEpochMillis: Long, choice: VehicleChoice) {
+        repeat(MAX_ANSWER_ATTEMPTS) {
+            val snapshot = change { it?.latestMatches }
+                ?: change { it?.copyToMatch() }?.let { matching.match(it) }
+                ?: return
+            if (change { it?.answer(snapshot, rideStartedAtEpochMillis, choice) } != false) return
+        }
+    }
+
+    /** Deletes the journey once it has ended. */
+    suspend fun dismiss() = change { entry ->
+        if (entry?.phase is OngoingJourneyPhase.Ended) {
+            if (!entry.record.delete()) undeleted = entry.record
+            current = null
+        }
+    }
 
     /**
      * Tries again what failed before, for example because the phone was full. Once the journey has ended,
      * nothing else does. Also loads the saved journey if that has not been done yet.
      */
-    suspend fun saveWhatIsMissing() = onceLoaded {
-        record?.save()
+    suspend fun saveWhatIsMissing() = change { entry ->
+        entry?.record?.save()
         if (undeleted?.delete() == true) undeleted = null
     }
 
-    /** Begins a new journey unless one is not over yet. Fails when it cannot be saved. */
-    suspend fun begin() = onceLoaded {
-        if (phase != null && phase !is OngoingJourneyPhase.Ended) return@onceLoaded
-        val new = OngoingJourneyRecord.create(store, UUID.randomUUID().toString(), clock.nowMillis())
-        open(new)
-        diagnostics.log(DiagnosticEvent.JourneyStarted(new.id))
-    }
-
     /**
-     * Call this before recording from a newly opened feed, so that the time since the last recorded step
+     * Call this when a new live vehicle feed is opened, so that the time since the last recorded step
      * counts as offline. Returns the last known position.
      */
-    suspend fun startWatching(): GeoPoint? = change { record ->
-        feed = FeedMonitor(record, clock.nowMillis())
-        record.lastFix?.position
+    suspend fun openFeed(): GeoPoint? = change { entry ->
+        entry?.record?.openFeed(clock.nowMillis())
+        entry?.record?.lastFix?.position
     }
 
     suspend fun addLocation(location: LocationState) {
-        change { record ->
-            if (location is LocationState.Fix) {
-                record.addFix(PlayerFix(location.position, location.accuracyMeters, location.timestampMillis))
-            }
-            val quality = location.toQuality(record.id)
-            if (quality != lastLocationQuality) {
-                lastLocationQuality = quality
-                diagnostics.log(quality)
-            }
-            // The path follows a new location at once, without waiting for the next match. After Finish, none is added.
-            val isTracking = phase is OngoingJourneyPhase.Tracking
-            update {
-                it.copy(
-                    location = location.toStatus(),
-                    path = if (isTracking) record.pathWith(record.currentAnswered()) else it.path,
-                )
-            }
-        }
+        change { it?.addLocation(location) }
     }
 
     suspend fun addVehicles(vehicles: LiveVehicles) {
-        change { record ->
-            record.addSightings(vehicles.vehicles, clock.nowMillis())
-            feed?.onConnection(vehicles.isConnected, clock.nowMillis())
-            update { journey ->
-                journey.copy(currentVehicle = journey.currentVehicle?.let { record.lastSighting(it.id) })
-            }
-        }
+        change { it?.addVehicles(vehicles) }
     }
 
     /**
-     * Saves what was recorded since the last time, and whether the feed was offline meanwhile. An
-     * offline period only ends once the [awaited] vehicles were looked for.
-     */
-    suspend fun saveSteps(awaited: Set<LiveVehicleId>) {
-        change { record ->
-            val monitor = feed ?: return@change
-            record.replaceOfflinePeriods(monitor.updatedOfflinePeriods(awaited, clock.nowMillis()))
-            record.save()
-            val isOffline = record.isOffline && !monitor.isConnected
-            update {
-                if (it.isOffline != isOffline) diagnostics.log(DiagnosticEvent.JourneyConnection(it.id, isOffline))
-                it.copy(isOffline = isOffline)
-            }
-        }
-    }
-
-    /** True while the [awaited] vehicles may still appear in the feed. */
-    suspend fun isWaitingFor(awaited: Set<LiveVehicleId>, waitedMillis: Long): Boolean =
-        change { feed?.isWaitingFor(awaited, waitedMillis, clock.nowMillis()) } == true
-
-    /** A copy of everything recorded so far, or null when there is no **Ongoing Journey**. */
-    suspend fun recorded(): RecordedJourney? = change { record ->
-        phase?.let { RecordedJourney(record.id, it, record.toRideLog(clock.nowMillis())) }
-    }
-
-    /** The matches shown last, or null when the journey has changed too much since. */
-    suspend fun currentMatches(): MatchedSnapshot? = change { record ->
-        latestMatches?.takeIf { it.isCurrentFor(record) }
-    }
-
-    /** Shows the matches while tracking, and finishes a journey that is over by itself. */
-    suspend fun showMatches(snapshot: MatchedSnapshot) {
-        change { record ->
-            if (phase !is OngoingJourneyPhase.Tracking || !snapshot.isCurrentFor(record)) return@change
-            val matches = snapshot.matches
-            val now = clock.nowMillis()
-            val needed = matches.vehiclesToFollow +
-                matches.rides.flatMap { ride -> ride.options.mapNotNull { it.vehicle?.id } } +
-                matches.rejected.mapNotNull { it.vehicle?.id }
-            record.forgetVehicles(needed, now)
-            record.publish(snapshot)
-            if (record.toRideLog(now).endsByItself(matches, record.startedAtEpochMillis)) {
-                val endAt = matches.rides.maxOfOrNull { it.endedAtEpochMillis } ?: now
-                record.finishTracking(endAt, isAutomatic = true)
-            }
-        }
-    }
-
-    /** Does nothing when tracking is already over, for example after a second tap on Finish. */
-    suspend fun finish() {
-        change { record ->
-            if (phase is OngoingJourneyPhase.Tracking) record.finishTracking(clock.nowMillis(), isAutomatic = false)
-        }
-    }
-
-    /**
-     * Records an answer for the **Undecided Ride** starting near [rideStartedAtEpochMillis], and accepts
-     * the journey when that was all it waited for. Answers after the 24-hour hold no longer count.
+     * Saves what was recorded since the last time. While tracking, it also shows the **Rides** and finishes
+     * a journey that is over by itself.
      *
-     * Returns false when [snapshot] is outdated and the journey has to be matched again first.
+     * @param followed the vehicles that the feed follows now.
+     * @return the vehicles that it should follow next.
      */
-    suspend fun answer(snapshot: MatchedSnapshot, rideStartedAtEpochMillis: Long, choice: VehicleChoice): Boolean =
-        change { record ->
-            if (phase is OngoingJourneyPhase.Ended) return@change true
-            if (!snapshot.isCurrentFor(record)) return@change false
-            val isHoldOver = record.isHoldOver()
-            val answer = if (isHoldOver) {
-                null
-            } else {
-                record.undecidedIn(snapshot).answerFor(rideStartedAtEpochMillis, choice)
-            }
-            if (answer != null) {
-                record.addAnswer(answer)
-                diagnostics.log(DiagnosticEvent.QuestionAnswered(record.id, isSure = choice != VehicleChoice.NotSure))
-            }
-            // Before publishing, because without open questions the journey no longer waits for an answer.
-            val wasWaitingForAnswer = answer != null || phase is OngoingJourneyPhase.Asking
-            record.publish(snapshot)
-            val canBeAccepted = snapshot.isFinished && !snapshot.hasPendingRide
-            if (isHoldOver || (canBeAccepted && wasWaitingForAnswer)) record.accept(snapshot)
-            true
-        } ?: true
-
-    /** Shows the matches of a finished journey, and accepts them unless a **Pending Ride** holds them back. */
-    suspend fun settle(snapshot: MatchedSnapshot) {
-        // The player can dismiss the finished journey and start the next one before it was matched again.
-        if (!snapshot.isFinished) return
-        change { record ->
-            if (phase is OngoingJourneyPhase.Ended || !snapshot.isCurrentFor(record)) return@change
-            record.publish(snapshot)
-            if (!snapshot.hasPendingRide || record.isHoldOver()) record.accept(snapshot)
+    suspend fun showRides(followed: Set<LiveVehicleId>): Set<LiveVehicleId> {
+        val copy = change { entry ->
+            entry?.saveSteps(followed)
+            entry?.takeIf { it.phase is OngoingJourneyPhase.Tracking }?.copyToMatch()
         }
+        val snapshot = copy?.let { matching.match(it) } ?: return followed
+        change { it?.showMatches(snapshot) }
+        return snapshot.matches.vehiclesToFollow
     }
 
-    /** For a journey that cannot be matched. It must not block the next one forever. */
-    suspend fun endWithoutMatches() {
-        change { record ->
-            val settling = phase as? OngoingJourneyPhase.Settling ?: return@change
-            if (record.isHoldOver()) record.conclude(settling, journey = null, emptyList())
-        }
-    }
-
-    /** Deletes the journey once it has ended. */
-    suspend fun dismiss() {
-        change { record ->
-            if (phase is OngoingJourneyPhase.Ended) {
-                if (!record.delete()) undeleted = record
-                open(null)
+    /**
+     * Verifies the **Rides** of a finished journey, and accepts them unless a **Pending Ride** holds them
+     * back. Where the vehicles are now can show whether its unseen part is right, so without a [search] it
+     * can return one first. Then open a feed for it, and call this again until it returns null.
+     */
+    suspend fun settleRides(search: VehicleSearch? = null): VehicleSearch? {
+        if (search != null && change { it?.isWaitingFor(search, clock) } == true) return search
+        val copy = change { entry ->
+            entry?.takeIf { it.phase is OngoingJourneyPhase.Settling }?.run {
+                if (search != null) saveSteps(search.vehicles)
+                copyToMatch()
             }
         }
-    }
-
-    private fun open(opened: OngoingJourneyRecord?) {
-        record = opened
-        feed = null
-        latestMatches = null
-        _state.value = opened?.let { OngoingJourneyState.Active(it.toOngoingJourney()) } ?: OngoingJourneyState.None
-    }
-
-    /** Runs [block] with the current record, or returns null when there is no **Ongoing Journey**. */
-    private suspend fun <T> change(block: suspend (OngoingJourneyRecord) -> T): T? = onceLoaded {
-        record?.let { block(it) }
+        val snapshot = copy?.let { matching.match(it) }
+        return change { entry ->
+            val newSearch = if (search == null && snapshot != null) entry?.searchFor(snapshot, clock) else null
+            if (newSearch == null) entry?.settle(snapshot)
+            newSearch
+        }
     }
 
     /** The work grows with the length of the journey, so it never runs on the caller's thread. */
-    private suspend fun <T> onceLoaded(block: suspend () -> T): T = withContext(NonCancellable + dispatcher) {
-        lock.withLock {
-            if (_state.value == OngoingJourneyState.Loading) open(loadSaved())
-            block()
-        }
-    }
-
-    private suspend fun loadSaved(): OngoingJourneyRecord? = try {
-        OngoingJourneyRecord.load(store)
-    } catch (failure: SQLException) {
-        Log.e("OngoingJourney", "The saved journey cannot be read", failure)
-        null
-    }
-
-    private fun update(change: (OngoingJourney) -> OngoingJourney) {
-        val journey = _state.value.journeyOrNull ?: return
-        _state.value = OngoingJourneyState.Active(change(journey))
-    }
-
-    private fun OngoingJourneyRecord.publish(snapshot: MatchedSnapshot) {
-        latestMatches = snapshot
-        val undecided = undecidedIn(snapshot)
-        update {
-            it.withRides(undecided.answered, record = this).copy(phase = it.phase.withQuestions(undecided.questions))
-        }
-    }
-
-    /** The vehicle always belongs to the rides, so that an answer shows at once. */
-    private fun OngoingJourney.withRides(answered: RideMatches, record: OngoingJourneyRecord): OngoingJourney {
-        val vehicle = answered.rides.lastOrNull { it.status == RideStatus.ONGOING }?.options?.first()?.vehicle
-        return copy(
-            rides = answered.rides,
-            currentVehicle = vehicle?.let { record.lastSighting(it.id) },
-            path = record.pathWith(answered),
-        )
-    }
-
-    private suspend fun OngoingJourneyRecord.finishTracking(atMillis: Long, isAutomatic: Boolean) {
-        val tracking = phase as? OngoingJourneyPhase.Tracking ?: return
-        val answered = currentAnswered()
-        latestMatches = null
-        finish(atMillis)
-        update {
-            it.copy(
-                phase = OngoingJourneyPhase.Verifying(atMillis, tracking.questions),
-                currentVehicle = null,
-                path = pathWith(answered),
-            )
-        }
-        diagnostics.log(DiagnosticEvent.JourneyFinished(id, isAutomatic))
-    }
-
-    /** Asks the open questions first, and otherwise turns the **Verified Rides** into a **Journey**. */
-    private suspend fun OngoingJourneyRecord.accept(snapshot: MatchedSnapshot) {
-        val settling = phase as? OngoingJourneyPhase.Settling ?: return
-        val undecided = undecidedIn(snapshot)
-        val questions = undecided.questions
-        if (questions.isNotEmpty() && !isHoldOver()) {
-            update { it.withRides(undecided.answered, record = this).copy(phase = settling.asking(questions)) }
-            if (settling !is OngoingJourneyPhase.Asking) {
-                diagnostics.log(DiagnosticEvent.QuestionsAsked(id, questions.size))
+    private suspend fun <T> change(block: suspend (JournalEntry?) -> T): T =
+        withContext(NonCancellable + dispatcher) {
+            lock.withLock {
+                if (_state.value == OngoingJourneyState.Loading) {
+                    current = OngoingJourneyRecord.load(store)
+                        ?.let { JournalEntry(it, journeys, clock, diagnostics, show) }
+                }
+                block(current)
             }
-            return
         }
-        // If accepting fails below, the journey stays in Verifying so it is tried again later.
-        if (settling is OngoingJourneyPhase.Asking) {
-            update { it.copy(phase = OngoingJourneyPhase.Verifying(settling.finishedAtEpochMillis)) }
-        }
-        val settled = undecided.settled()
-        val journey = toAcceptedJourney(settled, clock.nowMillis())
-        // Already there when the app was closed between saving it and saving the outcome.
-        val isSaved = journey == null ||
-            journeys.getJourneyById(journey.id) != null ||
-            journeys.saveAcceptedJourney(journey).onFailure(diagnostics::report).isSuccess
-        val unconfirmed = settled.rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
-        if (isSaved) conclude(settling, journey, settled.rejected + unconfirmed)
-    }
+}
 
-    private suspend fun OngoingJourneyRecord.conclude(
-        settling: OngoingJourneyPhase.Settling,
-        journey: Journey?,
-        rejected: List<RejectedRide>,
-    ) {
-        latestMatches = null
-        val outcome = OngoingJourneyOutcome(journey?.id, rejected)
-        end(outcome)
-        update { it.copy(phase = outcome.toEndedPhase(settling.finishedAtEpochMillis)) }
-        diagnostics.log(
-            DiagnosticEvent.JourneyEnded(
-                journeyId = id,
-                rideCount = journey?.rides?.size ?: 0,
-                stopCount = journey?.visitedStops?.size ?: 0,
-                rejected = rejected.map { it.reason.name },
-            ),
+/** The [vehicles] that have to be seen again near [position] before the **Rides** can be settled. */
+internal data class VehicleSearch(
+    val position: GeoPoint,
+    val vehicles: Set<LiveVehicleId>,
+    val startedAtElapsedMillis: Long,
+)
+
+/** Null when seeing vehicles again changes nothing, or when nobody knows where to look. */
+private fun JournalEntry.searchFor(snapshot: MatchedSnapshot, clock: DeviceClock): VehicleSearch? {
+    if (phase !is OngoingJourneyPhase.Settling || !snapshot.isCurrentFor(record)) return null
+    return snapshot.vehiclesToLookFor(clock.nowMillis())?.let { vehicles ->
+        record.lastFix?.let { fix ->
+            record.openFeed(clock.nowMillis())
+            VehicleSearch(fix.position, vehicles, clock.elapsedMillis())
+        }
+    }
+}
+
+/** False when the journey is no longer waiting, for example after an answer that decided everything. */
+private fun JournalEntry.isWaitingFor(search: VehicleSearch, clock: DeviceClock): Boolean =
+    phase is OngoingJourneyPhase.Settling &&
+        record.isWaitingFor(
+            awaited = search.vehicles,
+            waitedMillis = clock.elapsedMillis() - search.startedAtElapsedMillis,
+            nowMillis = clock.nowMillis(),
         )
-    }
-
-    private fun OngoingJourneyRecord.isHoldOver(): Boolean {
-        val now = clock.nowMillis()
-        return now - (finishedAtEpochMillis ?: now) >= MAX_HOLD_MILLIS
-    }
-
-    /** The matches shown last with the answers, or null when the journey has changed too much since. */
-    private fun OngoingJourneyRecord.currentAnswered(): RideMatches? =
-        latestMatches?.takeIf { it.isCurrentFor(this) }?.let { undecidedIn(it).answered }
-
-    private fun OngoingJourneyRecord.pathWith(matches: RideMatches?) =
-        toRideLog(clock.nowMillis()).toPath(matches, untilMillis = finishedAtEpochMillis ?: Long.MAX_VALUE)
-
-    private fun OngoingJourneyRecord.toOngoingJourney() = OngoingJourney(
-        id = id,
-        startedAtEpochMillis = startedAtEpochMillis,
-        phase = toPhase(),
-        path = pathWith(matches = null),
-    )
-}
-
-private fun OngoingJourneyRecord.toPhase(): OngoingJourneyPhase {
-    val finishedAt = finishedAtEpochMillis ?: return OngoingJourneyPhase.Tracking()
-    return outcome?.toEndedPhase(finishedAt) ?: OngoingJourneyPhase.Verifying(finishedAt)
-}
-
-private fun OngoingJourneyOutcome.toEndedPhase(finishedAtEpochMillis: Long): OngoingJourneyPhase.Ended {
-    val journeyId = acceptedJourneyId
-    return if (journeyId != null) {
-        OngoingJourneyPhase.Ended.Accepted(finishedAtEpochMillis, journeyId, rejected)
-    } else {
-        OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis, rejected)
-    }
-}
 
 /** What there is to match, copied so that recording can go on meanwhile. */
 internal data class RecordedJourney(val id: String, val phase: OngoingJourneyPhase, val rideLog: RideLog)
 
-/** Matches tied to the journey identity and finish status they were computed from. */
-internal data class MatchedSnapshot(
-    val journeyId: String,
-    val isFinished: Boolean,
-    val isOffline: Boolean,
-    val matches: RideMatches,
-) {
-    val hasPendingRide: Boolean get() = matches.rides.any { it.status == RideStatus.PENDING }
+/** Matches copies of the journey outside the lock of the journal, and logs only what is new about them. */
+private class RideMatching(private val diagnostics: Diagnostics, private val dispatcher: CoroutineDispatcher) {
+    private val matcher = RideMatcher()
+    private val lastOutcome = AtomicReference<DiagnosticEvent.RidesMatched?>(null)
+    private val hasReportedFailure = AtomicBoolean(false)
 
-    fun isCurrentFor(record: OngoingJourneyRecord): Boolean =
-        record.id == journeyId && (record.finishedAtEpochMillis != null) == isFinished
+    /** Returns null when matching failed. */
+    suspend fun match(recorded: RecordedJourney): MatchedSnapshot? = withContext(dispatcher) {
+        val rideLog = recorded.rideLog
+        val startedAt = System.nanoTime()
+        try {
+            val matches = matcher.match(rideLog)
+            val outcome = matches.toDiagnosticEvent(recorded, (System.nanoTime() - startedAt) / 1_000_000L)
+            if (!outcome.hasSameOutcomeAs(lastOutcome.getAndSet(outcome))) diagnostics.log(outcome)
+            MatchedSnapshot(recorded.id, rideLog.isFinished, rideLog.isOfflineNow, matches)
+        } catch (@Suppress("TooGenericExceptionCaught") failure: RuntimeException) {
+            // A bug in matching must not stop the recording. The log can be matched again later.
+            Log.e("OngoingJourney", "Matching failed", failure)
+            // The same log usually fails again every few seconds.
+            if (!hasReportedFailure.getAndSet(true)) diagnostics.report(failure)
+            null
+        }
+    }
 }
 
-private fun OngoingJourneyRecord.undecidedIn(snapshot: MatchedSnapshot) = UndecidedRides(snapshot.matches, answers)
-
-/** The 24 hours are over and its offline parts were never checked. */
-private fun MatchedRide.asUnconfirmed() = options.first().let { ride ->
-    RejectedRide(
-        vehicle = ride.vehicle,
-        reason = RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED,
-        startedAtEpochMillis = ride.boardingStop.visitedAtEpochMillis,
-        endedAtEpochMillis = ride.exitStop.visitedAtEpochMillis,
+/** Says how matching went, but not which vehicles, routes or stops were involved. */
+private fun RideMatches.toDiagnosticEvent(recorded: RecordedJourney, durationMillis: Long) =
+    DiagnosticEvent.RidesMatched(
+        journeyId = recorded.id,
+        phase = recorded.phase.stableName,
+        rides = rides.map { it.status.name },
+        modes = rides.mapNotNull { it.options.first().vehicle?.mode?.name },
+        undecidedCount = rides.count(MatchedRide::needsAnswer),
+        rejected = rejected.map { it.reason.name },
+        locationCount = recorded.rideLog.fixes.size,
+        vehiclePositionCount = recorded.rideLog.vehicleSightings.size,
+        durationMillis = durationMillis,
     )
-}
