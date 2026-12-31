@@ -4,8 +4,15 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
+import androidx.work.BackoffPolicy
+import androidx.work.Constraints
+import androidx.work.ExistingWorkPolicy
+import androidx.work.NetworkType
+import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.WorkManager
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.concurrent.TimeUnit
 import javax.inject.Inject
 
 /**
@@ -40,7 +47,6 @@ interface OngoingJourneyPlatform {
 internal class AndroidOngoingJourneyPlatform @Inject constructor(
     @param:ApplicationContext private val context: Context,
     private val notifications: OngoingJourneyNotifications,
-    private val verificationWork: JourneyVerificationWork,
 ) : OngoingJourneyPlatform {
     override fun hasLocationAccess(): Boolean =
         listOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION).any {
@@ -61,7 +67,26 @@ internal class AndroidOngoingJourneyPlatform @Inject constructor(
 
     override fun clear(alert: OngoingJourneyAlert) = notifications.clear(alert)
 
-    override fun enqueueVerification(request: VerificationRequest) = verificationWork.enqueue(request)
+    /** WorkManager runs [VerifyOngoingJourneyWorker] also when the app is closed or after a restart of the phone. */
+    override fun enqueueVerification(request: VerificationRequest) {
+        val networkType = if (request.needsInternet) NetworkType.CONNECTED else NetworkType.NOT_REQUIRED
+        WorkManager.getInstance(context).enqueueUniqueWork(
+            request.attempt.workName,
+            if (request.replacesWaiting) ExistingWorkPolicy.REPLACE else ExistingWorkPolicy.KEEP,
+            OneTimeWorkRequestBuilder<VerifyOngoingJourneyWorker>()
+                .setConstraints(Constraints(requiredNetworkType = networkType))
+                .setInitialDelay(request.delayMillis, TimeUnit.MILLISECONDS)
+                .setBackoffCriteria(BackoffPolicy.LINEAR, RETRY_MILLIS, TimeUnit.MILLISECONDS)
+                .build(),
+        )
+    }
 
-    override fun cancelVerification() = verificationWork.cancel()
+    override fun cancelVerification() {
+        val workManager = WorkManager.getInstance(context)
+        VerificationAttempt.entries.forEach { workManager.cancelUniqueWork(it.workName) }
+    }
+
+    private companion object {
+        const val RETRY_MILLIS = 60_000L
+    }
 }
