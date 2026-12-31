@@ -49,12 +49,12 @@ fun sampleJourneyWithQuestions(
     phase: (List<VehicleQuestion>) -> OngoingJourneyPhase = OngoingJourneyPhase::Tracking,
     decided: List<Ride> = emptyList(),
 ): OngoingJourney {
-    val questions = undecided.map { VehicleQuestion(MatchedRide(RideStatus.ONGOING, it)) }
-    val rides = questions.map(VehicleQuestion::ride) + decided.map { MatchedRide(RideStatus.VERIFIED, listOf(it)) }
+    val undecidedRides = undecided.map { MatchedRide(RideStatus.ONGOING, it) }
+    val rides = undecidedRides + decided.map { MatchedRide(RideStatus.VERIFIED, listOf(it)) }
     return OngoingJourney(
         id = "journey-with-questions",
         startedAtEpochMillis = 0L,
-        phase = phase(questions),
+        phase = phase(undecidedRides.map(::VehicleQuestion)),
         rides = rides.sortedBy { it.options.first().exitStop.visitedAtEpochMillis },
     )
 }

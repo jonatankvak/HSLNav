@@ -5,8 +5,6 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyStatusCopy
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.statusCopy
-import com.proj.hslnav.core.model.LiveVehicleId
-import com.proj.hslnav.core.model.MatchedRide
 
 /**
  * @property isLastTime true when the journey waits for the answer.
@@ -97,7 +95,7 @@ internal class OngoingJourneyAlerts(
                 now.toAlert(isSilent = false, onlyAlertOnce = now.isLastTime == platform.isLastTimeQuestionOnScreen()),
             )
             !before.looksLike(now) -> platform.showQuestion(
-                now.toAlert(isSilent = before.includesShownOf(now, journey.rides), onlyAlertOnce = false),
+                now.toAlert(isSilent = before.includesShownOf(now, journey), onlyAlertOnce = false),
             )
         }
     }
@@ -133,17 +131,11 @@ private class AskedQuestions(
 ) {
     private val shown: VehicleQuestion = questions.last()
 
-    fun looksLike(other: AskedQuestions): Boolean = isLastTime == other.isLastTime &&
-        shown.rideStartedAtEpochMillis == other.shown.rideStartedAtEpochMillis &&
-        shown.vehiclesByChoice() == other.shown.vehiclesByChoice()
+    fun looksLike(other: AskedQuestions): Boolean = isLastTime == other.isLastTime && shown.looksLike(other.shown)
 
-    /** True when the player was already asked about the ride that [later] shows. */
-    fun includesShownOf(later: AskedQuestions, laterRides: List<MatchedRide>): Boolean =
-        isLastTime == later.isLastTime && questions.any { it.isAbout(later.shown.ride, laterRides) }
+    /** True when the player was already asked about the ride that [later] shows. [journey] is the one it is from. */
+    fun includesShownOf(later: AskedQuestions, journey: OngoingJourney): Boolean =
+        isLastTime == later.isLastTime && questions.any { it.isAbout(later.shown, inJourney = journey) }
 
     fun toAlert(isSilent: Boolean, onlyAlertOnce: Boolean) = QuestionAlert(shown, isLastTime, isSilent, onlyAlertOnce)
-
-    /** Without their order, so that the buttons do not swap while the player reaches for one. */
-    private fun VehicleQuestion.vehiclesByChoice(): Set<Set<LiveVehicleId>> =
-        options.map { choiceOf(it).vehicleIds.toSet() }.toSet()
 }

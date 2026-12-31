@@ -13,38 +13,6 @@ import kotlin.math.abs
 /** New locations can move the start of a ride a little after the player has answered. */
 private const val SAME_RIDE_MILLIS = 10 * 60_000L
 
-/** Asks which vehicle the player was on, because the answer changes which **Transit Locations** count. */
-data class VehicleQuestion(val ride: MatchedRide) {
-    init {
-        require(ride.options.all { it.vehicle != null }) {
-            "VehicleQuestion requires a vehicle on every option"
-        }
-    }
-
-    val rideStartedAtEpochMillis: Long = ride.startedAtEpochMillis
-
-    /** One for each choice: the best match of the vehicles behind it. [optionsToShow] has the order for the screen. */
-    val options: List<Ride> = ride.choices
-
-    /** Every ride behind the choice [option]. They count the same **Transit Locations**. */
-    fun ridesOf(option: Ride): List<Ride> = ride.options.filter { it.transitLocationIds == option.transitLocationIds }
-
-    /** What to answer when the player picks [option]. */
-    fun choiceOf(option: Ride): VehicleChoice.Vehicles =
-        VehicleChoice.Vehicles(ridesOf(option).mapNotNull { it.vehicle?.id })
-
-    /**
-     * True when this question was about [ride], although its start or its vehicles can have changed since.
-     *
-     * @param rides every ride of the **Ongoing Journey**, so that a question about a ride that has become
-     * clear is not taken for one about the next ride.
-     */
-    fun isAbout(ride: MatchedRide, rides: List<MatchedRide>): Boolean {
-        val asked = this.ride.vehicleIds
-        return ride.vehicleIds.any(asked::contains) && rides.askedAbout(rideStartedAtEpochMillis, asked) == ride
-    }
-}
-
 /**
  * Everything the player's answers decide about the **Undecided Rides** of an **Ongoing Journey**,
  * following the rules in `docs/adr/0004-ride-based-journeys.md`.
@@ -223,7 +191,7 @@ private fun VehicleAnswer.leavesUnsure(ride: MatchedRide): Boolean {
  * ride can start soon and have the same vehicles, so only the closest one counts. When two start at
  * the same time, it is the one whose vehicles are most like those in the question.
  */
-private fun List<MatchedRide>.askedAbout(rideStartedAtEpochMillis: Long, asked: Set<LiveVehicleId>): MatchedRide? =
+internal fun List<MatchedRide>.askedAbout(rideStartedAtEpochMillis: Long, asked: Set<LiveVehicleId>): MatchedRide? =
     closestTo(rideStartedAtEpochMillis) { ride ->
         (ride.vehicleIds - asked).size + (asked - ride.vehicleIds).size
     }
@@ -245,9 +213,9 @@ private fun List<MatchedRide>.closestTo(
 }
 
 /** Empty after "Not sure". */
-private val MatchedRide.vehicleIds: Set<LiveVehicleId>
+internal val MatchedRide.vehicleIds: Set<LiveVehicleId>
     get() = options.mapNotNull { it.vehicle?.id }.toSet()
 
 /** From every option, so that a question keeps its time when another vehicle becomes the best match. */
-private val MatchedRide.startedAtEpochMillis: Long
+internal val MatchedRide.startedAtEpochMillis: Long
     get() = options.minOf { it.boardingStop.visitedAtEpochMillis }

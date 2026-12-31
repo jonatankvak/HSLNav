@@ -14,9 +14,6 @@ import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
-import com.proj.hslnav.core.data.ongoing.optionsToShow
-import com.proj.hslnav.core.data.ongoing.promptTitle
-import com.proj.hslnav.core.data.ongoing.shortOptionLabel
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
@@ -84,14 +81,15 @@ class OngoingJourneyNotifications @Inject constructor(
 
     private fun createQuestion(alert: QuestionAlert): Notification {
         val question = alert.question
-        val hasRoomForAll = question.options.size <= MAX_VEHICLE_ACTIONS
+        val choiceCount = question.choices().size
+        val hasRoomForAll = choiceCount <= MAX_VEHICLE_ACTIONS
         val builder = context.alertNotificationBuilder()
-            .setContentTitle(question.promptTitle())
+            .setContentTitle(question.title)
             .setContentText(
                 if (hasRoomForAll) {
                     context.getString(R.string.vehicle_question_hint)
                 } else {
-                    context.getString(R.string.vehicle_question_more_choices, question.options.size)
+                    context.getString(R.string.vehicle_question_more_choices, choiceCount)
                 },
             )
             .setAutoCancel(true)
@@ -99,11 +97,11 @@ class OngoingJourneyNotifications @Inject constructor(
             .setOnlyAlertOnce(alert.onlyAlertOnce)
             .addExtras(Bundle().apply { putBoolean(LAST_TIME_EXTRA, alert.isLastTime) })
         // Android displays up to three action buttons: two top vehicles plus "Not sure".
-        question.optionsToShow(MAX_VEHICLE_ACTIONS).forEach { option ->
+        question.choices(maxCount = MAX_VEHICLE_ACTIONS).forEach { option ->
             builder.addAction(
                 0,
-                question.shortOptionLabel(option),
-                context.answerQuestionIntent(question.rideStartedAtEpochMillis, question.choiceOf(option)),
+                option.shortLabel,
+                context.answerQuestionIntent(question.rideStartedAtEpochMillis, option.choice),
             )
         }
         builder.addAction(

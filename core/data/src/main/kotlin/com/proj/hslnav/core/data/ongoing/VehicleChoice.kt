@@ -12,7 +12,7 @@ sealed interface VehicleChoice {
         override val vehicleIds: List<LiveVehicleId> = emptyList()
     }
 
-    /** One of these vehicles. They serve the same **Transit Locations**, see [VehicleQuestion.choiceOf]. */
+    /** One of these vehicles. They serve the same **Transit Locations**, see [VehicleQuestion.choices]. */
     data class Vehicles(override val vehicleIds: List<LiveVehicleId>) : VehicleChoice {
         init {
             require(vehicleIds.isNotEmpty()) { "Without a vehicle the answer is NotSure." }

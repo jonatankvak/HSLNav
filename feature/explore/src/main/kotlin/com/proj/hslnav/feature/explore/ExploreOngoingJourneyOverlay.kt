@@ -51,9 +51,6 @@ import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.data.ongoing.currentMode
 import com.proj.hslnav.core.data.ongoing.droppedRideNotes
 import com.proj.hslnav.core.data.ongoing.formatOngoingElapsed
-import com.proj.hslnav.core.data.ongoing.optionLabel
-import com.proj.hslnav.core.data.ongoing.optionsToShow
-import com.proj.hslnav.core.data.ongoing.promptTitle
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
 import com.proj.hslnav.core.designsystem.HslNavDimens
@@ -389,7 +386,7 @@ private fun VehicleQuestionBanner(
                 color = colors.rewardOnSoft,
             )
             Text(
-                text = question.promptTitle(),
+                text = question.title,
                 style = MaterialTheme.typography.titleLarge,
                 color = colors.inkPrimary,
             )
@@ -398,13 +395,12 @@ private fun VehicleQuestionBanner(
                 style = MaterialTheme.typography.bodySmall,
                 color = colors.inkSecondary,
             )
-            question.optionsToShow().forEach { option ->
-                val choice = question.choiceOf(option)
+            question.choices().forEach { option ->
                 // Without the key, a press that began on one choice would answer with the one that takes its place.
-                key(choice.vehicleIds.toSet()) {
+                key(option.id) {
                     HslNavPrimaryButton(
-                        text = question.optionLabel(option),
-                        onClick = { onAnswer(choice) },
+                        text = option.label,
+                        onClick = { onAnswer(option.choice) },
                         modifier = Modifier.fillMaxWidth(),
                         // The end of a long label is what tells the choices apart. The banner scrolls.
                         maxLines = Int.MAX_VALUE,

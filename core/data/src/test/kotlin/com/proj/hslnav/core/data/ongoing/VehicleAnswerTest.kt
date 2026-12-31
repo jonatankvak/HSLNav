@@ -598,8 +598,11 @@ class VehicleAnswerTest {
     fun aQuestionIsStillAboutItsRideWhenAVehicleIsLostAndTheStartMoves() {
         val asked = question(ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala")))
         fun isAboutRideFrom(startMinute: Int): Boolean {
-            val now = ride(train("I", "Pasila", "Ilmala", startMinute = startMinute))
-            return asked.isAbout(now, listOf(now))
+            val now = ride(
+                train("I", "Pasila", "Ilmala", startMinute = startMinute),
+                train("T", "Pasila", "Kapyla", startMinute = startMinute),
+            )
+            return asked.isAbout(question(now), journeyOf(now))
         }
 
         assertTrue(isAboutRideFrom(startMinute = 10))
@@ -609,21 +612,51 @@ class VehicleAnswerTest {
     @Test
     fun aQuestionIsNotAboutTheNextRideOrAboutOtherVehicles() {
         val asked = question(ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala")))
+        val changed = ride(train("K", "Pasila", "Kapyla"), train("T", "Pasila", "Ilmala"))
         val clear = ride(train("K", "Pasila", "Kapyla"))
         val next = ride(train("K", "Kapyla", "Pasila", startMinute = 8), train("I", "Kapyla", startMinute = 8))
-        val other = ride(train("P", "Pasila", "Ilmala"))
+        val other = ride(train("P", "Pasila", "Ilmala"), train("U", "Pasila", "Kapyla"))
 
-        assertTrue(asked.isAbout(clear, listOf(clear, next)))
-        assertFalse(asked.isAbout(next, listOf(clear, next)))
-        assertFalse(asked.isAbout(other, listOf(other)))
-        assertTrue("the vehicles decide", asked.isAbout(clear, listOf(other, clear)))
+        assertTrue(asked.isAbout(question(changed), journeyOf(changed, next)))
+        assertFalse(asked.isAbout(question(next), journeyOf(changed, next)))
+        assertFalse("it was about the ride that is clear now", asked.isAbout(question(next), journeyOf(clear, next)))
+        assertFalse(asked.isAbout(question(other), journeyOf(other)))
+        assertTrue("the vehicles decide", asked.isAbout(question(changed), journeyOf(other, changed)))
     }
+
+    @Test
+    fun aQuestionLooksTheSameWhileItHasTheSameChoicesForTheSameRide() {
+        val k = train("K", "Pasila", "Kapyla")
+        val alongside = train("T", "Pasila", "Kapyla")
+        val i = train("I", "Pasila", "Ilmala")
+        val shown = question(ride(k, alongside, i))
+        val otherMatchFirst = question(ride(i, alongside, k))
+
+        assertTrue(shown.looksLike(otherMatchFirst))
+        assertEquals(shown.choices().map(VehicleOption::id), otherMatchFirst.choices().map(VehicleOption::id))
+        assertFalse("one vehicle less", shown.looksLike(question(ride(k, i))))
+        assertFalse(
+            "the same vehicles in other choices",
+            shown.looksLike(question(ride(k, train("T", "Pasila", "Ilmala"), i))),
+        )
+        val wayBack = ride(
+            train("K", "Pasila", "Kapyla", startMinute = 30),
+            train("T", "Pasila", "Kapyla", startMinute = 30),
+            train("I", "Pasila", "Ilmala", startMinute = 30),
+        )
+        assertFalse("another ride", shown.looksLike(question(wayBack)))
+    }
+
+    private fun journeyOf(vararg rides: MatchedRide) = OngoingJourney(
+        id = "journey",
+        startedAtEpochMillis = 0L,
+        phase = OngoingJourneyPhase.Tracking(),
+        rides = rides.toList(),
+    )
 
     /** Picks the choice that has the train [route] behind it. */
-    private fun chose(route: String, question: VehicleQuestion): VehicleAnswer {
-        val choice = question.options.single { vehicleId(route) in question.choiceOf(it).vehicleIds }
-        return answer(question, question.choiceOf(choice))
-    }
+    private fun chose(route: String, question: VehicleQuestion): VehicleAnswer =
+        answer(question, question.choices().single { vehicleId(route) in it.id }.choice)
 
     private fun answer(question: VehicleQuestion, choice: VehicleChoice): VehicleAnswer =
         checkNotNull(question.ride.alone().with().answerFor(question.rideStartedAtEpochMillis, choice))
