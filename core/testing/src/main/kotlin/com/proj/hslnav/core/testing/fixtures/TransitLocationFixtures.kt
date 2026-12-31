@@ -67,11 +67,9 @@ fun kauppatoriFerryStop(): TransitLocation = sampleTransitLocation(
 fun sampleNearbyTransitItem(
     location: TransitLocation = rautatientoriStation(),
     walkingDistanceMeters: Int = 120,
-    parentStation: TransitLocation? = null,
 ): NearbyTransitItem = NearbyTransitItem(
     location = location,
     walkingDistanceMeters = walkingDistanceMeters,
-    parentStation = parentStation,
 )
 
 fun sampleCentralHelsinkiNearbyItems(): List<NearbyTransitItem> = listOf(

@@ -21,22 +21,15 @@ class RoomNearbyTransitApiCacheTest {
     private val apiCache = RoomNearbyTransitApiCache(database.room.nearbyTransitCacheDao())
 
     private val key = NearbyTransitCacheKey(bucketLatE4 = 601_700, bucketLonE4 = 249_380, radiusMeters = 800)
-    private val platform = NearbyTransitItem(
+    private val station = NearbyTransitItem(
         location = TransitLocation(
-            id = "HSL:platform-1",
-            name = "Rautatientori 1",
+            id = "HSL:station-1",
+            name = "Rautatientori",
             position = GeoPoint(60.1712, 24.9414),
-            kind = TransitLocationKind.STOP,
+            kind = TransitLocationKind.STATION,
             modes = setOf(TransitMode.TRAM, TransitMode.METRO),
         ),
         walkingDistanceMeters = 90,
-        parentStation = TransitLocation(
-            id = "HSL:station-1",
-            name = "Rautatientori",
-            position = GeoPoint(60.1710, 24.9410),
-            kind = TransitLocationKind.STATION,
-            modes = setOf(TransitMode.METRO),
-        ),
     )
     private val stop = NearbyTransitItem(
         location = TransitLocation(
@@ -48,10 +41,10 @@ class RoomNearbyTransitApiCacheTest {
         ),
         walkingDistanceMeters = 180,
     )
-    private val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 10_000L, items = listOf(platform, stop))
+    private val bucket = CachedNearbyTransitBucket(key, fetchedAtEpochMillis = 10_000L, items = listOf(station, stop))
 
     @Test
-    fun roundTripsItemsIncludingParentStationAndPreservesOrder() = runTest {
+    fun roundTripsItemsAndPreservesOrder() = runTest {
         apiCache.putBucket(bucket = bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
         assertEquals("10000", lastAccessedAt())
         val loaded = apiCache.getBucket(
@@ -69,12 +62,12 @@ class RoomNearbyTransitApiCacheTest {
         apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
         database.execute("UPDATE nearby_transit_cache_items SET sequenceIndex = -sequenceIndex")
 
-        assertEquals(listOf(stop, platform), apiCache.getBucket(key, 0L, 20_000L)?.items)
+        assertEquals(listOf(stop, station), apiCache.getBucket(key, 0L, 20_000L)?.items)
     }
 
     @Test
-    fun rowsKeepTheFormatOfEarlierVersions() = runTest {
-        apiCache.putBucket(bucket.copy(items = listOf(platform)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+    fun rowsHaveTheFormatOfTheCurrentSchema() = runTest {
+        apiCache.putBucket(bucket.copy(items = listOf(station)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
         assertEquals(
             listOf(
@@ -94,18 +87,13 @@ class RoomNearbyTransitApiCacheTest {
                 mapOf(
                     "bucketKey" to "601700:249380:800",
                     "sequenceIndex" to "0",
-                    "locationId" to "HSL:platform-1",
-                    "name" to "Rautatientori 1",
+                    "locationId" to "HSL:station-1",
+                    "name" to "Rautatientori",
                     "latitude" to "60.1712",
                     "longitude" to "24.9414",
-                    "kind" to "STOP",
+                    "kind" to "STATION",
                     "modesCsv" to "METRO,TRAM",
                     "walkingDistanceMeters" to "90",
-                    "parentStationId" to "HSL:station-1",
-                    "parentStationName" to "Rautatientori",
-                    "parentStationLatitude" to "60.171",
-                    "parentStationLongitude" to "24.941",
-                    "parentStationModesCsv" to "METRO",
                 ),
             ),
             database.rows(ITEMS),
@@ -113,12 +101,9 @@ class RoomNearbyTransitApiCacheTest {
     }
 
     @Test
-    fun unknownNamesAndIncompleteStationsFallBack() = runTest {
-        apiCache.putBucket(bucket.copy(items = listOf(platform)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
-        database.execute(
-            "UPDATE nearby_transit_cache_items SET kind = 'PIER', modesCsv = 'HOVERCRAFT', " +
-                "parentStationLongitude = NULL",
-        )
+    fun unknownNamesFallBack() = runTest {
+        apiCache.putBucket(bucket.copy(items = listOf(station)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
+        database.execute("UPDATE nearby_transit_cache_items SET kind = 'PIER', modesCsv = 'HOVERCRAFT'")
 
         val item = apiCache.getBucket(
             key,
@@ -128,7 +113,6 @@ class RoomNearbyTransitApiCacheTest {
 
         assertEquals(TransitLocationKind.STOP, item?.location?.kind)
         assertEquals(setOf(TransitMode.OTHER), item?.location?.modes)
-        assertNull(item?.parentStation)
     }
 
     @Test
@@ -174,22 +158,20 @@ class RoomNearbyTransitApiCacheTest {
     }
 
     @Test
-    fun pruningAndPuttingDeleteOnlyExpiredBucketsWithTheirItems() = runTest {
-        val otherKey = key.copy(radiusMeters = 400)
+    fun puttingDeletesOnlyExpiredBucketsWithTheirItems() = runTest {
+        val freshKey = key.copy(radiusMeters = 400)
         val newestKey = key.copy(radiusMeters = 200)
-        val fresh = bucket.copy(key = otherKey, fetchedAtEpochMillis = 20_000L, items = listOf(stop))
+        val fresh = bucket.copy(key = freshKey, fetchedAtEpochMillis = 20_000L, items = listOf(stop))
         apiCache.putBucket(bucket, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
         apiCache.putBucket(fresh, minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
-        apiCache.pruneExpired(minFetchedAtEpochMillis = 20_000L)
+        apiCache.putBucket(emptyBucket(newestKey, 30_000L), minFetchedAtEpochMillis = 20_000L, maxBuckets = 25)
 
-        assertEquals(listOf(otherKey.storageKey), database.rows(BUCKETS).map { it["bucketKey"] })
-        assertEquals(listOf(otherKey.storageKey), database.rows(ITEMS).map { it["bucketKey"] })
-
-        apiCache.putBucket(emptyBucket(newestKey, 30_000L), minFetchedAtEpochMillis = 20_001L, maxBuckets = 25)
-
-        assertEquals(listOf(newestKey.storageKey), database.rows(BUCKETS).map { it["bucketKey"] })
-        assertEquals(0, database.rows(ITEMS).size)
+        assertEquals(
+            setOf(freshKey.storageKey, newestKey.storageKey),
+            database.rows(BUCKETS).mapTo(mutableSetOf()) { it["bucketKey"] },
+        )
+        assertEquals(listOf(freshKey.storageKey), database.rows(ITEMS).map { it["bucketKey"] })
     }
 
     @Test

@@ -3,7 +3,6 @@ package com.proj.hslnav.core.database.journey.internal
 import com.proj.hslnav.core.database.internal.decodeModesCsv
 import com.proj.hslnav.core.database.internal.encodeModesCsv
 import com.proj.hslnav.core.database.internal.enumValueOrNull
-import com.proj.hslnav.core.database.internal.parentStationOrNull
 import com.proj.hslnav.core.database.internal.toTransitLocationKind
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -12,6 +11,8 @@ import com.proj.hslnav.core.model.JourneyRide
 import com.proj.hslnav.core.model.JourneyRideVehicle
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import java.time.LocalDate
 
@@ -69,13 +70,7 @@ private fun JourneyVisitedStop.toEntity(journeyId: String, sequenceIndex: Int) =
 
 private fun JourneyVisitedStopEntity.toDomain(): JourneyVisitedStop {
     val stopModes = modesCsv.decodeModesCsv()
-    val parentStation = parentStationOrNull(
-        id = parentStationId,
-        name = parentStationName,
-        latitude = parentStationLatitude,
-        longitude = parentStationLongitude,
-        modes = stopModes,
-    )
+    val parentStation = parentStationOrNull(stopModes)
     return JourneyVisitedStop(
         stopId = stopId,
         stopName = stopName,
@@ -87,6 +82,22 @@ private fun JourneyVisitedStopEntity.toDomain(): JourneyVisitedStop {
         parentStationName = parentStation?.name,
         parentStationPosition = parentStation?.position,
     )
+}
+
+/** The parent **Station** of the **Stop**, or null unless all of its columns are filled. */
+private fun JourneyVisitedStopEntity.parentStationOrNull(modes: Set<TransitMode>): TransitLocation? {
+    if (parentStationId.isNullOrBlank() || parentStationName.isNullOrBlank()) return null
+    return if (parentStationLatitude != null && parentStationLongitude != null) {
+        TransitLocation(
+            id = parentStationId,
+            name = parentStationName,
+            position = GeoPoint(parentStationLatitude, parentStationLongitude),
+            kind = TransitLocationKind.STATION,
+            modes = modes,
+        )
+    } else {
+        null
+    }
 }
 
 private fun JourneyRide.toEntity(journeyId: String, sequenceIndex: Int) = JourneyRideEntity(

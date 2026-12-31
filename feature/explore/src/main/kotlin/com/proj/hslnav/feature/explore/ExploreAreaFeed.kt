@@ -11,7 +11,6 @@ import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.distanceMetersTo
-import com.proj.hslnav.core.model.groupNearbyByStation
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,7 +27,6 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
 
 private const val SearchRadiusMeters = 800
 private const val ReloadDistanceMeters = 100
@@ -42,7 +40,7 @@ internal data class ExploreLocation(
 )
 
 /**
- * Where Explore is, the stops loaded around it, after **Station Grouping**, and what the player picked from them.
+ * Where Explore is, the **Transit Locations** loaded around it, and what the player picked from them.
  * Every change returns a new snapshot, so [ExploreAreaFeed] can apply it atomically.
  */
 internal data class ExploreArea(
@@ -51,11 +49,11 @@ internal data class ExploreArea(
     val modeFilter: TransitMode? = null,
     val selectedStopId: String? = null,
     val search: StopSearch = StopSearch(),
-    private val groupedItems: List<NearbyTransitItem> = emptyList(),
+    private val loadedItems: List<NearbyTransitItem> = emptyList(),
     private val loadedAround: GeoPoint = HelsinkiCenter,
 ) {
     val visibleItems: List<NearbyTransitItem> =
-        if (modeFilter == null) groupedItems else groupedItems.filter { modeFilter in it.location.modes }
+        if (modeFilter == null) loadedItems else loadedItems.filter { modeFilter in it.location.modes }
 
     /** Follows the player, and searches again when they are far enough from the last search. */
     fun movedTo(location: ExploreLocation): ExploreArea {
@@ -87,11 +85,7 @@ internal data class ExploreArea(
     }
 
     /** Applies the [result] of [finished], unless another search has replaced it. */
-    fun loaded(
-        finished: StopSearch,
-        result: Result<NearbyTransitData>,
-        groupedItems: List<NearbyTransitItem>,
-    ): ExploreArea {
+    fun loaded(finished: StopSearch, result: Result<NearbyTransitData>): ExploreArea {
         if (finished.number != search.number) return this
         val idle = copy(search = search.copy(isRunning = false))
         val keepsStops = result.isFailure && nearbyTransitState is NearbyTransitUiState.Content
@@ -100,7 +94,7 @@ internal data class ExploreArea(
         } else {
             idle.copy(
                 nearbyTransitState = result.toNearbyTransitUiState(),
-                groupedItems = groupedItems,
+                loadedItems = result.getOrNull()?.items.orEmpty(),
                 loadedAround = if (result.isSuccess) finished.center else loadedAround,
             ).withoutHiddenSelection()
         }
@@ -111,7 +105,7 @@ internal data class ExploreArea(
 
     private fun loading(): ExploreArea = copy(
         nearbyTransitState = NearbyTransitUiState.Loading,
-        groupedItems = emptyList(),
+        loadedItems = emptyList(),
         selectedStopId = null,
     )
 
@@ -145,7 +139,6 @@ internal class ExploreAreaFeed(
     private val locationRepository: LocationRepository,
     private val nearbyTransitRepository: NearbyTransitRepository,
     private val territoryRepository: TerritoryRepository,
-    private val dispatchers: ExploreDispatchers,
 ) {
     private val mutableArea = MutableStateFlow(ExploreArea())
 
@@ -213,17 +206,12 @@ internal class ExploreAreaFeed(
     }
 
     private suspend fun load(search: StopSearch) {
-        val result = withContext(dispatchers.io) {
-            nearbyTransitRepository.getNearbyTransit(
-                latitude = search.center.latitude,
-                longitude = search.center.longitude,
-                radiusMeters = SearchRadiusMeters,
-                forceRefresh = search.forceRefresh,
-            )
-        }
-        val groupedItems = withContext(dispatchers.computation) {
-            result.getOrNull()?.items?.groupNearbyByStation().orEmpty()
-        }
-        mutableArea.update { it.loaded(search, result, groupedItems) }
+        val result = nearbyTransitRepository.getNearbyTransit(
+            latitude = search.center.latitude,
+            longitude = search.center.longitude,
+            radiusMeters = SearchRadiusMeters,
+            forceRefresh = search.forceRefresh,
+        )
+        mutableArea.update { it.loaded(search, result) }
     }
 }

@@ -15,11 +15,16 @@ import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
+import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitEntry
 import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.net.SocketTimeoutException
+import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -33,8 +38,8 @@ class DefaultNearbyTransitRepositoryTest {
     fun returnsRemoteItemsAndSendsSnappedCoordinates() = runTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
             NetworkNearbyTransitData(
-                items = listOf(
-                    NearbyTransitItem(
+                entries = listOf(
+                    NetworkNearbyTransitEntry(
                         location = TransitLocation(
                             id = "HSL:1000001",
                             name = "Central",
@@ -62,6 +67,108 @@ class DefaultNearbyTransitRepositoryTest {
         assertEquals(140, item.walkingDistanceMeters)
         assertEquals(60.1700, remoteSource.queries.single().latitude, 0.000001)
         assertEquals(24.9380, remoteSource.queries.single().longitude, 0.000001)
+    }
+
+    @Test
+    fun remoteAndCachedStopsAreGroupedIntoTheirStationsNearestFirst() = runTest {
+        val station = location("HSL:station", "Rautatientori", TransitLocationKind.STATION, TransitMode.METRO)
+        fun platform(id: String, mode: TransitMode, distance: Int) = NetworkNearbyTransitEntry(
+            location = location(id, "Rautatientori laituri", TransitLocationKind.STOP, mode),
+            walkingDistanceMeters = distance,
+            parentStation = station,
+        )
+        val stop = location("HSL:stop", "Lasipalatsi", TransitLocationKind.STOP, TransitMode.TRAM)
+        val farStop = location("HSL:far", "Kamppi", TransitLocationKind.STOP, TransitMode.BUS)
+        val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
+            NetworkNearbyTransitData(
+                entries = listOf(
+                    NetworkNearbyTransitEntry(farStop, walkingDistanceMeters = 300),
+                    NetworkNearbyTransitEntry(station, walkingDistanceMeters = 180),
+                    NetworkNearbyTransitEntry(stop, walkingDistanceMeters = 110),
+                    platform("HSL:platform-1", TransitMode.TRAM, distance = 130),
+                    platform("HSL:platform-2", TransitMode.COMMUTER_RAIL, distance = 95),
+                ),
+            )
+        }
+        val apiCache = InMemoryNearbyTransitApiCache()
+        val repository = createRepository(remoteSource, apiCache, bundledAssetSource, FakeClock { 1_000_000L })
+
+        val remote = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
+        val cached = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
+
+        val allModes = setOf(TransitMode.METRO, TransitMode.TRAM, TransitMode.COMMUTER_RAIL)
+        val expected = listOf(
+            NearbyTransitItem(station.copy(modes = allModes), walkingDistanceMeters = 95),
+            NearbyTransitItem(stop, walkingDistanceMeters = 110),
+            NearbyTransitItem(farStop, walkingDistanceMeters = 300),
+        )
+        assertEquals(expected, remote.items)
+        assertEquals(expected, apiCache.items())
+        assertEquals(expected, cached.items)
+        assertEquals(1, remoteSource.queries.size)
+    }
+
+    @Test
+    fun aStationIsFoundThroughItsPlatformsAloneAndRepeatedStopsCountOnce() = runTest {
+        val station = location("HSL:station", "Rautatientori", TransitLocationKind.STATION, TransitMode.METRO)
+        val platform = location("HSL:platform", "Laituri", TransitLocationKind.STOP, TransitMode.METRO)
+        val stop = location("HSL:stop", "Lasipalatsi", TransitLocationKind.STOP, TransitMode.TRAM)
+        val repository = createRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
+                NetworkNearbyTransitData(
+                    entries = listOf(
+                        NetworkNearbyTransitEntry(platform, walkingDistanceMeters = 90, parentStation = station),
+                        NetworkNearbyTransitEntry(stop, walkingDistanceMeters = 200),
+                        NetworkNearbyTransitEntry(
+                            stop.copy(modes = setOf(TransitMode.BUS)),
+                            walkingDistanceMeters = 150,
+                        ),
+                    ),
+                )
+            },
+            apiCache = InMemoryNearbyTransitApiCache(),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 1_000_000L },
+        )
+
+        assertEquals(
+            listOf(
+                NearbyTransitItem(station, walkingDistanceMeters = 90),
+                NearbyTransitItem(stop.copy(modes = setOf(TransitMode.TRAM, TransitMode.BUS)), 150),
+            ),
+            repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow().items,
+        )
+    }
+
+    @Test
+    fun loadingLeavesTheThreadOfTheCaller() = runTest {
+        val background = StandardTestDispatcher(testScheduler)
+        val usedDispatchers = mutableListOf<ContinuationInterceptor?>()
+        val inMemoryCache = InMemoryNearbyTransitApiCache()
+        val repository = createRepository(
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
+                usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
+                sampleNetworkResponse("HSL:1")
+            },
+            apiCache = object : NearbyTransitApiCache by inMemoryCache {
+                // Stops are saved after Station Grouping, so this also covers the grouping.
+                override suspend fun putBucket(
+                    bucket: CachedNearbyTransitBucket,
+                    minFetchedAtEpochMillis: Long,
+                    maxBuckets: Int,
+                ) {
+                    usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
+                    inMemoryCache.putBucket(bucket, minFetchedAtEpochMillis, maxBuckets)
+                }
+            },
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 1_000_000L },
+            dispatcher = background,
+        )
+
+        repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
+
+        assertEquals(listOf<ContinuationInterceptor?>(background, background), usedDispatchers)
     }
 
     @Test
@@ -140,7 +247,7 @@ class DefaultNearbyTransitRepositoryTest {
     @Test
     fun emptyRemoteResponseIsCachedAndServedOnFreshHit() = runTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
-            NetworkNearbyTransitData(items = emptyList(), cacheable = true)
+            NetworkNearbyTransitData(entries = emptyList(), cacheable = true)
         }
         val repository = createRepository(
             remoteSource = remoteSource,
@@ -442,8 +549,6 @@ class DefaultNearbyTransitRepositoryTest {
                 minFetchedAtEpochMillis: Long,
                 maxBuckets: Int,
             ) = Unit
-
-            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
         val onlineRepository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:remote-ok") },
@@ -481,8 +586,6 @@ class DefaultNearbyTransitRepositoryTest {
                 minFetchedAtEpochMillis: Long,
                 maxBuckets: Int,
             ): Unit = throw SQLException("disk full")
-
-            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
         val repository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:fresh") },
@@ -511,8 +614,6 @@ class DefaultNearbyTransitRepositoryTest {
                 minFetchedAtEpochMillis: Long,
                 maxBuckets: Int,
             ) = Unit
-
-            override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) = Unit
         }
         createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:unused") },
@@ -522,12 +623,15 @@ class DefaultNearbyTransitRepositoryTest {
         ).getNearbyTransit(60.17, 24.94, 800)
     }
 
+    private fun location(id: String, name: String, kind: TransitLocationKind, mode: TransitMode) =
+        TransitLocation(id, name, GeoPoint(60.17, 24.94), kind, modes = setOf(mode))
+
     private fun sampleNetworkResponse(
         id: String,
         cacheable: Boolean = true,
     ): NetworkNearbyTransitData = NetworkNearbyTransitData(
-        items = listOf(
-            NearbyTransitItem(
+        entries = listOf(
+            NetworkNearbyTransitEntry(
                 location = TransitLocation(
                     id = id,
                     name = id,
@@ -548,12 +652,14 @@ private fun createRepository(
     bundledAssetSource: BundledNearbyTransitAssetSource,
     clock: DeviceClock,
     diagnostics: Diagnostics = FakeDiagnostics(),
+    dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
 ) = DefaultNearbyTransitRepository(
     remoteSource,
     apiCache,
     bundledAssetSource,
     clock,
     diagnostics,
+    dispatcher,
 )
 
 private data class RecordedNearbyQuery(
@@ -593,6 +699,8 @@ internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
 
     fun bucketCount(): Int = buckets.size
 
+    fun items(): List<NearbyTransitItem> = buckets.values.flatMap { it.items }
+
     fun clear() = buckets.clear()
 
     override suspend fun getBucket(
@@ -621,7 +729,7 @@ internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
     ) {
         buckets[bucket.key.storageKey] = bucket
         accessedAt[bucket.key.storageKey] = bucket.fetchedAtEpochMillis
-        pruneExpired(minFetchedAtEpochMillis)
+        buckets.values.removeIf { it.fetchedAtEpochMillis < minFetchedAtEpochMillis }
         val keepKeys = buckets.values
             .sortedWith(
                 compareByDescending<CachedNearbyTransitBucket> { accessedAt.getValue(it.key.storageKey) }
@@ -631,9 +739,5 @@ internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
             .take(maxBuckets)
             .mapTo(hashSetOf()) { it.key.storageKey }
         buckets.keys.retainAll(keepKeys)
-    }
-
-    override suspend fun pruneExpired(minFetchedAtEpochMillis: Long) {
-        buckets.entries.removeIf { it.value.fetchedAtEpochMillis < minFetchedAtEpochMillis }
     }
 }

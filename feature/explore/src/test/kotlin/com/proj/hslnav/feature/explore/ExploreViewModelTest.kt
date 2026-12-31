@@ -25,13 +25,9 @@ import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
-import com.proj.hslnav.core.testing.fixtures.kamppiStation
-import com.proj.hslnav.core.testing.fixtures.lasipalatsiStop
 import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import com.proj.hslnav.core.testing.fixtures.sampleKallioTerritory
-import com.proj.hslnav.core.testing.fixtures.sampleNearbyTransitItem
 import com.proj.hslnav.core.testing.fixtures.sampleTerritory
-import com.proj.hslnav.core.testing.fixtures.sampleTransitLocation
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -510,36 +506,6 @@ class ExploreViewModelTest {
             advanceUntilIdle()
             assertEquals(expected, viewModel.uiState.value.nearbyTransitState)
         }
-    }
-
-    @Test
-    fun platforms_areGroupedIntoTheirStationBeforeFiltering() = runTest(testDispatcher) {
-        fun platform(id: String, mode: TransitMode, distance: Int) = sampleNearbyTransitItem(
-            location = sampleTransitLocation(id = id, modes = setOf(mode)),
-            walkingDistanceMeters = distance,
-            parentStation = kamppiStation(),
-        )
-        val items = listOf(
-            sampleNearbyTransitItem(lasipalatsiStop(), walkingDistanceMeters = 210),
-            platform("HSL:1040201", TransitMode.BUS, distance = 140),
-            platform("HSL:1040202", TransitMode.TRAM, distance = 160),
-        )
-        val viewModel = createExploreViewModel(
-            FakeNearbyTransitRepository(defaultResponse = Result.success(NearbyTransitData(items))),
-        )
-        collectUiStates(viewModel)
-        advanceUntilIdle()
-
-        val nearby = viewModel.uiState.value.stops.nearby.map { it.item.location }
-        assertEquals(listOf(kamppiStation().id, lasipalatsiStop().id), nearby.map { it.id })
-        assertEquals(setOf(TransitMode.METRO, TransitMode.BUS, TransitMode.TRAM), nearby.first().modes)
-
-        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.METRO))
-        advanceUntilIdle()
-        assertEquals(
-            listOf(kamppiStation().id),
-            viewModel.uiState.value.stops.nearby.map { it.item.location.id },
-        )
     }
 
     @Test

@@ -1,6 +1,7 @@
 package com.proj.hslnav.core.data.nearby
 
 import android.database.SQLException
+import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
@@ -16,6 +17,8 @@ import java.util.logging.Logger
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.withContext
 
 internal const val NEARBY_FRESH_TTL_MILLIS: Long = 15L * 60L * 1_000L
 internal const val NEARBY_STALE_TTL_MILLIS: Long = 24L * 60L * 60L * 1_000L
@@ -28,6 +31,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
     private val bundledAssetSource: BundledNearbyTransitAssetSource,
     private val clock: DeviceClock,
     private val diagnostics: Diagnostics,
+    @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
 ) : NearbyTransitRepository {
     override suspend fun getNearbyTransit(
         latitude: Double,
@@ -38,6 +42,16 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         val invalidQuery = validateQuery(latitude, longitude, radiusMeters)
         if (invalidQuery != null) return Result.failure(invalidQuery)
 
+        // Mapping rows and responses, Station Grouping, and measuring bundled stops all keep the processor busy.
+        return withContext(dispatcher) { load(latitude, longitude, radiusMeters, forceRefresh) }
+    }
+
+    private suspend fun load(
+        latitude: Double,
+        longitude: Double,
+        radiusMeters: Int,
+        forceRefresh: Boolean,
+    ): Result<NearbyTransitData> {
         val bucket = snapToNearbyTransitBucket(latitude = latitude, longitude = longitude)
         val cacheKey = bucket.cacheKey(radiusMeters)
         val now = clock.nowMillis()
@@ -70,14 +84,15 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             longitude = bucket.snappedLongitude,
             radiusMeters = radiusMeters,
         )
+        val items = response.entries.toNearbyTransitItems()
         if (response.cacheable) {
             val writeTime = clock.nowMillis()
             writeCache(
-                bucket = CachedNearbyTransitBucket(cacheKey, fetchedAtEpochMillis = writeTime, response.items),
+                bucket = CachedNearbyTransitBucket(cacheKey, fetchedAtEpochMillis = writeTime, items),
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
             )
         }
-        Result.success(NearbyTransitData(response.items))
+        Result.success(NearbyTransitData(items))
     } catch (error: CancellationException) {
         throw error
     } catch (error: NetworkFailure.Configuration) {

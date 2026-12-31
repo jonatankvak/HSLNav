@@ -24,7 +24,7 @@ and follow its Strong Skipping Mode guidance over generic stability myths.)*
     running directly in a `@Composable` without `remember(keys)` — **including
     via unmemoized `val ... get()` properties on `@Immutable` `UiState`
     classes** that re-run and reallocate collections on every read (and check
-    for redundant passes, like calling `groupNearbyByStation()` twice).
+    for redundant passes, like calling `groupByStation()` twice).
 - **Over-recomposition from rapid state changes & subcomposition**:
   - Scroll position, `BottomSheetScaffold` / `SheetState.requireOffset()`, drag
     gestures, animations, or camera movement read directly in composition
