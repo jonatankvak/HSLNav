@@ -69,13 +69,14 @@ class OngoingJourneyService : LifecycleService() {
     }
 
     private fun showInForeground(): Boolean = try {
-        val notification = notifications.create(coordinator.currentJourney)
-        ServiceCompat.startForeground(
-            this,
-            OngoingJourneyNotifications.ONGOING_ID,
-            notification,
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
-        )
+        coordinator.showInitialNotification { journey ->
+            ServiceCompat.startForeground(
+                this,
+                OngoingJourneyNotifications.ONGOING_ID,
+                notifications.createOngoing(journey),
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_LOCATION,
+            )
+        }
         true
     } catch (_: SecurityException) {
         false

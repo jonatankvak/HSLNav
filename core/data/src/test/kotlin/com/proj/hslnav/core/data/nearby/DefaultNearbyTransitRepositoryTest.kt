@@ -4,7 +4,6 @@ import android.database.SQLException
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
@@ -17,6 +16,7 @@ import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitItem
+import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.net.SocketTimeoutException
 import kotlinx.coroutines.CancellationException

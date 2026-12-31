@@ -27,7 +27,7 @@ internal data class AlertChanges(
  * @property isSilent true when the player was already asked about this ride.
  * @property onlyAlertOnce true when it makes a sound only if no question is on the screen.
  */
-internal data class QuestionAlert(
+data class QuestionAlert(
     val question: VehicleQuestion,
     val isLastTime: Boolean,
     val isSilent: Boolean,
@@ -46,20 +46,17 @@ internal class OngoingJourneyAlertPolicy {
     private var shownRevealId: String? = null
 
     /** False when the notification already shows the same, because Android limits how often it may change. */
-    fun shouldUpdateOngoing(journey: OngoingJourney): Boolean {
-        val snapshot = OngoingSnapshot(
-            status = journey.statusCopy(),
-            isTracking = journey.phase is OngoingJourneyPhase.Tracking,
-            startedAtEpochMillis = journey.startedAtEpochMillis,
-        )
-        if (snapshot == shownOngoing) return false
-        shownOngoing = snapshot
-        return true
+    fun shouldUpdateOngoing(journey: OngoingJourney): Boolean = OngoingSnapshot(journey) != shownOngoing
+
+    /** @param journey null when the notification was shown before the journey was loaded. */
+    fun onOngoingShown(journey: OngoingJourney?) {
+        shownOngoing = journey?.let(::OngoingSnapshot)
     }
 
     /**
      * There are no alerts while the app is on screen, because Explore shows the banner or opens the
-     * reveal directly.
+     * reveal directly. That also forgets what was shown, so a player who leaves without an answer is
+     * asked again with a sound.
      *
      * @param isLastTimeOnScreen whether the question on the screen is one with [QuestionAlert.isLastTime].
      * After Android closed the app, only that tells what was asked before.
@@ -109,7 +106,13 @@ private data class OngoingSnapshot(
     val status: OngoingJourneyStatusCopy,
     val isTracking: Boolean,
     val startedAtEpochMillis: Long,
-)
+) {
+    constructor(journey: OngoingJourney) : this(
+        status = journey.statusCopy(),
+        isTracking = journey.phase is OngoingJourneyPhase.Tracking,
+        startedAtEpochMillis = journey.startedAtEpochMillis,
+    )
+}
 
 /** Every open question of the journey. The last one is shown. */
 private class AskedQuestions(

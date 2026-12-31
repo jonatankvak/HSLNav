@@ -20,21 +20,29 @@ import com.proj.hslnav.core.data.ongoing.shortOptionLabel
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
-import javax.inject.Singleton
 
-/** The notifications of the **Ongoing Journey**. They never contain coordinates. */
-@Singleton
+/** The notifications that can be on the screen besides the one of the tracking host. */
+enum class OngoingJourneyAlert(val notificationId: Int) {
+    PAUSED(2),
+    QUESTION(3),
+    REVEAL(4),
+}
+
+/**
+ * Builds and posts the notifications of the **Ongoing Journey**. They never contain coordinates.
+ * [OngoingJourneyCoordinator] decides when they change.
+ */
 class OngoingJourneyNotifications @Inject constructor(
     @param:ApplicationContext private val context: Context,
 ) {
     private val manager = NotificationManagerCompat.from(context)
-    private val policy = OngoingJourneyAlertPolicy()
 
     init {
         manager.createChannels(context)
     }
 
-    fun create(journey: OngoingJourney?): Notification {
+    /** @param journey null while the journey is still being loaded. */
+    fun createOngoing(journey: OngoingJourney?): Notification {
         val status = journey?.statusCopy()
         val title = status?.title ?: context.getString(R.string.ongoing_journey)
         val builder = context.ongoingNotificationBuilder()
@@ -50,26 +58,20 @@ class OngoingJourneyNotifications @Inject constructor(
         return builder.build()
     }
 
-    @Synchronized
-    fun update(journey: OngoingJourney) {
-        if (policy.shouldUpdateOngoing(journey)) show(ONGOING_ID, create(journey))
+    fun showOngoing(journey: OngoingJourney) = show(ONGOING_ID, createOngoing(journey))
+
+    fun showQuestion(alert: QuestionAlert) = show(OngoingJourneyAlert.QUESTION.notificationId, createQuestion(alert))
+
+    /** Whether the question on the screen is one with [QuestionAlert.isLastTime]. */
+    fun isLastTimeQuestionOnScreen(): Boolean = manager.activeNotifications.any {
+        it.id == OngoingJourneyAlert.QUESTION.notificationId && it.notification.extras.getBoolean(LAST_TIME_EXTRA)
     }
 
-    /** Posts or clears background question and reveal notifications, as [OngoingJourneyAlertPolicy] decides. */
-    @Synchronized
-    fun syncAlerts(journey: OngoingJourney?, isInForeground: Boolean) {
-        val changes = policy.alertsFor(journey, isInForeground, ::isLastTimeOnScreen)
-        applyChange(QUESTION_ID, changes.question, ::createQuestion)
-        applyChange(REVEAL_ID, changes.reveal, ::createReveal)
-    }
+    fun showReveal(journey: OngoingJourney) = show(OngoingJourneyAlert.REVEAL.notificationId, createReveal(journey))
 
-    fun clearAlerts() = syncAlerts(journey = null, isInForeground = false)
-
-    /** Tells the player that opening the app continues the **Ongoing Journey**. */
-    @Synchronized
     fun showPaused() {
         show(
-            PAUSED_ID,
+            OngoingJourneyAlert.PAUSED.notificationId,
             context.ongoingNotificationBuilder()
                 .setContentTitle(context.getString(R.string.journey_paused))
                 .setContentText(context.getString(R.string.journey_paused_hint))
@@ -78,14 +80,7 @@ class OngoingJourneyNotifications @Inject constructor(
         )
     }
 
-    @Synchronized
-    fun clearPaused() = manager.cancel(PAUSED_ID)
-
-    private fun <T> applyChange(id: Int, change: AlertChange<T>, create: (T) -> Notification) = when (change) {
-        AlertChange.Keep -> Unit
-        AlertChange.Clear -> manager.cancel(id)
-        is AlertChange.Show -> show(id, create(change.alert))
-    }
+    fun clear(alert: OngoingJourneyAlert) = manager.cancel(alert.notificationId)
 
     private fun createQuestion(alert: QuestionAlert): Notification {
         val question = alert.question
@@ -119,9 +114,6 @@ class OngoingJourneyNotifications @Inject constructor(
         return builder.build()
     }
 
-    private fun isLastTimeOnScreen(): Boolean =
-        manager.activeNotifications.any { it.id == QUESTION_ID && it.notification.extras.getBoolean(LAST_TIME_EXTRA) }
-
     private fun createReveal(journey: OngoingJourney): Notification {
         val status = journey.statusCopy()
         val builder = context.alertNotificationBuilder()
@@ -137,9 +129,6 @@ class OngoingJourneyNotifications @Inject constructor(
 
     companion object {
         const val ONGOING_ID = 1
-        const val PAUSED_ID = 2
-        const val QUESTION_ID = 3
-        const val REVEAL_ID = 4
     }
 }
 

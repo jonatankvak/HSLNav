@@ -4,7 +4,6 @@ import android.database.SQLException
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.FakeClock
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.ModeStopCatalog
@@ -21,6 +20,7 @@ import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalog
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
 import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
+import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.net.UnknownHostException
 import kotlinx.coroutines.Dispatchers

@@ -20,6 +20,7 @@ import androidx.work.WorkerParameters
 import androidx.work.testing.TestDriver
 import androidx.work.testing.TestListenableWorkerBuilder
 import androidx.work.testing.WorkManagerTestInitHelper
+import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.ongoing.MAX_HOLD_MILLIS
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
@@ -84,11 +85,9 @@ class OngoingJourneyBackgroundWorkTest {
 
     @Inject lateinit var repository: OngoingJourneyRepository
 
-    @Inject lateinit var notifications: OngoingJourneyNotifications
-
     @Inject lateinit var platform: OngoingJourneyPlatform
 
-    @Inject lateinit var verificationWork: JourneyVerificationWork
+    @Inject lateinit var clock: DeviceClock
 
     @Inject lateinit var store: OngoingJourneyStore
 
@@ -125,50 +124,52 @@ class OngoingJourneyBackgroundWorkTest {
         coordinator.finishFromNotification()
 
         assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
-        val online = work(JourneyVerificationWork.ONLINE)
+        val online = work(VerificationAttempt.ONLINE)
         assertEquals(NetworkType.CONNECTED, online.constraints.requiredNetworkType)
 
         testDriver.setInitialDelayMet(online.id)
-        assertEquals(WorkInfo.State.ENQUEUED, work(JourneyVerificationWork.ONLINE).state)
+        assertEquals(WorkInfo.State.ENQUEUED, work(VerificationAttempt.ONLINE).state)
         testDriver.setAllConstraintsMet(online.id)
         awaitEnd()
-        awaitWorkState(JourneyVerificationWork.LAST_ATTEMPT, WorkInfo.State.CANCELLED)
+        awaitWorkState(VerificationAttempt.LAST_ATTEMPT, WorkInfo.State.CANCELLED)
     }
 
     @Test
     fun theLastAttemptNeedsNoInternet() = runBlocking<Unit> {
         coordinator.finishFromNotification()
 
-        val lastAttempt = work(JourneyVerificationWork.LAST_ATTEMPT)
+        val lastAttempt = work(VerificationAttempt.LAST_ATTEMPT)
         assertEquals(NetworkType.NOT_REQUIRED, lastAttempt.constraints.requiredNetworkType)
         assertTrue(lastAttempt.initialDelayMillis in MAX_HOLD_MILLIS - 60_000L..MAX_HOLD_MILLIS)
 
         testDriver.setInitialDelayMet(lastAttempt.id)
         awaitEnd()
-        awaitWorkState(JourneyVerificationWork.ONLINE, WorkInfo.State.CANCELLED)
+        awaitWorkState(VerificationAttempt.ONLINE, WorkInfo.State.CANCELLED)
     }
 
     @Test
     fun openingTheAppAgainKeepsTheWaitingWork_andAJourneyThatIsOverCancelsIt() {
-        verificationWork.sync(verifying)
-        val online = work(JourneyVerificationWork.ONLINE)
-        val lastAttempt = work(JourneyVerificationWork.LAST_ATTEMPT)
+        val phase = verifying.phase as OngoingJourneyPhase.Verifying
+        val requests = phase.verificationRequests(clock.nowMillis())
+        requests.forEach(platform::enqueueVerification)
+        val online = work(VerificationAttempt.ONLINE)
+        val lastAttempt = work(VerificationAttempt.LAST_ATTEMPT)
 
-        verificationWork.sync(verifying)
-        assertEquals(online.id, work(JourneyVerificationWork.ONLINE).id)
-        assertNotEquals(lastAttempt.id, work(JourneyVerificationWork.LAST_ATTEMPT).id)
+        requests.forEach(platform::enqueueVerification)
+        assertEquals(online.id, work(VerificationAttempt.ONLINE).id)
+        assertNotEquals(lastAttempt.id, work(VerificationAttempt.LAST_ATTEMPT).id)
 
-        verificationWork.sync(ended)
-        assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.ONLINE).state)
-        assertEquals(WorkInfo.State.CANCELLED, work(JourneyVerificationWork.LAST_ATTEMPT).state)
+        platform.cancelVerification()
+        assertEquals(WorkInfo.State.CANCELLED, work(VerificationAttempt.ONLINE).state)
+        assertEquals(WorkInfo.State.CANCELLED, work(VerificationAttempt.LAST_ATTEMPT).state)
     }
 
     @Test
     fun workThatIsLeftOverDoesNotShowTheResultAgain() = runTest {
-        notifications.syncAlerts(ended, isInForeground = false)
+        platform.showReveal(ended)
         awaitResultShown(true)
         // The player swiped it away and Android closed the app.
-        notifications.clearAlerts()
+        platform.clear(OngoingJourneyAlert.REVEAL)
         awaitResultShown(false)
 
         assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.Active(ended)))
@@ -207,7 +208,7 @@ class OngoingJourneyBackgroundWorkTest {
                 ),
             ),
         )
-        val answerCoordinator = OngoingJourneyCoordinator(fakeRepository, platform)
+        val answerCoordinator = OngoingJourneyCoordinator(fakeRepository, platform, clock)
         val choice = VehicleChoice.Vehicles(listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7)))
 
         answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 2_000L, choice)
@@ -254,7 +255,7 @@ class OngoingJourneyBackgroundWorkTest {
                 VerifyOngoingJourneyWorker(
                     context = appContext,
                     params = workerParameters,
-                    coordinator = OngoingJourneyCoordinator(FakeOngoingJourneyRepository(state), platform),
+                    coordinator = OngoingJourneyCoordinator(FakeOngoingJourneyRepository(state), platform, clock),
                 )
         }
         return TestListenableWorkerBuilder<VerifyOngoingJourneyWorker>(context)
@@ -271,17 +272,17 @@ class OngoingJourneyBackgroundWorkTest {
 
     private fun isResultShown(): Boolean =
         checkNotNull(context.getSystemService<NotificationManager>()).activeNotifications
-            .any { it.id == OngoingJourneyNotifications.REVEAL_ID }
+            .any { it.id == OngoingJourneyAlert.REVEAL.notificationId }
 
-    private fun work(name: String): WorkInfo =
-        WorkManager.getInstance(context).getWorkInfosForUniqueWork(name).get().single()
+    private fun work(attempt: VerificationAttempt): WorkInfo =
+        WorkManager.getInstance(context).getWorkInfosForUniqueWork(attempt.workName).get().single()
 
     private suspend fun awaitEnd() = withTimeout(10_000) {
         repository.state.first { it.journeyOrNull?.phase is OngoingJourneyPhase.Ended }
     }
 
-    private suspend fun awaitWorkState(name: String, expected: WorkInfo.State) = withTimeout(10_000) {
-        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(name)
+    private suspend fun awaitWorkState(attempt: VerificationAttempt, expected: WorkInfo.State) = withTimeout(10_000) {
+        WorkManager.getInstance(context).getWorkInfosForUniqueWorkFlow(attempt.workName)
             .first { infos -> infos.singleOrNull()?.state == expected }
     }
 }

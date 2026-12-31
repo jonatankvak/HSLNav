@@ -6,10 +6,11 @@ Owns the Android application, manifest, activity, Hilt component root, and platf
 
 `ongoing/` keeps the **Ongoing Journey** running outside the app's screens. What it records and how it ends is decided in `:core:data` (`ongoing/`).
 
-- `OngoingJourneyResumer`: starts the service and the background work for a new or interrupted **Ongoing Journey** whenever the app comes on screen.
+- `OngoingJourneyCoordinator`: starts the service and the background work for a new or interrupted **Ongoing Journey** whenever the app comes on screen. It also decides which notifications change, which of them make a sound, and when the work runs.
+- `OngoingJourneyPlatform`: what the coordinator needs from Android. It remembers nothing, so the coordinator's decisions are tested on the JVM.
 - `OngoingJourneyService`: a foreground service of type `location`. It starts while the app is on screen, so "while using the app" location access is enough. When Android closes the app, the journey resumes when the player opens it again; a notification asks for that when Android allows it.
 - `OngoingJourneyActionReceiver`: handles the buttons of the notifications (finish the journey, answer a **Vehicle Question**), also after Android has closed the app.
-- `JourneyVerificationWork`: schedules `VerifyOngoingJourneyWorker` with WorkManager, once for when the phone is online and once for when the 24 hours are over. Both survive a restart of the phone.
+- `VerifyOngoingJourneyWorker`: verifies a finished journey with WorkManager. It is scheduled twice (`JourneyVerificationSchedule.kt`), once for when the phone is online and once for when the 24 hours are over. Both survive a restart of the phone.
 
 ## Fake rides (debug builds only)
 

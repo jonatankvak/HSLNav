@@ -8,23 +8,33 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import dagger.hilt.android.qualifiers.ApplicationContext
 import javax.inject.Inject
 
-/** Platform side effects owned by [OngoingJourneyCoordinator]: notifications, WorkManager, and tracking host. */
+/**
+ * What [OngoingJourneyCoordinator] needs from Android. It does as it is told and remembers nothing:
+ * the coordinator decides when an alert changes and when to verify.
+ */
 interface OngoingJourneyPlatform {
     fun hasLocationAccess(): Boolean
 
     fun startTrackingHost()
 
-    fun syncVerificationWork(journey: OngoingJourney?)
+    fun showOngoing(journey: OngoingJourney)
 
-    fun updateOngoingNotification(journey: OngoingJourney)
+    fun showQuestion(alert: QuestionAlert)
 
-    fun syncAlerts(journey: OngoingJourney?, isInForeground: Boolean)
+    /** Whether the question on the screen is one with [QuestionAlert.isLastTime]. */
+    fun isLastTimeQuestionOnScreen(): Boolean
 
-    fun clearAlerts()
+    fun showReveal(journey: OngoingJourney)
 
-    fun showPausedNotification()
+    /** Tells the player that opening the app continues the **Ongoing Journey**. */
+    fun showPaused()
 
-    fun clearPausedNotification()
+    fun clear(alert: OngoingJourneyAlert)
+
+    fun enqueueVerification(request: VerificationRequest)
+
+    /** Cancels every [VerificationAttempt]. */
+    fun cancelVerification()
 }
 
 internal class AndroidOngoingJourneyPlatform @Inject constructor(
@@ -39,16 +49,19 @@ internal class AndroidOngoingJourneyPlatform @Inject constructor(
 
     override fun startTrackingHost() = OngoingJourneyService.start(context)
 
-    override fun syncVerificationWork(journey: OngoingJourney?) = verificationWork.sync(journey)
+    override fun showOngoing(journey: OngoingJourney) = notifications.showOngoing(journey)
 
-    override fun updateOngoingNotification(journey: OngoingJourney) = notifications.update(journey)
+    override fun showQuestion(alert: QuestionAlert) = notifications.showQuestion(alert)
 
-    override fun syncAlerts(journey: OngoingJourney?, isInForeground: Boolean) =
-        notifications.syncAlerts(journey, isInForeground)
+    override fun isLastTimeQuestionOnScreen(): Boolean = notifications.isLastTimeQuestionOnScreen()
 
-    override fun clearAlerts() = notifications.clearAlerts()
+    override fun showReveal(journey: OngoingJourney) = notifications.showReveal(journey)
 
-    override fun showPausedNotification() = notifications.showPaused()
+    override fun showPaused() = notifications.showPaused()
 
-    override fun clearPausedNotification() = notifications.clearPaused()
+    override fun clear(alert: OngoingJourneyAlert) = notifications.clear(alert)
+
+    override fun enqueueVerification(request: VerificationRequest) = verificationWork.enqueue(request)
+
+    override fun cancelVerification() = verificationWork.cancel()
 }
