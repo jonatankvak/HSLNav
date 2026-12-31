@@ -292,6 +292,24 @@ class OngoingJourneyLifecycleTest {
     }
 
     @Test
+    fun vehiclesThatAreSeenAfterTheJourneyEndedAreNotSaved() = runTest {
+        val world = undecidedWorld(stopCount = 12)
+        world.goTo(world.second + 120)
+        world.isOnline = false
+        world.goTo(world.second + 20)
+        world.finish()
+        val question = checkNotNull(world.journey).questions.single()
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+
+        // The vehicles drive on, and the feed stays open until looking again is over.
+        world.isOnline = true
+        world.goTo(world.second + 120)
+
+        assertTrue(checkNotNull(world.store.saved).sightings.isEmpty())
+    }
+
+    @Test
     fun answerStillMatchesWhenRideStartShiftsSlightly() = runTest {
         val world = undecidedWorld(isOnBoard = true)
         val question = checkNotNull(world.journey).questions.single()
@@ -373,8 +391,8 @@ class OngoingJourneyLifecycleTest {
         assertEquals(OngoingJourneyPhase.VERIFYING, loaded.journeyOrNull?.phase)
     }
 
-    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false): OngoingJourneyWorld {
-        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false, stopCount: Int = 6): OngoingJourneyWorld {
+        val local = TestVehicle(stopsEvery(spacing = 400, count = stopCount), route = "4", number = 1)
         val express = expressOf(local, startSecond = 60, route = "10", number = 2)
         val world = OngoingJourneyWorld(
             test = this,
