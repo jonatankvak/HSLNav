@@ -17,7 +17,7 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
   - `HslNavPrimaryButton` (`Action`, `Live` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HslNavSecondaryButton`, `HslNavFilterChip` (HSL mode-colored), `HslNavXpPill`, `HslNavProgressBar`
   - `HslNavConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HslNavComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.
-- **Compose tests (`src/androidTest/`)**: what the primitives do on a device: press physics, touch targets, semantics, and card layout
+- **Compose tests (`src/androidTest/`)**: what the primitives do on a device: press and release, touch targets, semantics, and card layout
 - **Automated verification (`src/test/`)**:
   - `HslNavColorContractTest`: exact hex tokens, custom color scheme bridge, bundled fonts, and WCAG 2.1 AA contrast ratios across all solid, soft, and ink pairs
   - `DesignTokenGuardrailTest`: rejects raw `Color(0x...)` literals outside `:core:designsystem` and `secondaryContainer`/`tertiaryContainer` in `:feature:*` / `:app`

@@ -9,7 +9,6 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertTouchHeightIsEqualTo
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
@@ -84,7 +83,7 @@ class HslNavControlsTest {
     }
 
     @Test
-    fun filterChip_reportsSelectionAndKeepsItsTouchTarget() {
+    fun filterChip_isAccessibleAndReportsSelection() {
         var selected by mutableStateOf(false)
         composeRule.setContent {
             HslNavTheme {
@@ -98,9 +97,9 @@ class HslNavControlsTest {
         }
         val chip = composeRule.onNodeWithText("Tram")
 
-        chip.assertIsNotSelected().assertTouchHeightIsEqualTo(48.dp).performClick()
+        chip.assertIsNotSelected().assertHeightIsAtLeast(48.dp).performClick()
 
-        chip.assertIsSelected().assertTouchHeightIsEqualTo(48.dp)
+        chip.assertIsSelected().assertHeightIsAtLeast(48.dp)
     }
 
     @Test
