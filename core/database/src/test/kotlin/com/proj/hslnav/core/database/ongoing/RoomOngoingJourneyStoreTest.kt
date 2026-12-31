@@ -110,6 +110,8 @@ class RoomOngoingJourneyStoreTest {
         store.addAnswer("live", chosen)
         store.addAnswer("live", notSure)
         store.update("live", finishedAtEpochMillis = 9_000L, outcome = outcome)
+        // Room does not promise an order, so the store has to sort the rows itself.
+        database.execute("PRAGMA reverse_unordered_selects = ON")
 
         assertEquals(
             SavedOngoingJourney(
