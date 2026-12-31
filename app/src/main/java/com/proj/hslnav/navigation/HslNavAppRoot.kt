@@ -81,6 +81,7 @@ internal fun HslNavAppShell(
     val backStackEntry by navController.currentBackStackEntryAsState()
     val currentDestination = backStackEntry?.destination
     val currentTopLevel = TopLevelDestination.fromDestination(currentDestination)
+    // There is no destination yet on the first frame, and the app starts on a tab.
     val showBottomBar = currentDestination == null || currentTopLevel != null
     val reducedMotion = rememberReducedMotionEnabled()
 

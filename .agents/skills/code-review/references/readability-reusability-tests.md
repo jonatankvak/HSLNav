@@ -40,7 +40,7 @@ ignore `@Composable` functions, so pay special attention to Compose bloat.)*
   spatial bucketing, territory matching, or CSV/JSON codecs).
 - **Right home for shared UI**:
   - Generic, brand-aligned UI primitives (buttons, tactile chips, cards, map
-    HUD pills, bottom bars, motion/surface helpers) belong in
+    HUD pills, motion/surface helpers) belong in
     `:core:designsystem`, not copy-pasted across features.
   - Feature-specific composables stay in `:feature:*` and should be stateless
     where practical so they can be reused and previewed independently.

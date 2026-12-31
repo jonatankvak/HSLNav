@@ -54,7 +54,7 @@ private val MinLabelSize = 9.sp
  * - Inactive tabs use `inkMuted` (`#5C6670`), preserving `>= 48.dp` accessible touch targets.
  */
 @Composable
-fun HslNavBottomBar(
+internal fun HslNavBottomBar(
     selectedTab: TopLevelDestination,
     onSelectTab: (TopLevelDestination) -> Unit,
     modifier: Modifier = Modifier,
