@@ -1,10 +1,12 @@
 package com.proj.hslnav.core.data.progression
 
+import android.database.SQLException
 import com.proj.hslnav.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.territory.BundledTerritoryAssetSource
 import com.proj.hslnav.core.data.territory.DefaultTerritoryRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -42,12 +44,14 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class DefaultProgressionRepositoryTest {
+    @get:Rule
+    val database = InMemoryDatabaseRule(Dispatchers.Unconfined)
     private val territoryRepository = DefaultTerritoryRepository(BundledTerritoryAssetSource(Dispatchers.Unconfined))
     private val bundledCatalogAssetSource = BundledModeStopCatalogAssetSource(Dispatchers.Unconfined)
     private val catalogs = TrackedMode.entries.map { mode ->
@@ -91,9 +95,9 @@ class DefaultProgressionRepositoryTest {
             path = listOf(JourneyPathPoint(GeoPoint(60.1689, 24.9317), 5_000L)),
         )
 
-        val journeyStore = InMemoryJourneyDurableStore(listOf(earlierJourney, laterJourney))
+        save(earlierJourney, laterJourney)
         val progressionRepository = DefaultProgressionRepository(
-            journeyStore = journeyStore,
+            journeyStore = database.journeys,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -145,8 +149,9 @@ class DefaultProgressionRepositoryTest {
             path = emptyList(),
         )
 
+        save(secondById, firstById)
         val progressionRepository = DefaultProgressionRepository(
-            journeyStore = InMemoryJourneyDurableStore(listOf(secondById, firstById)),
+            journeyStore = database.journeys,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
@@ -162,8 +167,9 @@ class DefaultProgressionRepositoryTest {
         val background = StandardTestDispatcher(testScheduler, name = "background")
         val usedDispatchers = mutableListOf<ContinuationInterceptor?>()
         val journey = sampleMetroJourney()
+        save(journey)
         val repository = DefaultProgressionRepository(
-            journeyStore = InMemoryJourneyDurableStore(listOf(journey)),
+            journeyStore = database.journeys,
             territoryRepository = object : TerritoryRepository by territoryRepository {
                 override suspend fun getTerritories(): List<Territory> {
                     usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
@@ -184,7 +190,7 @@ class DefaultProgressionRepositoryTest {
 
     @Test
     fun switchingTabsReadsJourneysOnceAndStaysUpToDate() = runTest {
-        val journeyStore = ObservedJourneyStore()
+        val journeyStore = ObservedJourneyStore(database.journeys)
         val repository = createRepository(journeyStore)
 
         // Explore and Profile both show progression.
@@ -208,7 +214,7 @@ class DefaultProgressionRepositoryTest {
     fun failureReachesEveryCollectorAndTheNextOneStartsOver() = runTest {
         val databaseError = IllegalStateException("database unavailable")
         val failure = CompletableDeferred<Nothing>()
-        val journeyStore = ObservedJourneyStore { if (it == 1) failure.await() }
+        val journeyStore = ObservedJourneyStore(database.journeys) { if (it == 1) failure.await() }
         val repository = createRepository(journeyStore)
         val collectors = List(2) {
             async { runCatching { repository.observeProgression().collect {} }.exceptionOrNull()?.message }
@@ -225,7 +231,7 @@ class DefaultProgressionRepositoryTest {
 
     @Test
     fun repeatedFailuresCanBeRetriedUntilLoadingWorks() = runTest {
-        val journeyStore = ObservedJourneyStore { if (it <= 2) error("database unavailable") }
+        val journeyStore = ObservedJourneyStore(database.journeys) { if (it <= 2) error("database unavailable") }
         val repository = createRepository(journeyStore)
 
         repeat(2) {
@@ -238,7 +244,7 @@ class DefaultProgressionRepositoryTest {
 
     @Test
     fun journeyRevealReadsOnceAndIncludesAJourneySavedJustBefore() = runTest {
-        val journeyStore = ObservedJourneyStore()
+        val journeyStore = ObservedJourneyStore(database.journeys)
         val repository = createRepository(journeyStore, StandardTestDispatcher(testScheduler))
         assertEquals(0, repository.observeProgression().first().journeysCount)
         val journey = sampleMetroJourney()
@@ -254,7 +260,8 @@ class DefaultProgressionRepositoryTest {
 
     @Test
     fun journeyRevealIsNullWhenTheJourneyIsNotSaved() = runTest {
-        val repository = createRepository(InMemoryJourneyDurableStore(listOf(sampleMetroJourney())))
+        save(sampleMetroJourney())
+        val repository = createRepository()
 
         assertNull(repository.getJourneyReveal("missing"))
     }
@@ -262,15 +269,15 @@ class DefaultProgressionRepositoryTest {
     @Test
     fun resetReturnsAllProgressToItsStartingState() = runTest {
         val journey = sampleMetroJourney()
-        val journeyStore = InMemoryJourneyDurableStore(listOf(journey))
-        val repository = createRepository(journeyStore)
+        save(journey)
+        val repository = createRepository()
         assertTrue(repository.observeProgression().first().totalXp > 0)
         assertEquals(1, repository.observeJourneyHistory().first().size)
 
         repository.resetAllProgress().getOrThrow()
         runCurrent()
 
-        assertTrue(journeyStore.savedJourneys.isEmpty())
+        assertTrue(database.journeys.getJourneys().isEmpty())
         assertTrue(repository.observeJourneyHistory().first().isEmpty())
         assertNull(repository.getJourneyReveal(journey.id))
         val progression = repository.observeProgression().first()
@@ -284,19 +291,21 @@ class DefaultProgressionRepositoryTest {
 
     @Test
     fun failedResetIsReturnedAndKeepsTheJourneys() = runTest {
-        val databaseError = IllegalStateException("database unavailable")
-        val journeyStore = InMemoryJourneyDurableStore(listOf(sampleMetroJourney()))
-        journeyStore.resetFailure = databaseError
-        val repository = createRepository(journeyStore)
+        save(sampleMetroJourney())
+        database.failDeletesFrom("journeys")
+        val repository = createRepository()
 
-        assertSame(databaseError, repository.resetAllProgress().exceptionOrNull())
+        val failure = repository.resetAllProgress().exceptionOrNull()
+
+        assertTrue("$failure", failure is SQLException)
         assertEquals(1, repository.observeProgression().first().journeysCount)
     }
 
     @Test(expected = CancellationException::class)
     fun cancelledResetIsNotReportedAsAFailure() = runTest {
-        val journeyStore = InMemoryJourneyDurableStore()
-        journeyStore.resetFailure = CancellationException("cancelled")
+        val journeyStore = object : JourneyDurableStore by database.journeys {
+            override suspend fun resetAllJourneys(): Unit = throw CancellationException("cancelled")
+        }
 
         createRepository(journeyStore).resetAllProgress()
     }
@@ -305,7 +314,7 @@ class DefaultProgressionRepositoryTest {
     fun failureWhileUnwatched_restartsFreshForTheNextCollector() = runTest {
         val failFirstStream = CompletableDeferred<Unit>()
         var attempts = 0
-        val journeyStore = object : JourneyDurableStore by InMemoryJourneyDurableStore() {
+        val journeyStore = object : JourneyDurableStore by database.journeys {
             override fun observeJourneys(): Flow<List<Journey>> = flow {
                 val attempt = ++attempts
                 emit(emptyList())
@@ -325,8 +334,10 @@ class DefaultProgressionRepositoryTest {
         assertEquals(2, attempts)
     }
 
+    private suspend fun save(vararg journeys: Journey) = journeys.forEach { database.journeys.saveAcceptedJourney(it) }
+
     private fun TestScope.createRepository(
-        journeyStore: JourneyDurableStore,
+        journeyStore: JourneyDurableStore = database.journeys,
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
     ) = DefaultProgressionRepository(
         journeyStore = journeyStore,
@@ -339,7 +350,7 @@ class DefaultProgressionRepositoryTest {
 
 /** Counts the queries, and runs [beforeReading] with the number of each one that is observed. */
 private class ObservedJourneyStore(
-    private val journeys: JourneyDurableStore = InMemoryJourneyDurableStore(),
+    private val journeys: JourneyDurableStore,
     private val beforeReading: suspend (Int) -> Unit = {},
 ) : JourneyDurableStore by journeys {
     var observers = 0

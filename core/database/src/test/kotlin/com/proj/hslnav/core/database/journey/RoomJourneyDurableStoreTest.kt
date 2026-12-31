@@ -23,8 +23,8 @@ import org.junit.Test
 
 class RoomJourneyDurableStoreTest {
     @get:Rule
-    internal val database = InMemoryDatabaseRule()
-    private val store = RoomJourneyDurableStore(database.room.journeyDao())
+    val database = InMemoryDatabaseRule()
+    private val store = database.journeys
 
     private val journey = Journey(
         id = "journey-1",

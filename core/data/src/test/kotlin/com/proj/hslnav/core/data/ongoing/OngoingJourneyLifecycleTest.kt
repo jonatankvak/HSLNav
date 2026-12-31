@@ -2,7 +2,6 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.progression.InMemoryJourneyDurableStore
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.TestStop
 import com.proj.hslnav.core.data.rides.TestVehicle
@@ -10,6 +9,7 @@ import com.proj.hslnav.core.data.rides.passenger
 import com.proj.hslnav.core.data.rides.stopsEvery
 import com.proj.hslnav.core.data.rides.withPositionsOf
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.database.ongoing.OngoingJourneyStore
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -20,6 +20,7 @@ import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlin.coroutines.ContinuationInterceptor
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.currentCoroutineContext
@@ -38,10 +39,14 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class OngoingJourneyLifecycleTest {
+    @get:Rule
+    val database = InMemoryDatabaseRule(Dispatchers.Unconfined)
+
     private val tram = TestVehicle(stopsEvery(spacing = 400, count = 12))
     private val onTram = tram.passenger(boarding = 1, exit = 4)
 
@@ -390,7 +395,7 @@ class OngoingJourneyLifecycleTest {
         fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository =
             DefaultOngoingJourneyRepository(
                 backingStore,
-                InMemoryJourneyDurableStore(),
+                database.journeys,
                 FakeLocationRepository(),
                 feed,
                 clock,

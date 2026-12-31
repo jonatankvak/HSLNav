@@ -18,10 +18,10 @@ import org.junit.Test
 
 class RoomApiCacheMetadataStoreTest {
     @get:Rule
-    internal val database = InMemoryDatabaseRule()
-    private val catalogs = RoomModeStopCatalogApiCache(database.room.modeStopCatalogCacheDao())
-    private val nearby = RoomNearbyTransitApiCache(database.room.nearbyTransitCacheDao())
-    private val store = RoomApiCacheMetadataStore(database.room.apiCacheMetadataDao())
+    val database = InMemoryDatabaseRule()
+    private val catalogs = database.modeStopCatalogs
+    private val nearby = database.nearbyTransit
+    private val store = database.apiCacheMetadata
 
     @Test
     fun givesTheNewestTimeOfEachCache() = runTest {

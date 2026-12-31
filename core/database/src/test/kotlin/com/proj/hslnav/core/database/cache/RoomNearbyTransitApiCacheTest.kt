@@ -17,8 +17,8 @@ import org.junit.Test
 
 class RoomNearbyTransitApiCacheTest {
     @get:Rule
-    internal val database = InMemoryDatabaseRule()
-    private val apiCache = RoomNearbyTransitApiCache(database.room.nearbyTransitCacheDao())
+    val database = InMemoryDatabaseRule()
+    private val apiCache = database.nearbyTransit
 
     private val key = NearbyTransitCacheKey(bucketLatE4 = 601_700, bucketLonE4 = 249_380, radiusMeters = 800)
     private val station = NearbyTransitItem(
@@ -180,12 +180,18 @@ class RoomNearbyTransitApiCacheTest {
         val keyB = NearbyTransitCacheKey(601_705, 249_380, 800)
         val keyC = NearbyTransitCacheKey(601_710, 249_380, 800)
 
-        apiCache.putBucket(emptyBucket(keyA, fetchedAt = 1_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 2)
-        apiCache.putBucket(emptyBucket(keyB, fetchedAt = 2_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 2)
+        listOf(keyA to 1_000L, keyB to 2_000L).forEach { (key, fetchedAt) ->
+            apiCache.putBucket(bucket.copy(key, fetchedAt), minFetchedAtEpochMillis = 0L, maxBuckets = 2)
+        }
         // Touch A so B becomes least recently accessed
         apiCache.getBucket(keyA, minFetchedAtEpochMillis = 0L, accessedAtEpochMillis = 3_000L)
-        apiCache.putBucket(emptyBucket(keyC, fetchedAt = 4_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 2)
+        apiCache.putBucket(bucket.copy(keyC, 4_000L), minFetchedAtEpochMillis = 0L, maxBuckets = 2)
 
+        assertEquals(
+            "the items of B are gone too",
+            setOf(keyA.storageKey, keyC.storageKey),
+            database.rows(ITEMS).map { it["bucketKey"] }.toSet(),
+        )
         assertEquals(keyA, apiCache.getBucket(keyA, 0L, 5_000L)?.key)
         assertNull(apiCache.getBucket(keyB, 0L, 5_000L))
         assertEquals(keyC, apiCache.getBucket(keyC, 0L, 5_000L)?.key)

@@ -1,24 +1,29 @@
 package com.proj.hslnav.core.data.attribution
 
-import com.proj.hslnav.core.database.cache.ApiCacheMetadataStore
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.database.cache.ApiCacheTimestamps
+import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
+import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
 import com.proj.hslnav.core.model.TransitDataFreshness
-import kotlinx.coroutines.flow.Flow
-import kotlinx.coroutines.flow.MutableStateFlow
+import com.proj.hslnav.core.testing.fixtures.sampleModeStopCatalog
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.produceIn
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class DefaultDataAttributionRepositoryTest {
+    @get:Rule
+    val database = InMemoryDatabaseRule(Dispatchers.Unconfined)
+    private val repository = DefaultDataAttributionRepository(database.apiCacheMetadata)
+
     @Test
     fun bundledOnlyFallback_whenNoLiveCacheTimestampsExist() = runTest {
-        val store = FakeApiCacheMetadataStore()
-        val repository = DefaultDataAttributionRepository(store)
-
         val freshness = repository.observeTransitDataFreshness().first()
 
         assertFalse(freshness.hasLiveTransitData)
@@ -32,13 +37,8 @@ class DefaultDataAttributionRepositoryTest {
     fun picksLatestTimestampAcrossCatalogAndNearbyCaches() = runTest {
         val catalogTime = 1_798_310_000_000L
         val nearbyTime = 1_798_320_000_000L
-        val store = FakeApiCacheMetadataStore(
-            ApiCacheTimestamps(
-                modeStopCatalogUpdatedAtEpochMillis = catalogTime,
-                nearbyTransitFetchedAtEpochMillis = nearbyTime,
-            ),
-        )
-        val repository = DefaultDataAttributionRepository(store)
+        cacheCatalog(updatedAt = catalogTime)
+        cacheNearbyTransit(fetchedAt = nearbyTime)
 
         val freshness = repository.observeTransitDataFreshness().first()
 
@@ -51,25 +51,20 @@ class DefaultDataAttributionRepositoryTest {
     @Test
     fun usesSinglePresentCacheTimestampAndUpdatesReactively() = runTest {
         val catalogTime = 1_798_315_000_000L
-        val store = FakeApiCacheMetadataStore(
-            ApiCacheTimestamps(
-                modeStopCatalogUpdatedAtEpochMillis = catalogTime,
-                nearbyTransitFetchedAtEpochMillis = null,
-            ),
-        )
-        val repository = DefaultDataAttributionRepository(store)
+        cacheCatalog(updatedAt = catalogTime)
+        val observed = repository.observeTransitDataFreshness().produceIn(backgroundScope)
 
-        val catalogOnly = repository.observeTransitDataFreshness().first()
+        val catalogOnly = observed.receive()
         assertEquals(catalogTime, catalogOnly.latestTransitDataReceivedAtEpochMillis)
         assertEquals(catalogTime, catalogOnly.modeStopCatalogReceivedAtEpochMillis)
         assertNull(catalogOnly.nearbyTransitReceivedAtEpochMillis)
 
+        removeCatalog()
+        assertFalse(observed.receive().hasLiveTransitData)
+
         val nearbyTime = 1_798_319_000_000L
-        store.timestamps.value = ApiCacheTimestamps(
-            modeStopCatalogUpdatedAtEpochMillis = null,
-            nearbyTransitFetchedAtEpochMillis = nearbyTime,
-        )
-        val nearbyOnly = repository.observeTransitDataFreshness().first()
+        cacheNearbyTransit(fetchedAt = nearbyTime)
+        val nearbyOnly = observed.receive()
         assertEquals(nearbyTime, nearbyOnly.latestTransitDataReceivedAtEpochMillis)
         assertNull(nearbyOnly.modeStopCatalogReceivedAtEpochMillis)
         assertEquals(nearbyTime, nearbyOnly.nearbyTransitReceivedAtEpochMillis)
@@ -87,12 +82,21 @@ class DefaultDataAttributionRepositoryTest {
         assertNull(freshness.modeStopCatalogReceivedAtEpochMillis)
         assertNull(freshness.nearbyTransitReceivedAtEpochMillis)
     }
-}
 
-private class FakeApiCacheMetadataStore(
-    initial: ApiCacheTimestamps = ApiCacheTimestamps(null, null),
-) : ApiCacheMetadataStore {
-    val timestamps = MutableStateFlow(initial)
+    private suspend fun cacheCatalog(updatedAt: Long) = database.modeStopCatalogs.replaceModeStopCatalog(
+        sampleModeStopCatalog(updatedAtEpochMillis = updatedAt),
+    )
 
-    override fun observeCacheTimestamps(): Flow<ApiCacheTimestamps> = timestamps
+    private suspend fun removeCatalog() =
+        database.modeStopCatalogs.replaceModeStopCatalog(sampleModeStopCatalog(locations = emptyList()))
+
+    private suspend fun cacheNearbyTransit(fetchedAt: Long) = database.nearbyTransit.putBucket(
+        bucket = CachedNearbyTransitBucket(
+            key = NearbyTransitCacheKey(bucketLatE4 = 601_700, bucketLonE4 = 249_380, radiusMeters = 800),
+            fetchedAtEpochMillis = fetchedAt,
+            items = emptyList(),
+        ),
+        minFetchedAtEpochMillis = 0L,
+        maxBuckets = 25,
+    )
 }

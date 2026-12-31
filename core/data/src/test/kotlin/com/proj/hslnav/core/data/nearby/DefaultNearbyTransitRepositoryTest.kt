@@ -1,9 +1,9 @@
 package com.proj.hslnav.core.data.nearby
 
-import android.database.SQLException
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
@@ -29,9 +29,12 @@ import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Rule
 import org.junit.Test
 
 class DefaultNearbyTransitRepositoryTest {
+    @get:Rule
+    val database = InMemoryDatabaseRule()
     private val bundledAssetSource = BundledNearbyTransitAssetSource(Dispatchers.Unconfined)
 
     @Test
@@ -54,7 +57,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 100_000L },
         )
@@ -90,8 +92,7 @@ class DefaultNearbyTransitRepositoryTest {
                 ),
             )
         }
-        val apiCache = InMemoryNearbyTransitApiCache()
-        val repository = createRepository(remoteSource, apiCache, bundledAssetSource, FakeClock { 1_000_000L })
+        val repository = createRepository(remoteSource, bundledAssetSource, FakeClock { 1_000_000L })
 
         val remote = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
         val cached = repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
@@ -103,7 +104,6 @@ class DefaultNearbyTransitRepositoryTest {
             NearbyTransitItem(farStop, walkingDistanceMeters = 300),
         )
         assertEquals(expected, remote.items)
-        assertEquals(expected, apiCache.items())
         assertEquals(expected, cached.items)
         assertEquals(1, remoteSource.queries.size)
     }
@@ -126,7 +126,6 @@ class DefaultNearbyTransitRepositoryTest {
                     ),
                 )
             },
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -144,13 +143,12 @@ class DefaultNearbyTransitRepositoryTest {
     fun loadingLeavesTheThreadOfTheCaller() = runTest {
         val background = StandardTestDispatcher(testScheduler)
         val usedDispatchers = mutableListOf<ContinuationInterceptor?>()
-        val inMemoryCache = InMemoryNearbyTransitApiCache()
         val repository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
                 usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
                 sampleNetworkResponse("HSL:1")
             },
-            apiCache = object : NearbyTransitApiCache by inMemoryCache {
+            apiCache = object : NearbyTransitApiCache by database.nearbyTransit {
                 // Stops are saved after Station Grouping, so this also covers the grouping.
                 override suspend fun putBucket(
                     bucket: CachedNearbyTransitBucket,
@@ -158,7 +156,7 @@ class DefaultNearbyTransitRepositoryTest {
                     maxBuckets: Int,
                 ) {
                     usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
-                    inMemoryCache.putBucket(bucket, minFetchedAtEpochMillis, maxBuckets)
+                    database.nearbyTransit.putBucket(bucket, minFetchedAtEpochMillis, maxBuckets)
                 }
             },
             bundledAssetSource = bundledAssetSource,
@@ -179,7 +177,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
@@ -204,7 +201,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
@@ -230,7 +226,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -251,7 +246,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -270,7 +264,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -287,7 +280,6 @@ class DefaultNearbyTransitRepositoryTest {
     fun fallsBackToOfflineHelsinkiDatasetWhenApiKeyIsBlank() = runTest {
         val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Configuration()),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -309,7 +301,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
@@ -338,7 +329,6 @@ class DefaultNearbyTransitRepositoryTest {
                 failure?.let { throw it }
                 sampleNetworkResponse("HSL:cached")
             },
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
             diagnostics = diagnostics,
@@ -364,7 +354,6 @@ class DefaultNearbyTransitRepositoryTest {
     fun transportFailureOnCacheMissInCentralHelsinkiFallsBackToBundledStops() = runTest {
         val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -379,7 +368,6 @@ class DefaultNearbyTransitRepositoryTest {
     fun transportFailureOnCacheMissOutsideBundledAreaReturnsConnectionError() = runTest {
         val repository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -400,7 +388,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
@@ -422,10 +409,8 @@ class DefaultNearbyTransitRepositoryTest {
             failure?.let { throw it }
             sampleNetworkResponse("HSL:cached")
         }
-        val cache = InMemoryNearbyTransitApiCache()
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = cache,
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
@@ -447,7 +432,7 @@ class DefaultNearbyTransitRepositoryTest {
         )
 
         // On a cache miss (even in central Helsinki), 429 and 401/403 must surface instead of bundled fallback
-        cache.clear()
+        now += NEARBY_STALE_TTL_MILLIS
         failure = NetworkFailure.Http(statusCode = 429, retryAfterSeconds = 45, cause = IllegalStateException())
         val rateLimited = repository.getNearbyTransit(60.1699, 24.9384, 800).exceptionOrNull()
             as NearbyTransitFailure.RateLimited
@@ -465,7 +450,6 @@ class DefaultNearbyTransitRepositoryTest {
             remoteSource = FailingNearbyTransitRemoteSource(
                 NetworkFailure.Http(statusCode = 400, retryAfterSeconds = null, cause = IllegalStateException()),
             ),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -474,7 +458,6 @@ class DefaultNearbyTransitRepositoryTest {
 
         val invalidPayloadRepo = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.InvalidPayload("data")),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -485,28 +468,29 @@ class DefaultNearbyTransitRepositoryTest {
     @Test
     fun capsCacheAt25LruBuckets() = runTest {
         var now = 1_000_000L
-        val cache = InMemoryNearbyTransitApiCache()
         val remoteSource = RecordingNearbyTransitRemoteSource { lat, _, _ ->
             sampleNetworkResponse("HSL:$lat")
         }
         val repository = createRepository(
             remoteSource = remoteSource,
-            apiCache = cache,
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { now },
         )
 
-        for (i in 0 until 26) {
+        suspend fun visit(place: Int) {
             now += 1_000L
-            repository.getNearbyTransit(60.10 + i * 0.002, 24.94, 800).getOrThrow()
+            repository.getNearbyTransit(60.10 + place * 0.002, 24.94, 800).getOrThrow()
         }
+        repeat(NEARBY_MAX_CACHED_BUCKETS) { visit(it) }
+        // Place 0 was fetched first, but after this place 1 is the one that was not used for the longest time.
+        visit(0)
+        visit(NEARBY_MAX_CACHED_BUCKETS)
+        remoteSource.queries.clear()
 
-        assertEquals(NEARBY_MAX_CACHED_BUCKETS, cache.bucketCount())
-        // Re-querying the oldest (evicted) bucket must hit remote again
-        val callsBefore = remoteSource.queries.size
-        now += 1_000L
-        repository.getNearbyTransit(60.10, 24.94, 800).getOrThrow()
-        assertEquals(callsBefore + 1, remoteSource.queries.size)
+        (0..NEARBY_MAX_CACHED_BUCKETS).filter { it != 1 }.forEach { visit(it) }
+        assertEquals("the other 25 places are still cached", 0, remoteSource.queries.size)
+        visit(1)
+        assertEquals(1, remoteSource.queries.size)
     }
 
     @Test
@@ -516,7 +500,6 @@ class DefaultNearbyTransitRepositoryTest {
         }
         val result = createRepository(
             remoteSource = remoteSource,
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = DeviceClock(),
         ).getNearbyTransit(Double.NaN, 24.94, 800)
@@ -529,7 +512,6 @@ class DefaultNearbyTransitRepositoryTest {
     fun cancellationIsNotWrappedInResult() = runTest {
         createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(CancellationException()),
-            apiCache = InMemoryNearbyTransitApiCache(),
             bundledAssetSource = bundledAssetSource,
             clock = DeviceClock(),
         ).getNearbyTransit(60.17, 24.94, 800)
@@ -537,25 +519,16 @@ class DefaultNearbyTransitRepositoryTest {
 
     @Test
     fun cacheReadSqlExceptionFallsThroughToRemoteAndFallback() = runTest {
-        val throwingReadCache = object : NearbyTransitApiCache {
-            override suspend fun getBucket(
-                key: NearbyTransitCacheKey,
-                minFetchedAtEpochMillis: Long,
-                accessedAtEpochMillis: Long,
-            ): CachedNearbyTransitBucket? = throw SQLException("disk read error")
-
-            override suspend fun putBucket(
-                bucket: CachedNearbyTransitBucket,
-                minFetchedAtEpochMillis: Long,
-                maxBuckets: Int,
-            ) = Unit
-        }
+        var remoteId = "HSL:cached"
         val onlineRepository = createRepository(
-            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:remote-ok") },
-            apiCache = throwingReadCache,
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse(remoteId) },
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
+        onlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        // Reading a cached bucket also saves when it was used, so from now on every cache hit fails.
+        database.failUpdatesOf("nearby_transit_cache_buckets")
+        remoteId = "HSL:remote-ok"
 
         val onlineData = onlineRepository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
         assertEquals("HSL:remote-ok", onlineData.items.single().location.id)
@@ -563,7 +536,6 @@ class DefaultNearbyTransitRepositoryTest {
 
         val offlineRepository = createRepository(
             remoteSource = FailingNearbyTransitRemoteSource(NetworkFailure.Transport(IllegalStateException())),
-            apiCache = throwingReadCache,
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
@@ -573,47 +545,33 @@ class DefaultNearbyTransitRepositoryTest {
     }
 
     @Test
-    fun cacheWriteSqlExceptionStillReturnsFetchedRemoteData() = runTest {
-        val throwingWriteCache = object : NearbyTransitApiCache {
-            override suspend fun getBucket(
-                key: NearbyTransitCacheKey,
-                minFetchedAtEpochMillis: Long,
-                accessedAtEpochMillis: Long,
-            ): CachedNearbyTransitBucket? = null
-
-            override suspend fun putBucket(
-                bucket: CachedNearbyTransitBucket,
-                minFetchedAtEpochMillis: Long,
-                maxBuckets: Int,
-            ): Unit = throw SQLException("disk full")
-        }
+    fun cacheWriteSqlExceptionStillReturnsFetchedRemoteDataAndKeepsTheOldBucket() = runTest {
+        var remoteId = "HSL:old"
         val repository = createRepository(
-            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:fresh") },
-            apiCache = throwingWriteCache,
+            remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse(remoteId) },
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
         )
+        repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        database.failInsertsInto("nearby_transit_cache_items")
+        remoteId = "HSL:fresh"
 
-        val data = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        val data = repository.getNearbyTransit(60.1699, 24.9384, 800, forceRefresh = true).getOrThrow()
+        val cached = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
 
         assertEquals("HSL:fresh", data.items.single().location.id)
         assertFalse(data.isOfflineFallback)
+        assertEquals("HSL:old", cached.items.single().location.id)
     }
 
     @Test(expected = CancellationException::class)
     fun cancellationDuringCacheReadIsNotSwallowed() = runTest {
-        val cancellingCache = object : NearbyTransitApiCache {
+        val cancellingCache = object : NearbyTransitApiCache by database.nearbyTransit {
             override suspend fun getBucket(
                 key: NearbyTransitCacheKey,
                 minFetchedAtEpochMillis: Long,
                 accessedAtEpochMillis: Long,
             ): CachedNearbyTransitBucket? = throw CancellationException("cancelled")
-
-            override suspend fun putBucket(
-                bucket: CachedNearbyTransitBucket,
-                minFetchedAtEpochMillis: Long,
-                maxBuckets: Int,
-            ) = Unit
         }
         createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ -> sampleNetworkResponse("HSL:unused") },
@@ -622,6 +580,22 @@ class DefaultNearbyTransitRepositoryTest {
             clock = DeviceClock(),
         ).getNearbyTransit(60.17, 24.94, 800)
     }
+
+    private fun createRepository(
+        remoteSource: NearbyTransitRemoteSource,
+        bundledAssetSource: BundledNearbyTransitAssetSource,
+        clock: DeviceClock,
+        apiCache: NearbyTransitApiCache = database.nearbyTransit,
+        diagnostics: Diagnostics = FakeDiagnostics(),
+        dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
+    ) = DefaultNearbyTransitRepository(
+        remoteSource,
+        apiCache,
+        bundledAssetSource,
+        clock,
+        diagnostics,
+        dispatcher,
+    )
 
     private fun location(id: String, name: String, kind: TransitLocationKind, mode: TransitMode) =
         TransitLocation(id, name, GeoPoint(60.17, 24.94), kind, modes = setOf(mode))
@@ -645,22 +619,6 @@ class DefaultNearbyTransitRepositoryTest {
         cacheable = cacheable,
     )
 }
-
-private fun createRepository(
-    remoteSource: NearbyTransitRemoteSource,
-    apiCache: NearbyTransitApiCache,
-    bundledAssetSource: BundledNearbyTransitAssetSource,
-    clock: DeviceClock,
-    diagnostics: Diagnostics = FakeDiagnostics(),
-    dispatcher: CoroutineDispatcher = Dispatchers.Unconfined,
-) = DefaultNearbyTransitRepository(
-    remoteSource,
-    apiCache,
-    bundledAssetSource,
-    clock,
-    diagnostics,
-    dispatcher,
-)
 
 private data class RecordedNearbyQuery(
     val latitude: Double,
@@ -691,53 +649,4 @@ private class FailingNearbyTransitRemoteSource(
         longitude: Double,
         radiusMeters: Int,
     ): NetworkNearbyTransitData = throw failure
-}
-
-internal class InMemoryNearbyTransitApiCache : NearbyTransitApiCache {
-    private val buckets = linkedMapOf<String, CachedNearbyTransitBucket>()
-    private val accessedAt = hashMapOf<String, Long>()
-
-    fun bucketCount(): Int = buckets.size
-
-    fun items(): List<NearbyTransitItem> = buckets.values.flatMap { it.items }
-
-    fun clear() = buckets.clear()
-
-    override suspend fun getBucket(
-        key: NearbyTransitCacheKey,
-        minFetchedAtEpochMillis: Long,
-        accessedAtEpochMillis: Long,
-    ): CachedNearbyTransitBucket? {
-        val existing = buckets[key.storageKey]
-        return when {
-            existing == null -> null
-            existing.fetchedAtEpochMillis < minFetchedAtEpochMillis -> {
-                buckets.remove(key.storageKey)
-                null
-            }
-            else -> {
-                accessedAt[key.storageKey] = accessedAtEpochMillis
-                existing
-            }
-        }
-    }
-
-    override suspend fun putBucket(
-        bucket: CachedNearbyTransitBucket,
-        minFetchedAtEpochMillis: Long,
-        maxBuckets: Int,
-    ) {
-        buckets[bucket.key.storageKey] = bucket
-        accessedAt[bucket.key.storageKey] = bucket.fetchedAtEpochMillis
-        buckets.values.removeIf { it.fetchedAtEpochMillis < minFetchedAtEpochMillis }
-        val keepKeys = buckets.values
-            .sortedWith(
-                compareByDescending<CachedNearbyTransitBucket> { accessedAt.getValue(it.key.storageKey) }
-                    .thenByDescending { it.fetchedAtEpochMillis }
-                    .thenBy { it.key.storageKey },
-            )
-            .take(maxBuckets)
-            .mapTo(hashSetOf()) { it.key.storageKey }
-        buckets.keys.retainAll(keepKeys)
-    }
 }

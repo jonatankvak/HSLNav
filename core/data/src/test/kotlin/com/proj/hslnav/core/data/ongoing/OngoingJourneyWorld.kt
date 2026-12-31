@@ -3,10 +3,10 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.progression.InMemoryJourneyDurableStore
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
+import com.proj.hslnav.core.database.InMemoryDatabaseRule
 import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
@@ -18,6 +18,7 @@ import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
@@ -29,6 +30,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -48,16 +50,11 @@ internal class OngoingJourneyWorld(
     private val sightings: (Int) -> List<LiveVehicle>,
     private val player: (Int) -> Spot?,
     private val onDiagnosticEvent: ((DiagnosticEvent) -> Unit)? = null,
-    private val beforeSavingJourney: suspend () -> Unit = {},
+    beforeSavingJourney: suspend () -> Unit = {},
 ) {
     val store = InMemoryOngoingJourneyStore()
-    val journeys = InMemoryJourneyDurableStore()
-    private val observedJourneys = object : JourneyDurableStore by journeys {
-        override suspend fun saveAcceptedJourney(journey: Journey) {
-            beforeSavingJourney()
-            journeys.saveAcceptedJourney(journey)
-        }
-    }
+    private val database = InMemoryDatabaseRule(Dispatchers.Unconfined)
+    val journeys = AcceptedJourneys(database.journeys, beforeSavingJourney)
     val diagnostics = FakeDiagnostics()
     private val observedDiagnostics: Diagnostics = object : Diagnostics {
         override fun log(event: DiagnosticEvent) {
@@ -110,6 +107,7 @@ internal class OngoingJourneyWorld(
     }
 
     init {
+        test.backgroundScope.coroutineContext.job.invokeOnCompletion { database.close() }
         openApp()
     }
 
@@ -118,7 +116,7 @@ internal class OngoingJourneyWorld(
         app = test.backgroundScope + SupervisorJob(test.backgroundScope.coroutineContext.job)
         repository = DefaultOngoingJourneyRepository(
             store,
-            observedJourneys,
+            journeys,
             locations,
             feed,
             clock,
@@ -171,6 +169,21 @@ internal class OngoingJourneyWorld(
     fun goTo(second: Int) {
         test.advanceTimeBy(second * 1_000L - test.currentTime)
         test.runCurrent()
+    }
+}
+
+/** The real store. Saving in it can be held back or fail. */
+internal class AcceptedJourneys(
+    private val store: JourneyDurableStore,
+    private val beforeSaving: suspend () -> Unit,
+) : JourneyDurableStore by store {
+    var saveFailure: Exception? = null
+    val savedJourneys: List<Journey> get() = runBlocking { store.getJourneys() }
+
+    override suspend fun saveAcceptedJourney(journey: Journey) {
+        beforeSaving()
+        saveFailure?.let { throw it }
+        store.saveAcceptedJourney(journey)
     }
 }
 

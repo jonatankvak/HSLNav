@@ -34,6 +34,10 @@ android {
         getByName("androidTest").assets.directories.add("$projectDir/schemas")
     }
 
+    testFixtures {
+        enable = true
+    }
+
     testOptions {
         // Lets JVM tests build a Room database and get framework exceptions such as
         // android.database.SQLException.
@@ -55,11 +59,14 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     ksp(libs.androidx.room.compiler)
-    testImplementation(libs.junit)
+    testFixturesApi(libs.junit)
+    testFixturesImplementation(libs.androidx.room.runtime)
     // The -jvm artifact has SQLite for the computer that runs the tests. The one Gradle would pick for
     // an Android module only has it for phones. Room already brings the Android copy of sqlite-jvm.
-    testImplementation(libs.androidx.sqlite.bundled.jvm) {
-        exclude(group = "androidx.sqlite", module = "sqlite-jvm")
+    listOf(configurations.testFixturesImplementation, configurations.testImplementation).forEach {
+        it(libs.androidx.sqlite.bundled.jvm) {
+            exclude(group = "androidx.sqlite", module = "sqlite-jvm")
+        }
     }
     testImplementation(libs.kotlinx.coroutines.test)
     androidTestImplementation(libs.androidx.junit)

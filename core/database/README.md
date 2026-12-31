@@ -14,9 +14,11 @@ The stores and caches take and return `:core:model` types. How those values beco
 
 ## Tests
 
-JVM tests (`src/test`, part of `verifyLocal`) use every store and cache through its own interface on the real Room database. `InMemoryDatabaseRule` opens it in memory with `BundledSQLiteDriver`, so queries, cascades, and transactions run for real and there are no fake DAOs. Add tests of store behavior there.
+JVM tests (`src/test`, part of `verifyLocal`) use every store and cache through its own interface on the real Room database, so queries, cascades, and transactions run for real and there are no fake DAOs. Add tests of store behavior there.
 
-The app itself uses the SQLite of the phone. The tests in `src/androidTest` check that one, and the migrations between schema versions.
+`InMemoryDatabaseRule` in `src/testFixtures` opens that database in memory with `BundledSQLiteDriver`. It gives each store and cache by its public interface, and can make inserts, updates, or deletes fail. `:core:data` uses it too, with `testImplementation(testFixtures(project(":core:database")))`, so do not write an in-memory copy of a store there. The one copy left is `InMemoryOngoingJourneyStore`, which the virtual-time **Ongoing Journey** tests use. Room stays an `implementation` detail of the fixtures, and `verifyModuleBoundaries` rejects them in production configurations.
+
+The app itself uses the SQLite of the phone. `HslNavDatabaseMigrationTest` in `src/androidTest` checks that one: the migrations between schema versions, and that the **Journey**, **Ongoing Journey**, and nearby transit stores work after them.
 
 ## Schema export
 

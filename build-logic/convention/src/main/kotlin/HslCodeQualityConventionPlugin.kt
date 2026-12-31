@@ -46,6 +46,8 @@ class HslCodeQualityConventionPlugin : Plugin<Project> {
             buildUponDefaultConfig.set(true)
             allRules.set(false)
             config.setFrom(rootProject.file("config/detekt/detekt.yml"))
+            // Not one of the default folders.
+            source.from("src/testFixtures/kotlin")
             baseline.set(layout.projectDirectory.file("detekt-baseline.xml").asFile)
         }
 
