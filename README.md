@@ -28,6 +28,24 @@ Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map & 
 
 HSLNav is organized into 12 production Gradle modules plus `:core:testing`, with strict compile-time dependency boundaries verified by `./gradlew verifyModuleBoundaries`.
 
+### Architecture & Runtime Walkthrough (Video)
+
+https://github.com/user-attachments/assets/1864f771-2867-4288-acfb-770534bc1ae5
+
+<details>
+<summary>Video chapters (7:07)</summary>
+
+- **0:00** — The Big Picture & Core Gameplay Loop
+- **0:47** — 13-Module Layered Architecture
+- **1:45** — Enforced Dependencies & Single-Owner SDK Isolation
+- **2:31** — Frameworks, Libraries & External APIs
+- **3:35** — Flow #1: Exploring the Map & 4-Tier Caching
+- **4:26** — Flow #2: Live Journeys & Ride Matching
+- **5:23** — Flow #3: Derived Progression & Privacy Gate
+- **6:22** — Quick Mental Map
+
+</details>
+
 ```mermaid
 flowchart TD
     app[":app<br/>Composition root, Navigation,<br/>Foreground Service, PostHog"]
