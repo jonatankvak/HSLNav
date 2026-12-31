@@ -6,6 +6,9 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
+import com.proj.hslnav.core.data.ongoing.OngoingJourney
+import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.PlayerLocationStatus
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitItem
@@ -86,6 +89,21 @@ private fun ExploreScreenErrorPreview() {
                 title = "Unable to load stops",
                 message = "Check your internet connection and try again.",
                 retryable = true,
+            ),
+        ),
+    )
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ExploreScreenOngoingJourneyPreview() {
+    PreviewExplore(
+        ExploreUiState(
+            ongoingJourney = OngoingJourney(
+                id = "preview",
+                startedAtEpochMillis = System.currentTimeMillis() - 768_000L,
+                phase = OngoingJourneyPhase.Tracking(),
+                location = PlayerLocationStatus.AVAILABLE,
             ),
         ),
     )

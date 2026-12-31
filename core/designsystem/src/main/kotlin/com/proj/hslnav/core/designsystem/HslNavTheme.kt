@@ -29,7 +29,6 @@ data class HslModeColorSpec(
 enum class HslNavButtonVariant {
     Action,
     Live,
-    Surface,
 }
 
 /**

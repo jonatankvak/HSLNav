@@ -1,6 +1,7 @@
 package com.proj.hslnav.feature.explore
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -12,6 +13,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
@@ -24,18 +26,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavFilterChip
 import com.proj.hslnav.core.designsystem.HslNavIcons
-import com.proj.hslnav.core.designsystem.HslNavLevelHudPill
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
+import com.proj.hslnav.core.designsystem.HslNavProgressBar
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.SpaceGroteskFontFamily
 import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.TransitMode
@@ -58,7 +64,7 @@ internal fun ExploreTopHud(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HslNavLevelHudPill(
+            LevelHudPill(
                 level = uiState.progression.level.level,
                 totalXp = uiState.progression.level.totalXp,
                 levelProgressFraction = uiState.progression.level.progressFraction,
@@ -110,6 +116,63 @@ internal fun ExploreTopHud(
                     modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
                 )
             }
+        }
+    }
+}
+
+/**
+ * **Level & XP pill** (`DESIGN.md` §7.1): Gold level circle with ink border, tabular `LV X · Y XP`
+ * readout, and mini Gold progress bar.
+ */
+@Composable
+private fun LevelHudPill(
+    level: Int,
+    totalXp: Int,
+    levelProgressFraction: Float,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    HslNavMapOverlayPill(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = "Level $level, $totalXp XP"
+        },
+        contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        onClick = onClick,
+    ) {
+        Box(
+            modifier = Modifier
+                .size(30.dp)
+                .clip(CircleShape)
+                .background(colors.reward)
+                .border(HslNavDimens.BorderStrong, colors.borderStrong, CircleShape),
+            contentAlignment = Alignment.Center,
+        ) {
+            HslNavTabularText(
+                text = "$level",
+                style = MaterialTheme.typography.labelLarge,
+                color = colors.onReward,
+                maxLines = 1,
+            )
+        }
+        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            HslNavTabularText(
+                text = "LV $level · $totalXp XP",
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontFamily = SpaceGroteskFontFamily,
+                    fontWeight = FontWeight.Bold,
+                    fontSize = 12.sp,
+                    lineHeight = 14.sp,
+                ),
+                color = colors.inkPrimary,
+                maxLines = 1,
+            )
+            HslNavProgressBar(
+                progress = levelProgressFraction,
+                height = HslNavDimens.MiniProgressTrackHeight,
+                fillColor = colors.reward,
+                modifier = Modifier.width(88.dp),
+            )
         }
     }
 }

@@ -71,22 +71,25 @@ private fun HslNavMapHudPreview() {
             modifier = Modifier.padding(HslNavDimens.Space16),
             verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
         ) {
-            Row(horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8)) {
-                HslNavLevelHudPill(
-                    level = 8,
-                    totalXp = 1820,
-                    levelProgressFraction = 0.82f,
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                HslNavMapOverlayPill(onClick = {}) {
+                    Text(text = "Nearby stops", style = MaterialTheme.typography.titleSmall)
+                }
+                HslNavMapIconButton(
+                    icon = HslNavIcons.Recenter,
+                    contentDescription = "Recenter map",
+                    onClick = {},
                 )
-                HslNavRecenterFab(onClick = {})
             }
             HslNavChallengeCard(
                 eyebrow = "Suggested challenge",
                 title = "Discover 1 Tram stop nearby",
                 subtitle = "Ride past Kallion virastotalo · 0 / 1 stop",
                 xpRewardLabel = "+50 XP",
-                mode = TransitMode.TRAM,
             )
-            HslNavLivePill(elapsedText = "12:48")
         }
     }
 }
@@ -130,7 +133,6 @@ private fun HslNavSurfaceCardAndRowsPreview() {
             HslNavListRow(
                 title = "Hakaniemi",
                 subtitle = "Metro · Tram · Visited",
-                muted = true,
                 showTopDivider = true,
                 trailing = {
                     Text(

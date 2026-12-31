@@ -12,11 +12,12 @@ Owns HSLNav's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` an
 - **Icons (`HslNavIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HSLNav uses; features use `HslNavIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
 - **Transport Mode presentation (`HslNavModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HslNavModePill`, and `HslNavModeBadge`
 - **Primitives (`HslNavSurfaces.kt`, `HslNavControls.kt`, `HslNavMapHud.kt`, `HslNavDialogs.kt`)**:
-  - `Modifier.tactileOffsetShadow(...)`, `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`
-  - `HslNavMapOverlayPill`, `HslNavLevelHudPill`, `HslNavRecenterFab`, `HslNavLivePill`
-  - `HslNavPrimaryButton` (`Action`, `Live`, `Surface` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HslNavSecondaryButton`, `HslNavFilterChip` (HSL mode-colored), `HslNavXpPill`, `HslNavProgressBar`
+  - `HslNavSurfaceCard`, `HslNavChallengeCard`, `HslNavHairlineDivider`, `HslNavListRow`
+  - `HslNavMapOverlayPill`, `HslNavMapIconButton`
+  - `HslNavPrimaryButton` (`Action`, `Live` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HslNavSecondaryButton`, `HslNavFilterChip` (HSL mode-colored), `HslNavXpPill`, `HslNavProgressBar`
   - `HslNavConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HslNavComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.
+- **Compose tests (`src/androidTest/`)**: what the primitives do on a device: press and release, touch targets, semantics, and card layout
 - **Automated verification (`src/test/`)**:
   - `HslNavColorContractTest`: exact hex tokens, custom color scheme bridge, bundled fonts, and WCAG 2.1 AA contrast ratios across all solid, soft, and ink pairs
   - `DesignTokenGuardrailTest`: rejects raw `Color(0x...)` literals outside `:core:designsystem` and `secondaryContainer`/`tertiaryContainer` in `:feature:*` / `:app`

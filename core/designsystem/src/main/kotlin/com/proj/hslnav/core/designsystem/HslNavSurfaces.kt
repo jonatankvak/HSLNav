@@ -28,14 +28,12 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -83,7 +81,7 @@ fun Modifier.statusBarProtection(
  * Draws a crisp, zero-blur **Street Tactile** bottom offset shadow (`3.dp` for floating cards,
  * `2.dp` for active chips/stamps) in solid asphalt ink (`#14191F`).
  */
-fun Modifier.tactileOffsetShadow(
+internal fun Modifier.tactileOffsetShadow(
     offsetY: Dp,
     cornerRadius: Dp,
     color: Color,
@@ -105,34 +103,22 @@ fun Modifier.tactileOffsetShadow(
 @Composable
 fun HslNavSurfaceCard(
     modifier: Modifier = Modifier,
-    shape: Shape = RoundedCornerShape(HslNavDimens.RadiusCard),
-    cornerRadius: Dp = HslNavDimens.RadiusCard,
     containerColor: Color = HslNavTheme.colors.surface,
     borderColor: Color = HslNavTheme.colors.borderStrong,
-    borderWidth: Dp = HslNavDimens.BorderStrong,
     floatingOverMap: Boolean = false,
     contentPadding: PaddingValues = PaddingValues(
         horizontal = HslNavDimens.Space16,
         vertical = HslNavDimens.Space16,
     ),
-    onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val colors = HslNavTheme.colors
     val shadowModifier = if (floatingOverMap) {
         Modifier.tactileOffsetShadow(
             offsetY = HslNavDimens.TactileLip,
-            cornerRadius = cornerRadius,
+            cornerRadius = HslNavDimens.RadiusCard,
             color = colors.borderStrong,
         )
-    } else {
-        Modifier
-    }
-    val clickModifier = if (onClick != null) {
-        Modifier
-            .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
     } else {
         Modifier
     }
@@ -140,12 +126,11 @@ fun HslNavSurfaceCard(
     Surface(
         modifier = modifier
             .padding(bottom = if (floatingOverMap) HslNavDimens.TactileLip else 0.dp)
-            .then(shadowModifier)
-            .then(clickModifier),
-        shape = shape,
+            .then(shadowModifier),
+        shape = RoundedCornerShape(HslNavDimens.RadiusCard),
         color = containerColor,
         contentColor = colors.inkPrimary,
-        border = BorderStroke(borderWidth, borderColor),
+        border = BorderStroke(HslNavDimens.BorderStrong, borderColor),
         tonalElevation = 0.dp,
         shadowElevation = 0.dp,
     ) {
@@ -157,9 +142,8 @@ fun HslNavSurfaceCard(
 }
 
 /**
- * Floating **Suggested Challenge** card from `DESIGN.md` §7.1: crisp white card with `1.5.dp`
- * ink border, `3.dp` solid bottom offset shadow, left vertical HSL mode-color stripe, and Gold
- * XP reward pill.
+ * Floating **Suggested Challenge** card from `DESIGN.md` §7.1: a floating [HslNavSurfaceCard] with
+ * a left vertical Tram Green stripe and a Gold XP reward pill.
  */
 @Composable
 fun HslNavChallengeCard(
@@ -168,43 +152,14 @@ fun HslNavChallengeCard(
     subtitle: String,
     xpRewardLabel: String,
     modifier: Modifier = Modifier,
-    mode: TransitMode = TransitMode.TRAM,
-    floatingOverMap: Boolean = true,
-    onClick: (() -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
-    val modeColors = colors.modeColors(mode)
-    val shape = RoundedCornerShape(HslNavDimens.RadiusCard)
+    val modeColors = colors.modeColors(TransitMode.TRAM)
 
-    val shadowModifier = if (floatingOverMap) {
-        Modifier.tactileOffsetShadow(
-            offsetY = HslNavDimens.TactileLip,
-            cornerRadius = HslNavDimens.RadiusCard,
-            color = colors.borderStrong,
-        )
-    } else {
-        Modifier
-    }
-    val clickModifier = if (onClick != null) {
-        Modifier
-            .defaultMinSize(minHeight = HslNavDimens.MinTouchTarget)
-            .clip(shape)
-            .clickable(role = Role.Button, onClick = onClick)
-    } else {
-        Modifier
-    }
-
-    Surface(
-        modifier = modifier
-            .padding(bottom = if (floatingOverMap) HslNavDimens.TactileLip else 0.dp)
-            .then(shadowModifier)
-            .then(clickModifier),
-        shape = shape,
-        color = colors.surface,
-        contentColor = colors.inkPrimary,
-        border = BorderStroke(HslNavDimens.BorderStrong, colors.borderStrong),
-        tonalElevation = 0.dp,
-        shadowElevation = 0.dp,
+    HslNavSurfaceCard(
+        modifier = modifier,
+        floatingOverMap = true,
+        contentPadding = PaddingValues(0.dp),
     ) {
         Row(
             modifier = Modifier
@@ -262,10 +217,9 @@ fun HslNavChallengeCard(
 fun HslNavHairlineDivider(
     modifier: Modifier = Modifier,
     startIndent: Dp = 0.dp,
-    endIndent: Dp = 0.dp,
 ) {
     HorizontalDivider(
-        modifier = modifier.padding(start = startIndent, end = endIndent),
+        modifier = modifier.padding(start = startIndent),
         thickness = HslNavDimens.Hairline,
         color = HslNavTheme.colors.hairline,
     )
@@ -282,7 +236,6 @@ fun HslNavListRow(
     subtitle: String? = null,
     maxLines: Int = 1,
     selected: Boolean? = null,
-    muted: Boolean = false,
     showTopDivider: Boolean = false,
     showBottomDivider: Boolean = false,
     dividerStartIndent: Dp = 0.dp,
@@ -331,7 +284,7 @@ fun HslNavListRow(
                     Text(
                         text = title,
                         style = MaterialTheme.typography.titleSmall,
-                        color = if (muted) colors.inkMuted else colors.inkPrimary,
+                        color = colors.inkPrimary,
                         maxLines = maxLines,
                         overflow = TextOverflow.Ellipsis,
                     )
