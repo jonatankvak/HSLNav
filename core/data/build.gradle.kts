@@ -1,11 +1,11 @@
 plugins {
-    id("hslnav.android.library")
-    id("hslnav.hilt")
+    id("helstop.android.library")
+    id("helstop.hilt")
     alias(libs.plugins.kotlin.serialization)
 }
 
 android {
-    namespace = "com.proj.hslnav.core.data"
+    namespace = "com.helstop.core.data"
     testOptions {
         // Lets JVM tests construct framework exceptions such as android.database.SQLException.
         unitTests.isReturnDefaultValues = true

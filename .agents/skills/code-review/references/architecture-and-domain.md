@@ -85,7 +85,7 @@ HelStop's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
 ## 4. UI Craft, Design System & Platform Hygiene (`DESIGN.md`)
 
 - **Theme & tokens**: Consume colors, typography, spacing, and motion tokens
-  through `HslNavTheme` in `:core:designsystem` (never hardcoded colors, font
+  through `HelStopTheme` in `:core:designsystem` (never hardcoded colors, font
   families, or ad-hoc spacing tokens when design tokens exist).
 - **Edge-to-edge & insets**: Screens account for status bar, navigation bar,
   display cutouts, and IME insets (`WindowInsets`, `safeDrawingPadding`,
@@ -96,7 +96,7 @@ HelStop's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
   - Non-decorative icons/controls have meaningful `contentDescription` (or
     `null` when decorative), proper `Role` / semantics, and readable contrast.
 - **Reduced Motion**: Animations and haptics check the system Reduced Motion /
-  animator duration scale (`HslNavMotion`) and degrade cleanly.
+  animator duration scale (`HelStopMotion`) and degrade cleanly.
 - **Complete UI state coverage**: Screens handle loading, success, empty,
   permission-denied, provider-disabled, offline-fallback, and error/retry states
   as applicable.

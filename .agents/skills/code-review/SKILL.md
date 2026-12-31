@@ -58,7 +58,7 @@ Gradle/CI unless they are bypassed, suppressed, or newly baselined:
   cancellation, `SharedPreferences`, `JobService`, and `PendingIntent.getService`
 - Disk use on the main thread directly by our own code, from `MainActivity` to the
   end of the Reward Reveal (`MainThreadRule` in `JourneyLoopTest`, on `main`).
-  Still check calls into libraries that use the disk, `HslNavApplication.onCreate`,
+  Still check calls into libraries that use the disk, `HelStopApplication.onCreate`,
   live journeys and `src/release`
 - Raw `Color(0x...)` outside `:core:designsystem` and banned M3 containers
   (`DesignTokenGuardrailTest`)

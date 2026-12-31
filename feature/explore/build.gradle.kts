@@ -1,9 +1,9 @@
 plugins {
-    id("hslnav.android.feature")
+    id("helstop.android.feature")
 }
 
 android {
-    namespace = "com.proj.hslnav.feature.explore"
+    namespace = "com.helstop.feature.explore"
 }
 
 dependencies {

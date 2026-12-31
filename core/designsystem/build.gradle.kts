@@ -2,12 +2,12 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 
 plugins {
-    id("hslnav.android.library")
-    id("hslnav.android.compose")
+    id("helstop.android.library")
+    id("helstop.android.compose")
 }
 
 android {
-    namespace = "com.proj.hslnav.core.designsystem"
+    namespace = "com.helstop.core.designsystem"
 }
 
 tasks.withType<Test>().configureEach {

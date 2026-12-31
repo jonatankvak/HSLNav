@@ -87,7 +87,7 @@ flowchart TD
 | `:feature:explore` | Explore discovery map, nearby sheet, mode filters, Ongoing Journey live overlay | No `:feature:* -> :feature:*` edges; no `:core:network` or `:core:database` classpath leaks |
 | `:feature:journey` | Choreographed Reward Reveal, Journey History, Journey Details | Same feature boundary guarantees |
 | `:feature:profile` | Level/XP card, mode & territory progress, Achievements, attribution, consent UI | Pure Compose UI without map dependency |
-| `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, Transport Mode labels, pills & badges, motion & haptics | Depends only on `:core:model`; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
+| `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, Transport Mode labels, pills & badges, motion & haptics | Depends only on `:core:model`; guarded by `DesignTokenGuardrailTest` & `HelStopColorContractTest` |
 | `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, the basemap-free `JourneyPathMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
 | `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
 | `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport that returns `:core:model` types; only module allowed to depend on `Apollo` & `Paho MQTT` |
@@ -102,7 +102,7 @@ flowchart TD
 ## Tech Stack & Engineering Highlights
 
 - **Language & Build**: Kotlin `2.4`, Android Gradle Plugin `9.4`, Gradle Convention Plugins (`build-logic/`), Version Catalog (`gradle/libs.versions.toml`), `minSdk 30` / `targetSdk 37` / `compileSdk 37`.
-- **UI & Design System**: Jetpack Compose + Material 3, Navigation Compose (type-safe routes), edge-to-edge layouts with status bar protection, Android Reduced Motion compliance, `>= 48dp` touch targets, and automated WCAG 2.1 contrast & raw-color lint tests (`HslNavColorContractTest`, `DesignTokenGuardrailTest`).
+- **UI & Design System**: Jetpack Compose + Material 3, Navigation Compose (type-safe routes), edge-to-edge layouts with status bar protection, Android Reduced Motion compliance, `>= 48dp` touch targets, and automated WCAG 2.1 contrast & raw-color lint tests (`HelStopColorContractTest`, `DesignTokenGuardrailTest`).
 - **Maps & Transit Data**: MapLibre Compose (`OpenFreeMap liberty` vector tiles), Digitransit Routing GraphQL API via Apollo Kotlin 5, and HSL live vehicle positions via Eclipse Paho MQTT.
 - **Persistence & Background Work**: Room (separated durable user store vs. disposable API cache with spatial bucketing), DataStore Preferences, Hilt DI, Foreground Location Service, and WorkManager for deferred offline ride verification.
 - **Code Quality**: `ktlint` (`.editorconfig`), `detekt` with type resolution + `compose-rules` + `config/detekt/android-practices.yml`, Android Lint, and GitHub Actions CI ([ADR-0001](docs/adr/0001-ci-cd-verification-and-release-pipeline.md)).

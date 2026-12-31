@@ -1,16 +1,16 @@
 plugins {
-    id("hslnav.kotlin.library")
-    id("hslnav.hilt")
+    id("helstop.kotlin.library")
+    id("helstop.hilt")
     alias(libs.plugins.apollo)
     alias(libs.plugins.kotlin.serialization)
 }
 
 apollo {
     service("digitransit") {
-        srcDir("src/main/graphql/com/proj/hslnav/digitransit")
-        packageName.set("com.proj.hslnav.core.network.digitransit.generated")
+        srcDir("src/main/graphql/com/helstop/digitransit")
+        packageName.set("com.helstop.core.network.digitransit.generated")
         schemaFiles.from(
-            "src/main/graphql/com/proj/hslnav/digitransit/schema.graphqls",
+            "src/main/graphql/com/helstop/digitransit/schema.graphqls",
         )
         generateKotlinModels.set(true)
         generateAsInternal.set(true)

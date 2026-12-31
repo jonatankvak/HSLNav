@@ -1,0 +1,474 @@
+package com.helstop.feature.explore
+
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.assert
+import androidx.compose.ui.test.assertHasNoClickAction
+import androidx.compose.ui.test.assertHeightIsAtLeast
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasScrollToIndexAction
+import androidx.compose.ui.test.isSelected
+import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeDown
+import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.dp
+import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.location.LocationState
+import com.helstop.core.model.GeoPoint
+import com.helstop.core.model.NearbyTransitItem
+import com.helstop.core.model.PlayerLevel
+import com.helstop.core.model.SuggestedChallenge
+import com.helstop.core.model.TransitLocation
+import com.helstop.core.model.TransitLocationKind
+import com.helstop.core.model.TransitMode
+import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+
+@RunWith(AndroidJUnit4::class)
+class ExploreScreenTest {
+
+    @get:Rule
+    val composeRule = createComposeRule()
+
+    private var shownState by mutableStateOf(ExploreUiState())
+    private val events = mutableListOf<ExploreEvent>()
+
+    @Test
+    fun newPlayerState_rendersLevelOneZeroXpFirstChallengeAndAccessibleControls() {
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop())),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    trackedNetworkDiscoveredCount = 0,
+                    trackedNetworkTotalCount = 106,
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.LevelPill).assertIsDisplayed()
+        composeRule.onNodeWithText("LV 1 · 0 XP", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 8").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
+        composeRule.onNodeWithText("Network explored").assertIsDisplayed()
+        composeRule.onNodeWithText("0 / 106 stops").assertIsDisplayed()
+        composeRule.onNodeWithText("Suggested challenge", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("Take your first journey").assertIsDisplayed()
+
+        // Verify >= 48dp accessible touch targets on key controls
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(ExploreEvent.StartJourney, events.last())
+
+        composeRule.onNodeWithTag(ExploreTestTags.RecenterButton)
+            .assertIsDisplayed()
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(ExploreEvent.RecenterMap, events.last())
+
+        val tramChip = composeRule.onNodeWithTag(ExploreTestTags.modeChip(TransitMode.TRAM))
+        tramChip.assertIsDisplayed()
+        val touchHeightDp = with(composeRule.density) {
+            tramChip.fetchSemanticsNode().touchBoundsInRoot.height.toDp()
+        }
+        assertTrue("Expected >= 48dp touch height, got $touchHeightDp", touchHeightDp >= 48.dp)
+        tramChip.performClick()
+        assertEquals(ExploreEvent.SelectModeFilter(TransitMode.TRAM), events.last())
+    }
+
+    @Test
+    fun populatedProgressionState_rendersLiveLevelXpAndDiscoveredStopBadge() {
+        val stop = sampleStop()
+
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(stop), discoveredLocationIds = setOf(stop.location.id)),
+                selectedStopId = stop.location.id,
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    level = PlayerLevel(
+                        level = 3,
+                        totalXp = 175,
+                        currentLevelMinXp = 125,
+                        nextLevelMinXp = 225,
+                    ),
+                    totalXp = 175,
+                    trackedNetworkDiscoveredCount = 6,
+                    trackedNetworkTotalCount = 106,
+                    activeSuggestedChallenge = SuggestedChallenge(
+                        id = "challenge-discover-8",
+                        stepOrder = 3,
+                        title = "Discover 8 transit locations",
+                        description = "Expand your personal map.",
+                        xpReward = 40,
+                        currentCount = 6,
+                        targetCount = 8,
+                        isCompleted = false,
+                    ),
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithText("LV 3 · 175 XP", useUnmergedTree = true).assertIsDisplayed()
+        composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
+        composeRule.onNodeWithText("6 / 106 stops").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
+        composeRule.onNodeWithText("Discovered").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+            .assert(isSelected() and hasClickAction())
+    }
+
+    @Test
+    fun allChallengesCompletedState_rendersGracefulCompletedFallbackCard() {
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(sampleStop())),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 8, claimCount = 8),
+                progression = NewPlayerProgression.copy(
+                    level = PlayerLevel(
+                        level = 5,
+                        totalXp = 410,
+                        currentLevelMinXp = 350,
+                        nextLevelMinXp = 500,
+                    ),
+                    totalXp = 410,
+                    trackedNetworkDiscoveredCount = 15,
+                    trackedNetworkTotalCount = 106,
+                    activeSuggestedChallenge = null,
+                    completedChallenges = listOfNotNull(NewPlayerProgression.activeSuggestedChallenge),
+                ),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.ProgressChallengeCard).assertIsDisplayed()
+        composeRule.onNodeWithText("All challenges complete").assertIsDisplayed()
+        composeRule.onNodeWithText("Helsinki network explorer").assertIsDisplayed()
+    }
+
+    @Test
+    fun loadingState_isExplainedInSheetWhileKeepingControlsUsable() {
+        setExploreScreen(
+            ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading),
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.LoadingStatus)
+        composeRule.onNodeWithText("Loading nearby stops…").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+    }
+
+    @Test
+    fun compactErrorState_isExplainedInSheetWithRetry() {
+        setExploreScreen(
+            ExploreUiState(
+                locationState = LocationState.PermissionRequired,
+                nearbyTransitState = NearbyTransitUiState.Error(
+                    title = "Too many requests",
+                    message = "Digitransit rate limit reached. Try again in 15s.",
+                    retryable = true,
+                ),
+            ),
+            modifier = Modifier.height(600.dp),
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.ErrorStatus)
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertHeightIsAtLeast(48.dp)
+        composeRule.onNodeWithText("Too many requests").assertIsDisplayed()
+        composeRule.onNodeWithText("Digitransit rate limit reached. Try again in 15s.").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.RetryButton)
+            .assertHeightIsAtLeast(48.dp)
+            .performClick()
+        assertEquals(listOf(ExploreEvent.Retry), events)
+    }
+
+    @Test
+    fun emptyState_isExplainedInSheetAndTriggersRetry() {
+        setExploreScreen(
+            ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.EmptyStatus)
+        composeRule.onNodeWithText("No nearby stops found").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.RetryButton).performClick()
+        assertEquals(listOf(ExploreEvent.Retry), events)
+    }
+
+    @Test
+    fun filteredEmptyState_clearsFilterWhenShowAllClicked() {
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                selectedModeFilter = TransitMode.FERRY,
+            ),
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
+        composeRule.onNodeWithTag(ExploreTestTags.ClearFilterButton).performClick()
+        assertEquals(listOf(ExploreEvent.SelectModeFilter(null)), events)
+    }
+
+    @Test
+    fun hiddenSheet_movesEmptyStatusToMap() {
+        setExploreScreen(ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty))
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertDoesNotExist()
+
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).performTouchInput { swipeDown() }
+
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertIsDisplayed()
+    }
+
+    @Test
+    fun largestText_keepsRetryAboveBottomBar() {
+        composeRule.setContent {
+            val density = LocalDensity.current
+            CompositionLocalProvider(LocalDensity provides Density(density.density, fontScale = 2f)) {
+                HelStopTheme {
+                    ExploreScreen(
+                        uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty),
+                        onEvent = {},
+                        modifier = Modifier.width(360.dp),
+                    ) {
+                        Box(modifier = Modifier.fillMaxSize())
+                    }
+                }
+            }
+        }
+
+        val retry = composeRule.onNodeWithTag(ExploreTestTags.RetryButton).getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Retry $retry is cut off by $screen", retry.bottom <= screen.bottom)
+    }
+
+    @Test
+    fun expandedSheet_settlesAtPeekWhenFilterLeavesNoStops() {
+        val stops = List(8) { index ->
+            sampleStop().let { it.copy(location = it.location.copy(id = "HSL:$index")) }
+        }
+        setExploreScreen(stateWithStops(stops))
+        composeRule.onNodeWithTag(ExploreTestTags.NearbySheetToggle).performClick()
+        composeRule.onNodeWithText("Less").assertIsDisplayed()
+
+        shownState = ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(),
+            selectedModeFilter = TransitMode.FERRY,
+        )
+
+        assertStatusFillsNearbySheet(ExploreTestTags.FilteredEmptyStatus)
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+    }
+
+    @Test
+    fun nearerStopsLoadedAtTopOfList_areShownFirst() {
+        val stops = numberedStops()
+        setExploreScreen(stateWithStops(stops.drop(5)))
+        nearbyRow(stops[5]).assertIsDisplayed()
+
+        shownState = stateWithStops(stops)
+
+        nearbyRow(stops[0]).assertIsDisplayed()
+    }
+
+    @Test
+    fun nearerStopsLoadedWhileScrolled_keepThePlayersPlace() {
+        val stops = numberedStops()
+        setExploreScreen(stateWithStops(stops.drop(5)))
+        composeRule.onNode(hasScrollToIndexAction()).performScrollToIndex(4)
+        nearbyRow(stops[9]).assertIsDisplayed()
+
+        shownState = stateWithStops(stops)
+
+        nearbyRow(stops[9]).assertIsDisplayed()
+        nearbyRow(stops[0]).assertDoesNotExist()
+    }
+
+    @Test
+    fun singleStop_sheetStillReachesBottom() {
+        setExploreScreen(stateWithStops(listOf(sampleStop())))
+
+        assertNearbySheetReachesBottom()
+    }
+
+    @Test
+    fun selectedStopCard_displaysStopDetailsAndDismisses() {
+        val stop = sampleStop()
+
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(),
+                stops = ExploreStops(listOf(stop)),
+                selectedStopId = stop.location.id,
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.SelectedStopCard).assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Dismiss stop details").performClick()
+        assertEquals(listOf(ExploreEvent.SelectStop(null)), events)
+    }
+
+    @Test
+    fun cityPreviewState_displaysSubtleCityPreviewIndicatorAndNearbyRowSelection() {
+        val stop = sampleStop()
+
+        setExploreScreen(
+            ExploreUiState(
+                nearbyTransitState = NearbyTransitUiState.Content(isOfflineFallback = true),
+                stops = ExploreStops(listOf(stop)),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.OfflineFallbackBanner)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(ExploreEvent.Retry, events.last())
+        composeRule.onNodeWithTag(ExploreTestTags.LevelPill)
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(ExploreEvent.OpenProfile, events.last())
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+            .assertIsDisplayed()
+            .performClick()
+        assertEquals(ExploreEvent.SelectStop(stop.location.id), events.last())
+    }
+
+    @Test
+    fun permissionRequired_offersAllowLocation() {
+        setExploreScreen(ExploreUiState(locationState = LocationState.PermissionRequired))
+
+        composeRule.onNodeWithText("Allow location").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf(ExploreEvent.AllowLocation), events)
+    }
+
+    @Test
+    fun providerDisabled_offersTurnOnLocation() {
+        setExploreScreen(ExploreUiState(locationState = LocationState.ProviderDisabled))
+
+        composeRule.onNodeWithText("Location unavailable").assertIsDisplayed()
+        composeRule.onNodeWithText("Turn on location").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
+        assertEquals(listOf(ExploreEvent.TurnOnLocation), events)
+    }
+
+    @Test
+    fun preciseLocationNotice_startsTheJourneyAgainOrIsDismissed() {
+        setExploreScreen(ExploreUiState(preciseLocationNeededForStart = true))
+
+        composeRule.onNodeWithText("Allow precise location").assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithContentDescription("Dismiss notice").performClick()
+        assertEquals(listOf(ExploreEvent.StartJourney, ExploreEvent.DismissStartNotice), events)
+    }
+
+    @Test
+    fun locating_showsProgressWithoutAction() {
+        setExploreScreen(ExploreUiState(locationState = LocationState.Locating))
+
+        composeRule.onNodeWithText("City preview · Finding you…").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
+    }
+
+    @Test
+    fun fixOutsideHsl_explainsCityPreviewWithoutAction() {
+        setExploreScreen(ExploreUiState(locationState = fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea)))
+
+        composeRule.onNodeWithText("City preview · Outside HSL area").assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
+    }
+
+    @Test
+    fun fixInsideHsl_hidesCityPreviewPill() {
+        setExploreScreen(
+            ExploreUiState(
+                userPosition = HelsinkiTestCoordinates.Kallio,
+                locationState = fixAt(HelsinkiTestCoordinates.Kallio),
+            ),
+        )
+
+        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertDoesNotExist()
+    }
+
+    private fun assertStatusFillsNearbySheet(statusTag: String) {
+        composeRule.onNodeWithTag(ExploreTestTags.NearbyStatusCard).assertDoesNotExist()
+        assertNearbySheetReachesBottom()
+        val status = composeRule.onNodeWithTag(statusTag).assertIsDisplayed().getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Status $status is cut off by $screen", status.bottom <= screen.bottom)
+    }
+
+    private fun assertNearbySheetReachesBottom() {
+        val sheet = composeRule.onNodeWithTag(ExploreTestTags.NearbySheet).getUnclippedBoundsInRoot()
+        val screen = composeRule.onNodeWithTag(ExploreTestTags.Root).getUnclippedBoundsInRoot()
+        assertTrue("Sheet $sheet leaves a gap in $screen", sheet.bottom >= screen.bottom - 1.dp)
+    }
+
+    private fun setExploreScreen(uiState: ExploreUiState, modifier: Modifier = Modifier) {
+        shownState = uiState
+        composeRule.setContent {
+            HelStopTheme {
+                ExploreScreen(uiState = shownState, onEvent = events::add, modifier = modifier) {
+                    Box(modifier = Modifier.fillMaxSize())
+                }
+            }
+        }
+    }
+
+    private fun stateWithStops(stops: List<NearbyTransitItem>) = ExploreUiState(
+        nearbyTransitState = NearbyTransitUiState.Content(),
+        stops = ExploreStops(stops),
+    )
+
+    private fun fixAt(position: GeoPoint) =
+        LocationState.Fix(position = position, accuracyMeters = 5f, timestampMillis = 1_000L)
+
+    private fun nearbyRow(stop: NearbyTransitItem) =
+        composeRule.onNodeWithTag(ExploreTestTags.nearbyStopRow(stop.location.id))
+
+    private fun numberedStops(): List<NearbyTransitItem> = List(20) { index ->
+        sampleStop().let {
+            it.copy(
+                location = it.location.copy(id = "HSL:$index", name = "Stop $index"),
+                walkingDistanceMeters = 50 * (index + 1),
+            )
+        }
+    }
+
+    private fun sampleStop(): NearbyTransitItem = NearbyTransitItem(
+        location = TransitLocation(
+            id = "HSL:1020601",
+            name = "Rautatientori",
+            position = GeoPoint(latitude = 60.1712, longitude = 24.9414),
+            kind = TransitLocationKind.STATION,
+            modes = setOf(TransitMode.METRO, TransitMode.TRAM),
+        ),
+        walkingDistanceMeters = 120,
+    )
+}

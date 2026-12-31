@@ -21,7 +21,7 @@ HelStop is a Helsinki public-transport exploration game, not a clinical commuter
 
 ## 2. Color Contract
 
-All colors live in `:core:designsystem` (`HslNavColors` / `HslNavTheme.colors`). Raw `Color(0x...)` literals outside `:core:designsystem` and Material 3 `secondaryContainer` / `tertiaryContainer` usage in `:feature:*` or `:app` remain forbidden by automated guardrails.
+All colors live in `:core:designsystem` (`HelStopColors` / `HelStopTheme.colors`). Raw `Color(0x...)` literals outside `:core:designsystem` and Material 3 `secondaryContainer` / `tertiaryContainer` usage in `:feature:*` or `:app` remain forbidden by automated guardrails.
 
 ### 2.1 Structural Neutrals & Ink
 
@@ -75,13 +75,13 @@ Mode colors drive discovered stop pins, mode filter chips, mode badges, and Prof
 
 ### 2.5 Material 3 ColorScheme Mapping
 
-Map standard M3 slots cleanly onto `HslNavColors`:
+Map standard M3 slots cleanly onto `HelStopColors`:
 - `primary = action`, `onPrimary = onAction`, `primaryContainer = actionSoft`, `onPrimaryContainer = actionOnSoft`
 - `background = canvas`, `surface = surface`, `surfaceVariant = surfaceSubtle`, `surfaceTint = Color.Transparent`
 - `onBackground = inkPrimary`, `onSurface = inkPrimary`, `onSurfaceVariant = inkSecondary`
 - `outline = borderStrong`, `outlineVariant = hairline`
 - `error = live`, `onError = onAction`, `errorContainer = liveSoft`, `onErrorContainer = liveOnSoft`
-- `secondary` / `tertiary` containers stay mapped to `surfaceSubtle` with `inkPrimary` so M3 defaults never introduce rogue hues; mode and reward colors are always applied explicitly via `HslNavTheme.colors`.
+- `secondary` / `tertiary` containers stay mapped to `surfaceSubtle` with `inkPrimary` so M3 defaults never introduce rogue hues; mode and reward colors are always applied explicitly via `HelStopTheme.colors`.
 
 ---
 
@@ -96,7 +96,7 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
 - **Floating Map Cards (Challenge card, Level HUD pill, Stop callout)**:
   - `surface` (`#FFFFFF`) fill, `1.5dp` `borderStrong` outline, crisp `3dp` bottom offset shadow (`borderStrong` at `100%` or `85%` alpha for poster crispness — no muddy large blur halos).
 - **Quiet In-Sheet / In-Screen Content**:
-  - Inside the Nearby sheet and Profile lists, do **not** nest bordered cards. Use full-width `HslNavListRow` items separated by `1dp` `hairline` (`#D4CFC4`) dividers so lists scan cleanly and stay calm.
+  - Inside the Nearby sheet and Profile lists, do **not** nest bordered cards. Use full-width `HelStopListRow` items separated by `1dp` `hairline` (`#D4CFC4`) dividers so lists scan cleanly and stay calm.
 - **Bottom Navigation Bar (`Explore`, `Journeys`, `Profile`)**:
   - `surface` (`#FFFFFF`) background with a crisp `1.5dp` `borderStrong` top border.
   - Active tab sits inside a tactile pill (`actionSoft` fill + `1.5dp` `borderStrong` outline, `actionOnSoft` icon and bold label); inactive tabs use `inkMuted`.
@@ -110,7 +110,7 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
 
 - **Display / Urban Signage (`Space Grotesk`)**: Used for `displaySmall`, `headlineSmall`, `titleLarge`, `titleMedium`, `labelLarge`, level numbers, XP pills, stop titles, and achievement stamp labels. Gives crisp transit-board character.
 - **Body / Readable UI (`Plus Jakarta Sans`)**: Used for `titleSmall`, `bodyLarge`, `bodyMedium`, `bodySmall`, `labelMedium`, and `labelSmall` (list subtitles, descriptions, helper copy, metadata).
-- **Mandatory Tabular Numerals (`tnum`)**: Every timer, XP counter, distance, stop ratio, and level metric uses `fontFeatureSettings = "tnum"` (`HslNavTabularText` / `.tabularNums()`).
+- **Mandatory Tabular Numerals (`tnum`)**: Every timer, XP counter, distance, stop ratio, and level metric uses `fontFeatureSettings = "tnum"` (`HelStopTabularText` / `.tabularNums()`).
 
 | Role | Font Family | Weight | Size / Line Height | Tracking | Usage |
 |---|---|---|---|---|---|
@@ -153,7 +153,7 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
 
 ---
 
-## 6. Motion & Sensory Contract (`HslNavMotion`)
+## 6. Motion & Sensory Contract (`HelStopMotion`)
 
 All animations are built in **pure Jetpack Compose** (`Animatable`, `spring`, `Canvas`, `InfiniteTransition`) — no Lottie or Rive dependencies for First Playable.
 
@@ -210,7 +210,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Nearby Sheet (Peek -> Expand)**:
   - Warm concrete/white sheet (`24dp` top corners, `1.5dp` ink top border, chunky drag pill).
   - Always reaches the bottom bar. With no stops to list, it says why (loading, none nearby, none for the selected mode, or an error) and offers **Retry** or **Show all**. The map shows that message only while the sheet is hidden.
-  - Full-width `HslNavListRow` stops with mode badge on the left and either a **Gold `+10 XP` pill** (undiscovered) or a **saturated mode check badge** (discovered) on the right.
+  - Full-width `HelStopListRow` stops with mode badge on the left and either a **Gold `+10 XP` pill** (undiscovered) or a **saturated mode check badge** (discovered) on the right.
 - **Scope boundary**: No route planning, departure boards, or visible live vehicles.
 
 ### 7.2 Journey in Progress (*Calm & Glanceable*)
@@ -239,7 +239,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 - **Reset all progress**: Secondary action at the end of the screen, always behind a confirmation dialog.
 
 ### 7.5 Journeys (*Journey History*)
-- Clean `HslNavListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because older journeys do not record which mode was ridden.
+- Clean `HelStopListRow` list (no nested cards), newest first, with date, stop count, and XP earned. There are no mode tags, because older journeys do not record which mode was ridden.
 - Tapping a row opens **Journey Details**: an edge-to-edge map with the journey's trail and stops, zoomed to fit, above a scrollable list with the date, duration, XP earned, rides with their mode pill and times, and every stop with its time. Journeys without saved rides leave out the rides section.
 - No **Start journey** action: journeys start on Explore, and an empty history says so.
 
@@ -250,6 +250,6 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 To keep the codebase aligned with `DESIGN.md` as features are built:
 
 1. **Single source of color truth**: `DesignTokenGuardrailTest` enforces zero raw `Color(0x...)` literals outside `:core:designsystem` (and approved cartography palette mirror in `:core:maps`), and zero `secondaryContainer` / `tertiaryContainer` usage in `:feature:*` and `:app`.
-2. **Automated contrast contract**: `HslNavColorContractTest` asserts exact hex tokens and WCAG 2.1 contrast ratios for all text, CTA, mode-pill, reward-pill, and map-pin pairs.
-3. **Accessibility**: Minimum `48dp x 48dp` touch targets (`HslNavDimens.MinTouchTarget`), single-line ellipsized Helsinki stop names where appropriate, full Reduced Motion support, and semantic content descriptions for mode badges and discovery states.
+2. **Automated contrast contract**: `HelStopColorContractTest` asserts exact hex tokens and WCAG 2.1 contrast ratios for all text, CTA, mode-pill, reward-pill, and map-pin pairs.
+3. **Accessibility**: Minimum `48dp x 48dp` touch targets (`HelStopDimens.MinTouchTarget`), single-line ellipsized Helsinki stop names where appropriate, full Reduced Motion support, and semantic content descriptions for mode badges and discovery states.
 4. **State completeness**: Every screen visually verifies success, loading, empty, permission-denied, provider-disabled, and network-error states on compact phone layouts.

@@ -4,7 +4,7 @@ Read this file before planning or editing the project. For deeper product contex
 
 ## Product overview
 
-HelStop is a public-transport exploration game for the Helsinki region. It is not primarily a route planner or turn-by-turn navigation app. It was called HSLNav before `JON-120`; Kotlin packages, `HslNav*` names, Gradle plugin IDs, and the repository keep that name because players never see them.
+HelStop is a public-transport exploration game for the Helsinki region. It is not primarily a route planner or turn-by-turn navigation app.
 
 The core promise is:
 
@@ -78,7 +78,7 @@ Figma source:
 
 - https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=62-2
 
-Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HslNavTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HslNavColorContractTest`) and translate the Figma design into reusable components and theme tokens rather than literal canvas coordinates.
+Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HelStopTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HelStopColorContractTest`) and translate the Figma design into reusable components and theme tokens rather than literal canvas coordinates.
 
 ## Project tracking
 
@@ -118,7 +118,7 @@ HelStop uses feature and core modules so the first playable can grow without cou
 :core:testing       Test-only fake repositories and Helsinki domain fixtures
 ```
 
-Dependency direction is `app -> feature -> data -> {network, database, location}`, with `:core:model` and `:core:common` shared downward as needed. Feature modules apply the `hslnav.android.feature` convention plugin and opt into `:core:maps` only when rendering maps. Apollo-generated types never leave `:core:network` and Room types never leave `:core:database`; MQTT client types never leave `:core:network`; Play Services types never leave `:core:location`; feature modules receive Kotlin `Result` values containing domain models and define their own UI state. Run `./gradlew verifyModuleBoundaries` to enforce the approved dependency graph, block `:feature:* -> :feature:*` edges and `:core:network`/`:core:database`/Apollo/Room/MQTT classpath leaks, and keep `:core:testing` strictly in test configurations. Use canonical domain terminology from `GLOSSARY.md` across code, tests, and documentation.
+Dependency direction is `app -> feature -> data -> {network, database, location}`, with `:core:model` and `:core:common` shared downward as needed. Feature modules apply the `helstop.android.feature` convention plugin and opt into `:core:maps` only when rendering maps. Apollo-generated types never leave `:core:network` and Room types never leave `:core:database`; MQTT client types never leave `:core:network`; Play Services types never leave `:core:location`; feature modules receive Kotlin `Result` values containing domain models and define their own UI state. Run `./gradlew verifyModuleBoundaries` to enforce the approved dependency graph, block `:feature:* -> :feature:*` edges and `:core:network`/`:core:database`/Apollo/Room/MQTT classpath leaks, and keep `:core:testing` strictly in test configurations. Use canonical domain terminology from `GLOSSARY.md` across code, tests, and documentation.
 
 Existing conventions:
 

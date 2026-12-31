@@ -4,9 +4,9 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.tasks.testing.Test
 
 plugins {
-    id("hslnav.android.application")
-    id("hslnav.android.compose")
-    id("hslnav.hilt")
+    id("helstop.android.application")
+    id("helstop.android.compose")
+    id("helstop.hilt")
     alias(libs.plugins.kotlin.serialization)
 }
 
@@ -35,11 +35,11 @@ fun javaString(value: String): String = value
     .let { "\"$it\"" }
 
 android {
-    namespace = "com.proj.hslnav"
+    namespace = "com.helstop.app"
 
     defaultConfig {
         applicationId = "com.helstop.app"
-        testInstrumentationRunner = "com.proj.hslnav.HslNavTestRunner"
+        testInstrumentationRunner = "com.helstop.app.HelStopTestRunner"
         listOf(
             "DIGITRANSIT_API_KEY",
             // Without all three, the build sends no diagnostics and never asks for consent (ADR 0006).
