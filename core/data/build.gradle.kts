@@ -22,6 +22,7 @@ dependencies {
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(project(":core:testing"))
+    testImplementation(testFixtures(project(":core:database")))
     testImplementation(libs.junit)
     testImplementation(libs.kotlinx.coroutines.test)
 }

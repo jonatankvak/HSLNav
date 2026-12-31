@@ -175,6 +175,9 @@ abstract class VerifySubprojectBoundariesTask : DefaultTask() {
     abstract val resolvedProjectPathsByClasspath: MapProperty<String, Set<String>>
 
     @get:Input
+    abstract val resolvedTestFixturesByClasspath: MapProperty<String, Set<String>>
+
+    @get:Input
     abstract val resolvedModuleGroupsByClasspath: MapProperty<String, Set<String>>
 
     @TaskAction
@@ -243,6 +246,12 @@ abstract class VerifySubprojectBoundariesTask : DefaultTask() {
             }
         }
 
+        resolvedTestFixturesByClasspath.get().forEach { (configName, projectPaths) ->
+            check(projectPaths.isEmpty()) {
+                "$sourcePath leaks the test fixtures of ${projectPaths.sorted().joinToString()} onto $configName."
+            }
+        }
+
         val forbiddenHere = singleOwnerLibraryGroups.get().filterValues { it != sourcePath }
         fun String.matchesOwnedGroup(ownedGroup: String): Boolean =
             this == ownedGroup || startsWith("$ownedGroup.")
@@ -287,6 +296,26 @@ private fun collectResolvedProjectPaths(root: ResolvedComponentResult): Set<Stri
         val current = stack.removeLast()
         if (!visited.add(current.id)) continue
         (current.id as? ProjectComponentIdentifier)?.let { projectPaths.add(it.projectPath) }
+        current.dependencies.forEach { dep ->
+            if (dep is ResolvedDependencyResult) stack.add(dep.selected)
+        }
+    }
+    return projectPaths
+}
+
+/** The projects in [root]'s graph that contribute their test fixtures and not only their production code. */
+private fun collectResolvedTestFixtures(root: ResolvedComponentResult): Set<String> {
+    val visited = HashSet<ComponentIdentifier>()
+    val projectPaths = HashSet<String>()
+    val stack = ArrayDeque<ResolvedComponentResult>()
+    stack.add(root)
+    while (stack.isNotEmpty()) {
+        val current = stack.removeLast()
+        if (!visited.add(current.id)) continue
+        val hasTestFixtures = current.variants.any { variant ->
+            variant.capabilities.any { it.name.endsWith("-test-fixtures") }
+        }
+        (current.id as? ProjectComponentIdentifier)?.takeIf { hasTestFixtures }?.let { projectPaths.add(it.projectPath) }
         current.dependencies.forEach { dep ->
             if (dep is ResolvedDependencyResult) stack.add(dep.selected)
         }
@@ -354,6 +383,7 @@ subprojects {
                 if (config.isCanBeResolved) {
                     val rootComponent = config.incoming.resolutionResult.rootComponent
                     resolvedProjectPathsByClasspath.put(config.name, rootComponent.map(::collectResolvedProjectPaths))
+                    resolvedTestFixturesByClasspath.put(config.name, rootComponent.map(::collectResolvedTestFixtures))
                     if (config.name in compileClasspathNames) {
                         resolvedModuleGroupsByClasspath.put(config.name, rootComponent.map(::collectResolvedModuleGroups))
                     }
@@ -388,6 +418,8 @@ subprojects {
                         .withType(ProjectDependency::class.java)
                         .map { dependency -> dependency.path }
                 }
+                // The tests of a module with test fixtures depend on the module itself.
+                .filter { it != path }
                 .toSet()
 
         subprojectTask.configure {

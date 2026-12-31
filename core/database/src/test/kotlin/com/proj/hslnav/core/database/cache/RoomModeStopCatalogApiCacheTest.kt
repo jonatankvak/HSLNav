@@ -20,8 +20,8 @@ import org.junit.Test
 
 class RoomModeStopCatalogApiCacheTest {
     @get:Rule
-    internal val database = InMemoryDatabaseRule()
-    private val apiCache = RoomModeStopCatalogApiCache(database.room.modeStopCatalogCacheDao())
+    val database = InMemoryDatabaseRule()
+    private val apiCache = database.modeStopCatalogs
 
     private val kamppi = TransitLocation(
         id = "HSL:1000002",

@@ -28,9 +28,8 @@ import org.junit.Test
 
 class RoomOngoingJourneyStoreTest {
     @get:Rule
-    internal val database = InMemoryDatabaseRule()
-    private val store =
-        RoomOngoingJourneyStore(database.room.ongoingJourneyDao(), database.room.ongoingJourneyLogDao())
+    val database = InMemoryDatabaseRule()
+    private val store = database.ongoingJourney
 
     private val fixes = listOf(
         PlayerFix(GeoPoint(60.1689, 24.9317), 8f, 1_000L, isFake = false),
@@ -65,6 +64,7 @@ class RoomOngoingJourneyStoreTest {
         offered = listOf(listOf(LiveVehicleId(40, 447), LiveVehicleId(40, 446)), listOf(LiveVehicleId(90, 12))),
         chosen = listOf(LiveVehicleId(40, 447), LiveVehicleId(40, 446)),
     )
+    private val otherChosen = chosen.copy(rideStartedAtEpochMillis = 2_000L, chosen = listOf(LiveVehicleId(90, 12)))
     private val notSure = chosen.copy(rideStartedAtEpochMillis = 3_000L, chosen = emptyList())
     private val outcome = OngoingJourneyOutcome(
         acceptedJourneyId = "live",
@@ -107,8 +107,7 @@ class RoomOngoingJourneyStoreTest {
         store.append("live", emptyList(), emptyList(), listOf(trip))
         store.replaceOfflinePeriods("live", listOf(OfflinePeriod(3_000L, null)))
         store.replaceOfflinePeriods("live", listOf(OfflinePeriod(3_000L, 4_000L), OfflinePeriod(5_000L, null)))
-        store.addAnswer("live", chosen)
-        store.addAnswer("live", notSure)
+        listOf(chosen, otherChosen, notSure).forEach { store.addAnswer("live", it) }
         store.update("live", finishedAtEpochMillis = 9_000L, outcome = outcome)
         // Room does not promise an order, so the store has to sort the rows itself.
         database.execute("PRAGMA reverse_unordered_selects = ON")
@@ -122,7 +121,7 @@ class RoomOngoingJourneyStoreTest {
                 fixes = fixes,
                 sightings = listOf(withoutTrip, sighting),
                 offlinePeriods = listOf(OfflinePeriod(3_000L, 4_000L), OfflinePeriod(5_000L, null)),
-                answers = listOf(chosen, notSure),
+                answers = listOf(chosen, otherChosen, notSure),
             ),
             store.load(),
         )
