@@ -1,7 +1,7 @@
 package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
-import com.proj.hslnav.core.data.rides.RideLimits
+import com.proj.hslnav.core.data.rides.isUsableForMatching
 import com.proj.hslnav.core.location.LocationState
 
 private const val GOOD_ACCURACY_METERS = 25f
@@ -21,7 +21,7 @@ internal fun LocationState.toQuality(journeyId: String) = DiagnosticEvent.Locati
     accuracy = (this as? LocationState.Fix)?.accuracyMeters?.let { meters ->
         when {
             meters <= GOOD_ACCURACY_METERS -> "good"
-            meters <= RideLimits.MAX_ACCURACY_METERS -> "usable"
+            isUsableForMatching(meters) -> "usable"
             else -> "too_inaccurate"
         }
     },

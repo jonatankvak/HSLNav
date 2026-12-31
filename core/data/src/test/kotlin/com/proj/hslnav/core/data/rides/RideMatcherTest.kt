@@ -205,6 +205,35 @@ class RideMatcherTest {
         assertEquals(emptyList<Any>(), result.rejected)
     }
 
+    /**
+     * The local tram pulls ahead between two stops and is caught up with again, so it matches twice. The
+     * express leaves first and is there all the time, so both parts are compared with it.
+     */
+    @Test
+    fun twoStretchesWithOneVehicleAreNotAChoice() {
+        val express = TestVehicle(stopsEvery(spacing = 2_400, count = 2), dwellSeconds = 4, route = "7", number = 7)
+        val local = TestVehicle(
+            stops = stopsEvery(spacing = 800, count = 4),
+            dwellSeconds = 5,
+            route = "4",
+            number = 4,
+            pace = { share -> if (share in 0.3..0.7) share + 0.25 else share },
+        )
+        val now = local.leaves(1) + 5
+
+        val result = matcher.match(
+            rideLog(
+                fixes = fixes(0..now, at = express.passenger(0, 1)),
+                sightings = express.sightings(0..now) + local.sightings(0..now),
+                endSecond = now,
+                isFinished = false,
+            ),
+        )
+
+        val options = result.rides.single().options
+        assertEquals(listOf("4", "7"), options.mapNotNull { it.vehicle?.routeName }.sorted())
+    }
+
     @Test
     fun twoVehiclesWithTheSameStopsNeedNoQuestion() {
         val behind = TestVehicle(tram.stops, startSecond = 63, route = "5", number = 2)

@@ -18,11 +18,12 @@ import com.proj.hslnav.core.model.RideStatus
 class RideMatcher {
     fun match(log: RideLog): RideMatches {
         val (fakeFixes, realFixes) = log.fixes
-            .filter { it.accuracyMeters <= RideLimits.MAX_ACCURACY_METERS }
+            .filter { isUsableForMatching(it.accuracyMeters) }
             .sortedBy(PlayerFix::atEpochMillis)
             .partition(PlayerFix::isFake)
             .let { (fake, real) -> fake.oneForEachTime() to real.oneForEachTime() }
-        val finders = log.vehicleSightings.toTracks()
+        val tracks = log.vehicleSightings.toTracks()
+        val finders = tracks
             .map { track -> track.vehicle.id to RideCandidateFinder(track, realFixes, log) }
         fun hasLeft(candidate: RideCandidate.Accepted) = candidate.onwardNeed == null ||
             finders.any { (_, finder) -> finder.tookPlayerOn(candidate.onwardNeed, after = candidate.ride) }
@@ -49,14 +50,18 @@ class RideMatcher {
             .map { it.rejected(log.reasonForNoVehicle(it)) }
             // Driving on after leaving a vehicle's side is part of the travel already rejected.
             .filter { travel -> rejectedVehicles.none { it.window().overlaps(travel.window()) } }
-        val fake = fakeFixes.fastTravel().map { it.rejected(RideRejectionReason.FAKE_LOCATION) }
+        val fakeTravel = fakeFixes.fastTravel()
+        val fake = fakeTravel.map { it.rejected(RideRejectionReason.FAKE_LOCATION) }
+        val rides = accepted.toMatchedRides()
 
         return RideMatches(
-            rides = accepted.toMatchedRides(),
+            rides = rides,
             rejected = (rejectedVehicles + unmatched + fake).sortedBy(RejectedRide::startedAtEpochMillis),
             vehiclesToFollow = finders
                 .filter { (_, finder) -> finder.isWorthFollowing() }
                 .mapTo(linkedSetOf()) { (id, _) -> id },
+            ongoingVehicles = rides.ongoingVehicles(tracks, realFixes),
+            lastFastTravelAtEpochMillis = (realFixes.fastTravel() + fakeTravel).maxOfOrNull(FastTravel::endMillis),
         )
     }
 }

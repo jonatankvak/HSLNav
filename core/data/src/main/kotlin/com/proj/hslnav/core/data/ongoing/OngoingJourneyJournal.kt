@@ -116,7 +116,14 @@ internal class OngoingJourneyJournal(
                 lastLocationQuality = quality
                 diagnostics.log(quality)
             }
-            update { it.copy(location = location.toStatus(), path = record.pathWith(it.rides)) }
+            // The path follows a new location at once, without waiting for the next match. After Finish, none is added.
+            val isTracking = phase == OngoingJourneyPhase.TRACKING
+            update {
+                it.copy(
+                    location = location.toStatus(),
+                    path = if (isTracking) record.pathWith(record.currentAnswered()) else it.path,
+                )
+            }
         }
     }
 
@@ -286,11 +293,12 @@ internal class OngoingJourneyJournal(
             rides = answered.rides,
             rejected = answered.rejected,
             currentVehicle = vehicle?.let { record.lastSighting(it.id) },
-            path = record.pathWith(answered.rides),
+            path = record.pathWith(answered),
         )
     }
 
     private suspend fun OngoingJourneyRecord.finishTracking(atMillis: Long, isAutomatic: Boolean) {
+        val answered = currentAnswered()
         latestMatches = null
         finish(atMillis)
         update {
@@ -298,7 +306,7 @@ internal class OngoingJourneyJournal(
                 phase = OngoingJourneyPhase.VERIFYING,
                 finishedAtEpochMillis = atMillis,
                 currentVehicle = null,
-                path = pathWith(it.rides),
+                path = pathWith(answered),
             )
         }
         diagnostics.log(DiagnosticEvent.JourneyFinished(id, isAutomatic))
@@ -322,7 +330,7 @@ internal class OngoingJourneyJournal(
             update { it.copy(phase = OngoingJourneyPhase.VERIFYING, questions = emptyList()) }
         }
         val settled = undecided.settled()
-        val journey = toAcceptedJourney(settled.rides, clock.nowMillis())
+        val journey = toAcceptedJourney(settled, clock.nowMillis())
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = journey == null ||
             journeys.getJourneyById(journey.id) != null ||
@@ -357,8 +365,12 @@ internal class OngoingJourneyJournal(
         return now - (finishedAtEpochMillis ?: now) >= MAX_HOLD_MILLIS
     }
 
-    private fun OngoingJourneyRecord.pathWith(rides: List<MatchedRide>) =
-        toRideLog(clock.nowMillis()).toPath(rides, untilMillis = finishedAtEpochMillis ?: Long.MAX_VALUE)
+    /** The matches shown last with the answers, or null when the journey has changed too much since. */
+    private fun OngoingJourneyRecord.currentAnswered(): RideMatches? =
+        latestMatches?.takeIf { it.isCurrentFor(this) }?.let { undecidedIn(it).answered }
+
+    private fun OngoingJourneyRecord.pathWith(matches: RideMatches?) =
+        toRideLog(clock.nowMillis()).toPath(matches, untilMillis = finishedAtEpochMillis ?: Long.MAX_VALUE)
 
     private fun OngoingJourneyRecord.toOngoingJourney() = OngoingJourney(
         id = id,
@@ -369,7 +381,7 @@ internal class OngoingJourneyJournal(
             finishedAtEpochMillis != null -> OngoingJourneyPhase.VERIFYING
             else -> OngoingJourneyPhase.TRACKING
         },
-        path = pathWith(rides = emptyList()),
+        path = pathWith(matches = null),
         rejected = outcome?.rejected.orEmpty(),
         acceptedJourneyId = outcome?.acceptedJourneyId,
     )

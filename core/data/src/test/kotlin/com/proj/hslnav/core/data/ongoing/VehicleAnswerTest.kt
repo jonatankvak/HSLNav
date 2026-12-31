@@ -2,6 +2,7 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatches
+import com.proj.hslnav.core.data.rides.rideMatches
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.MatchedRide
@@ -364,7 +365,7 @@ class VehicleAnswerTest {
             train("K", "Pasila", "Kapyla", startMinute = 8),
             train("I", "Pasila", "Ilmala", startMinute = 8),
         )
-        val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(first, next)
 
         listOf(VehicleChoice.NotSure, VehicleChoice.Vehicles(listOf(vehicleId("I")))).forEach { choice ->
             val firstAnswered = matches.with(answer(question(first), choice))
@@ -379,7 +380,7 @@ class VehicleAnswerTest {
     @Test
     fun anAnswerIsNotUsedForTheRideBeforeWhenItsOwnRideNoLongerCounts() {
         val first = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
-        val matches = RideMatches(listOf(first), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(first)
         fun nextRide(startMinute: Int, vararg routes: String) =
             ride(*routes.map { train(it, "Kapyla", "Station of $it", startMinute = startMinute) }.toTypedArray())
         val nextAnswers = listOf(1, 8).flatMap { startMinute ->
@@ -406,7 +407,7 @@ class VehicleAnswerTest {
 
         listOf(oneTrainShared, oneTrainMore, oneTrainLess).forEach { other ->
             listOf(listOf(other, asked), listOf(asked, other)).forEach { rides ->
-                val answered = RideMatches(rides, rejected = emptyList(), vehiclesToFollow = emptySet())
+                val answered = rideMatches(*rides.toTypedArray())
                     .with(chose("T", question(asked))).answered
 
                 assertEquals(other, answered.rides[rides.indexOf(other)])
@@ -430,7 +431,7 @@ class VehicleAnswerTest {
             train("K", "Pasila", "Kapyla", startMinute = 18),
             train("I", "Pasila", "Ilmala", startMinute = 18),
         )
-        val matches = RideMatches(listOf(rideBefore, longRide(startMinute = 23)), emptyList(), emptySet())
+        val matches = rideMatches(rideBefore, longRide(startMinute = 23))
         assertEquals(listOf(question(rideBefore)), matches.with(chosen).questions)
     }
 
@@ -453,7 +454,7 @@ class VehicleAnswerTest {
             train("K", "Pasila", "Kapyla", startMinute = 8),
             train("I", "Pasila", "Ilmala", startMinute = 8),
         )
-        val matches = RideMatches(listOf(clear, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(clear, next)
 
         val answered = matches.with(answer(question(asked), VehicleChoice.NotSure)).answered
 
@@ -462,7 +463,7 @@ class VehicleAnswerTest {
 
     @Test
     fun aTrainThatIsOnlyBehindIsNotReportedAsUndecidedDuringTheRide() {
-        fun undecidedCount(ride: MatchedRide) = RideMatches(listOf(ride), emptyList(), emptySet())
+        fun undecidedCount(ride: MatchedRide) = rideMatches(ride)
             .toDiagnosticEvent("id", "TRACKING", RideLog(emptyList(), emptyList(), emptyList(), 0L, false), 0L)
             .undecidedCount
         val behind = ride(train("K", "Pasila", "Ilmala"), train("I", "Pasila"), status = RideStatus.ONGOING)
@@ -478,7 +479,7 @@ class VehicleAnswerTest {
     fun aRideWithNothingSharedIsDroppedDuringTheJourneyAndTheOthersStay() {
         val sure = ride(train("U", "Kamppi", "Pasila"))
         val unsure = ride(train("K", "Kapyla", startMinute = 9), train("I", "Ilmala", startMinute = 9))
-        val matches = RideMatches(listOf(sure, unsure), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(sure, unsure)
 
         val answered = matches.with(answer(question(unsure), VehicleChoice.NotSure)).answered
 
@@ -507,7 +508,7 @@ class VehicleAnswerTest {
         )
         assertEquals(setOf("Huopalahti"), shared.answered(notSure).options.single().transitLocationIds)
 
-        val over = RideMatches(listOf(asked.copy(status = RideStatus.VERIFIED)), emptyList(), emptySet())
+        val over = rideMatches(asked.copy(status = RideStatus.VERIFIED))
             .with(notSure).answered
         assertEquals(emptyList<MatchedRide>(), over.rides)
         assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), over.rejected.map { it.reason })
@@ -520,7 +521,7 @@ class VehicleAnswerTest {
             train("K", "Pasila", "Kapyla", startMinute = 8),
             train("I", "Pasila", "Ilmala", startMinute = 8),
         )
-        val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(first, next)
         val tapped = question(first).rideStartedAtEpochMillis
 
         listOf(VehicleChoice.NotSure, VehicleChoice.Vehicles(listOf(vehicleId("I")))).forEach { choice ->
@@ -540,7 +541,7 @@ class VehicleAnswerTest {
             train("K", "Pasila", "Kapyla", startMinute = 8),
             train("I", "Pasila", "Ilmala", startMinute = 8),
         )
-        val matches = RideMatches(listOf(first, next), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(first, next)
         val tapped = question(first).rideStartedAtEpochMillis
 
         val firstTap = checkNotNull(matches.with().answerFor(tapped, VehicleChoice.NotSure))
@@ -553,7 +554,7 @@ class VehicleAnswerTest {
     fun aTapAnswersTheLastOfTwoRidesThatStartAtTheSameTime() {
         val first = ride(train("K", "Pasila", "Kapyla"), train("I", "Pasila", "Ilmala"))
         val last = ride(train("U", "Pasila", "Kapyla"), train("E", "Pasila", "Ilmala"))
-        val matches = RideMatches(listOf(first, last), rejected = emptyList(), vehiclesToFollow = emptySet())
+        val matches = rideMatches(first, last)
 
         val tap = matches.with().answerFor(question(last).rideStartedAtEpochMillis, VehicleChoice.NotSure)
 
@@ -586,7 +587,7 @@ class VehicleAnswerTest {
             status = RideStatus.PENDING,
         )
         val nothingShared = ride(train("K", "Kapyla", startMinute = 60), train("I", "Ilmala", startMinute = 60))
-        val matches = RideMatches(listOf(over, pending, nothingShared), emptyList(), emptySet())
+        val matches = rideMatches(over, pending, nothingShared)
 
         val undecided = matches.with()
 
@@ -635,7 +636,7 @@ class VehicleAnswerTest {
 
     private fun MatchedRide.questions(): List<VehicleQuestion> = alone().with().questions
 
-    private fun MatchedRide.alone() = RideMatches(listOf(this), rejected = emptyList(), vehiclesToFollow = emptySet())
+    private fun MatchedRide.alone() = rideMatches(this)
 
     private fun RideMatches.with(vararg answers: VehicleAnswer) = UndecidedRides(this, answers.toList())
 

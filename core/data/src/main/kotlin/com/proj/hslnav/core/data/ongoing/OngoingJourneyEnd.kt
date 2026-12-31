@@ -2,18 +2,17 @@ package com.proj.hslnav.core.data.ongoing
 
 import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.RideMatches
-import com.proj.hslnav.core.data.rides.lastFastTravelAtMillis
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.RideStatus
 
 /** From `docs/adr/0004-ride-based-journeys.md`. */
-internal const val IDLE_END_MILLIS = 15 * 60_000L
+private const val IDLE_END_MILLIS = 15 * 60_000L
 
 /** For players who tapped Start and never got on a vehicle. */
-internal const val NO_RIDE_END_MILLIS = 60 * 60_000L
+private const val NO_RIDE_END_MILLIS = 60 * 60_000L
 
 /** Even when the player cannot be followed, no HSL ride stays unseen for this long. */
-internal const val MAX_IDLE_MILLIS = 60 * 60_000L
+private const val MAX_IDLE_MILLIS = 60 * 60_000L
 
 /** Underground, locations stop arriving. */
 private const val MIN_UNSEEN_MILLIS = 2 * 60_000L
@@ -29,7 +28,7 @@ internal val MatchedRide.endedAtEpochMillis: Long
 internal fun RideLog.endsByItself(matches: RideMatches, startedAtMillis: Long): Boolean {
     if (matches.rides.any { it.status == RideStatus.ONGOING }) return false
     val lastRideEnd = matches.rides.maxOfOrNull(MatchedRide::endedAtEpochMillis)
-    val lastActive = maxOf(lastRideEnd ?: startedAtMillis, lastFastTravelAtMillis() ?: startedAtMillis)
+    val lastActive = maxOf(lastRideEnd ?: startedAtMillis, matches.lastFastTravelAtEpochMillis ?: startedAtMillis)
     val mayBeOnBoard = matches.vehiclesToFollow.isNotEmpty()
     return if (lastRideEnd == null) {
         !mayBeOnBoard && nowEpochMillis - lastActive >= NO_RIDE_END_MILLIS

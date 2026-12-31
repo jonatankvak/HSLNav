@@ -3,6 +3,7 @@ package com.proj.hslnav.core.data.rides
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
+import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.OfflinePeriod
 import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.TransitLocation
@@ -148,6 +149,15 @@ internal fun rideLog(
     offline: List<OfflinePeriod> = emptyList(),
     isFinished: Boolean = true,
 ) = RideLog(fixes, sightings, offline, endSecond.toMillis(), isFinished)
+
+/** Matches without anything that only a real log can tell. */
+internal fun rideMatches(vararg rides: MatchedRide) = RideMatches(
+    rides = rides.toList(),
+    rejected = emptyList(),
+    vehiclesToFollow = emptySet(),
+    ongoingVehicles = emptyMap(),
+    lastFastTravelAtEpochMillis = null,
+)
 
 internal fun offline(from: Int, to: Int?) = OfflinePeriod(from.toMillis(), to?.toMillis())
 
