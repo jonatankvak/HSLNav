@@ -89,6 +89,20 @@ class OngoingJourneyCoordinatorTest {
     }
 
     @Test
+    fun comingBackToTheAppTriesAgainToSaveAJourneyThatHasEnded() = runTest {
+        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
+        val coordinator = OngoingJourneyCoordinator(repository, FakeOngoingJourneyPlatform())
+
+        repeat(2) {
+            val onScreen = backgroundScope.launch { coordinator.keepRunning() }
+            runCurrent()
+            onScreen.cancel()
+        }
+
+        assertEquals(2, repository.verifyCount)
+    }
+
+    @Test
     fun notificationActionsDelegateToRepositoryAndSyncWorkAndAlerts() = runTest {
         val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
         val platform = FakeOngoingJourneyPlatform()

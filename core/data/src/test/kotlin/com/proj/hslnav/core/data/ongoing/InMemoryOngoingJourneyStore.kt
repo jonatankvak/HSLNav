@@ -56,6 +56,8 @@ internal class InMemoryOngoingJourneyStore : OngoingJourneyStore {
     }
 
     override suspend fun delete(journeyId: String) {
+        checkSpace()
+        if (saved?.id != journeyId) return
         saved = null
         savedTrips = emptyList()
     }

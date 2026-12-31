@@ -143,6 +143,80 @@ class OngoingJourneyRecordingTest {
     }
 
     @Test
+    fun anEndThatCouldNotBeSavedOnAFullPhoneIsSavedLater() = runTest {
+        val world = world()
+        world.start()
+        world.goTo(30)
+        world.store.isFull = true
+        world.finish()
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertNull(world.saved.finishedAtEpochMillis)
+
+        world.store.isFull = false
+        world.verifyAgain()
+        world.killApp()
+        world.openApp(isTracking = false)
+        world.verifyAgain()
+
+        assertEquals(30.toMillis(), world.saved.finishedAtEpochMillis)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        assertTrue("vehicles are not needed any more", world.saved.sightings.isEmpty())
+    }
+
+    @Test
+    fun aFinishThatCouldNotBeSavedOnAFullPhoneIsSavedLater() = runTest {
+        val world = world()
+        world.start()
+        world.goTo(tram.leaves(4))
+        world.store.isFull = true
+        world.journeys.saveFailure = IllegalStateException("disk full")
+        world.finish()
+        val finishedAt = world.journey?.finishedAtEpochMillis
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        assertNull(world.saved.finishedAtEpochMillis)
+
+        world.store.isFull = false
+        world.verifyAgain()
+
+        assertEquals(tram.leaves(4).toMillis(), finishedAt)
+        assertEquals(finishedAt, world.saved.finishedAtEpochMillis)
+    }
+
+    @Test
+    fun aDismissedJourneyThatCouldNotBeDeletedIsDeletedLater() = runTest {
+        val world = world()
+        world.start()
+        world.goTo(30)
+        world.finish()
+        world.store.isFull = true
+        world.repository.dismiss()
+        assertEquals(OngoingJourneyState.None, world.repository.state.value)
+        assertEquals(30.toMillis(), world.saved.finishedAtEpochMillis)
+
+        world.store.isFull = false
+        world.verifyAgain()
+
+        assertNull(world.store.saved)
+    }
+
+    @Test
+    fun aLocationAfterTheEndIsIgnored() = runTest {
+        lateinit var world: OngoingJourneyWorld
+        world = OngoingJourneyWorld(
+            test = this,
+            sightings = { tram.sightings(it..it) },
+            player = onTram,
+            onDiagnosticEvent = { if (it is DiagnosticEvent.JourneyFinished) world.reportLocation(Spot(0.0)) },
+        )
+        world.start()
+        world.goTo(32)
+        world.finish()
+        world.goTo(60)
+
+        assertEquals(30.toMillis(), world.saved.fixes.last().atEpochMillis)
+    }
+
+    @Test
     fun connectingAtTheStartIsNotOffline() = runTest {
         val world = world()
         world.isOnline = false

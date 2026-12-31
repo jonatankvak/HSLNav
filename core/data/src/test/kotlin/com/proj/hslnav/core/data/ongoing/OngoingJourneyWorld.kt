@@ -149,6 +149,9 @@ internal class OngoingJourneyWorld(
         test.runCurrent()
     }
 
+    /** Between the regular ones. Nothing has handled it yet when this returns. */
+    fun reportLocation(spot: Spot) = locations.setState(LocationState.Fix(spot.toGeoPoint(), 10f, second.toMillis()))
+
     fun goTo(second: Int) {
         test.advanceTimeBy(second * 1_000L - test.currentTime)
         test.runCurrent()

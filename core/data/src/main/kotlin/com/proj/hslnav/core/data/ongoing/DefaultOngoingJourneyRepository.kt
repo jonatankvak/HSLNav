@@ -87,7 +87,7 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
 
     private suspend fun runOnce(block: suspend () -> Unit) {
         // Before the lock, so that the state is known even when this returns at once.
-        journal.ensureLoaded()
+        journal.saveWhatIsMissing()
         if (!running.tryLock()) return
         try {
             block()

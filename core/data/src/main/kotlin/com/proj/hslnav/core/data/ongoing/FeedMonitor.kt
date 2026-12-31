@@ -45,8 +45,9 @@ internal class FeedMonitor(private val record: OngoingJourneyRecord, nowMillis: 
     /**
      * The offline periods of the record, with the current one opened or closed when it is time. After
      * reconnecting, it stays open until every vehicle in [awaited] was seen or enough time has passed.
+     * Always give the result back to the record, because a change is returned only once.
      */
-    fun offlinePeriods(awaited: Set<LiveVehicleId>, nowMillis: Long): List<OfflinePeriod> {
+    fun updatedOfflinePeriods(awaited: Set<LiveVehicleId>, nowMillis: Long): List<OfflinePeriod> {
         val periods = record.offlinePeriods
         val unseenSince = unseenSinceMillis ?: return periods
         val connectedAt = connectedAtMillis

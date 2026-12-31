@@ -69,8 +69,9 @@ internal class OngoingJourneyRecord private constructor(
         unsavedFixes += fix
     }
 
-    /** Keeps only the ones that add something. */
+    /** Keeps only the ones that add something, and none once the outcome is known. */
     fun addSightings(vehicles: List<LiveVehicle>, nowMillis: Long) {
+        if (outcome != null) return
         val news = vehicles.filter { vehicle ->
             vehicle.isNewsAfter(latest[vehicle.id]) &&
                 vehicle.positionAtEpochMillis - nowMillis <= MAX_CLOCK_DIFFERENCE_MILLIS
@@ -145,7 +146,8 @@ internal class OngoingJourneyRecord private constructor(
         }
     }
 
-    suspend fun delete() = trySaving { store.delete(id) }
+    /** Returns false when that failed. */
+    suspend fun delete(): Boolean = trySaving { store.delete(id) }
 
     fun toRideLog(nowMillis: Long) = RideLog(
         fixes = fixes.toList(),
@@ -170,12 +172,12 @@ internal class OngoingJourneyRecord private constructor(
 
 private val VehicleTrip.key get() = id to serviceDate
 
-private inline fun trySaving(block: () -> Unit) {
-    try {
-        block()
-    } catch (_: SQLException) {
-        // Memory still has everything, and the next save tries again.
-    }
+private inline fun trySaving(block: () -> Unit): Boolean = try {
+    block()
+    true
+} catch (_: SQLException) {
+    // Memory still has everything, and the next save tries again.
+    false
 }
 
 /** Stops and trips always matter. Positions in between only now and then. */

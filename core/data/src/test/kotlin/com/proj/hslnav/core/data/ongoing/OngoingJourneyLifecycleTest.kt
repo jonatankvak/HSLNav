@@ -270,6 +270,28 @@ class OngoingJourneyLifecycleTest {
     }
 
     @Test
+    fun aJourneyStartedWhileTheLastOneWasLookingForVehiclesIsNotEnded() = runTest {
+        val world = undecidedWorld()
+        // Long enough after the ride that being offline does not make it a Pending Ride again.
+        world.goTo(world.second + 120)
+        world.isOnline = false
+        world.goTo(world.second + 20)
+        world.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+
+        val question = checkNotNull(world.journey).questions.single()
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.repository.dismiss()
+        world.start()
+        val next = checkNotNull(world.journey).id
+        world.goTo(world.second + 60)
+
+        assertEquals(next, world.journey?.id)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+    }
+
+    @Test
     fun answerStillMatchesWhenRideStartShiftsSlightly() = runTest {
         val world = undecidedWorld(isOnBoard = true)
         val question = checkNotNull(world.journey).questions.single()

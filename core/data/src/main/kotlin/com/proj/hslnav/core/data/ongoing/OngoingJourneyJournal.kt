@@ -40,8 +40,9 @@ const val MAX_HOLD_MILLIS = 24 * 60 * 60_000L
  * Keeps the one **Ongoing Journey**: what was recorded, its copy in the **Durable Store**, and the
  * [state] the player sees.
  *
- * Every function is one complete change to all three. Changes from the screen, the location stream and
- * the feed never overlap, and leaving the screen does not stop one halfway.
+ * Every change goes through a function here, which keeps all three together. Only locations and vehicles
+ * wait for the next [saveSteps]. Changes from the screen, the location stream and the feed never overlap,
+ * and leaving the screen does not stop one halfway.
  */
 // Each function needs the same lock, and splitting them would let others change the record without it.
 @Suppress("TooManyFunctions")
@@ -62,6 +63,9 @@ internal class OngoingJourneyJournal(
 
     private val lock = Mutex()
     private var record: OngoingJourneyRecord? = null
+
+    /** Dismissed, but still in the **Durable Store** because deleting it failed. */
+    private var undeleted: OngoingJourneyRecord? = null
     private var feed: FeedMonitor? = null
     private var latestMatches: MatchedSnapshot? = null
     private var lastLocationQuality: DiagnosticEvent.LocationQuality? = null
@@ -74,7 +78,16 @@ internal class OngoingJourneyJournal(
     }
 
     /** Reads the saved journey once if it has not been loaded yet. */
-    suspend fun ensureLoaded() = onceLoaded { }
+    private suspend fun ensureLoaded() = onceLoaded { }
+
+    /**
+     * Tries again what failed before, for example because the phone was full. Once the journey has ended,
+     * nothing else does. Also loads the saved journey if that has not been done yet.
+     */
+    suspend fun saveWhatIsMissing() = onceLoaded {
+        record?.save()
+        if (undeleted?.delete() == true) undeleted = null
+    }
 
     /** Begins a new journey unless one is not over yet. Fails when it cannot be saved. */
     suspend fun begin() = onceLoaded {
@@ -124,7 +137,7 @@ internal class OngoingJourneyJournal(
     suspend fun saveSteps(awaited: Set<LiveVehicleId>) {
         change { record ->
             val monitor = feed ?: return@change
-            record.replaceOfflinePeriods(monitor.offlinePeriods(awaited, clock.nowMillis()))
+            record.replaceOfflinePeriods(monitor.updatedOfflinePeriods(awaited, clock.nowMillis()))
             record.save()
             val isOffline = record.isOffline && !monitor.isConnected
             update {
@@ -203,6 +216,8 @@ internal class OngoingJourneyJournal(
 
     /** Shows the matches of a finished journey, and accepts them unless a **Pending Ride** holds them back. */
     suspend fun settle(snapshot: MatchedSnapshot) {
+        // The player can dismiss the finished journey and start the next one before it was matched again.
+        if (!snapshot.isFinished) return
         change { record ->
             if (phase == OngoingJourneyPhase.ENDED || !snapshot.isCurrentFor(record)) return@change
             record.publish(snapshot)
@@ -221,7 +236,7 @@ internal class OngoingJourneyJournal(
     suspend fun dismiss() {
         change { record ->
             if (phase == OngoingJourneyPhase.ENDED) {
-                record.delete()
+                if (!record.delete()) undeleted = record
                 open(null)
             }
         }
