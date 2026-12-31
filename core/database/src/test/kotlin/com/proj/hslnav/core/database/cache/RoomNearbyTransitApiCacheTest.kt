@@ -66,7 +66,7 @@ class RoomNearbyTransitApiCacheTest {
     }
 
     @Test
-    fun rowsKeepTheFormatOfEarlierVersions() = runTest {
+    fun rowsHaveTheFormatOfTheCurrentSchema() = runTest {
         apiCache.putBucket(bucket.copy(items = listOf(station)), minFetchedAtEpochMillis = 0L, maxBuckets = 25)
 
         assertEquals(

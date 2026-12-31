@@ -28,7 +28,6 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
-import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -144,13 +143,24 @@ class DefaultNearbyTransitRepositoryTest {
     @Test
     fun loadingLeavesTheThreadOfTheCaller() = runTest {
         val background = StandardTestDispatcher(testScheduler)
-        var loadedOn: ContinuationInterceptor? = null
+        val usedDispatchers = mutableListOf<ContinuationInterceptor?>()
+        val inMemoryCache = InMemoryNearbyTransitApiCache()
         val repository = createRepository(
             remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
-                loadedOn = currentCoroutineContext()[ContinuationInterceptor]
+                usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
                 sampleNetworkResponse("HSL:1")
             },
-            apiCache = InMemoryNearbyTransitApiCache(),
+            apiCache = object : NearbyTransitApiCache by inMemoryCache {
+                // Stops are saved after Station Grouping, so this also covers the grouping.
+                override suspend fun putBucket(
+                    bucket: CachedNearbyTransitBucket,
+                    minFetchedAtEpochMillis: Long,
+                    maxBuckets: Int,
+                ) {
+                    usedDispatchers += currentCoroutineContext()[ContinuationInterceptor]
+                    inMemoryCache.putBucket(bucket, minFetchedAtEpochMillis, maxBuckets)
+                }
+            },
             bundledAssetSource = bundledAssetSource,
             clock = FakeClock { 1_000_000L },
             dispatcher = background,
@@ -158,7 +168,7 @@ class DefaultNearbyTransitRepositoryTest {
 
         repository.getNearbyTransit(60.17, 24.94, 800).getOrThrow()
 
-        assertSame(background, loadedOn)
+        assertEquals(listOf<ContinuationInterceptor?>(background, background), usedDispatchers)
     }
 
     @Test
