@@ -83,14 +83,13 @@ class OngoingJourneyPresentationTest {
         val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
         val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
 
-        assertEquals("Tram 4 or tram 10?", question.promptTitle())
-        assertEquals("Tram 4", question.optionLabel(tram4))
-        assertEquals("Tram 10", question.optionLabel(tram10))
+        assertEquals("Tram 4 or tram 10?", question.title)
+        assertEquals(listOf("Tram 4", "Tram 10"), question.labels())
 
         val tram4Alt = Ride(rideVehicle(TransitMode.TRAM, "4", 3), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
         val sameRoute = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram4Alt)))
-        assertEquals("Tram 4 · to Kauppatori", sameRoute.optionLabel(tram4))
-        assertEquals("Tram 4 · to Katajanokka", sameRoute.optionLabel(tram4Alt))
+        assertEquals("Were you on tram 4?", sameRoute.title)
+        assertEquals(listOf("Tram 4 · to Kauppatori", "Tram 4 · to Katajanokka"), sameRoute.labels())
     }
 
     @Test
@@ -105,27 +104,29 @@ class OngoingJourneyPresentationTest {
         fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
 
         val twoRoutes = question(tram4, tram10, tram7)
-        assertEquals("Which vehicle were you on?", twoRoutes.promptTitle())
-        assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.options.map(twoRoutes::optionLabel))
-        assertEquals(listOf(1, 3), twoRoutes.choiceOf(tram4).vehicleIds.map { it.vehicleNumber })
-
-        val otherMatchFirst = question(tram7, tram10, tram4)
-        assertEquals("Tram 4 or 7", otherMatchFirst.optionLabel(tram7))
+        assertEquals("Which vehicle were you on?", twoRoutes.title)
+        assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.labels())
         assertEquals(
-            "Tram 4, 7 or 10",
-            question(tram4, toKauppatori(TransitMode.TRAM, "10", 6), tram7).optionLabel(tram4),
+            listOf(listOf(1, 3), listOf(5)),
+            twoRoutes.choices().map { option -> option.choice.vehicleIds.map { it.vehicleNumber } },
         )
-        assertEquals("Bus 20 or tram 4", question(tram4, bus20, tram10).optionLabel(tram4))
+
+        assertEquals(listOf("Tram 4 or 7", "Tram 10"), question(tram7, tram10, tram4).labels())
+        assertEquals(
+            listOf("Tram 4, 7 or 10"),
+            question(tram4, toKauppatori(TransitMode.TRAM, "10", 6), tram7).labels(),
+        )
+        assertEquals(listOf("Bus 20 or tram 4", "Tram 10"), question(tram4, bus20, tram10).labels())
 
         val sameRouteTwice = question(tram4, coupled, tram10)
-        assertEquals("Tram 4 or tram 10?", sameRouteTwice.promptTitle())
-        assertEquals("Tram 4", sameRouteTwice.optionLabel(tram4))
+        assertEquals("Tram 4 or tram 10?", sameRouteTwice.title)
+        assertEquals(listOf("Tram 4", "Tram 10"), sameRouteTwice.labels())
 
         val alsoElsewhere = question(tram4, tram7, tram10.copy(vehicle = rideVehicle(TransitMode.TRAM, "7", 8)))
-        assertEquals("Which vehicle were you on?", alsoElsewhere.promptTitle())
+        assertEquals("Which vehicle were you on?", alsoElsewhere.title)
         assertEquals(
             listOf("Tram 4 or 7 · to Kauppatori", "Tram 7 · to Katajanokka"),
-            alsoElsewhere.options.map(alsoElsewhere::optionLabel),
+            alsoElsewhere.labels(),
         )
     }
 
@@ -148,7 +149,7 @@ class OngoingJourneyPresentationTest {
                 "Tram 4 or 7 · from Kauppatori to Katajanokka",
                 "Tram 4 · to Kauppatori",
             ),
-            question.options.map(question::optionLabel),
+            question.labels(),
         )
     }
 
@@ -161,22 +162,21 @@ class OngoingJourneyPresentationTest {
         val tram10 = ride(TransitMode.TRAM, "10", 3, stopA)
         val bus2 = ride(TransitMode.BUS, "2", 4, stopA)
         fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
-        fun VehicleQuestion.buttons(count: Int = options.size) = optionsToShow(count).map(::optionLabel)
 
         listOf(question(tram4, tram10), question(tram10, tram4)).forEach { question ->
-            assertEquals(listOf("Tram 4", "Tram 10"), question.buttons())
-            assertEquals("Tram 4 or tram 10?", question.promptTitle())
+            assertEquals(listOf("Tram 4", "Tram 10"), question.labels())
+            assertEquals("Tram 4 or tram 10?", question.title)
         }
         listOf(question(tram4, other4), question(other4, tram4)).forEach { question ->
-            assertEquals(listOf("Tram 4 · to Kauppatori", "Tram 4 · to Katajanokka"), question.buttons())
+            assertEquals(listOf("Tram 4 · to Kauppatori", "Tram 4 · to Katajanokka"), question.labels())
         }
         listOf(question(tram4, bus2, tram10), question(tram10, tram4, bus2)).forEach { question ->
-            assertEquals(listOf("Bus 2 or tram 10", "Tram 4"), question.buttons())
+            assertEquals(listOf("Bus 2 or tram 10", "Tram 4"), question.labels())
         }
         assertEquals(
             "the best two",
             listOf("Tram 4 · to Katajanokka", "Tram 10"),
-            question(tram10, other4, tram4).buttons(2),
+            question(tram10, other4, tram4).choices(maxCount = 2).map(VehicleOption::label),
         )
     }
 
@@ -206,7 +206,7 @@ class OngoingJourneyPresentationTest {
                 "To Kauppatori · tram 4",
                 "Tram 10",
             ),
-            question.options.map(question::shortOptionLabel),
+            question.choices().map(VehicleOption::shortLabel),
         )
     }
 
@@ -336,6 +336,8 @@ class OngoingJourneyPresentationTest {
         assertEquals("12:48", formatOngoingElapsed((12 * 60 + 48) * 1_000L))
         assertEquals("1:05:09", formatOngoingElapsed((3_600 + 5 * 60 + 9) * 1_000L))
     }
+
+    private fun VehicleQuestion.labels(): List<String> = choices().map(VehicleOption::label)
 
     private fun baseJourney(
         phase: OngoingJourneyPhase = OngoingJourneyPhase.Tracking(),

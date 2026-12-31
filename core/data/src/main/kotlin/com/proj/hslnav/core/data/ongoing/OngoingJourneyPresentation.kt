@@ -38,7 +38,7 @@ fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
         }
     }
     is OngoingJourneyPhase.Asking -> OngoingJourneyStatusCopy(
-        title = phase.activeQuestion.promptTitle(),
+        title = phase.activeQuestion.title,
         subtitle = "Answer once so the right stops count before your reveal.",
     )
     is OngoingJourneyPhase.Ended.Accepted -> OngoingJourneyStatusCopy(

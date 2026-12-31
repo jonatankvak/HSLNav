@@ -186,30 +186,27 @@ class OngoingJourneyBackgroundWorkTest {
 
     @Test
     fun answerActionAnswersTheQuestionAboutItsRide() = runBlocking<Unit> {
-        val question = VehicleQuestion(
-            MatchedRide(
-                RideStatus.ONGOING,
-                listOf(
-                    rideFrom("A", vehicleNumber = 4, atMillis = 1_000L),
-                    rideFrom("B", vehicleNumber = 7, atMillis = 2_000L),
-                ),
+        val ride = MatchedRide(
+            RideStatus.ONGOING,
+            listOf(
+                rideFrom("A", vehicleNumber = 4, atMillis = 1_000L),
+                rideFrom("B", vehicleNumber = 7, atMillis = 2_000L),
+            ),
+        )
+        val rideBefore = MatchedRide(
+            RideStatus.VERIFIED,
+            listOf(
+                rideFrom("C", vehicleNumber = 1, atMillis = 1_000L),
+                rideFrom("D", vehicleNumber = 2, atMillis = 1_000L),
             ),
         )
         // The notification asks about the last one.
-        val rideBefore = VehicleQuestion(
-            MatchedRide(
-                RideStatus.VERIFIED,
-                listOf(
-                    rideFrom("C", vehicleNumber = 1, atMillis = 1_000L),
-                    rideFrom("D", vehicleNumber = 2, atMillis = 1_000L),
-                ),
-            ),
-        )
+        val questions = listOf(rideBefore, ride).map(::VehicleQuestion)
         val fakeRepository = FakeOngoingJourneyRepository(
             OngoingJourneyState.Active(
                 verifying.copy(
-                    phase = OngoingJourneyPhase.Tracking(questions = listOf(rideBefore, question)),
-                    rides = listOf(rideBefore.ride, question.ride),
+                    phase = OngoingJourneyPhase.Tracking(questions),
+                    rides = listOf(rideBefore, ride),
                 ),
             ),
         )
@@ -217,11 +214,11 @@ class OngoingJourneyBackgroundWorkTest {
         val choice = VehicleChoice.Vehicles(listOf(LiveVehicleId(40, 4), LiveVehicleId(40, 7)))
 
         answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 2_000L, choice)
-        assertEquals(listOf(rideBefore, question), fakeRepository.state.value.journeyOrNull?.questions)
+        assertEquals(questions, fakeRepository.state.value.journeyOrNull?.questions)
 
         answerCoordinator.answerFromNotification(rideStartedAtEpochMillis = 1_000L, choice)
         assertEquals(listOf(2_000L to choice, 1_000L to choice), fakeRepository.recordedAnswers)
-        assertEquals(listOf(rideBefore), fakeRepository.state.value.journeyOrNull?.questions)
+        assertEquals(questions.take(1), fakeRepository.state.value.journeyOrNull?.questions)
     }
 
     @Test

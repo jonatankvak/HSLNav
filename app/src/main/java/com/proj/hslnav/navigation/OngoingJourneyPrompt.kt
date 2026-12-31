@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.semantics
 import com.proj.hslnav.R
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
-import com.proj.hslnav.core.data.ongoing.promptTitle
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
@@ -43,7 +42,7 @@ sealed interface OngoingJourneyPrompt {
 internal fun OngoingJourney.promptOrNull(): OngoingJourneyPrompt? = when (phase) {
     is OngoingJourneyPhase.Tracking, is OngoingJourneyPhase.Settling -> activeQuestion?.let { question ->
         OngoingJourneyPrompt.Question(
-            title = question.promptTitle(),
+            title = question.title,
             isBeforeReveal = phase is OngoingJourneyPhase.Asking,
         )
     }
