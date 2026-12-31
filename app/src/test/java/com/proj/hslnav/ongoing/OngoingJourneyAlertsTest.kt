@@ -17,6 +17,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
@@ -190,28 +191,36 @@ class OngoingJourneyAlertsTest {
 
     @Test
     fun aHostThatHadToWaitShowsTheJourneyAsItIsNow() {
-        val isShowing = CountDownLatch(1)
-        val canGoOn = CountDownLatch(1)
-        platform.onShowQuestion = {
-            isShowing.countDown()
-            canGoOn.await(5, TimeUnit.SECONDS)
-        }
-        state.value = OngoingJourneyState.Active(sampleJourneyWithQuestions(listOf(listOf(tram4, tram10))))
-        val first = thread { coordinator.onForegroundStopped(isChangingConfigurations = false) }
-        assertTrue(isShowing.await(5, TimeUnit.SECONDS))
-        val second = thread { coordinator.onForegroundStopped(isChangingConfigurations = false) }
-        val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
-        while (second.state != Thread.State.BLOCKED && System.nanoTime() < giveUpAt) Thread.sleep(1)
-        assertEquals("waits for the first one", Thread.State.BLOCKED, second.state)
-
         val ended = sampleJourneyWithQuestions(emptyList(), { OngoingJourneyPhase.Ended.Accepted(MINUTE, "1") })
-        state.value = OngoingJourneyState.Active(ended)
-        canGoOn.countDown()
-        first.join()
-        second.join()
+
+        changeJourneyWhileHostWaits(ended) { coordinator.onForegroundStopped(isChangingConfigurations = false) }
 
         assertNull(platform.questionOnScreen)
         assertEquals(ended, platform.revealOnScreen)
+    }
+
+    @Test
+    fun aHostThatHadToWaitDoesNotPauseAJourneyThatWasFinished() {
+        val finished = sampleJourneyWithQuestions(emptyList(), ::verifying)
+
+        changeJourneyWhileHostWaits(finished) {
+            runBlocking { coordinator.onServiceForegroundDenied(isLatestStart = { true }) }
+        }
+
+        assertFalse(platform.isPausedOnScreen)
+    }
+
+    @Test
+    fun thePausedNotificationGoesAwayWhenTheOpenAppContinuesTheJourney() = runTest {
+        state.value = OngoingJourneyState.Active(sampleJourneyWithQuestions(emptyList()))
+        coordinator.onForegroundStarted()
+        coordinator.onServiceForegroundDenied(isLatestStart = { true })
+        assertTrue(platform.isPausedOnScreen)
+
+        backgroundScope.launch { coordinator.keepRunning() }
+        runCurrent()
+
+        assertFalse(platform.isPausedOnScreen)
     }
 
     @Test
@@ -277,6 +286,28 @@ class OngoingJourneyAlertsTest {
         platform = platform,
         clock = FakeClock { 0L },
     )
+
+    /** Calls [host] while another one still shows a question, and changes the journey to [next] before it can go on. */
+    private fun changeJourneyWhileHostWaits(next: OngoingJourney, host: () -> Unit) {
+        val isShowing = CountDownLatch(1)
+        val canGoOn = CountDownLatch(1)
+        platform.onShowQuestion = {
+            isShowing.countDown()
+            canGoOn.await(5, TimeUnit.SECONDS)
+        }
+        state.value = OngoingJourneyState.Active(sampleJourneyWithQuestions(listOf(listOf(tram4, tram10))))
+        val first = thread { coordinator.onForegroundStopped(isChangingConfigurations = false) }
+        assertTrue(isShowing.await(5, TimeUnit.SECONDS))
+        val second = thread { host() }
+        val giveUpAt = System.nanoTime() + TimeUnit.SECONDS.toNanos(5)
+        while (second.state != Thread.State.BLOCKED && System.nanoTime() < giveUpAt) Thread.sleep(1)
+        assertEquals("waits for the first one", Thread.State.BLOCKED, second.state)
+
+        state.value = OngoingJourneyState.Active(next)
+        canGoOn.countDown()
+        first.join()
+        second.join()
+    }
 
     private fun TestScope.track(by: OngoingJourneyCoordinator = coordinator): Job {
         val job = backgroundScope.launch { by.runTracking() }

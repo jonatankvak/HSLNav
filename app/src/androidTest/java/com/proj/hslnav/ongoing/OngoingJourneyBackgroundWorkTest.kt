@@ -46,7 +46,11 @@ import dagger.hilt.android.testing.HiltAndroidRule
 import dagger.hilt.android.testing.HiltAndroidTest
 import java.time.LocalDate
 import javax.inject.Inject
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.cancelAndJoin
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.withTimeout
@@ -148,18 +152,19 @@ class OngoingJourneyBackgroundWorkTest {
     }
 
     @Test
-    fun openingTheAppAgainKeepsTheWaitingWork_andAJourneyThatIsOverCancelsIt() {
-        val phase = verifying.phase as OngoingJourneyPhase.Verifying
-        val requests = phase.verificationRequests(clock.nowMillis())
-        requests.forEach(platform::enqueueVerification)
+    fun openingTheAppAgainKeepsTheWaitingWork_andAJourneyThatIsOverCancelsIt() = runTest {
+        val fakeRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(verifying))
+        val openedCoordinator = OngoingJourneyCoordinator(fakeRepository, platform, clock)
+        openedCoordinator.openApp()
         val online = work(VerificationAttempt.ONLINE)
         val lastAttempt = work(VerificationAttempt.LAST_ATTEMPT)
 
-        requests.forEach(platform::enqueueVerification)
+        openedCoordinator.openApp()
         assertEquals(online.id, work(VerificationAttempt.ONLINE).id)
         assertNotEquals(lastAttempt.id, work(VerificationAttempt.LAST_ATTEMPT).id)
 
-        platform.cancelVerification()
+        fakeRepository.setState(OngoingJourneyState.Active(ended))
+        openedCoordinator.openApp()
         assertEquals(WorkInfo.State.CANCELLED, work(VerificationAttempt.ONLINE).state)
         assertEquals(WorkInfo.State.CANCELLED, work(VerificationAttempt.LAST_ATTEMPT).state)
     }
@@ -223,6 +228,13 @@ class OngoingJourneyBackgroundWorkTest {
     fun workerTriesAgainWhileTheJourneyStillHasToBeVerified() = runTest {
         assertEquals(ListenableWorker.Result.retry(), runWorker(OngoingJourneyState.Active(verifying)))
         assertEquals(ListenableWorker.Result.success(), runWorker(OngoingJourneyState.None))
+    }
+
+    /** Opens the app until it has done what the current journey needs, and leaves it for a dialog. */
+    private suspend fun OngoingJourneyCoordinator.openApp() = coroutineScope {
+        onForegroundStarted()
+        val onScreen = launch(start = CoroutineStart.UNDISPATCHED) { keepRunning() }
+        onScreen.cancelAndJoin()
     }
 
     private fun rideFrom(stop: String, vehicleNumber: Int, atMillis: Long): Ride {

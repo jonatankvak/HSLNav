@@ -36,10 +36,7 @@ class OngoingJourneyCoordinator @Inject constructor(
     val currentJourney: OngoingJourney?
         get() = repository.state.value.journeyOrNull
 
-    fun onForegroundStarted() {
-        platform.clear(OngoingJourneyAlert.PAUSED)
-        alerts.setInForeground(true)
-    }
+    fun onForegroundStarted() = alerts.setInForeground(true)
 
     fun onForegroundStopped(isChangingConfigurations: Boolean) {
         if (isChangingConfigurations) return
@@ -63,7 +60,6 @@ class OngoingJourneyCoordinator @Inject constructor(
             .map { it.journeyOrNull }
             .distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) }
             .collect { journey ->
-                platform.clear(OngoingJourneyAlert.PAUSED)
                 alerts.sync()
                 verifyJob?.cancel()
                 verifyJob = null
@@ -107,9 +103,7 @@ class OngoingJourneyCoordinator @Inject constructor(
     suspend fun onServiceForegroundDenied(isLatestStart: () -> Boolean) {
         val journey = repository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
         syncVerificationWork(journey)
-        if (journey?.phase is OngoingJourneyPhase.Tracking && isLatestStart()) {
-            platform.showPaused()
-        }
+        if (isLatestStart()) alerts.showPaused()
     }
 
     /**
