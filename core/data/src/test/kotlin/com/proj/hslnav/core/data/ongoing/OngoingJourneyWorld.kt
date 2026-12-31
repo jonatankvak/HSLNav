@@ -15,14 +15,18 @@ import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
+import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.job
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.plus
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.advanceTimeBy
@@ -56,7 +60,9 @@ internal class OngoingJourneyWorld(
     var isOnline = true
     lateinit var repository: OngoingJourneyRepository
         private set
-    private lateinit var app: Job
+
+    /** Everything that stops when the app is closed. */
+    private lateinit var app: CoroutineScope
     private val locations = FakeLocationRepository()
 
     val second: Int get() = (test.currentTime / 1_000).toInt()
@@ -93,11 +99,18 @@ internal class OngoingJourneyWorld(
 
     fun openApp(isTracking: Boolean = true) {
         val dispatcher = StandardTestDispatcher(test.testScheduler)
-        val session = OngoingJourneySession(OngoingJourneySaver(store), dispatcher, test.backgroundScope)
-        val verifier =
-            OngoingJourneyVerifier(session, journeys, feed, clock, dispatcher, observedDiagnostics)
-        repository = DefaultOngoingJourneyRepository(session, verifier, locations, feed, clock, observedDiagnostics)
-        app = test.backgroundScope.launch {
+        app = test.backgroundScope + SupervisorJob(test.backgroundScope.coroutineContext.job)
+        repository = DefaultOngoingJourneyRepository(
+            store,
+            journeys,
+            locations,
+            feed,
+            clock,
+            observedDiagnostics,
+            dispatcher,
+            app,
+        )
+        app.launch {
             launch {
                 while (true) {
                     player(second)?.let {
@@ -111,18 +124,18 @@ internal class OngoingJourneyWorld(
         test.runCurrent()
     }
 
-    suspend fun killApp() = app.cancelAndJoin()
+    suspend fun killApp() = app.coroutineContext.job.cancelAndJoin()
 
     /** What the service or the job for returning internet does. */
     fun runAgain(): Job {
-        val run = test.backgroundScope.launch { repository.run() }
+        val run = app.launch { repository.run() }
         test.runCurrent()
         return run
     }
 
     /** What the background work and the resumer do for a finished journey. */
     fun verifyAgain() {
-        test.backgroundScope.launch { repository.verify() }
+        app.launch { repository.verify() }
         test.runCurrent()
     }
 
@@ -135,6 +148,9 @@ internal class OngoingJourneyWorld(
         repository.finish()
         test.runCurrent()
     }
+
+    /** Between the regular ones. Nothing has handled it yet when this returns. */
+    fun reportLocation(spot: Spot) = locations.setState(LocationState.Fix(spot.toGeoPoint(), 10f, second.toMillis()))
 
     fun goTo(second: Int) {
         test.advanceTimeBy(second * 1_000L - test.currentTime)

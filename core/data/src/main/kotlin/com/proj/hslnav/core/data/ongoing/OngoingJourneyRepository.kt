@@ -32,6 +32,9 @@ interface OngoingJourneyRepository {
      * Records the **Ongoing Journey** while it is tracking, and then verifies it. Returns once it
      * has ended, needs an answer from the player, or needs the internet. Returns at once when it is
      * already running.
+     *
+     * In every phase, it first tries again to save or delete what failed before, for example because
+     * the phone was full.
      */
     suspend fun run()
 

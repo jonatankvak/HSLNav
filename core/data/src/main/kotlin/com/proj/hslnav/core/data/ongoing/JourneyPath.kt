@@ -1,8 +1,10 @@
 package com.proj.hslnav.core.data.ongoing
 
+import com.proj.hslnav.core.data.rides.RideLog
 import com.proj.hslnav.core.data.rides.leftVehicleAtMillis
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.JourneyPathPoint
+import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
 import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RideStatus
@@ -29,10 +31,7 @@ private const val PASSED_STOP_METERS = 50
  * The way the player went. On a **Ride** it follows the vehicle, because phones jump between
  * stations in tunnels. Everywhere else it follows the player's own locations.
  */
-internal fun OngoingJourneyLog.toPath(
-    rides: List<MatchedRide>,
-    untilMillis: Long = finishedAtEpochMillis ?: Long.MAX_VALUE,
-): List<JourneyPathPoint> {
+internal fun RideLog.toPath(rides: List<MatchedRide>, untilMillis: Long): List<JourneyPathPoint> {
     val ridePaths = rides.map { RidePath(vehiclePath(it, untilMillis), it.onBoardUntilMillis()) }
     val onVehicles = ridePaths.flatMap(RidePath::stretches)
     val onOwn = fixes
@@ -80,9 +79,11 @@ private fun MatchedRide.onBoardUntilMillis(): Long =
     if (status == RideStatus.ONGOING) Long.MAX_VALUE else endedAtEpochMillis
 
 /** Empty while it is not certain which vehicle it was. */
-private fun OngoingJourneyLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<VehiclePath> {
+private fun RideLog.vehiclePath(ride: MatchedRide, untilMillis: Long): List<VehiclePath> {
     val option = if (ride.isUndecided) null else ride.options.first()
-    val sightings = option?.vehicle?.id?.let(::sightingsOf)
+    val sightings = option?.vehicle?.id?.let { id ->
+        vehicleSightings.filter { it.id == id }.sortedBy(LiveVehicle::positionAtEpochMillis)
+    }
     if (option == null || sightings.isNullOrEmpty()) return emptyList()
     val boardedAt = option.boardingStop.visitedAtEpochMillis
     val isOngoing = ride.status == RideStatus.ONGOING

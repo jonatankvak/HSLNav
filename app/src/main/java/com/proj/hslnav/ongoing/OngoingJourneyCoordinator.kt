@@ -72,7 +72,9 @@ class OngoingJourneyCoordinator @Inject constructor(
                             }
                         }
                     }
-                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null -> Unit
+                    // Only saves again what a full phone could not hold when the journey ended.
+                    OngoingJourneyPhase.ASKING, OngoingJourneyPhase.ENDED, null ->
+                        verifyJob = launch { repository.verify() }
                 }
             }
     }

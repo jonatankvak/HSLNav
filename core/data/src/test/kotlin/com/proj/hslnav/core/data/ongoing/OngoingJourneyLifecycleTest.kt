@@ -270,6 +270,46 @@ class OngoingJourneyLifecycleTest {
     }
 
     @Test
+    fun aJourneyStartedWhileTheLastOneWasLookingForVehiclesIsNotEnded() = runTest {
+        val world = undecidedWorld()
+        // Long enough after the ride that being offline does not make it a Pending Ride again.
+        world.goTo(world.second + 120)
+        world.isOnline = false
+        world.goTo(world.second + 20)
+        world.finish()
+        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+
+        val question = checkNotNull(world.journey).questions.single()
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.repository.dismiss()
+        world.start()
+        val next = checkNotNull(world.journey).id
+        world.goTo(world.second + 60)
+
+        assertEquals(next, world.journey?.id)
+        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+    }
+
+    @Test
+    fun vehiclesThatAreSeenAfterTheJourneyEndedAreNotSaved() = runTest {
+        val world = undecidedWorld(stopCount = 12)
+        world.goTo(world.second + 120)
+        world.isOnline = false
+        world.goTo(world.second + 20)
+        world.finish()
+        val question = checkNotNull(world.journey).questions.single()
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+
+        // The vehicles drive on, and the feed stays open until looking again is over.
+        world.isOnline = true
+        world.goTo(world.second + 120)
+
+        assertTrue(checkNotNull(world.store.saved).sightings.isEmpty())
+    }
+
+    @Test
     fun answerStillMatchesWhenRideStartShiftsSlightly() = runTest {
         val world = undecidedWorld(isOnBoard = true)
         val question = checkNotNull(world.journey).questions.single()
@@ -322,25 +362,17 @@ class OngoingJourneyLifecycleTest {
 
             override fun elapsedMillis(): Long = testScheduler.currentTime
         }
-        fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository {
-            val session = OngoingJourneySession(OngoingJourneySaver(backingStore), background, backgroundScope)
-            val verifier = OngoingJourneyVerifier(
-                session,
+        fun createRepository(backingStore: OngoingJourneyStore): OngoingJourneyRepository =
+            DefaultOngoingJourneyRepository(
+                backingStore,
                 FakeJourneyRepository(),
-                feed,
-                clock,
-                background,
-                FakeDiagnostics(),
-            )
-            return DefaultOngoingJourneyRepository(
-                session,
-                verifier,
                 FakeLocationRepository(),
                 feed,
                 clock,
                 FakeDiagnostics(),
+                background,
+                backgroundScope,
             )
-        }
 
         val repository = createRepository(store)
         val startJob = launch(start = CoroutineStart.UNDISPATCHED) { repository.start() }
@@ -359,8 +391,8 @@ class OngoingJourneyLifecycleTest {
         assertEquals(OngoingJourneyPhase.VERIFYING, loaded.journeyOrNull?.phase)
     }
 
-    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false): OngoingJourneyWorld {
-        val local = TestVehicle(stopsEvery(spacing = 400, count = 6), route = "4", number = 1)
+    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false, stopCount: Int = 6): OngoingJourneyWorld {
+        val local = TestVehicle(stopsEvery(spacing = 400, count = stopCount), route = "4", number = 1)
         val express = expressOf(local, startSecond = 60, route = "10", number = 2)
         val world = OngoingJourneyWorld(
             test = this,
