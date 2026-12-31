@@ -1,0 +1,74 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Single-color debug silhouette for Android 13+ Material You themed icons -->
+    <group
+        android:pivotX="54"
+        android:pivotY="54"
+        android:scaleX="0.80"
+        android:scaleY="0.80"
+        android:translateY="-7.0">
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M40,41.6V65.4M68,41.6V65.4M40,58.3L46.9,56.1M61.1,51.5L68,49.3"
+            android:strokeColor="#FF000000"
+            android:strokeLineCap="butt"
+            android:strokeLineJoin="round"
+            android:strokeWidth="4.4" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M35.2,36a4.8,4.8 0 1,0 9.6,0a4.8,4.8 0 1,0 -9.6,0Z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M63.2,36a4.8,4.8 0 1,0 9.6,0a4.8,4.8 0 1,0 -9.6,0Z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M35.2,71a4.8,4.8 0 1,0 9.6,0a4.8,4.8 0 1,0 -9.6,0Z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M63.2,71a4.8,4.8 0 1,0 9.6,0a4.8,4.8 0 1,0 -9.6,0Z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.2" />
+        <path
+            android:fillColor="#00000000"
+            android:pathData="M47.6,53.8a6.4,6.4 0 1,0 12.8,0a6.4,6.4 0 1,0 -12.8,0Z"
+            android:strokeColor="#FF000000"
+            android:strokeWidth="3.6" />
+    </group>
+    <!-- Outlined DEV plate (transparent interior so Material You tinting keeps letters legible) -->
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M42.0,69.2L66.0,69.2A3.6,3.6 0 0,1 69.6,72.8L69.6,76.8A3.6,3.6 0 0,1 66.0,80.4L42.0,80.4A3.6,3.6 0 0,1 38.4,76.8L38.4,72.8A3.6,3.6 0 0,1 42.0,69.2Z"
+        android:strokeColor="#FF000000"
+        android:strokeWidth="2.0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M44.6,72.1L46.6,72.1C48.2,72.1 49.0,73.3 49.0,74.8C49.0,76.3 48.2,77.5 46.6,77.5L44.6,77.5Z"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M55.7,72.1L52.3,72.1L52.3,77.5L55.7,77.5M52.3,74.8L55.0,74.8"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.0" />
+    <path
+        android:fillColor="#00000000"
+        android:pathData="M59.0,72.1L61.1,77.5L63.2,72.1"
+        android:strokeColor="#FF000000"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:strokeWidth="2.0" />
+</vector>
