@@ -1,6 +1,14 @@
 package com.proj.hslnav.feature.explore
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -8,21 +16,28 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
@@ -42,14 +57,17 @@ import com.proj.hslnav.core.data.ongoing.promptTitle
 import com.proj.hslnav.core.data.ongoing.statusCopy
 import com.proj.hslnav.core.designsystem.HslNavButtonVariant
 import com.proj.hslnav.core.designsystem.HslNavDimens
-import com.proj.hslnav.core.designsystem.HslNavLivePill
+import com.proj.hslnav.core.designsystem.HslNavIcons
+import com.proj.hslnav.core.designsystem.HslNavMapIconButton
+import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavModePill
+import com.proj.hslnav.core.designsystem.HslNavMotion
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
-import com.proj.hslnav.core.designsystem.HslNavRecenterFab
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.rememberReducedMotionEnabled
 import kotlinx.coroutines.delay
 
 private const val TIMER_TICK_MILLIS = 1_000L
@@ -66,7 +84,9 @@ internal fun ExploreOngoingJourneyOverlay(
             .padding(bottom = HslNavDimens.Space12),
         verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
     ) {
-        HslNavRecenterFab(
+        HslNavMapIconButton(
+            icon = HslNavIcons.Recenter,
+            contentDescription = "Recenter map",
             onClick = { onEvent(ExploreEvent.RecenterMap) },
             modifier = Modifier
                 .align(Alignment.End)
@@ -162,7 +182,7 @@ private fun LiveTransitPassCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HslNavLivePill(label = "LIVE", pulsing = true, floatingOverMap = false)
+            LivePill(label = "LIVE", pulsing = true)
             journey.currentMode?.let { HslNavModePill(mode = it) }
         }
         Spacer(modifier = Modifier.height(HslNavDimens.Space12))
@@ -228,6 +248,74 @@ private fun LiveTransitPassCard(
     }
 }
 
+/**
+ * Live Coral status pill (`DESIGN.md` §2.4 & §7.2). Respects Reduced Motion and defers infinite
+ * animation reads to `graphicsLayer` so the pill avoids per-frame recomposition.
+ */
+@Composable
+private fun LivePill(
+    label: String,
+    pulsing: Boolean,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HslNavTheme.colors
+    val reducedMotion = rememberReducedMotionEnabled()
+    val dotAlphaState: State<Float> = if (pulsing && !reducedMotion) {
+        val transition = rememberInfiniteTransition(label = "LiveDotPulse")
+        transition.animateFloat(
+            initialValue = 1f,
+            targetValue = 0.35f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(
+                    durationMillis = HslNavMotion.LivePulseDurationMs,
+                    easing = FastOutSlowInEasing,
+                ),
+                repeatMode = RepeatMode.Reverse,
+            ),
+            label = "LiveDotAlpha",
+        )
+    } else {
+        remember { mutableFloatStateOf(1f) }
+    }
+
+    HslNavMapOverlayPill(
+        modifier = modifier.semantics(mergeDescendants = true) {
+            contentDescription = label
+        },
+        floatingOverMap = false,
+        containerColor = colors.liveSoft,
+        contentColor = colors.liveOnSoft,
+        borderColor = colors.live,
+        contentPadding = PaddingValues(start = 10.dp, end = 14.dp, top = 7.dp, bottom = 7.dp),
+    ) {
+        Box(
+            modifier = Modifier.size(16.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(16.dp)
+                    .graphicsLayer { alpha = dotAlphaState.value * 0.3f }
+                    .clip(CircleShape)
+                    .background(colors.live),
+            )
+            Box(
+                modifier = Modifier
+                    .size(HslNavDimens.LiveDotSize)
+                    .graphicsLayer { alpha = dotAlphaState.value }
+                    .clip(CircleShape)
+                    .background(colors.live),
+            )
+        }
+        HslNavTabularText(
+            text = label,
+            style = MaterialTheme.typography.labelSmall,
+            color = colors.liveOnSoft,
+            maxLines = 1,
+        )
+    }
+}
+
 @Composable
 private fun VerifyingJourneyCard(
     journey: OngoingJourney,
@@ -248,7 +336,7 @@ private fun VerifyingJourneyCard(
             horizontalArrangement = Arrangement.SpaceBetween,
             verticalAlignment = Alignment.CenterVertically,
         ) {
-            HslNavLivePill(label = "CHECKING", pulsing = false, floatingOverMap = false)
+            LivePill(label = "CHECKING", pulsing = false)
             ElapsedTimeText(
                 elapsedMillis = finishedAtEpochMillis - journey.startedAtEpochMillis,
                 style = MaterialTheme.typography.titleMedium,

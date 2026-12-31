@@ -18,7 +18,6 @@ class HslNavIconsTest {
             "ArrowForward" to { HslNavIcons.ArrowForward },
             "Recenter" to { HslNavIcons.Recenter },
             "Close" to { HslNavIcons.Close },
-            "Retry" to { HslNavIcons.Retry },
         )
 
         iconGetters.forEach { (label, getter) ->

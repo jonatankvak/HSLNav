@@ -60,7 +60,7 @@ import com.proj.hslnav.core.model.TransitMode
 /**
  * Street Tactile primary CTA (`DESIGN.md` §3 & §6):
  * - `1.5.dp` solid `borderStrong` (`#14191F`) outline
- * - `3.dp` solid bottom lip (`actionPressed` / `liveLip` / `hairline`) that physically collapses
+ * - `3.dp` solid bottom lip (`actionPressed` / `liveLip`) that physically collapses
  *   to `0.dp` on press while the face translates down `3.dp` with tactile haptic click.
  */
 @Composable
@@ -70,7 +70,6 @@ fun HslNavPrimaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     variant: HslNavButtonVariant = HslNavButtonVariant.Action,
-    leadingIcon: ImageVector? = null,
     trailingIcon: ImageVector? = null,
     maxLines: Int = 1,
 ) {
@@ -165,7 +164,6 @@ fun HslNavPrimaryButton(
             faceColorProvider = { faceColorState.value },
             contentColor = resolvedContentColor,
             shape = innerShape,
-            leadingIcon = leadingIcon,
             trailingIcon = trailingIcon,
             maxLines = maxLines,
         )
@@ -178,7 +176,6 @@ private fun PrimaryButtonFaceRow(
     faceColorProvider: () -> Color,
     contentColor: Color,
     shape: RoundedCornerShape,
-    leadingIcon: ImageVector?,
     trailingIcon: ImageVector?,
     maxLines: Int,
 ) {
@@ -192,15 +189,6 @@ private fun PrimaryButtonFaceRow(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        if (leadingIcon != null) {
-            Icon(
-                imageVector = leadingIcon,
-                contentDescription = null,
-                modifier = Modifier.size(18.dp),
-                tint = contentColor,
-            )
-            Spacer(modifier = Modifier.width(HslNavDimens.Space8))
-        }
         Text(
             text = text,
             style = MaterialTheme.typography.labelLarge,
@@ -236,12 +224,6 @@ private fun resolveButtonPalette(
         pressedFace = colors.liveLip,
         lip = colors.liveLip,
         content = colors.onLive,
-    )
-    HslNavButtonVariant.Surface -> ButtonPalette(
-        face = colors.surface,
-        pressedFace = colors.surfaceSubtle,
-        lip = colors.hairline,
-        content = colors.inkPrimary,
     )
 }
 
@@ -388,17 +370,16 @@ fun HslNavProgressBar(
     modifier: Modifier = Modifier,
     height: Dp = HslNavDimens.ProgressTrackHeight,
     fillColor: Color = HslNavTheme.colors.action,
-    animate: Boolean = true,
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val clampedProgress = progress.coerceIn(0f, 1f)
     val displayedProgressState = animateFloatAsState(
         targetValue = clampedProgress,
-        animationSpec = if (animate && !reducedMotion) {
-            HslNavMotion.snappyTransitionSpring()
-        } else {
+        animationSpec = if (reducedMotion) {
             tween(durationMillis = 0)
+        } else {
+            HslNavMotion.snappyTransitionSpring()
         },
         label = "HslNavProgressFill",
     )
@@ -443,7 +424,6 @@ fun HslNavFilterChip(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     mode: TransitMode? = null,
-    leading: (@Composable () -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -511,9 +491,7 @@ fun HslNavFilterChip(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp),
             ) {
-                if (leading != null) {
-                    leading()
-                } else if (!selected && modeColors != null) {
+                if (!selected && modeColors != null) {
                     Box(
                         modifier = Modifier
                             .size(9.dp)

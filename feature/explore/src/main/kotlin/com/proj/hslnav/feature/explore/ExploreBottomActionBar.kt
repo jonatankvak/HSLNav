@@ -27,10 +27,10 @@ import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavChallengeCard
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavIcons
+import com.proj.hslnav.core.designsystem.HslNavMapIconButton
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavModeBadge
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
-import com.proj.hslnav.core.designsystem.HslNavRecenterFab
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
@@ -38,7 +38,6 @@ import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
 import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.model.TransitLocationKind
-import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
 
 @Composable
@@ -71,7 +70,9 @@ internal fun ExploreBottomActionBar(
             } else {
                 Spacer(modifier = Modifier.weight(1f))
             }
-            HslNavRecenterFab(
+            HslNavMapIconButton(
+                icon = HslNavIcons.Recenter,
+                contentDescription = "Recenter map",
                 onClick = { onEvent(ExploreEvent.RecenterMap) },
                 modifier = Modifier.testTag(ExploreTestTags.RecenterButton),
             )
@@ -107,8 +108,6 @@ internal fun ExploreBottomActionBar(
                     title = suggestedChallenge.title,
                     subtitle = if (description.isNotBlank()) "$count · $description" else count,
                     xpRewardLabel = "+${suggestedChallenge.xpReward} XP",
-                    mode = TransitMode.TRAM,
-                    floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
             } else if (uiState.hasCompletedAllChallenges) {
@@ -117,8 +116,6 @@ internal fun ExploreBottomActionBar(
                     title = "Helsinki network explorer",
                     subtitle = "Keep riding to discover more stops and claim territories.",
                     xpRewardLabel = "Complete",
-                    mode = TransitMode.TRAM,
-                    floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
             }

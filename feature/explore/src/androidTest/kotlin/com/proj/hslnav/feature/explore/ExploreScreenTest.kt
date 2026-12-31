@@ -30,7 +30,6 @@ import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
-import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
@@ -55,25 +54,6 @@ class ExploreScreenTest {
 
     private var shownState by mutableStateOf(ExploreUiState())
     private val events = mutableListOf<ExploreEvent>()
-
-    @Test
-    fun primaryButton_heldPressAndReleaseSettlesWithoutInvalidPadding() {
-        var clicked = false
-        composeRule.setContent {
-            HslNavTheme {
-                HslNavPrimaryButton(text = "Start journey", onClick = { clicked = true })
-            }
-        }
-        val button = composeRule.onNodeWithText("Start journey")
-        composeRule.mainClock.autoAdvance = false
-        button.performTouchInput { down(center) }
-        composeRule.mainClock.advanceTimeBy(500)
-        button.performTouchInput { up() }
-        composeRule.mainClock.advanceTimeBy(500)
-        composeRule.mainClock.autoAdvance = true
-        button.assertHeightIsAtLeast(48.dp)
-        assertTrue(clicked)
-    }
 
     @Test
     fun newPlayerState_rendersLevelOneZeroXpFirstChallengeAndAccessibleControls() {

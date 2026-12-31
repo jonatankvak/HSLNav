@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 /**
  * App icon set using Phosphor Icons (Light weight, MIT License — https://phosphoricons.com/).
  *
- * The 8 icons used by HSLNav are defined inline as [ImageVector]s rather than pulling the full
+ * The 7 icons used by HSLNav are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
  * the icon family stays isolated in `:core:designsystem`.
  */
@@ -242,28 +242,6 @@ object HslNavIcons {
             lineToRelative(67.76f, -67.75f)
             arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 8.48f)
             lineTo(136.49f, 128.0f)
-            close()
-        }
-    }
-
-    val Retry: ImageVector by lazy {
-        phosphorLightIcon("ArrowClockwise") {
-            moveTo(238.0f, 56.0f)
-            verticalLineToRelative(48.0f)
-            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -6.0f, 6.0f)
-            horizontalLineTo(184.0f)
-            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 0.0f, -12.0f)
-            horizontalLineToRelative(32.55f)
-            lineToRelative(-30.38f, -27.8f)
-            curveToRelative(-0.06f, -0.06f, -0.12f, -0.13f, -0.19f, -0.19f)
-            arcToRelative(82.0f, 82.0f, 0.0f, true, false, -1.7f, 117.65f)
-            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.24f, 8.73f)
-            arcTo(93.46f, 93.46f, 0.0f, false, true, 128.0f, 222.0f)
-            horizontalLineToRelative(-1.28f)
-            arcTo(94.0f, 94.0f, 0.0f, true, true, 194.37f, 61.4f)
-            lineTo(226.0f, 90.35f)
-            verticalLineTo(56.0f)
-            arcToRelative(6.0f, 6.0f, 0.0f, true, true, 12.0f, 0.0f)
             close()
         }
     }
