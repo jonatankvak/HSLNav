@@ -37,7 +37,7 @@ lifecycle bugs, data-corruption risks, and security/privacy gaps.
     ViewModels when upstream flows hold sensors/DB listeners.
 - **Single-MQTT-connection invariant**:
   - Any vehicle collector outside the **Ongoing Journey** must yield
-    whenever `OngoingJourneyState` is `Loading`, `TRACKING`, or `VERIFYING` so
+    whenever `OngoingJourneyState` is `Loading`, `Tracking`, or `Verifying` so
     the app never opens two simultaneous MQTT connections to HSL.
 - **Wrong dispatcher**:
   - Blocking I/O, Room calls (if non-suspend), file/asset reads, or heavy

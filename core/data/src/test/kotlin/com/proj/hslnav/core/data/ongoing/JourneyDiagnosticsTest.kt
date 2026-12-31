@@ -46,11 +46,11 @@ class JourneyDiagnosticsTest {
     @Test
     fun finishingAgainWhileVerifyingIsNotLogged() = runTest {
         val world = OngoingJourneyWorld(this, { tram.sightings(it..it) }, onTram)
-        // Without a host that runs the journey, it stays in VERIFYING.
+        // Without a host that runs the journey, it stays in Verifying.
         world.repository.start().getOrThrow()
         world.finish()
         val finished = checkNotNull(world.journey)
-        assertEquals(OngoingJourneyPhase.VERIFYING, finished.phase)
+        assertTrue(finished.phase is OngoingJourneyPhase.Verifying)
 
         world.goTo(30)
         world.finish()
@@ -65,7 +65,7 @@ class JourneyDiagnosticsTest {
         world.start()
         world.goTo(tram.arrivesAt(4) + 16 * 60)
         val ended = checkNotNull(world.journey)
-        assertEquals(OngoingJourneyPhase.ENDED, ended.phase)
+        assertTrue(ended.phase is OngoingJourneyPhase.Ended)
 
         // The Finish button of a notification that is still shown.
         world.finish()

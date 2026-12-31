@@ -2,7 +2,9 @@ package com.proj.hslnav.ongoing
 
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
+import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.model.Ride
+import com.proj.hslnav.core.testing.fixtures.sampleAskingPhase
 import com.proj.hslnav.core.testing.fixtures.sampleJourneyWithQuestions
 import com.proj.hslnav.core.testing.fixtures.sampleTramRide
 import org.junit.Assert.assertEquals
@@ -79,28 +81,31 @@ class OngoingJourneyAlertPolicyTest {
         val rides = listOf(tram4, tram10)
         ask(rides)
 
-        assertEquals(AlertChange.Keep, ask(rides, phase = OngoingJourneyPhase.VERIFYING))
-        assertTrue(ask(rides, phase = OngoingJourneyPhase.ASKING).makesSound())
-        assertTrue(ask(listOf(tram4, tram7), phase = OngoingJourneyPhase.ASKING).isSilent())
+        assertEquals(AlertChange.Keep, ask(rides, phase = ::verifying))
+        assertTrue(ask(rides, phase = ::sampleAskingPhase).makesSound())
+        assertTrue(ask(listOf(tram4, tram7), phase = ::sampleAskingPhase).isSilent())
     }
 
     @Test
     fun afterAndroidClosedTheApp_onlyTheLastTimeMakesASoundAgain() {
-        fun soundsAgainAfterRestart(phase: OngoingJourneyPhase, isLastTimeOnScreen: Boolean): Boolean {
+        fun soundsAgainAfterRestart(
+            phase: (List<VehicleQuestion>) -> OngoingJourneyPhase,
+            isLastTimeOnScreen: Boolean,
+        ): Boolean {
             val journey = sampleJourneyWithQuestions(listOf(listOf(tram4, tram10)), phase)
             val question = questionFor(journey, OngoingJourneyAlertPolicy(), isLastTimeOnScreen)
             assertFalse("Android decides, because it knows if a question is on the screen", question.isSilent())
             return question.makesSound()
         }
 
-        assertFalse(soundsAgainAfterRestart(OngoingJourneyPhase.VERIFYING, isLastTimeOnScreen = false))
-        assertTrue(soundsAgainAfterRestart(OngoingJourneyPhase.ASKING, isLastTimeOnScreen = false))
-        assertFalse(soundsAgainAfterRestart(OngoingJourneyPhase.ASKING, isLastTimeOnScreen = true))
+        assertFalse(soundsAgainAfterRestart(::verifying, isLastTimeOnScreen = false))
+        assertTrue(soundsAgainAfterRestart(::sampleAskingPhase, isLastTimeOnScreen = false))
+        assertFalse(soundsAgainAfterRestart(::sampleAskingPhase, isLastTimeOnScreen = true))
     }
 
     @Test
     fun thereAreNoAlertsWhileTheAppIsOnScreen() {
-        val asking = sampleJourneyWithQuestions(listOf(listOf(tram4, tram10)), OngoingJourneyPhase.ASKING)
+        val asking = sampleJourneyWithQuestions(listOf(listOf(tram4, tram10)), ::sampleAskingPhase)
         val cleared = AlertChanges(question = AlertChange.Clear, reveal = AlertChange.Clear)
         questionFor(asking)
 
@@ -111,24 +116,26 @@ class OngoingJourneyAlertPolicyTest {
 
     @Test
     fun theRevealIsShownOnce() {
-        val ended = sampleJourneyWithQuestions(emptyList(), OngoingJourneyPhase.ENDED).copy(acceptedJourneyId = "1")
+        val ended = sampleJourneyWithQuestions(emptyList(), { OngoingJourneyPhase.Ended.Accepted(60_000L, "1") })
         fun reveal(journey: OngoingJourney) = policy.alertsFor(journey, isInForeground = false) { false }.reveal
 
-        assertEquals(AlertChange.Clear, reveal(ended.copy(phase = OngoingJourneyPhase.VERIFYING)))
+        assertEquals(AlertChange.Clear, reveal(ended.copy(phase = verifying(emptyList()))))
         assertEquals(AlertChange.Show(ended), reveal(ended))
         assertEquals(AlertChange.Keep, reveal(ended))
-        val next = ended.copy(id = "next", acceptedJourneyId = "2")
+        val next = ended.copy(id = "next", phase = OngoingJourneyPhase.Ended.Accepted(60_000L, "2"))
         assertEquals(AlertChange.Show(next), reveal(next))
     }
 
     @Test
     fun theOngoingNotificationChangesOnlyWhenItLooksDifferent() {
-        val journey = sampleJourneyWithQuestions(emptyList())
+        val journey = sampleJourneyWithQuestions(listOf(listOf(tram4, tram10)))
 
         assertTrue(policy.shouldUpdateOngoing(journey))
-        assertFalse(policy.shouldUpdateOngoing(journey.copy(questions = emptyList(), acceptedJourneyId = "1")))
-        assertTrue(policy.shouldUpdateOngoing(journey.copy(phase = OngoingJourneyPhase.VERIFYING)))
+        assertFalse(policy.shouldUpdateOngoing(journey.copy(phase = OngoingJourneyPhase.Tracking())))
+        assertTrue(policy.shouldUpdateOngoing(journey.copy(phase = verifying(emptyList()))))
     }
+
+    private fun verifying(questions: List<VehicleQuestion>) = OngoingJourneyPhase.Verifying(60_000L, questions)
 
     /** The same trams in the other direction. */
     private fun wayBack(startedAtEpochMillis: Long) = listOf(
@@ -137,7 +144,10 @@ class OngoingJourneyAlertPolicyTest {
     )
 
     /** @param rides one list for each ride with a question. */
-    private fun ask(vararg rides: List<Ride>, phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING) =
+    private fun ask(
+        vararg rides: List<Ride>,
+        phase: (List<VehicleQuestion>) -> OngoingJourneyPhase = OngoingJourneyPhase::Tracking,
+    ) =
         questionFor(sampleJourneyWithQuestions(rides.toList(), phase))
 
     private fun questionFor(

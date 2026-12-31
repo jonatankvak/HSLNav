@@ -18,6 +18,7 @@ import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlin.coroutines.ContinuationInterceptor
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -31,6 +32,7 @@ import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -47,7 +49,7 @@ class OngoingJourneyLifecycleTest {
     fun answerRecoversAskingAndAcceptsOfflineAfterProcessDeath() = runTest {
         val world = undecidedWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         val question = checkNotNull(world.journey).questions.single()
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
 
@@ -56,7 +58,7 @@ class OngoingJourneyLifecycleTest {
         world.openApp(isTracking = false)
         world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(chosen))
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
     }
 
@@ -64,7 +66,7 @@ class OngoingJourneyLifecycleTest {
     fun answerAfterProcessDeathPast24HourHoldSettlesWithoutApplyingStaleChoice() = runTest {
         val world = undecidedWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         val question = checkNotNull(world.journey).questions.single()
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
 
@@ -74,7 +76,7 @@ class OngoingJourneyLifecycleTest {
         world.openApp(isTracking = false)
         world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(chosen))
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertNull(world.journeys.savedJourneys.single().rides.single().vehicle)
     }
 
@@ -82,14 +84,14 @@ class OngoingJourneyLifecycleTest {
     fun inMemoryAnswerPast24HourHoldSettlesSingleQuestionWithoutApplyingStaleChoice() = runTest {
         val world = undecidedWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         val question = checkNotNull(world.journey).questions.single()
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
 
         world.goTo(world.second + 24 * 3_600 + 60)
         world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(chosen))
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertNull(world.journeys.savedJourneys.single().rides.single().vehicle)
     }
 
@@ -97,7 +99,7 @@ class OngoingJourneyLifecycleTest {
     fun inMemoryAnswerPast24HourHoldSettlesMultiQuestionWithoutApplyingStaleChoice() = runTest {
         val world = twoUndecidedRidesWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         assertEquals(2, checkNotNull(world.journey).questions.size)
         val firstQuestion = checkNotNull(world.journey).questions.first()
         val firstChosen = firstQuestion.options.first { it.vehicle?.routeName == "10" }.vehicle
@@ -105,7 +107,7 @@ class OngoingJourneyLifecycleTest {
         world.goTo(world.second + 24 * 3_600 + 60)
         world.repository.answer(firstQuestion.rideStartedAtEpochMillis, choiceOf(firstChosen))
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(listOf(null, null), world.journeys.savedJourneys.single().rides.map { it.vehicle })
     }
 
@@ -143,7 +145,7 @@ class OngoingJourneyLifecycleTest {
         world.finish()
         world.goTo(ride2.arrivesAt(4) + 150)
 
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertTrue(checkNotNull(world.journey).rides.any { it.status == RideStatus.PENDING })
         val ride1Question = checkNotNull(world.journey).questions.single()
         val chosen = ride1Question.options.first { it.vehicle?.routeName == "10" }.vehicle
@@ -152,14 +154,14 @@ class OngoingJourneyLifecycleTest {
         world.openApp(isTracking = false)
         world.repository.answer(ride1Question.rideStartedAtEpochMillis, choiceOf(chosen))
 
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
 
         world.isOnline = true
         world.verifyAgain()
         world.goTo(world.second + 120)
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(
             listOf("10", "7"),
             world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName },
@@ -176,7 +178,7 @@ class OngoingJourneyLifecycleTest {
         world.openApp(isTracking = false)
         world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(chosen))
 
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         assertEquals(emptyList<VehicleQuestion>(), world.journey?.questions)
         assertEquals(chosen?.id, world.journey?.currentVehicle?.id)
     }
@@ -185,7 +187,7 @@ class OngoingJourneyLifecycleTest {
     fun multiQuestionAnswerAfterProcessDeathTransitionsVerifyingToAskingToEnded() = runTest {
         val world = twoUndecidedRidesWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         val questions = checkNotNull(world.journey).questions
         assertEquals(2, questions.size)
         val firstChosen = questions[0].options.first { it.vehicle?.routeName == "10" }.vehicle
@@ -196,12 +198,12 @@ class OngoingJourneyLifecycleTest {
         world.openApp(isTracking = false)
         world.repository.answer(questions[0].rideStartedAtEpochMillis, choiceOf(firstChosen))
 
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         assertEquals(1, checkNotNull(world.journey).questions.size)
 
         world.repository.answer(questions[1].rideStartedAtEpochMillis, choiceOf(secondChosen))
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(
             listOf("10", "20"),
             world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName },
@@ -212,20 +214,21 @@ class OngoingJourneyLifecycleTest {
     fun duplicateNotSureTapOnFirstRideDoesNotAnswerSecondRide() = runTest {
         val world = twoUndecidedRidesWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         val questions = checkNotNull(world.journey).questions
         assertEquals(2, questions.size)
 
-        // Rapid double-tap on "Not sure" for Ride 1 must leave Ride 2 unanswered in ASKING.
+        // Rapid double-tap on "Not sure" for Ride 1 must leave Ride 2 unanswered in Asking.
         world.repository.answer(questions[0].rideStartedAtEpochMillis, VehicleChoice.NotSure)
         world.repository.answer(questions[0].rideStartedAtEpochMillis, VehicleChoice.NotSure)
 
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         assertEquals(
             listOf(questions[1].rideStartedAtEpochMillis),
             checkNotNull(world.journey).questions.map { it.rideStartedAtEpochMillis },
         )
         assertTrue(world.journeys.savedJourneys.isEmpty())
+        assertEquals(1, world.diagnostics.events.filterIsInstance<DiagnosticEvent.QuestionsAsked>().size)
     }
 
     @Test
@@ -267,7 +270,7 @@ class OngoingJourneyLifecycleTest {
         finishJob?.join()
 
         assertEquals(listOf("TRACKING", "VERIFYING"), matchedPhases)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
     }
 
@@ -279,18 +282,18 @@ class OngoingJourneyLifecycleTest {
         world.isOnline = false
         world.goTo(world.second + 20)
         world.finish()
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
 
         val question = checkNotNull(world.journey).questions.single()
         world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         world.repository.dismiss()
         world.start()
         val next = checkNotNull(world.journey).id
         world.goTo(world.second + 60)
 
         assertEquals(next, world.journey?.id)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
     }
 
     @Test
@@ -302,7 +305,7 @@ class OngoingJourneyLifecycleTest {
         world.finish()
         val question = checkNotNull(world.journey).questions.single()
         world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
 
         // The vehicles drive on, and the feed stays open until looking again is over.
         world.isOnline = true
@@ -335,7 +338,7 @@ class OngoingJourneyLifecycleTest {
 
         val loaded = world.repository.state.first { it !is OngoingJourneyState.Loading }
         assertEquals(id, loaded.journeyOrNull?.id)
-        assertEquals(OngoingJourneyPhase.TRACKING, loaded.journeyOrNull?.phase)
+        assertTrue(loaded.journeyOrNull?.phase is OngoingJourneyPhase.Tracking)
     }
 
     @Test
@@ -384,13 +387,13 @@ class OngoingJourneyLifecycleTest {
         startJob.join()
 
         assertSame(background, observedInterceptor)
-        assertEquals(OngoingJourneyPhase.VERIFYING, repository.state.value.journeyOrNull?.phase)
+        assertTrue(repository.state.value.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
 
         // Fresh instance after restart loads the saved journey on first observation.
         holdCreate = false
         val afterRestart = createRepository(innerStore)
         val loaded = afterRestart.state.first { it !is OngoingJourneyState.Loading }
-        assertEquals(OngoingJourneyPhase.VERIFYING, loaded.journeyOrNull?.phase)
+        assertTrue(loaded.journeyOrNull?.phase is OngoingJourneyPhase.Verifying)
     }
 
     @Test
@@ -408,7 +411,7 @@ class OngoingJourneyLifecycleTest {
             world.repository.state.collect { state ->
                 // The next match drops the ride, because the player never got off.
                 state.journeyOrNull
-                    ?.takeIf { it.phase == OngoingJourneyPhase.VERIFYING && it.rides.isNotEmpty() }
+                    ?.takeIf { it.phase is OngoingJourneyPhase.Verifying && it.rides.isNotEmpty() }
                     ?.let(beforeNextMatch::add)
             }
         }
@@ -421,13 +424,40 @@ class OngoingJourneyLifecycleTest {
         beforeNextMatch.forEach { journey -> assertTrue(journey.path.any { it.position in onTheTram }) }
     }
 
-    private suspend fun TestScope.undecidedWorld(isOnBoard: Boolean = false, stopCount: Int = 6): OngoingJourneyWorld {
+    @Test
+    fun checkingAgainWhileTheLastAnswerIsBeingSavedDoesNotEndTheJourneyTwice() = runTest {
+        val canSave = CompletableDeferred<Unit>()
+        val world = undecidedWorld(beforeSavingJourney = canSave::await)
+        world.finish()
+        val question = checkNotNull(world.journey).questions.single()
+        val answering = launch {
+            world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(question.options.first().vehicle))
+        }
+        runCurrent()
+        // The coordinator checks again as soon as the journey no longer waits for an answer.
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
+        world.verifyAgain()
+        canSave.complete(Unit)
+        answering.join()
+        runCurrent()
+
+        val accepted = world.assertPhase<OngoingJourneyPhase.Ended.Accepted>()
+        assertEquals(accepted.journeyId, world.journeys.savedJourneys.single().id)
+        assertEquals(1, world.diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyEnded>().size)
+    }
+
+    private suspend fun TestScope.undecidedWorld(
+        isOnBoard: Boolean = false,
+        stopCount: Int = 6,
+        beforeSavingJourney: suspend () -> Unit = {},
+    ): OngoingJourneyWorld {
         val local = TestVehicle(stopsEvery(spacing = 400, count = stopCount), route = "4", number = 1)
         val express = expressOf(local, startSecond = 60, route = "10", number = 2)
         val world = OngoingJourneyWorld(
             test = this,
             sightings = { local.sightings(it..it) + express.withPositionsOf(local, it..it) },
             player = local.passenger(boarding = 0, exit = 4),
+            beforeSavingJourney = beforeSavingJourney,
         )
         world.start()
         world.goTo(if (isOnBoard) local.leaves(3) + 10 else local.leaves(4) + 120)

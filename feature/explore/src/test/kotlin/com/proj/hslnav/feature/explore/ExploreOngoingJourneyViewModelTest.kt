@@ -128,8 +128,7 @@ class ExploreOngoingJourneyViewModelTest {
                 OngoingJourney(
                     id = "live-1",
                     startedAtEpochMillis = 1_000L,
-                    finishedAtEpochMillis = null,
-                    phase = OngoingJourneyPhase.TRACKING,
+                    phase = OngoingJourneyPhase.Tracking(),
                     path = listOf(
                         JourneyPathPoint(GeoPoint(60.170, 24.940), 1_000L),
                         JourneyPathPoint(GeoPoint(60.168, 24.960), 5_000L),
@@ -224,8 +223,7 @@ class ExploreOngoingJourneyViewModelTest {
         val tracking = OngoingJourney(
             id = "journey",
             startedAtEpochMillis = 1_000L,
-            finishedAtEpochMillis = null,
-            phase = OngoingJourneyPhase.TRACKING,
+            phase = OngoingJourneyPhase.Tracking(),
         )
         val locationRepository = FakeLocationRepository()
         val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
@@ -240,9 +238,7 @@ class ExploreOngoingJourneyViewModelTest {
         advanceUntilIdle()
 
         val ended = tracking.copy(
-            finishedAtEpochMillis = 2_000L,
-            phase = OngoingJourneyPhase.ENDED,
-            acceptedJourneyId = "journey",
+            phase = OngoingJourneyPhase.Ended.Accepted(finishedAtEpochMillis = 2_000L, journeyId = "journey"),
         )
         ongoingRepository.setState(OngoingJourneyState.Active(ended))
         advanceUntilIdle()
@@ -262,9 +258,7 @@ class ExploreOngoingJourneyViewModelTest {
         val ended = OngoingJourney(
             id = "journey",
             startedAtEpochMillis = 1_000L,
-            finishedAtEpochMillis = 2_000L,
-            phase = OngoingJourneyPhase.ENDED,
-            acceptedJourneyId = "journey",
+            phase = OngoingJourneyPhase.Ended.Accepted(finishedAtEpochMillis = 2_000L, journeyId = "journey"),
         )
         val locationRepository = FakeLocationRepository()
         val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
@@ -290,8 +284,7 @@ class ExploreOngoingJourneyViewModelTest {
         val ended = OngoingJourney(
             id = "ended",
             startedAtEpochMillis = 1_000L,
-            finishedAtEpochMillis = 2_000L,
-            phase = OngoingJourneyPhase.ENDED,
+            phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = 2_000L),
         )
         val viewModel = createExploreViewModel(
             ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
@@ -312,8 +305,7 @@ class ExploreOngoingJourneyViewModelTest {
         val ended = OngoingJourney(
             id = "ended",
             startedAtEpochMillis = 1_000L,
-            finishedAtEpochMillis = 2_000L,
-            phase = OngoingJourneyPhase.ENDED,
+            phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = 2_000L),
         )
         val locationRepository = FakeLocationRepository()
         val viewModel = createExploreViewModel(

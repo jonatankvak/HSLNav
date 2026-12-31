@@ -41,11 +41,17 @@ internal data class QuestionAlert(
 internal class OngoingJourneyAlertPolicy {
     private var shownOngoing: OngoingSnapshot? = null
     private var asked: AskedQuestions? = null
-    private var shownRevealKey: String? = null
+
+    /** An ended journey never changes its result. */
+    private var shownRevealId: String? = null
 
     /** False when the notification already shows the same, because Android limits how often it may change. */
     fun shouldUpdateOngoing(journey: OngoingJourney): Boolean {
-        val snapshot = OngoingSnapshot(journey.statusCopy(), journey.phase, journey.startedAtEpochMillis)
+        val snapshot = OngoingSnapshot(
+            status = journey.statusCopy(),
+            isTracking = journey.phase is OngoingJourneyPhase.Tracking,
+            startedAtEpochMillis = journey.startedAtEpochMillis,
+        )
         if (snapshot == shownOngoing) return false
         shownOngoing = snapshot
         return true
@@ -70,8 +76,8 @@ internal class OngoingJourneyAlertPolicy {
     /** Makes a sound for every ride with a question, and once more before the reveal. */
     private fun questionFor(journey: OngoingJourney?, isLastTimeOnScreen: () -> Boolean): AlertChange<QuestionAlert> {
         val before = asked
-        val now = journey?.takeIf { it.activeQuestion != null }?.let {
-            AskedQuestions(it.questions, isLastTime = it.phase == OngoingJourneyPhase.ASKING)
+        val now = journey?.takeIf { it.questions.isNotEmpty() }?.let {
+            AskedQuestions(it.questions, isLastTime = it.phase is OngoingJourneyPhase.Asking)
         }
         asked = now
         return when {
@@ -87,20 +93,21 @@ internal class OngoingJourneyAlertPolicy {
     }
 
     private fun revealFor(journey: OngoingJourney?): AlertChange<OngoingJourney> {
-        val ended = journey?.takeIf { it.phase == OngoingJourneyPhase.ENDED }
-        val before = shownRevealKey
-        shownRevealKey = ended?.let { "${it.id}:${it.acceptedJourneyId}" }
+        val ended = journey?.takeIf { it.phase is OngoingJourneyPhase.Ended }
+        val before = shownRevealId
+        shownRevealId = ended?.id
         return when {
             ended == null -> AlertChange.Clear
-            shownRevealKey == before -> AlertChange.Keep
+            ended.id == before -> AlertChange.Keep
             else -> AlertChange.Show(ended)
         }
     }
 }
 
+/** Everything the ongoing notification shows. Only while tracking it has a clock and a Finish button. */
 private data class OngoingSnapshot(
     val status: OngoingJourneyStatusCopy,
-    val phase: OngoingJourneyPhase,
+    val isTracking: Boolean,
     val startedAtEpochMillis: Long,
 )
 

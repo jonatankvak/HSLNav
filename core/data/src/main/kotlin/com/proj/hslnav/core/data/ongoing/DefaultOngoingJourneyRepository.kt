@@ -77,12 +77,12 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
     override suspend fun dismiss() = journal.dismiss()
 
     override suspend fun run() = runOnce {
-        if (journal.phase == OngoingJourneyPhase.TRACKING) track()
-        if (journal.phase == OngoingJourneyPhase.VERIFYING) verifyRides()
+        if (journal.phase is OngoingJourneyPhase.Tracking) track()
+        if (journal.phase is OngoingJourneyPhase.Verifying) verifyRides()
     }
 
     override suspend fun verify() = runOnce {
-        if (journal.phase == OngoingJourneyPhase.VERIFYING) verifyRides()
+        if (journal.phase is OngoingJourneyPhase.Verifying) verifyRides()
     }
 
     private suspend fun runOnce(block: suspend () -> Unit) {
@@ -113,23 +113,23 @@ internal class DefaultOngoingJourneyRepository @Inject constructor(
             wanted = followed,
             waitForStep = {
                 withTimeoutOrNull(MATCH_INTERVAL_MILLIS) {
-                    state.first { it.journeyOrNull?.phase != OngoingJourneyPhase.TRACKING }
+                    state.first { it.journeyOrNull?.phase !is OngoingJourneyPhase.Tracking }
                 }
             },
             continueAfterStep = {
-                if (journal.phase == OngoingJourneyPhase.TRACKING) {
+                if (journal.phase is OngoingJourneyPhase.Tracking) {
                     matcher.match()?.let { snapshot ->
                         followed.value = snapshot.matches.vehiclesToFollow
                         journal.showMatches(snapshot)
                     }
                 }
-                journal.phase == OngoingJourneyPhase.TRACKING
+                journal.phase is OngoingJourneyPhase.Tracking
             },
         )
         recording.cancel()
     }
 
-    /** Leaves the phase at [OngoingJourneyPhase.VERIFYING] while a **Pending Ride** needs the internet. */
+    /** Leaves the phase at [OngoingJourneyPhase.Verifying] while a **Pending Ride** needs the internet. */
     private suspend fun verifyRides() {
         matcher.match()?.vehiclesToLookFor(clock.nowMillis())?.let { lookAgain(it) }
         val snapshot = matcher.match()

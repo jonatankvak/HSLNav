@@ -3,7 +3,6 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.model.JourneyPathPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.MatchedRide
-import com.proj.hslnav.core.model.RejectedRide
 
 sealed interface OngoingJourneyState {
     /** The saved **Ongoing Journey** is still being read. */
@@ -17,46 +16,28 @@ sealed interface OngoingJourneyState {
 val OngoingJourneyState.journeyOrNull: OngoingJourney?
     get() = (this as? OngoingJourneyState.Active)?.journey
 
-enum class OngoingJourneyPhase {
-    TRACKING,
-
-    /** Finished, and its **Rides** are being checked. A **Pending Ride** waits here for the internet. */
-    VERIFYING,
-
-    /** Finished, but [OngoingJourney.questions] should be answered before the reveal. */
-    ASKING,
-
-    /** Over. The player has not seen the result yet. */
-    ENDED,
-}
-
 /**
  * The **Ongoing Journey** as it is known right now.
  *
- * @property finishedAtEpochMillis null while [phase] is [OngoingJourneyPhase.TRACKING].
  * @property rides in travel order. Answered questions leave only the chosen vehicle.
- * @property questions in travel order, see [activeQuestion].
  * @property currentVehicle the vehicle the player is on, as it was last seen. Null after "Not sure".
  * @property isOffline true while **Live Vehicles** cannot be seen.
- * @property acceptedJourneyId set when it ended as a **Journey**. Null in
- * [OngoingJourneyPhase.ENDED] means that no **Ride** was verified.
  */
 data class OngoingJourney(
     val id: String,
     val startedAtEpochMillis: Long,
-    val finishedAtEpochMillis: Long?,
     val phase: OngoingJourneyPhase,
     val path: List<JourneyPathPoint> = emptyList(),
     val rides: List<MatchedRide> = emptyList(),
-    val rejected: List<RejectedRide> = emptyList(),
     val currentVehicle: LiveVehicle? = null,
-    val questions: List<VehicleQuestion> = emptyList(),
     val isOffline: Boolean = false,
     val location: PlayerLocationStatus = PlayerLocationStatus.LOCATING,
-    val acceptedJourneyId: String? = null,
 ) {
+    /** The open ones in travel order. */
+    val questions: List<VehicleQuestion> get() = phase.questions
+
     /** The one to ask now. The latest ride comes first, because that is the one the player has in mind. */
-    val activeQuestion: VehicleQuestion? get() = questions.lastOrNull().takeIf { phase != OngoingJourneyPhase.ENDED }
+    val activeQuestion: VehicleQuestion? get() = questions.lastOrNull()
 }
 
 enum class PlayerLocationStatus {

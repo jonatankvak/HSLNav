@@ -34,7 +34,7 @@ class OngoingJourneyRepositoryTest {
         world.start()
 
         world.goTo(tram.leaves(2) + 10)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         assertEquals(RideStatus.ONGOING, world.journey?.rides?.single()?.status)
         assertEquals("S3", world.journey?.currentVehicle?.nextStopId)
         assertEquals(PlayerLocationStatus.AVAILABLE, world.journey?.location)
@@ -43,8 +43,7 @@ class OngoingJourneyRepositoryTest {
         world.finish()
 
         val journey = world.journeys.savedJourneys.single()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        assertEquals(journey.id, world.journey?.acceptedJourneyId)
+        assertEquals(journey.id, world.assertPhase<OngoingJourneyPhase.Ended.Accepted>().journeyId)
         assertEquals(JourneySource.LIVE_GPS, journey.source)
         assertEquals("S1 – S4", journey.title)
         assertEquals(listOf("S1", "S2", "S3", "S4"), journey.visitedStops.map { it.stopId })
@@ -67,11 +66,11 @@ class OngoingJourneyRepositoryTest {
         world.start()
 
         world.goTo(tram.arrivesAt(4) + 14 * 60)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
 
         world.goTo(tram.arrivesAt(4) + 17 * 60)
         val journey = world.journeys.savedJourneys.single()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         // The quarter of an hour at the end is not part of the outing.
         assertEquals(journey.rides.single().exitedAtEpochMillis, journey.finishedAtEpochMillis)
         assertTrue(journey.path.last().recordedAtEpochMillis <= journey.finishedAtEpochMillis)
@@ -90,7 +89,7 @@ class OngoingJourneyRepositoryTest {
         world.start()
 
         world.goTo(next.arrivesAt(3) + 60)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         world.goTo(next.arrivesAt(3) + 17 * 60)
 
         val journey = world.journeys.savedJourneys.single()
@@ -126,12 +125,12 @@ class OngoingJourneyRepositoryTest {
         )
         world.start()
         world.goTo(unseen.arrivesAt(16) + 200)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
 
         world.goTo(next.arrivesAt(4) + 120)
         world.finish()
         assertEquals(listOf("4", "9"), world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName })
-        val rejected = checkNotNull(world.journey).rejected.map { it.reason }
+        val rejected = world.assertPhase<OngoingJourneyPhase.Ended>().rejected.map { it.reason }
         assertTrue("$rejected", RideRejectionReason.NO_MATCHING_VEHICLE in rejected)
     }
 
@@ -145,7 +144,7 @@ class OngoingJourneyRepositoryTest {
         screen.cancel()
         world.goTo(tram.arrivesAt(4) + 130)
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(1, world.journeys.savedJourneys.size)
     }
 
@@ -158,9 +157,9 @@ class OngoingJourneyRepositoryTest {
 
         world.openApp(isTracking = false)
         world.finish()
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         world.runAgain()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
     }
 
     @Test
@@ -172,11 +171,11 @@ class OngoingJourneyRepositoryTest {
             checkNotNull(world.journey).questions.single().rideStartedAtEpochMillis,
             VehicleChoice.NotSure,
         )
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
 
         world.journeys.saveFailure = null
         world.runAgain()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
     }
 
     @Test
@@ -190,7 +189,7 @@ class OngoingJourneyRepositoryTest {
         world.goTo(tram.leaves(2) + 25)
         world.openApp()
         world.goTo(tram.leaves(2) + 40)
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         assertTrue(checkNotNull(world.journey).path.size >= pointsBefore - 1)
 
         world.goTo(tram.arrivesAt(4) + 120)
@@ -209,7 +208,7 @@ class OngoingJourneyRepositoryTest {
         backgroundScope.launch(start = CoroutineStart.UNDISPATCHED) { world.repository.run() }
         world.repository.verify()
 
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
     }
 
     @Test
@@ -243,7 +242,7 @@ class OngoingJourneyRepositoryTest {
 
         world.finish()
         world.goTo(tram.arrivesAt(4) + 120)
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertEquals(RideStatus.PENDING, world.journey?.rides?.single()?.status)
         assertEquals(0, world.journeys.savedJourneys.size)
 
@@ -275,7 +274,7 @@ class OngoingJourneyRepositoryTest {
         world.goTo(tram.arrivesAt(4) + 120 + 50)
 
         assertTrue(run.isCompleted)
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
     }
 
     @Test
@@ -300,14 +299,14 @@ class OngoingJourneyRepositoryTest {
         world.goTo(finishedAt + 23 * 3_600)
         world.openApp()
         world.goTo(finishedAt + 23 * 3_600 + 120)
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
 
         world.goTo(finishedAt + 24 * 3_600)
         world.runAgain()
         world.goTo(finishedAt + 24 * 3_600 + 120)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        val ended = world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(listOf("4"), world.journeys.savedJourneys.single().rides.map { it.vehicle?.routeName })
-        val dropped = checkNotNull(world.journey).rejected.single()
+        val dropped = ended.rejected.single()
         assertEquals(RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED, dropped.reason)
         assertEquals("7", dropped.vehicle?.routeName)
     }
@@ -320,17 +319,15 @@ class OngoingJourneyRepositoryTest {
         world.goTo(400)
         world.finish()
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        assertNull(world.journey?.acceptedJourneyId)
-        assertEquals(RideRejectionReason.NO_MATCHING_VEHICLE, world.journey?.rejected?.single()?.reason)
+        val ended = world.assertPhase<OngoingJourneyPhase.Ended.NothingVerified>()
+        assertEquals(RideRejectionReason.NO_MATCHING_VEHICLE, ended.rejected.single().reason)
         assertTrue(checkNotNull(world.journey).path.isNotEmpty())
         assertEquals(0, world.journeys.savedJourneys.size)
 
         // The result can still be shown after a restart.
         world.killApp()
         world.openApp()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        assertEquals(RideRejectionReason.NO_MATCHING_VEHICLE, world.journey?.rejected?.single()?.reason)
+        assertEquals(ended, world.journey?.phase)
         assertTrue(checkNotNull(world.journey).path.isNotEmpty())
     }
 
@@ -339,14 +336,14 @@ class OngoingJourneyRepositoryTest {
         val world = undecidedWorld()
         world.finish()
 
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
         assertEquals(0, world.journeys.savedJourneys.size)
         val question = checkNotNull(world.journey).questions.single()
         assertEquals(setOf("4", "10"), question.options.map { it.vehicle?.routeName }.toSet())
 
         world.killApp()
         world.openApp()
-        assertEquals("asked again after a restart", OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
 
         val chosen = question.options.first { it.vehicle?.routeName == "10" }.vehicle
         world.repository.answer(
@@ -354,7 +351,7 @@ class OngoingJourneyRepositoryTest {
             choiceOf(chosen),
         )
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals("10", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
     }
 
@@ -372,7 +369,7 @@ class OngoingJourneyRepositoryTest {
         assertEquals(shared, journey.visitedStops.map { it.stopId }.toSet())
         assertNull(journey.rides.single().vehicle)
         assertEquals("both are trams", TransitMode.TRAM, journey.rides.single().mode)
-        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
+        assertEquals(emptyList<RejectedRide>(), world.assertPhase<OngoingJourneyPhase.Ended>().rejected)
     }
 
     @Test
@@ -384,7 +381,6 @@ class OngoingJourneyRepositoryTest {
     fun notSureKeepsThePlayerOnBoardUntilARideWithNothingSharedIsOver() = runTest {
         val world = undecidedWorld(sharesStops = false, isOnBoard = true)
         assertStillOnBoardAfterNotSure(world)
-        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
         assertEquals(emptyList<VehicleTripStop>(), world.journey?.passedStops())
 
         world.goTo(world.second + 300)
@@ -446,15 +442,13 @@ class OngoingJourneyRepositoryTest {
         world.goTo(finishedAt)
         world.finish()
         world.goTo(finishedAt + 120)
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertEquals(RideStatus.PENDING, world.journey?.rides?.single()?.status)
-        assertEquals(emptyList<RejectedRide>(), world.journey?.rejected)
 
         world.goTo(finishedAt + 24 * 3_600)
         world.runAgain()
         world.goTo(finishedAt + 24 * 3_600 + 120)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        val reasons = world.journey?.rejected?.map { it.reason }
+        val reasons = world.assertPhase<OngoingJourneyPhase.Ended>().rejected.map { it.reason }
         assertEquals(listOf(RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED), reasons)
         assertEquals(0, world.journeys.savedJourneys.size)
     }
@@ -514,7 +508,7 @@ class OngoingJourneyRepositoryTest {
         world.finish()
 
         assertEquals("both trains were possible", 2, mostVehicles)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals("K", world.journeys.savedJourneys.single().rides.single().vehicle?.routeName)
     }
 
@@ -537,7 +531,7 @@ class OngoingJourneyRepositoryTest {
     fun aQuestionThatIsNeverAnsweredCountsAsNotSure() = runTest {
         val world = undecidedWorld(sharesStops = false)
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
 
         world.killApp()
         world.goTo(2 * 24 * 3_600)
@@ -548,8 +542,8 @@ class OngoingJourneyRepositoryTest {
     }
 
     private fun assertNothingSharedIsTheReason(world: OngoingJourneyWorld) {
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
-        assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), world.journey?.rejected?.map { it.reason })
+        val ended = world.assertPhase<OngoingJourneyPhase.Ended.NothingVerified>()
+        assertEquals(listOf(RideRejectionReason.NOTHING_SHARED), ended.rejected.map { it.reason })
         assertEquals(0, world.journeys.savedJourneys.size)
     }
 
@@ -560,11 +554,11 @@ class OngoingJourneyRepositoryTest {
         world.goTo(tram.arrivesAt(4) + 120)
         world.journeys.saveFailure = IllegalStateException("disk full")
         world.finish()
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
 
         world.journeys.saveFailure = null
         world.runAgain()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(1, world.journeys.savedJourneys.size)
     }
 
@@ -602,14 +596,14 @@ class OngoingJourneyRepositoryTest {
     fun verifyRecoversOfflineAskingAfterRestart() = runTest {
         val world = undecidedWorld()
         world.finish()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
 
-        // Restart offline: the saved journey reloads as VERIFYING and verify() must recover ASKING without internet.
+        // Restart offline: the saved journey reloads as Verifying and verify() must recover Asking without internet.
         world.killApp()
         world.isOnline = false
         world.openApp(isTracking = false)
         world.verifyAgain()
-        assertEquals(OngoingJourneyPhase.ASKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Asking>()
     }
 
     @Test
@@ -632,7 +626,7 @@ class OngoingJourneyRepositoryTest {
         world.finish()
         world.goTo(tram.arrivesAt(4) + 120)
 
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertTrue(
             "newly fetched trip must be flushed to Room even when never offline",
             world.store.savedTrips.isNotEmpty(),
@@ -645,7 +639,7 @@ class OngoingJourneyRepositoryTest {
         world.openApp(isTracking = false)
         world.verifyAgain()
 
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertEquals(1, world.journeys.savedJourneys.size)
     }
 

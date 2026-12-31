@@ -14,8 +14,10 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
+import com.proj.hslnav.core.data.ongoing.VehicleQuestion
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.Ride
+import com.proj.hslnav.core.testing.fixtures.sampleAskingPhase
 import com.proj.hslnav.core.testing.fixtures.sampleJourneyWithQuestions
 import com.proj.hslnav.core.testing.fixtures.sampleTramRide
 import org.junit.After
@@ -119,22 +121,22 @@ class VehicleQuestionNotificationTest {
 
     @Test
     fun afterAndroidClosedTheApp_theQuestionOnTheScreenTellsWhatWasAsked() {
-        fun showAfterRestart(rides: List<Ride>, phase: OngoingJourneyPhase) =
+        fun showAfterRestart(rides: List<Ride>, phase: (List<VehicleQuestion>) -> OngoingJourneyPhase) =
             showQuestions(listOf(rides), phase, OngoingJourneyNotifications(context))
         val rides = listOf(tram("4", "A", "B"), tram("10", "A", "C"))
         val changed = listOf(tram("4", "A", "B"), tram("7", "A", "C"))
         showQuestions(listOf(rides))
         awaitButtons("Tram 4", "Tram 10", "Not sure")
 
-        showAfterRestart(changed, OngoingJourneyPhase.VERIFYING)
+        showAfterRestart(changed, { OngoingJourneyPhase.Verifying(60_000L, it) })
         awaitButtons("Tram 4", "Tram 7", "Not sure")
         assertFalse(makesSoundAgain())
 
-        showAfterRestart(rides, OngoingJourneyPhase.ASKING)
+        showAfterRestart(rides, ::sampleAskingPhase)
         awaitButtons("Tram 4", "Tram 10", "Not sure")
         assertTrue(makesSoundAgain())
 
-        showAfterRestart(changed, OngoingJourneyPhase.ASKING)
+        showAfterRestart(changed, ::sampleAskingPhase)
         awaitButtons("Tram 4", "Tram 7", "Not sure")
         assertFalse(makesSoundAgain())
     }
@@ -162,7 +164,7 @@ class VehicleQuestionNotificationTest {
     /** @param rides one list for each ride with a question. */
     private fun showQuestions(
         rides: List<List<Ride>>,
-        phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING,
+        phase: (List<VehicleQuestion>) -> OngoingJourneyPhase = OngoingJourneyPhase::Tracking,
         notifications: OngoingJourneyNotifications = this.notifications,
     ) {
         Thread.sleep(PAUSE_MILLIS)

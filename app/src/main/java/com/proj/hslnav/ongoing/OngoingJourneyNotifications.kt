@@ -42,7 +42,7 @@ class OngoingJourneyNotifications @Inject constructor(
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
         status?.subtitle?.let { builder.setContentText(it) }
-        if (journey?.phase == OngoingJourneyPhase.TRACKING) {
+        if (journey?.phase is OngoingJourneyPhase.Tracking) {
             builder.setWhen(journey.startedAtEpochMillis)
                 .setUsesChronometer(true)
                 .addAction(0, context.getString(R.string.finish_journey), context.finishJourneyIntent())

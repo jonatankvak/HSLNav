@@ -40,7 +40,7 @@ class OngoingJourneyEndTest {
 
         world.goTo(waiting.arrivesAt(3) + 62 * MINUTE)
 
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         assertEquals(RideStatus.ONGOING, world.journey?.rides?.single()?.status)
     }
 
@@ -97,7 +97,7 @@ class OngoingJourneyEndTest {
 
         world.goTo(unknown.arrivesAt(3) + 62 * MINUTE)
 
-        assertEquals(OngoingJourneyPhase.TRACKING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
         assertEquals(emptyList<Any>(), world.journey?.rides)
     }
 
@@ -122,7 +122,7 @@ class OngoingJourneyEndTest {
 
     private fun OngoingJourneyWorld.assertEndsAt(second: Int) {
         goTo(second - 10)
-        assertEquals("too early", OngoingJourneyPhase.TRACKING, journey?.phase)
+        assertPhase<OngoingJourneyPhase.Tracking>()
         goTo(second + TOLERANCE)
         val finished = diagnostics.events.filterIsInstance<DiagnosticEvent.JourneyFinished>()
         assertEquals(listOf(true), finished.map { it.isAutomatic })

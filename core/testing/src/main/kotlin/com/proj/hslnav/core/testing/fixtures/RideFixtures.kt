@@ -42,11 +42,11 @@ fun sampleTramRide(
 
 /**
  * An **Ongoing Journey** with a question about every ride in [undecided], each given as the vehicles
- * it fits. Every ride in [decided] has no question.
+ * it fits. Every ride in [decided] has no question. [phase] gets the questions.
  */
 fun sampleJourneyWithQuestions(
     undecided: List<List<Ride>>,
-    phase: OngoingJourneyPhase = OngoingJourneyPhase.TRACKING,
+    phase: (List<VehicleQuestion>) -> OngoingJourneyPhase = OngoingJourneyPhase::Tracking,
     decided: List<Ride> = emptyList(),
 ): OngoingJourney {
     val questions = undecided.map { VehicleQuestion(MatchedRide(RideStatus.ONGOING, it)) }
@@ -54,11 +54,16 @@ fun sampleJourneyWithQuestions(
     return OngoingJourney(
         id = "journey-with-questions",
         startedAtEpochMillis = 0L,
-        finishedAtEpochMillis = null,
-        phase = phase,
+        phase = phase(questions),
         rides = rides.sortedBy { it.options.first().exitStop.visitedAtEpochMillis },
-        questions = questions,
     )
 }
+
+/** Finished, and waiting for an answer to every one of [questions], which are in travel order. */
+fun sampleAskingPhase(questions: List<VehicleQuestion>): OngoingJourneyPhase.Asking = OngoingJourneyPhase.Asking(
+    finishedAtEpochMillis = 60_000L,
+    activeQuestion = questions.last(),
+    earlierQuestions = questions.dropLast(1),
+)
 
 private const val STOP_INTERVAL_MILLIS: Long = 60_000L

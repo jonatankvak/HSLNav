@@ -46,6 +46,7 @@ import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.VehiclePositionSource
 import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.model.VehicleTripStop
+import com.proj.hslnav.core.testing.fixtures.sampleAskingPhase
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -104,8 +105,7 @@ class ExploreOngoingJourneyScreenTest {
                         ongoingJourney = OngoingJourney(
                             id = "live-1",
                             startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
-                            finishedAtEpochMillis = null,
-                            phase = OngoingJourneyPhase.TRACKING,
+                            phase = OngoingJourneyPhase.Tracking(),
                             currentVehicle = vehicle,
                             location = PlayerLocationStatus.AVAILABLE,
                         ),
@@ -139,8 +139,7 @@ class ExploreOngoingJourneyScreenTest {
                         ongoingJourney = OngoingJourney(
                             id = "live-1",
                             startedAtEpochMillis = System.currentTimeMillis() - 65_000L,
-                            finishedAtEpochMillis = null,
-                            phase = OngoingJourneyPhase.TRACKING,
+                            phase = OngoingJourneyPhase.Tracking(),
                             rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(notSure))),
                             location = PlayerLocationStatus.AVAILABLE,
                         ),
@@ -177,9 +176,7 @@ class ExploreOngoingJourneyScreenTest {
                 ongoingJourney = OngoingJourney(
                     id = "live-1",
                     startedAtEpochMillis = 1_000L,
-                    finishedAtEpochMillis = 60_000L,
-                    phase = OngoingJourneyPhase.ASKING,
-                    questions = questions,
+                    phase = sampleAskingPhase(questions),
                     location = PlayerLocationStatus.AVAILABLE,
                 ),
             ),
@@ -282,17 +279,17 @@ class ExploreOngoingJourneyScreenTest {
                         ongoingJourney = OngoingJourney(
                             id = "live-1",
                             startedAtEpochMillis = 1_000L,
-                            finishedAtEpochMillis = 60_000L,
-                            phase = OngoingJourneyPhase.ENDED,
-                            rejected = listOf(
-                                RejectedRide(
-                                    vehicle = null,
-                                    reason = RideRejectionReason.NO_MATCHING_VEHICLE,
-                                    startedAtEpochMillis = 1_000L,
-                                    endedAtEpochMillis = 60_000L,
+                            phase = OngoingJourneyPhase.Ended.NothingVerified(
+                                finishedAtEpochMillis = 60_000L,
+                                rejected = listOf(
+                                    RejectedRide(
+                                        vehicle = null,
+                                        reason = RideRejectionReason.NO_MATCHING_VEHICLE,
+                                        startedAtEpochMillis = 1_000L,
+                                        endedAtEpochMillis = 60_000L,
+                                    ),
                                 ),
                             ),
-                            acceptedJourneyId = null,
                         ),
                     ),
                     onSelectModeFilter = {},
@@ -341,11 +338,7 @@ class ExploreOngoingJourneyScreenTest {
                             ongoingJourney = OngoingJourney(
                                 id = "live-1",
                                 startedAtEpochMillis = System.currentTimeMillis() - 30_000L,
-                                finishedAtEpochMillis = null,
-                                phase = OngoingJourneyPhase.TRACKING,
-                                questions = listOf(
-                                    VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10))),
-                                ),
+                                phase = OngoingJourneyPhase.Tracking(questions = listOf(question(tram4, tram10))),
                                 location = PlayerLocationStatus.AVAILABLE,
                             ),
                         ),
@@ -390,9 +383,7 @@ class ExploreOngoingJourneyScreenTest {
                                 ongoingJourney = OngoingJourney(
                                     id = "live-1",
                                     startedAtEpochMillis = 1_000L,
-                                    finishedAtEpochMillis = 60_000L,
-                                    phase = OngoingJourneyPhase.ASKING,
-                                    questions = listOf(question),
+                                    phase = OngoingJourneyPhase.Asking(60_000L, activeQuestion = question),
                                     location = PlayerLocationStatus.AVAILABLE,
                                 ),
                             ),

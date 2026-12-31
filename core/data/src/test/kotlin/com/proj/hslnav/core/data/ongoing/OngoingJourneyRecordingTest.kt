@@ -149,7 +149,7 @@ class OngoingJourneyRecordingTest {
         world.goTo(30)
         world.store.isFull = true
         world.finish()
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertNull(world.saved.finishedAtEpochMillis)
 
         world.store.isFull = false
@@ -159,7 +159,7 @@ class OngoingJourneyRecordingTest {
         world.verifyAgain()
 
         assertEquals(30.toMillis(), world.saved.finishedAtEpochMillis)
-        assertEquals(OngoingJourneyPhase.ENDED, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
         assertTrue("vehicles are not needed any more", world.saved.sightings.isEmpty())
     }
 
@@ -171,8 +171,7 @@ class OngoingJourneyRecordingTest {
         world.store.isFull = true
         world.journeys.saveFailure = IllegalStateException("disk full")
         world.finish()
-        val finishedAt = world.journey?.finishedAtEpochMillis
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        val finishedAt = world.assertPhase<OngoingJourneyPhase.Verifying>().finishedAtEpochMillis
         assertNull(world.saved.finishedAtEpochMillis)
 
         world.store.isFull = false
@@ -335,7 +334,7 @@ class OngoingJourneyRecordingTest {
         world.goTo(world.second + 30)
 
         assertTrue("it looked again", world.store.savedTrips.isNotEmpty())
-        assertEquals(OngoingJourneyPhase.VERIFYING, world.journey?.phase)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
         assertEquals(emptyList<OfflinePeriod>(), world.saved.offlinePeriods)
     }
 

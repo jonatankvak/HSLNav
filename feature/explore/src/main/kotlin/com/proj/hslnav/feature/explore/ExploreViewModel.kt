@@ -11,6 +11,7 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.ongoing.VehicleChoice
 import com.proj.hslnav.core.data.ongoing.VehicleQuestion
+import com.proj.hslnav.core.data.ongoing.isInSamePhaseAs
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.data.ongoing.passedStops
 import com.proj.hslnav.core.data.progression.ProgressionEngine
@@ -36,7 +37,7 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.distinctUntilChangedBy
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.dropWhile
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOn
@@ -115,7 +116,7 @@ private class ExploreUiSources(
             }
         } else {
             // The path grows all the time, and nobody sees it now.
-            ongoingJourney.distinctUntilChangedBy { it?.id to it?.phase }.map(::lastInputs)
+            ongoingJourney.distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) }.map(::lastInputs)
         }
     }
 
