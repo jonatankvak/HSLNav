@@ -2,6 +2,7 @@ package com.proj.hslnav.core.designsystem
 
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.toArgb
+import com.proj.hslnav.core.model.TransitMode
 import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.pow
@@ -142,23 +143,23 @@ class HslNavColorContractTest {
     }
 
     @Test
-    fun modeColors_resolvesEveryModeToneWithValidWcagContrast() {
+    fun modeColors_resolvesEveryTransitModeWithValidWcagContrast() {
         val c = HelsinkiStreetTactileColors
         val expectedSpecs = mapOf(
-            HslNavModeTone.Metro to HslModeColorSpec(c.modeMetro, c.onModeMetro, c.modeMetroSoft, c.modeMetroOnSoft),
-            HslNavModeTone.Tram to HslModeColorSpec(c.modeTram, c.onModeTram, c.modeTramSoft, c.modeTramOnSoft),
-            HslNavModeTone.Bus to HslModeColorSpec(c.modeBus, c.onModeBus, c.modeBusSoft, c.modeBusOnSoft),
-            HslNavModeTone.Rail to HslModeColorSpec(c.modeRail, c.onModeRail, c.modeRailSoft, c.modeRailOnSoft),
-            HslNavModeTone.Ferry to HslModeColorSpec(c.modeFerry, c.onModeFerry, c.modeFerrySoft, c.modeFerryOnSoft),
-            HslNavModeTone.Default to HslModeColorSpec(c.action, c.onAction, c.actionSoft, c.actionOnSoft),
+            TransitMode.METRO to HslModeColorSpec(c.modeMetro, c.onModeMetro, c.modeMetroSoft, c.modeMetroOnSoft),
+            TransitMode.TRAM to HslModeColorSpec(c.modeTram, c.onModeTram, c.modeTramSoft, c.modeTramOnSoft),
+            TransitMode.BUS to HslModeColorSpec(c.modeBus, c.onModeBus, c.modeBusSoft, c.modeBusOnSoft),
+            TransitMode.COMMUTER_RAIL to HslModeColorSpec(c.modeRail, c.onModeRail, c.modeRailSoft, c.modeRailOnSoft),
+            TransitMode.FERRY to HslModeColorSpec(c.modeFerry, c.onModeFerry, c.modeFerrySoft, c.modeFerryOnSoft),
+            TransitMode.OTHER to HslModeColorSpec(c.action, c.onAction, c.actionSoft, c.actionOnSoft),
         )
 
-        assertEquals(HslNavModeTone.entries.toSet(), expectedSpecs.keys)
-        HslNavModeTone.entries.forEach { tone ->
-            val actual = c.modeColors(tone)
-            assertEquals("modeColors($tone) must match expected token triplet", expectedSpecs[tone], actual)
-            assertContrastAtLeast("${tone.name} onFill on fill", actual.onFill, actual.fill, 4.5)
-            assertContrastAtLeast("${tone.name} onSoft on soft", actual.onSoft, actual.soft, 4.5)
+        assertEquals(TransitMode.entries.toSet(), expectedSpecs.keys)
+        TransitMode.entries.forEach { mode ->
+            val actual = c.modeColors(mode)
+            assertEquals("modeColors($mode) must match expected token triplet", expectedSpecs[mode], actual)
+            assertContrastAtLeast("${mode.name} onFill on fill", actual.onFill, actual.fill, 4.5)
+            assertContrastAtLeast("${mode.name} onSoft on soft", actual.onSoft, actual.soft, 4.5)
         }
     }
 

@@ -36,6 +36,7 @@ import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.TransitMode
 
@@ -235,15 +236,15 @@ private fun ModeFilterRow(
             label = "All",
             selected = selectedMode == null,
             onClick = { onSelectMode(null) },
-            modeTone = null,
+            mode = null,
             modifier = Modifier.testTag(ExploreTestTags.modeChip(null)),
         )
         modes.forEach { mode ->
             HslNavFilterChip(
-                label = mode.displayLabel(),
+                label = mode.compactLabel,
                 selected = selectedMode == mode,
                 onClick = { onSelectMode(mode) },
-                modeTone = mode.toModeTone(),
+                mode = mode,
                 modifier = Modifier.testTag(ExploreTestTags.modeChip(mode)),
             )
         }

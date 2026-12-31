@@ -56,7 +56,7 @@ internal fun Discoveries(locations: List<TransitLocation>, modifier: Modifier = 
 @Composable
 private fun DiscoveryPill(location: TransitLocation, modifier: Modifier = Modifier) {
     val colors = HslNavTheme.colors
-    val modeColors = colors.modeColors(location.modes.dominantTransitMode().toModeTone())
+    val modeColors = colors.modeColors(location.modes.dominantTransitMode())
     Row(
         modifier = modifier
             .background(modeColors.soft, CircleShape)

@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import com.proj.hslnav.core.model.TransitMode
 
 /** The status bar fade ends slightly below the status bar for legible system icons. */
 private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
@@ -167,12 +168,12 @@ fun HslNavChallengeCard(
     subtitle: String,
     xpRewardLabel: String,
     modifier: Modifier = Modifier,
-    modeTone: HslNavModeTone = HslNavModeTone.Tram,
+    mode: TransitMode = TransitMode.TRAM,
     floatingOverMap: Boolean = true,
     onClick: (() -> Unit)? = null,
 ) {
     val colors = HslNavTheme.colors
-    val modeColors = colors.modeColors(modeTone)
+    val modeColors = colors.modeColors(mode)
     val shape = RoundedCornerShape(HslNavDimens.RadiusCard)
 
     val shadowModifier = if (floatingOverMap) {

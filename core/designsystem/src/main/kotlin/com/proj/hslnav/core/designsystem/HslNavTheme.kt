@@ -9,6 +9,7 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.graphics.Color
+import com.proj.hslnav.core.model.TransitMode
 
 /**
  * Semantic color triplet for an authentic Helsinki HSL transport mode, enforcing the mandatory
@@ -24,19 +25,6 @@ data class HslModeColorSpec(
     val soft: Color,
     val onSoft: Color,
 )
-
-/**
- * Design-system transport-mode tones decoupled from `:core:model` to preserve strict Gradle
- * module boundaries (`:core:designsystem` has zero project dependencies).
- */
-enum class HslNavModeTone {
-    Metro,
-    Tram,
-    Bus,
-    Rail,
-    Ferry,
-    Default,
-}
 
 enum class HslNavButtonVariant {
     Action,
@@ -105,39 +93,39 @@ data class HslNavColors(
     val liveOnSoft: Color,
     val undiscoveredPin: Color,
 ) {
-    /** Resolves the authentic HSL color triplet for [tone]. */
-    fun modeColors(tone: HslNavModeTone): HslModeColorSpec = when (tone) {
-        HslNavModeTone.Metro -> HslModeColorSpec(
+    /** Resolves the authentic HSL color triplet for [mode]. */
+    fun modeColors(mode: TransitMode): HslModeColorSpec = when (mode) {
+        TransitMode.METRO -> HslModeColorSpec(
             fill = modeMetro,
             onFill = onModeMetro,
             soft = modeMetroSoft,
             onSoft = modeMetroOnSoft,
         )
-        HslNavModeTone.Tram -> HslModeColorSpec(
+        TransitMode.TRAM -> HslModeColorSpec(
             fill = modeTram,
             onFill = onModeTram,
             soft = modeTramSoft,
             onSoft = modeTramOnSoft,
         )
-        HslNavModeTone.Bus -> HslModeColorSpec(
+        TransitMode.BUS -> HslModeColorSpec(
             fill = modeBus,
             onFill = onModeBus,
             soft = modeBusSoft,
             onSoft = modeBusOnSoft,
         )
-        HslNavModeTone.Rail -> HslModeColorSpec(
+        TransitMode.COMMUTER_RAIL -> HslModeColorSpec(
             fill = modeRail,
             onFill = onModeRail,
             soft = modeRailSoft,
             onSoft = modeRailOnSoft,
         )
-        HslNavModeTone.Ferry -> HslModeColorSpec(
+        TransitMode.FERRY -> HslModeColorSpec(
             fill = modeFerry,
             onFill = onModeFerry,
             soft = modeFerrySoft,
             onSoft = modeFerryOnSoft,
         )
-        HslNavModeTone.Default -> HslModeColorSpec(
+        TransitMode.OTHER -> HslModeColorSpec(
             fill = action,
             onFill = onAction,
             soft = actionSoft,

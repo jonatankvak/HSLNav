@@ -26,18 +26,17 @@ import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavHairlineDivider
-import com.proj.hslnav.core.designsystem.HslNavModeTone
 import com.proj.hslnav.core.designsystem.HslNavProgressBar
 import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
+import com.proj.hslnav.core.designsystem.fullLabel
 import com.proj.hslnav.core.model.Achievement
 import com.proj.hslnav.core.model.ModeStopCatalogProgress
 import com.proj.hslnav.core.model.PlayerLevel
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TerritoryProgress
-import com.proj.hslnav.core.model.TrackedMode
 
 @Composable
 internal fun LevelCard(level: PlayerLevel, modifier: Modifier = Modifier) {
@@ -128,11 +127,11 @@ internal fun ModeBreakdown(modeProgress: List<ModeStopCatalogProgress>, modifier
         SectionTitle("Stops by transport mode")
         modeProgress.forEach { progress ->
             ProgressRow(
-                title = progress.mode.displayLabel(),
+                title = progress.mode.transitMode.fullLabel,
                 count = progress.discoveredCount,
                 total = progress.totalCount,
                 fraction = progress.completionFraction,
-                fillColor = HslNavTheme.colors.modeColors(progress.mode.toModeTone()).fill,
+                fillColor = HslNavTheme.colors.modeColors(progress.mode.transitMode).fill,
             )
         }
     }
@@ -256,18 +255,4 @@ private fun SectionTitle(text: String, modifier: Modifier = Modifier) {
         color = HslNavTheme.colors.inkPrimary,
         modifier = modifier.semantics { heading() },
     )
-}
-
-private fun TrackedMode.displayLabel(): String = when (this) {
-    TrackedMode.METRO -> "Metro"
-    TrackedMode.FERRY -> "Ferry"
-    TrackedMode.COMMUTER_RAIL -> "Commuter Rail"
-    TrackedMode.TRAM -> "Tram"
-}
-
-private fun TrackedMode.toModeTone(): HslNavModeTone = when (this) {
-    TrackedMode.METRO -> HslNavModeTone.Metro
-    TrackedMode.FERRY -> HslNavModeTone.Ferry
-    TrackedMode.COMMUTER_RAIL -> HslNavModeTone.Rail
-    TrackedMode.TRAM -> HslNavModeTone.Tram
 }

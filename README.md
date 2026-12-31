@@ -56,6 +56,7 @@ flowchart TD
 
     data --> network & database & location & model & common
     maps --> design & model
+    design --> model
     network --> model & common
     location --> model & common
 ```
@@ -68,7 +69,7 @@ flowchart TD
 | `:feature:explore` | Explore discovery map, nearby sheet, mode filters, Ongoing Journey live overlay | No `:feature:* -> :feature:*` edges; no `:core:network` or `:core:database` classpath leaks |
 | `:feature:journey` | Choreographed Reward Reveal, Journey History, Journey Details | Same feature boundary guarantees |
 | `:feature:profile` | Level/XP card, mode & territory progress, Achievements, attribution, consent UI | Pure Compose UI without map dependency |
-| `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, motion & haptics | Zero project dependencies; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
+| `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, Transport Mode labels, pills & badges, motion & haptics | Depends only on `:core:model`; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
 | `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
 | `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
 | `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport that returns `:core:model` types; only module allowed to depend on `Apollo` & `Paho MQTT` |

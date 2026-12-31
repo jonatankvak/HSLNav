@@ -3,7 +3,6 @@ package com.proj.hslnav.feature.explore
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -22,7 +21,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
@@ -30,7 +28,7 @@ import com.proj.hslnav.core.designsystem.HslNavChallengeCard
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavMapOverlayPill
-import com.proj.hslnav.core.designsystem.HslNavModeTone
+import com.proj.hslnav.core.designsystem.HslNavModeBadge
 import com.proj.hslnav.core.designsystem.HslNavPrimaryButton
 import com.proj.hslnav.core.designsystem.HslNavRecenterFab
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
@@ -38,6 +36,7 @@ import com.proj.hslnav.core.designsystem.HslNavSurfaceCard
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
+import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
@@ -108,7 +107,7 @@ internal fun ExploreBottomActionBar(
                     title = suggestedChallenge.title,
                     subtitle = if (description.isNotBlank()) "$count · $description" else count,
                     xpRewardLabel = "+${suggestedChallenge.xpReward} XP",
-                    modeTone = HslNavModeTone.Tram,
+                    mode = TransitMode.TRAM,
                     floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
@@ -118,7 +117,7 @@ internal fun ExploreBottomActionBar(
                     title = "Helsinki network explorer",
                     subtitle = "Keep riding to discover more stops and claim territories.",
                     xpRewardLabel = "Complete",
-                    modeTone = HslNavModeTone.Tram,
+                    mode = TransitMode.TRAM,
                     floatingOverMap = true,
                     modifier = challengeCardModifier,
                 )
@@ -256,15 +255,12 @@ private fun SelectedStopCard(
 ) {
     val item = stop.item
     val colors = HslNavTheme.colors
-    val primaryMode = item.location.modes.dominantTransitMode()
-    val modeColors = colors.modeColors(primaryMode.toModeTone())
     val kindLabel = when (item.location.kind) {
         TransitLocationKind.STATION -> "Station"
         TransitLocationKind.STOP -> "Stop"
     }
     val modesText = item.location.modes
-        .map(TransitMode::displayLabel)
-        .joinToString(" · ")
+        .joinToString(" · ") { it.compactLabel }
         .ifEmpty { kindLabel }
 
     HslNavSurfaceCard(
@@ -282,22 +278,7 @@ private fun SelectedStopCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(HslNavDimens.Space12),
         ) {
-            Box(
-                modifier = Modifier
-                    .size(36.dp)
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(modeColors.fill)
-                    .border(HslNavDimens.BorderStrong, colors.borderStrong, RoundedCornerShape(10.dp))
-                    .clearAndSetSemantics {},
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    text = primaryMode.badgeShortCode(),
-                    style = MaterialTheme.typography.labelLarge,
-                    color = modeColors.onFill,
-                    maxLines = 1,
-                )
-            }
+            HslNavModeBadge(mode = item.location.modes.dominantTransitMode())
             Column(
                 modifier = Modifier.weight(1f),
                 verticalArrangement = Arrangement.spacedBy(2.dp),

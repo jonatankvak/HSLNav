@@ -170,7 +170,7 @@ private fun DrawScope.drawStop(
     drawCircle(colors.borderStrong, radius + borderExtra, center)
     drawCircle(colors.surface, radius, center)
     drawCircle(
-        color = colors.modeColors(stop.mode.toModeTone()).fill,
+        color = colors.modeColors(stop.mode).fill,
         radius = (radius - innerInset * scale).coerceAtLeast(0f),
         center = center,
     )

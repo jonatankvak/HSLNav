@@ -41,6 +41,7 @@ import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavListRow
 import com.proj.hslnav.core.designsystem.HslNavMapIconButton
+import com.proj.hslnav.core.designsystem.HslNavModePill
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
@@ -192,7 +193,7 @@ private fun LazyListScope.rides(rides: List<JourneyDetailRide>, times: JourneyTi
                 range(times.time(ride.boardedAtEpochMillis), times.time(ride.exitedAtEpochMillis), separator = "–"),
             maxLines = RowMaxLines,
             showBottomDivider = true,
-            leading = ride.mode?.let { mode -> { TransitModePill(mode) } },
+            leading = ride.mode?.let { mode -> { HslNavModePill(mode) } },
             modifier = Modifier.semantics(mergeDescendants = true) {},
         )
     }

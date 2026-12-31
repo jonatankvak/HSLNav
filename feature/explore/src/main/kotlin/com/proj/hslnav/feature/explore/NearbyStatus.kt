@@ -20,6 +20,7 @@ import androidx.compose.ui.unit.dp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavSecondaryButton
 import com.proj.hslnav.core.designsystem.HslNavTheme
+import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.model.TransitMode
 
 /** Explains why there are no nearby stops to list, with a way out when there is one. */
@@ -55,7 +56,7 @@ internal fun NearbyStatus(
         )
 
         is NearbyTransitUiState.Content -> StatusMessage(
-            title = "No ${selectedMode?.displayLabel()?.lowercase() ?: "selected"} stops nearby",
+            title = "No ${selectedMode?.compactLabel?.lowercase() ?: "selected"} stops nearby",
             message = "Switch back to all modes to view nearby stops.",
             actionLabel = "Show all",
             onAction = onClearFilter,

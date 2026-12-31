@@ -38,23 +38,22 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.proj.hslnav.core.designsystem.HslNavDimens
 import com.proj.hslnav.core.designsystem.HslNavHairlineDivider
 import com.proj.hslnav.core.designsystem.HslNavIcons
 import com.proj.hslnav.core.designsystem.HslNavListRow
+import com.proj.hslnav.core.designsystem.HslNavModeBadge
 import com.proj.hslnav.core.designsystem.HslNavProgressBar
 import com.proj.hslnav.core.designsystem.HslNavTabularText
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.designsystem.HslNavXpPill
 import com.proj.hslnav.core.designsystem.SpaceGroteskFontFamily
+import com.proj.hslnav.core.designsystem.compactLabel
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
-import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.model.dominantTransitMode
 
 internal val NearbySheetPeekHeight: Dp = 176.dp
@@ -288,14 +287,13 @@ private fun NearbyStopListRow(
     val item = stop.item
     val colors = HslNavTheme.colors
     val primaryMode = item.location.modes.dominantTransitMode()
-    val modeColors = colors.modeColors(primaryMode.toModeTone())
+    val modeColors = colors.modeColors(primaryMode)
     val kindLabel = when (item.location.kind) {
         TransitLocationKind.STATION -> "Station"
         TransitLocationKind.STOP -> "Stop"
     }
     val modesLabel = item.location.modes
-        .map(TransitMode::displayLabel)
-        .joinToString(" · ")
+        .joinToString(" · ") { it.compactLabel }
         .ifEmpty { kindLabel }
     val subtitle = "$modesLabel · ${item.walkingDistanceMeters} m away"
 
@@ -306,13 +304,7 @@ private fun NearbyStopListRow(
         showBottomDivider = showBottomDivider,
         dividerStartIndent = HslNavDimens.Space16,
         contentPadding = PaddingValues(horizontal = HslNavDimens.Space16, vertical = 10.dp),
-        leading = {
-            ModeBadgeSquare(
-                code = primaryMode.badgeShortCode(),
-                fill = modeColors.fill,
-                onFill = modeColors.onFill,
-            )
-        },
+        leading = { HslNavModeBadge(mode = primaryMode) },
         trailing = {
             if (stop.discovered) {
                 DiscoveredModeCheckBadge(
@@ -328,37 +320,6 @@ private fun NearbyStopListRow(
             .background(if (selected) colors.actionSoft else colors.surface)
             .testTag(ExploreTestTags.nearbyStopRow(item.location.id)),
     )
-}
-
-@Composable
-private fun ModeBadgeSquare(
-    code: String,
-    fill: androidx.compose.ui.graphics.Color,
-    onFill: androidx.compose.ui.graphics.Color,
-    modifier: Modifier = Modifier,
-) {
-    val shape = RoundedCornerShape(10.dp)
-    Box(
-        modifier = modifier
-            .size(34.dp)
-            .clip(shape)
-            .background(fill)
-            .border(HslNavDimens.BorderStrong, HslNavTheme.colors.borderStrong, shape)
-            .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
-    ) {
-        Text(
-            text = code,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = SpaceGroteskFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-            ),
-            color = onFill,
-            maxLines = 1,
-        )
-    }
 }
 
 @Composable
