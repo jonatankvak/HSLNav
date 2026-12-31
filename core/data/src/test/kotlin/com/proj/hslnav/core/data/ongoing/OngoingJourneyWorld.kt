@@ -3,10 +3,11 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.journey.JourneyRepository
+import com.proj.hslnav.core.data.progression.InMemoryJourneyDurableStore
 import com.proj.hslnav.core.data.rides.Spot
 import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.data.vehicles.LiveVehicleRepository
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
@@ -15,7 +16,6 @@ import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
 import com.proj.hslnav.core.model.RideVehicle
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -51,11 +51,11 @@ internal class OngoingJourneyWorld(
     private val beforeSavingJourney: suspend () -> Unit = {},
 ) {
     val store = InMemoryOngoingJourneyStore()
-    val journeys = FakeJourneyRepository()
-    private val observedJourneys = object : JourneyRepository by journeys {
-        override suspend fun saveAcceptedJourney(journey: Journey): Result<Unit> {
+    val journeys = InMemoryJourneyDurableStore()
+    private val observedJourneys = object : JourneyDurableStore by journeys {
+        override suspend fun saveAcceptedJourney(journey: Journey) {
             beforeSavingJourney()
-            return journeys.saveAcceptedJourney(journey)
+            journeys.saveAcceptedJourney(journey)
         }
     }
     val diagnostics = FakeDiagnostics()

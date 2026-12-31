@@ -6,15 +6,14 @@ import com.proj.hslnav.core.location.LocationRepository
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
-import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
+import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -169,7 +168,7 @@ private val liveProgression = ProgressionEngine.derive(
 /** Emits on the first subscription only, then runs [afterwards], like a slow or failing Room query. */
 private class OneShotProgressionRepository(
     private val afterwards: suspend () -> Unit,
-) : ProgressionRepository {
+) : ProgressionRepository by FakeProgressionRepository() {
     var subscriptions = 0
         private set
 
@@ -177,12 +176,4 @@ private class OneShotProgressionRepository(
         if (subscriptions++ == 0) emit(liveProgression)
         afterwards()
     }
-
-    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
-        error("Not used by ExploreViewModel")
-
-    override suspend fun getCurrentProgression(): PlayerProgression = liveProgression
-
-    override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary =
-        error("Not used by ExploreViewModel")
 }

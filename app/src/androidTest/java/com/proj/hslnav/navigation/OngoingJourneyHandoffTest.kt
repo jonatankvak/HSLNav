@@ -15,10 +15,10 @@ import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.proj.hslnav.HiltTestActivity
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourney
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyPhase
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.designsystem.HslNavTheme
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
@@ -51,7 +51,7 @@ class OngoingJourneyHandoffTest {
     @get:Rule(order = 2)
     val composeRule = createAndroidComposeRule<HiltTestActivity>()
 
-    @Inject lateinit var journeyRepository: JourneyRepository
+    @Inject lateinit var journeyStore: JourneyDurableStore
 
     private val journey = sampleLiveTramJourney()
     private val ongoingJourneyRepository = FakeOngoingJourneyRepository()
@@ -60,8 +60,8 @@ class OngoingJourneyHandoffTest {
     fun setUp() {
         hiltRule.inject()
         runBlocking {
-            journeyRepository.resetAllJourneys().getOrThrow()
-            journeyRepository.saveAcceptedJourney(journey).getOrThrow()
+            journeyStore.resetAllJourneys()
+            journeyStore.saveAcceptedJourney(journey)
         }
         val handoff = OngoingJourneyHandoffViewModel(ongoingJourneyRepository)
         composeRule.setContent {
@@ -71,7 +71,7 @@ class OngoingJourneyHandoffTest {
 
     @After
     fun tearDown() {
-        runBlocking { journeyRepository.resetAllJourneys().getOrThrow() }
+        runBlocking { journeyStore.resetAllJourneys() }
     }
 
     @Test

@@ -3,8 +3,8 @@ package com.proj.hslnav.core.data.ongoing
 import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.rides.RideMatches
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.LiveVehicleId
@@ -15,6 +15,7 @@ import com.proj.hslnav.core.model.PlayerFix
 import com.proj.hslnav.core.model.RejectedRide
 import com.proj.hslnav.core.model.RideRejectionReason
 import com.proj.hslnav.core.model.RideStatus
+import kotlinx.coroutines.CancellationException
 
 /** **Pending Rides** hold back the reveal for at most this long. */
 const val MAX_HOLD_MILLIS = 24 * 60 * 60_000L
@@ -31,7 +32,7 @@ private const val MISSING_TRIP_MILLIS = 2 * 60_000L
  */
 internal class JournalEntry(
     val record: OngoingJourneyRecord,
-    private val journeys: JourneyRepository,
+    private val journeys: JourneyDurableStore,
     private val clock: DeviceClock,
     private val diagnostics: Diagnostics,
     private val show: (OngoingJourney) -> Unit,
@@ -195,7 +196,7 @@ internal class JournalEntry(
         // Already there when the app was closed between saving it and saving the outcome.
         val isSaved = accepted == null ||
             journeys.getJourneyById(accepted.id) != null ||
-            journeys.saveAcceptedJourney(accepted).onFailure(diagnostics::report).isSuccess
+            journeys.trySaving(accepted, diagnostics)
         val unconfirmed = settled.rides.filter { it.status == RideStatus.PENDING }.map(MatchedRide::asUnconfirmed)
         if (isSaved) conclude(settling, accepted, settled.rejected + unconfirmed)
     }
@@ -218,6 +219,18 @@ internal class JournalEntry(
             ),
         )
     }
+}
+
+// Whatever the reason, the journey stays in Verifying and saving it is tried again later.
+@Suppress("TooGenericExceptionCaught")
+private suspend fun JourneyDurableStore.trySaving(journey: Journey, diagnostics: Diagnostics): Boolean = try {
+    saveAcceptedJourney(journey)
+    true
+} catch (cancelled: CancellationException) {
+    throw cancelled
+} catch (failure: Exception) {
+    diagnostics.report(failure)
+    false
 }
 
 /** Matches tied to the journey identity and finish status they were computed from. */

@@ -3,14 +3,14 @@ package com.proj.hslnav.core.data.progression
 import com.proj.hslnav.core.common.coroutines.ApplicationScope
 import com.proj.hslnav.core.common.coroutines.DefaultDispatcher
 import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
 import com.proj.hslnav.core.data.territory.TerritoryRepository
-import com.proj.hslnav.core.model.Journey
+import com.proj.hslnav.core.database.journey.JourneyDurableStore
 import com.proj.hslnav.core.model.JourneyHistoryEntry
-import com.proj.hslnav.core.model.JourneyRewardSummary
+import com.proj.hslnav.core.model.JourneyReveal
 import com.proj.hslnav.core.model.PlayerProgression
 import javax.inject.Inject
 import javax.inject.Singleton
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.flow.Flow
@@ -21,6 +21,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.withContext
 
 /**
+ * Accepted **Journeys** and the **Progression** derived from them.
+ *
  * Derives everything on a background thread, so callers do not have to.
  *
  * The observed flows are derived once for all collectors and stay up to date while nobody collects,
@@ -29,23 +31,22 @@ import kotlinx.coroutines.withContext
 interface ProgressionRepository {
     fun observeProgression(): Flow<PlayerProgression>
 
-    /** Every accepted Journey, newest first, with the XP it earned. */
+    /** Every accepted **Journey**, newest first, with the XP it earned. */
     fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>>
 
-    /** Always read again, so it includes a Journey that was saved just before. */
-    suspend fun getCurrentProgression(): PlayerProgression
-
     /**
-     * Derives the reward delta for [journey] against all accepted journeys strictly preceding it
-     * in chronological order ([ProgressionEngine.JourneyOrder]). Idempotent whether called before
-     * [JourneyRepository.saveAcceptedJourney] or after saving.
+     * The accepted **Journey** and what it added to the ones before it, or null when it is not saved.
+     * Always read again, so it includes a **Journey** that was saved just before.
      */
-    suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary
+    suspend fun getJourneyReveal(journeyId: String): JourneyReveal?
+
+    /** Removes every accepted **Journey**, which returns all **Progression** to its starting state. */
+    suspend fun resetAllProgress(): Result<Unit>
 }
 
 @Singleton
 class DefaultProgressionRepository @Inject constructor(
-    private val journeyRepository: JourneyRepository,
+    private val journeyStore: JourneyDurableStore,
     private val territoryRepository: TerritoryRepository,
     private val modeStopCatalogRepository: ModeStopCatalogRepository,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
@@ -53,7 +54,7 @@ class DefaultProgressionRepository @Inject constructor(
 ) : ProgressionRepository {
     private val progression: Flow<PlayerProgression> =
         combine(
-            journeyRepository.observeJourneys(),
+            journeyStore.observeJourneys(),
             modeStopCatalogRepository.observeModeStopCatalogs(),
         ) { journeys, modeStopCatalogs ->
             ProgressionEngine.derive(
@@ -61,31 +62,34 @@ class DefaultProgressionRepository @Inject constructor(
                 territories = territoryRepository.getTerritories(),
                 modeStopCatalogs = modeStopCatalogs,
             )
-        }.flowOn(dispatcher)
-
-    private val sharedProgression = progression.shareUntilFailure(sharingScope)
-
-    private val sharedJourneyHistory: Flow<List<JourneyHistoryEntry>> =
-        journeyRepository.observeJourneys().map { journeys ->
-            deriveJourneyHistory(journeys, territoryRepository.getTerritories())
         }.flowOn(dispatcher).shareUntilFailure(sharingScope)
 
-    override fun observeProgression(): Flow<PlayerProgression> = sharedProgression
+    private val journeyHistory: Flow<List<JourneyHistoryEntry>> =
+        journeyStore.observeJourneys().map { journeys ->
+            ProgressionEngine.deriveHistory(journeys, territoryRepository.getTerritories())
+        }.flowOn(dispatcher).shareUntilFailure(sharingScope)
 
-    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = sharedJourneyHistory
+    override fun observeProgression(): Flow<PlayerProgression> = progression
 
-    // The shared value may not include a Journey that was saved a moment ago.
-    override suspend fun getCurrentProgression(): PlayerProgression = progression.first()
+    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = journeyHistory
 
-    override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary = withContext(dispatcher) {
-        val priorJourneys = journeyRepository.getJourneys().filter { existing ->
-            existing.id != journey.id && ProgressionEngine.JourneyOrder.compare(existing, journey) < 0
-        }
-        ProgressionEngine.summarizeJourneyRewards(
-            priorJourneys = priorJourneys,
-            acceptedJourney = journey,
+    override suspend fun getJourneyReveal(journeyId: String): JourneyReveal? = withContext(dispatcher) {
+        ProgressionEngine.deriveReveal(
+            journeyId = journeyId,
+            journeys = journeyStore.getJourneys(),
             territories = territoryRepository.getTerritories(),
             modeStopCatalogs = modeStopCatalogRepository.observeModeStopCatalogs().first(),
         )
+    }
+
+    // Whatever the reason, the player is told that the reset failed and can try again.
+    @Suppress("TooGenericExceptionCaught")
+    override suspend fun resetAllProgress(): Result<Unit> = try {
+        journeyStore.resetAllJourneys()
+        Result.success(Unit)
+    } catch (cancelled: CancellationException) {
+        throw cancelled
+    } catch (failure: Exception) {
+        Result.failure(failure)
     }
 }

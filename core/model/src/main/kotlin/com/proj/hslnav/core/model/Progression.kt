@@ -101,6 +101,12 @@ data class JourneyHistoryEntry(
     val xpEarned: Int,
 )
 
+/** An accepted [journey] and the [rewards] it added to the **Journeys** before it. */
+data class JourneyReveal(
+    val journey: Journey,
+    val rewards: JourneyRewardSummary,
+)
+
 data class TerritoryProgressDelta(
     val territory: Territory,
     val previousDiscoveredCount: Int,

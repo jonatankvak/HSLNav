@@ -7,9 +7,7 @@ import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.maps.TerritoryOverlayStatus
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.Journey
-import com.proj.hslnav.core.model.JourneyHistoryEntry
 import com.proj.hslnav.core.model.JourneyPathPoint
-import com.proj.hslnav.core.model.JourneyRewardSummary
 import com.proj.hslnav.core.model.JourneySource
 import com.proj.hslnav.core.model.JourneyVisitedStop
 import com.proj.hslnav.core.model.ModeStopCatalog
@@ -715,7 +713,7 @@ class ExploreViewModelTest {
         )
     }
 
-    private class DelayedProgressionRepository : ProgressionRepository {
+    private class DelayedProgressionRepository : ProgressionRepository by FakeProgressionRepository() {
         private val flow = MutableSharedFlow<PlayerProgression>(replay = 1)
 
         suspend fun emit(progression: PlayerProgression) {
@@ -723,15 +721,6 @@ class ExploreViewModelTest {
         }
 
         override fun observeProgression(): Flow<PlayerProgression> = flow
-
-        override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
-            error("Not used by ExploreViewModel")
-
-        override suspend fun getCurrentProgression(): PlayerProgression =
-            error("Not used by ExploreViewModel")
-
-        override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary =
-            error("Not used by ExploreViewModel")
     }
 
     private class PendingRefreshCatalogRepository(

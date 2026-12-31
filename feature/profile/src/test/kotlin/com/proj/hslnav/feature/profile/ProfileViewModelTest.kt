@@ -1,16 +1,11 @@
 package com.proj.hslnav.feature.profile
 
 import com.proj.hslnav.core.data.attribution.DataAttributionRepository
-import com.proj.hslnav.core.data.journey.JourneyRepository
-import com.proj.hslnav.core.data.progression.DefaultProgressionRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
-import com.proj.hslnav.core.testing.fakes.FakeJourneyRepository
-import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
-import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
 import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
 import com.proj.hslnav.core.testing.fixtures.samplePlayerProgression
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
@@ -36,7 +31,7 @@ import org.junit.Test
 @OptIn(ExperimentalCoroutinesApi::class)
 class ProfileViewModelTest {
 
-    private val journeyRepository = FakeJourneyRepository()
+    private val progressionRepository = FakeProgressionRepository()
     private val dataAttributionRepository = FakeDataAttributionRepository()
 
     private val dispatcher = UnconfinedTestDispatcher()
@@ -49,20 +44,10 @@ class ProfileViewModelTest {
 
     @Test
     fun followsAcceptedJourneysAndReset() = runTest {
-        val viewModel = ProfileViewModel(
-            DefaultProgressionRepository(
-                journeyRepository,
-                FakeTerritoryRepository(),
-                FakeModeStopCatalogRepository(),
-                dispatcher,
-                backgroundScope,
-            ),
-            journeyRepository,
-            dataAttributionRepository,
-        )
+        val viewModel = ProfileViewModel(progressionRepository, dataAttributionRepository)
         assertEquals(0, viewModel.awaitProgression { it.journeysCount == 0 }.totalXp)
 
-        journeyRepository.saveAcceptedJourney(sampleMetroJourney()).getOrThrow()
+        progressionRepository.setJourneys(listOf(sampleMetroJourney()))
         assertEquals(2, viewModel.awaitProgression { it.journeysCount == 1 }.discoveredLocationCount)
 
         viewModel.onResetProgress()
@@ -72,17 +57,13 @@ class ProfileViewModelTest {
 
     @Test
     fun failedReset_isReportedUntilAResetSucceeds() = runTest {
-        val viewModel = ProfileViewModel(
-            FakeProgressionRepository(),
-            journeyRepository,
-            dataAttributionRepository,
-        )
+        val viewModel = ProfileViewModel(progressionRepository, dataAttributionRepository)
 
-        journeyRepository.resetFailure = IllegalStateException("database unavailable")
+        progressionRepository.resetFailure = IllegalStateException("database unavailable")
         viewModel.onResetProgress()
         assertTrue(viewModel.resetFailed.value)
 
-        journeyRepository.resetFailure = null
+        progressionRepository.resetFailure = null
         viewModel.onResetProgress()
         assertFalse(viewModel.resetFailed.value)
     }
@@ -91,18 +72,14 @@ class ProfileViewModelTest {
     fun concurrentReset_ignoresSecondCallWhileResetIsInProgress() = runTest {
         val gate = CompletableDeferred<Unit>()
         var resetCalls = 0
-        val slowJourneyRepository = object : JourneyRepository by FakeJourneyRepository() {
-            override suspend fun resetAllJourneys(): Result<Unit> {
+        val slowRepository = object : ProgressionRepository by progressionRepository {
+            override suspend fun resetAllProgress(): Result<Unit> {
                 resetCalls++
                 gate.await()
                 return Result.success(Unit)
             }
         }
-        val viewModel = ProfileViewModel(
-            FakeProgressionRepository(),
-            slowJourneyRepository,
-            dataAttributionRepository,
-        )
+        val viewModel = ProfileViewModel(slowRepository, dataAttributionRepository)
 
         viewModel.onResetProgress()
         assertTrue(viewModel.isResetting.value)
@@ -157,11 +134,7 @@ class ProfileViewModelTest {
 
     @Test
     fun followsTransitDataFreshness() = runTest {
-        val viewModel = ProfileViewModel(
-            FakeProgressionRepository(),
-            journeyRepository,
-            dataAttributionRepository,
-        )
+        val viewModel = ProfileViewModel(progressionRepository, dataAttributionRepository)
         backgroundScope.launch(dispatcher) { viewModel.dataFreshness.collect {} }
         assertEquals(TransitDataFreshness(), viewModel.dataFreshness.value)
 
@@ -178,8 +151,7 @@ class ProfileViewModelTest {
         val freshness = TransitDataFreshness(latestTransitDataReceivedAtEpochMillis = 1_798_320_000_000L)
         var attempts = 0
         val viewModel = ProfileViewModel(
-            FakeProgressionRepository(),
-            journeyRepository,
+            progressionRepository,
             object : DataAttributionRepository {
                 override fun observeTransitDataFreshness(): Flow<TransitDataFreshness> = flow {
                     if (attempts++ == 0) error("cache metadata unavailable")
@@ -202,10 +174,9 @@ class ProfileViewModelTest {
     }
 
     private fun createViewModel(progression: Flow<PlayerProgression>) = ProfileViewModel(
-        object : ProgressionRepository by FakeProgressionRepository() {
+        object : ProgressionRepository by progressionRepository {
             override fun observeProgression() = progression
         },
-        journeyRepository,
         dataAttributionRepository,
     )
 }

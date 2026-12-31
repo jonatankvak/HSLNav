@@ -2,121 +2,60 @@ package com.proj.hslnav.core.testing.fakes
 
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
-import com.proj.hslnav.core.data.progression.deriveJourneyHistory
 import com.proj.hslnav.core.model.Journey
 import com.proj.hslnav.core.model.JourneyHistoryEntry
-import com.proj.hslnav.core.model.JourneyRewardSummary
+import com.proj.hslnav.core.model.JourneyReveal
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.PlayerProgression
 import com.proj.hslnav.core.model.Territory
 import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.update
 
+/**
+ * Derives everything from one list of **Journeys**, like the real one. An explicit [PlayerProgression]
+ * replaces only the derived **Progression**, until the **Journeys** change.
+ */
 class FakeProgressionRepository(
     initialJourneys: List<Journey> = emptyList(),
     initialProgression: PlayerProgression? = null,
-    territories: List<Territory> = sampleHelsinkiTerritories(),
-    modeStopCatalogs: List<ModeStopCatalog> = emptyList(),
+    private val territories: List<Territory> = sampleHelsinkiTerritories(),
+    private val modeStopCatalogs: List<ModeStopCatalog> = emptyList(),
 ) : ProgressionRepository {
-    private val lock = Any()
-    private var journeys: List<Journey> = initialJourneys.toList()
-    private var territories: List<Territory> = territories.toList()
-    private var modeStopCatalogs: List<ModeStopCatalog> = modeStopCatalogs.toList()
-    private var hasExplicitProgression: Boolean = initialProgression != null
-
-    private val progressionFlow = MutableStateFlow(
-        initialProgression ?: ProgressionEngine.derive(
-            journeys = this.journeys,
-            territories = this.territories,
-            modeStopCatalogs = this.modeStopCatalogs,
-        ),
-    )
+    private val saved = MutableStateFlow(Saved(initialJourneys, initialProgression))
 
     @Volatile
-    var rewardSummaryProvider: ((Journey) -> JourneyRewardSummary)? = null
-
-    private val _summarizedJourneys = mutableListOf<Journey>()
-    val summarizedJourneys: List<Journey>
-        get() = synchronized(lock) { _summarizedJourneys.toList() }
+    var resetFailure: Throwable? = null
 
     fun setJourneys(journeys: List<Journey>) {
-        synchronized(lock) {
-            this.journeys = journeys.toList()
-            hasExplicitProgression = false
-            progressionFlow.value = ProgressionEngine.derive(
-                journeys = this.journeys,
-                territories = territories,
-                modeStopCatalogs = modeStopCatalogs,
-            )
-        }
+        saved.value = Saved(journeys)
     }
 
     fun setProgression(progression: PlayerProgression) {
-        synchronized(lock) {
-            hasExplicitProgression = true
-            progressionFlow.value = progression
-        }
+        saved.update { it.copy(explicitProgression = progression) }
     }
 
-    fun setReferenceData(
-        territories: List<Territory>? = null,
-        modeStopCatalogs: List<ModeStopCatalog>? = null,
-    ) {
-        synchronized(lock) {
-            if (territories != null) {
-                this.territories = territories.toList()
-            }
-            if (modeStopCatalogs != null) {
-                this.modeStopCatalogs = modeStopCatalogs.toList()
-            }
-            if (!hasExplicitProgression) {
-                progressionFlow.value = ProgressionEngine.derive(
-                    journeys = journeys,
-                    territories = this.territories,
-                    modeStopCatalogs = this.modeStopCatalogs,
-                )
-            }
-        }
+    override fun observeProgression(): Flow<PlayerProgression> = saved.map {
+        it.explicitProgression ?: ProgressionEngine.derive(it.journeys, territories, modeStopCatalogs)
+    }.distinctUntilChanged()
+
+    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> =
+        saved.map { ProgressionEngine.deriveHistory(it.journeys, territories) }.distinctUntilChanged()
+
+    override suspend fun getJourneyReveal(journeyId: String): JourneyReveal? =
+        ProgressionEngine.deriveReveal(journeyId, saved.value.journeys, territories, modeStopCatalogs)
+
+    override suspend fun resetAllProgress(): Result<Unit> {
+        resetFailure?.let { return Result.failure(it) }
+        setJourneys(emptyList())
+        return Result.success(Unit)
     }
 
-    override fun observeProgression(): Flow<PlayerProgression> = progressionFlow.asStateFlow()
-
-    override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = progressionFlow.map {
-        synchronized(lock) { deriveJourneyHistory(journeys, territories) }
-    }
-
-    override suspend fun getCurrentProgression(): PlayerProgression = progressionFlow.value
-
-    override suspend fun summarizeJourneyRewards(journey: Journey): JourneyRewardSummary {
-        val snapshot = synchronized(lock) {
-            _summarizedJourneys += journey
-            RewardDerivationSnapshot(
-                priorJourneys = journeys.filter { existing ->
-                    existing.id != journey.id && Journey.ChronologicalOrder.compare(existing, journey) < 0
-                },
-                territories = territories,
-                modeStopCatalogs = modeStopCatalogs,
-            )
-        }
-        val provider = rewardSummaryProvider
-        return if (provider != null) {
-            provider(journey)
-        } else {
-            ProgressionEngine.summarizeJourneyRewards(
-                priorJourneys = snapshot.priorJourneys,
-                acceptedJourney = journey,
-                territories = snapshot.territories,
-                modeStopCatalogs = snapshot.modeStopCatalogs,
-            )
-        }
-    }
-
-    private data class RewardDerivationSnapshot(
-        val priorJourneys: List<Journey>,
-        val territories: List<Territory>,
-        val modeStopCatalogs: List<ModeStopCatalog>,
+    private data class Saved(
+        val journeys: List<Journey>,
+        val explicitProgression: PlayerProgression? = null,
     )
 }

@@ -552,9 +552,11 @@ class OngoingJourneyRepositoryTest {
         val world = world(onTram)
         world.start()
         world.goTo(tram.arrivesAt(4) + 120)
-        world.journeys.saveFailure = IllegalStateException("disk full")
+        val diskFull = IllegalStateException("disk full")
+        world.journeys.saveFailure = diskFull
         world.finish()
         world.assertPhase<OngoingJourneyPhase.Verifying>()
+        assertTrue("the failure is reported", diskFull in world.diagnostics.failures)
 
         world.journeys.saveFailure = null
         world.runAgain()
