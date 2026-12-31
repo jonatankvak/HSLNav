@@ -45,7 +45,7 @@ interface ProgressionRepository {
 }
 
 @Singleton
-class DefaultProgressionRepository @Inject constructor(
+class DefaultProgressionRepository @Inject internal constructor(
     private val journeyStore: JourneyDurableStore,
     private val territoryRepository: TerritoryRepository,
     private val modeStopCatalogRepository: ModeStopCatalogRepository,

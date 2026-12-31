@@ -6,5 +6,5 @@ Owns reusable test doubles and Helsinki domain fixtures shared across unit and i
 
 ## Package layout
 
-- `fakes/`: In-memory repository fakes (`FakeProgressionRepository`, `FakeModeStopCatalogRepository`, `FakeNearbyTransitRepository`, `FakeTerritoryRepository`, `FakeLocationRepository`) and `FakeClock`.
+- `fakes/`: In-memory repository fakes (`FakeProgressionRepository`, `FakeNearbyTransitRepository`, `FakeTerritoryRepository`, `FakeLocationRepository`) and `FakeClock`.
 - `fixtures/`: Sample Helsinki builders for `TransitLocation`, `NearbyTransitItem`, `Ride`, `OngoingJourney`, `JourneyVisitedStop`, `ModeStopCatalog`, `Territory`, `Journey`, and `PlayerProgression` following canonical `GLOSSARY.md` terminology.

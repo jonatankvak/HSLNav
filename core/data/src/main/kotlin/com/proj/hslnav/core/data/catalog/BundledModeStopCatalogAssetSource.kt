@@ -13,7 +13,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 @Singleton
-class BundledModeStopCatalogAssetSource @Inject constructor(
+internal class BundledModeStopCatalogAssetSource @Inject constructor(
     @IoDispatcher dispatcher: CoroutineDispatcher,
 ) {
     private val catalogs = BundledFile(RESOURCE_PATH, dispatcher, ::parseCatalogs)

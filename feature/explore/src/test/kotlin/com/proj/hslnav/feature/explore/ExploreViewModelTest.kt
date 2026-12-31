@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitFailure
 import com.proj.hslnav.core.data.progression.ProgressionEngine
 import com.proj.hslnav.core.data.progression.ProgressionRepository
@@ -20,7 +19,6 @@ import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
-import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
 import com.proj.hslnav.core.testing.fakes.FakeTerritoryRepository
@@ -28,7 +26,6 @@ import com.proj.hslnav.core.testing.fixtures.HelsinkiTestCoordinates
 import com.proj.hslnav.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import com.proj.hslnav.core.testing.fixtures.sampleKallioTerritory
 import com.proj.hslnav.core.testing.fixtures.sampleTerritory
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -62,13 +59,12 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun init_loadsNearbyTransitTerritoriesAndTriggersNonBlockingCatalogRefresh() = runTest(testDispatcher) {
+    fun init_loadsNearbyTransitAndTerritories() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
         )
         val territories = listOf(sampleTerritory(), sampleKallioTerritory())
         val territoryRepo = FakeTerritoryRepository(territories)
-        val catalogRepo = FakeModeStopCatalogRepository()
         val progressionRepo = FakeProgressionRepository(
             initialProgression = ProgressionEngine.derive(
                 journeys = emptyList(),
@@ -81,7 +77,6 @@ class ExploreViewModelTest {
             nearbyTransitRepository = repository,
             territoryRepository = territoryRepo,
             progressionRepository = progressionRepo,
-            modeStopCatalogRepository = catalogRepo,
         )
 
         // The bundled territories are read in the background, so the very first state has none.
@@ -108,45 +103,6 @@ class ExploreViewModelTest {
         assertEquals(4, state.progression.trackedNetworkTotalCount)
         assertEquals("Take your first journey", state.progression.activeSuggestedChallenge?.title)
         assertFalse(repository.forceRefreshCalls.single())
-        assertEquals(listOf(false), catalogRepo.refreshAllCalls)
-    }
-
-    @Test
-    fun modeStopCatalogRefreshInFlight_doesNotBlockNearbyTransitOrProgression() = runTest(testDispatcher) {
-        val refreshGate = CompletableDeferred<Result<List<ModeStopCatalog>>>()
-        val territories = listOf(sampleTerritory())
-        val repository = FakeNearbyTransitRepository(
-            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
-        )
-        val catalogRepo = PendingRefreshCatalogRepository(refreshGate)
-        val progressionRepo = FakeProgressionRepository(
-            initialProgression = ProgressionEngine.derive(
-                journeys = emptyList(),
-                territories = territories,
-                modeStopCatalogs = sampleCatalogs(),
-            ),
-        )
-
-        val viewModel = createExploreViewModel(
-            nearbyTransitRepository = repository,
-            territoryRepository = FakeTerritoryRepository(territories),
-            progressionRepository = progressionRepo,
-            modeStopCatalogRepository = catalogRepo,
-        )
-        collectUiStates(viewModel)
-        advanceUntilIdle()
-
-        // Catalog sync is still suspended in flight, yet nearby stops and progression already rendered.
-        assertEquals(listOf(false), catalogRepo.refreshAllCalls)
-        assertFalse(refreshGate.isCompleted)
-        val state = viewModel.uiState.value
-        assertTrue(state.nearbyTransitState is NearbyTransitUiState.Content)
-        assertEquals(2, state.stops.nearby.size)
-        assertEquals(4, state.progression.trackedNetworkTotalCount)
-
-        refreshGate.complete(Result.success(sampleCatalogs()))
-        advanceUntilIdle()
-        assertTrue(refreshGate.isCompleted)
     }
 
     @Test
@@ -350,27 +306,6 @@ class ExploreViewModelTest {
             updated.territories.first { it.id == "kallio" }.status,
         )
         assertTrue(updated.stops.mapItems.all { it.discovered })
-    }
-
-    @Test
-    fun modeStopCatalogRefreshFailure_doesNotSurfaceErrorInUiState() = runTest(testDispatcher) {
-        val repository = FakeNearbyTransitRepository(
-            defaultResponse = Result.success(NearbyTransitData(sampleCentralHelsinkiNearbyItems())),
-        )
-        val catalogRepo = FakeModeStopCatalogRepository().apply {
-            refreshFailure = IllegalStateException("offline")
-        }
-
-        val viewModel = createExploreViewModel(
-            nearbyTransitRepository = repository,
-            territoryRepository = FakeTerritoryRepository(),
-            modeStopCatalogRepository = catalogRepo,
-        )
-        collectUiStates(viewModel)
-        advanceUntilIdle()
-
-        assertEquals(listOf(false), catalogRepo.refreshAllCalls)
-        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
     }
 
     @Test
@@ -687,16 +622,5 @@ class ExploreViewModelTest {
         }
 
         override fun observeProgression(): Flow<PlayerProgression> = flow
-    }
-
-    private class PendingRefreshCatalogRepository(
-        private val refreshGate: CompletableDeferred<Result<List<ModeStopCatalog>>>,
-    ) : ModeStopCatalogRepository by FakeModeStopCatalogRepository() {
-        val refreshAllCalls = mutableListOf<Boolean>()
-
-        override suspend fun refreshAllModeStopCatalogs(forceRefresh: Boolean): Result<List<ModeStopCatalog>> {
-            refreshAllCalls += forceRefresh
-            return refreshGate.await()
-        }
     }
 }

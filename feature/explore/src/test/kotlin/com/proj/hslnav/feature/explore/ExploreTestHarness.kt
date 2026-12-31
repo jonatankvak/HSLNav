@@ -1,6 +1,5 @@
 package com.proj.hslnav.feature.explore
 
-import com.proj.hslnav.core.data.catalog.ModeStopCatalogRepository
 import com.proj.hslnav.core.data.nearby.NearbyTransitRepository
 import com.proj.hslnav.core.data.ongoing.OngoingJourneyRepository
 import com.proj.hslnav.core.data.progression.ProgressionRepository
@@ -10,7 +9,6 @@ import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.NearbyTransitData
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
-import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
@@ -27,21 +25,16 @@ internal fun TestScope.createExploreViewModel(
     nearbyTransitRepository: NearbyTransitRepository = centralHelsinkiStopsRepository(),
     territoryRepository: TerritoryRepository = FakeTerritoryRepository(),
     progressionRepository: ProgressionRepository = FakeProgressionRepository(),
-    modeStopCatalogRepository: ModeStopCatalogRepository = FakeModeStopCatalogRepository(),
     locationRepository: LocationRepository = FakeLocationRepository(),
     ongoingJourneyRepository: OngoingJourneyRepository = FakeOngoingJourneyRepository(),
 ) = ExploreViewModel(
     nearbyTransitRepository = nearbyTransitRepository,
     territoryRepository = territoryRepository,
     progressionRepository = progressionRepository,
-    modeStopCatalogRepository = modeStopCatalogRepository,
     locationRepository = locationRepository,
-    dispatchers = testExploreDispatchers(),
+    dispatcher = StandardTestDispatcher(testScheduler),
     ongoingJourneyRepository = ongoingJourneyRepository,
 )
-
-internal fun TestScope.testExploreDispatchers(): ExploreDispatchers =
-    StandardTestDispatcher(testScheduler).let { ExploreDispatchers(computation = it, io = it) }
 
 /** Shows Explore until the test ends, and returns every state it showed. */
 @OptIn(ExperimentalCoroutinesApi::class)

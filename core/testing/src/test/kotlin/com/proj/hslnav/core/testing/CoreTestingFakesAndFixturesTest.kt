@@ -6,11 +6,9 @@ import com.proj.hslnav.core.data.ongoing.OngoingJourneyState
 import com.proj.hslnav.core.data.ongoing.journeyOrNull
 import com.proj.hslnav.core.location.LocationState
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.model.TrackedMode
 import com.proj.hslnav.core.model.TransitDataFreshness
 import com.proj.hslnav.core.testing.fakes.FakeDataAttributionRepository
 import com.proj.hslnav.core.testing.fakes.FakeLocationRepository
-import com.proj.hslnav.core.testing.fakes.FakeModeStopCatalogRepository
 import com.proj.hslnav.core.testing.fakes.FakeNearbyTransitRepository
 import com.proj.hslnav.core.testing.fakes.FakeOngoingJourneyRepository
 import com.proj.hslnav.core.testing.fakes.FakeProgressionRepository
@@ -23,7 +21,6 @@ import com.proj.hslnav.core.testing.fixtures.sampleHelsinkiTerritories
 import com.proj.hslnav.core.testing.fixtures.sampleJourney
 import com.proj.hslnav.core.testing.fixtures.sampleLiveTramJourney
 import com.proj.hslnav.core.testing.fixtures.sampleMetroJourney
-import com.proj.hslnav.core.testing.fixtures.sampleModeStopCatalog
 import com.proj.hslnav.core.testing.fixtures.samplePopulatedPlayerProgression
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.test.runTest
@@ -79,38 +76,6 @@ class CoreTestingFakesAndFixturesTest {
         assertTrue(repository.resetAllProgress().isSuccess)
         assertEquals(0, repository.observeProgression().first().totalXp)
         assertTrue(repository.observeJourneyHistory().first().isEmpty())
-    }
-
-    @Test
-    fun fakeModeStopCatalogRepository_servesCatalogsRecordsRequestsAndInjectsFailures() = runTest {
-        val metroCatalog = sampleModeStopCatalog(mode = TrackedMode.METRO)
-        val repository = FakeModeStopCatalogRepository(listOf(metroCatalog))
-
-        val loaded = repository.getModeStopCatalog(TrackedMode.METRO, forceRefresh = true)
-        assertEquals(metroCatalog, loaded.getOrThrow())
-        assertTrue(repository.getModeStopCatalog(TrackedMode.FERRY).isFailure)
-        assertEquals(2, repository.catalogRequests.size)
-        assertTrue(repository.catalogRequests.first().forceRefresh)
-
-        val catalogError = IllegalStateException("catalog unavailable")
-        repository.catalogFailure = catalogError
-        assertSame(
-            catalogError,
-            repository.getModeStopCatalog(TrackedMode.METRO).exceptionOrNull(),
-        )
-        repository.catalogFailure = null
-
-        val refreshError = IllegalStateException("refresh failed")
-        repository.refreshFailure = refreshError
-        assertSame(
-            refreshError,
-            repository.refreshAllModeStopCatalogs(forceRefresh = true).exceptionOrNull(),
-        )
-        repository.refreshFailure = null
-
-        val refreshed = repository.refreshAllModeStopCatalogs(forceRefresh = false)
-        assertEquals(listOf(metroCatalog), refreshed.getOrThrow())
-        assertEquals(listOf(true, false), repository.refreshAllCalls)
     }
 
     @Test

@@ -368,9 +368,5 @@ private class StaticModeStopCatalogRepository(
 ) : ModeStopCatalogRepository {
     override fun observeModeStopCatalogs(): Flow<List<ModeStopCatalog>> = flowOf(catalogs)
 
-    override suspend fun getModeStopCatalog(mode: TrackedMode, forceRefresh: Boolean): Result<ModeStopCatalog> =
-        Result.success(catalogs.first { it.mode == mode })
-
-    override suspend fun refreshAllModeStopCatalogs(forceRefresh: Boolean): Result<List<ModeStopCatalog>> =
-        Result.success(catalogs)
+    override suspend fun refreshIfStale(forceRefresh: Boolean) = Unit
 }
