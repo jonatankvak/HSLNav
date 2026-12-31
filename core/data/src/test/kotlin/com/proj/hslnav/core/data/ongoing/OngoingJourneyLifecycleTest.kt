@@ -307,11 +307,31 @@ class OngoingJourneyLifecycleTest {
         world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
         world.assertPhase<OngoingJourneyPhase.Ended>()
 
-        // The vehicles drive on, and the feed stays open until looking again is over.
+        // The vehicles drive on, and the feed is still open for a moment.
         world.isOnline = true
         world.goTo(world.second + 120)
+        world.verifyAgain()
 
         assertTrue(checkNotNull(world.store.saved).sightings.isEmpty())
+    }
+
+    @Test
+    fun anAnswerThatEndsTheJourneyAlsoEndsLookingForVehicles() = runTest {
+        val world = undecidedWorld()
+        world.goTo(world.second + 120)
+        world.isOnline = false
+        world.goTo(world.second + 20)
+        world.finish()
+        val question = checkNotNull(world.journey).questions.single()
+        world.repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        world.assertPhase<OngoingJourneyPhase.Ended>()
+        world.goTo(world.second + 2)
+
+        world.repository.dismiss()
+        world.start()
+        world.goTo(world.second + 20)
+
+        assertTrue("the next journey is recorded", checkNotNull(world.store.saved).fixes.isNotEmpty())
     }
 
     @Test

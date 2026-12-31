@@ -10,6 +10,7 @@ import com.proj.hslnav.core.data.rides.toMillis
 import com.proj.hslnav.core.database.ongoing.SavedOngoingJourney
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.OfflinePeriod
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
@@ -308,6 +309,43 @@ class OngoingJourneyRecordingTest {
         world.goTo(onBoard + 140)
 
         assertEquals(listOf(closedAt to (onBoard + 120).toMillis()), world.offlineTimes())
+    }
+
+    @Test
+    fun theTimeWithoutAHostCountsAsOffline() = runTest {
+        val world = world()
+        world.repository.start().getOrThrow()
+        val run = world.runAgain()
+        world.goTo(onBoard)
+        run.cancelAndJoin()
+        val stoppedAt = maxOf(world.lastSeenMillis(), world.saved.fixes.last().atEpochMillis)
+        world.goTo(onBoard + 120)
+        world.runAgain()
+        world.goTo(onBoard + 140)
+
+        assertEquals(listOf(stoppedAt to (onBoard + 120).toMillis()), world.offlineTimes())
+    }
+
+    @Test
+    fun aTripThatBecomesKnownRightAfterTheEndIsWaitedFor() = runTest {
+        var knowsTrip = false
+        val world = OngoingJourneyWorld(
+            test = this,
+            sightings = { second ->
+                tram.sightings(second..second).map { if (knowsTrip) it else it.copy(trip = null) }
+            },
+            player = tram.passenger(boarding = 1, exit = 4),
+        )
+        world.start()
+        world.goTo(tram.arrivesAt(4) + 60)
+        world.finish()
+        world.goTo(world.second + 5)
+        world.assertPhase<OngoingJourneyPhase.Verifying>()
+
+        knowsTrip = true
+        world.goTo(world.second + 5)
+
+        world.assertPhase<OngoingJourneyPhase.Ended>()
     }
 
     @Test
