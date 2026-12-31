@@ -43,11 +43,7 @@ import com.proj.hslnav.core.model.TransitMode
 internal fun ExploreTopHud(
     uiState: ExploreUiState,
     isNearbySheetHidden: Boolean,
-    onSelectModeFilter: (TransitMode?) -> Unit,
-    onRetry: () -> Unit,
-    onAllowLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
-    onOpenProfile: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -65,7 +61,7 @@ internal fun ExploreTopHud(
                 level = uiState.progression.level.level,
                 totalXp = uiState.progression.level.totalXp,
                 levelProgressFraction = uiState.progression.level.progressFraction,
-                onClick = onOpenProfile,
+                onClick = { onEvent(ExploreEvent.OpenProfile) },
                 modifier = Modifier.testTag(ExploreTestTags.LevelPill),
             )
             Spacer(modifier = Modifier.size(HslNavDimens.Space8))
@@ -79,14 +75,13 @@ internal fun ExploreTopHud(
             ModeFilterRow(
                 modes = uiState.availableModeFilters,
                 selectedMode = uiState.selectedModeFilter,
-                onSelectMode = onSelectModeFilter,
+                onSelectMode = { mode -> onEvent(ExploreEvent.SelectModeFilter(mode)) },
             )
 
             if (uiState.isCityPreview) {
                 CityPreviewPill(
                     locationState = uiState.locationState,
-                    onAllowLocation = onAllowLocation,
-                    onTurnOnLocation = onTurnOnLocation,
+                    onEvent = onEvent,
                     modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
                 )
             }
@@ -104,13 +99,13 @@ internal fun ExploreTopHud(
                     NearbyStatus(
                         nearbyTransitState = uiState.nearbyTransitState,
                         selectedMode = uiState.selectedModeFilter,
-                        onRetry = onRetry,
-                        onClearFilter = { onSelectModeFilter(null) },
+                        onRetry = { onEvent(ExploreEvent.Retry) },
+                        onClearFilter = { onEvent(ExploreEvent.SelectModeFilter(null)) },
                     )
                 }
             } else if (uiState.isOfflineFallback) {
                 OfflineStopsPill(
-                    onRetry = onRetry,
+                    onRetry = { onEvent(ExploreEvent.Retry) },
                     modifier = Modifier.padding(horizontal = HslNavDimens.Space16),
                 )
             }
@@ -156,22 +151,21 @@ private fun TerritorySummaryPill(
 @Composable
 private fun CityPreviewPill(
     locationState: LocationState,
-    onAllowLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (locationState) {
         LocationState.PermissionRequired -> CityPreviewPill(
             message = "City preview",
             actionLabel = "Allow location",
-            onAction = onAllowLocation,
+            onAction = { onEvent(ExploreEvent.AllowLocation) },
             modifier = modifier,
         )
 
         LocationState.ProviderDisabled -> CityPreviewPill(
             message = "Location unavailable",
             actionLabel = "Turn on location",
-            onAction = onTurnOnLocation,
+            onAction = { onEvent(ExploreEvent.TurnOnLocation) },
             modifier = modifier,
         )
 

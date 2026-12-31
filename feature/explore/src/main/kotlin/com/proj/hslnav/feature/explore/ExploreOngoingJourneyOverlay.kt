@@ -61,12 +61,7 @@ private const val TIMER_TICK_MILLIS = 1_000L
 @Composable
 internal fun ExploreOngoingJourneyOverlay(
     journey: OngoingJourney,
-    onRecenterMap: () -> Unit,
-    onFinishJourney: () -> Unit,
-    onAnswerQuestion: (VehicleQuestion, VehicleChoice) -> Unit,
-    onDismissEndedJourney: () -> Unit,
-    onAllowPreciseLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Column(
@@ -76,7 +71,7 @@ internal fun ExploreOngoingJourneyOverlay(
         verticalArrangement = Arrangement.spacedBy(HslNavDimens.Space8),
     ) {
         HslNavRecenterFab(
-            onClick = onRecenterMap,
+            onClick = { onEvent(ExploreEvent.RecenterMap) },
             modifier = Modifier
                 .align(Alignment.End)
                 .testTag(ExploreTestTags.RecenterButton),
@@ -97,7 +92,9 @@ internal fun ExploreOngoingJourneyOverlay(
                     VehicleQuestionBanner(
                         question = activeQuestion,
                         isBeforeReveal = phase is OngoingJourneyPhase.Asking,
-                        onAnswer = { choice -> onAnswerQuestion(activeQuestion, choice) },
+                        onAnswer = { choice ->
+                            onEvent(ExploreEvent.AnswerVehicleQuestion(activeQuestion, choice))
+                        },
                     )
                 }
             }
@@ -105,8 +102,7 @@ internal fun ExploreOngoingJourneyOverlay(
             when (phase) {
                 is OngoingJourneyPhase.Tracking -> LiveTransitPassCard(
                     journey = journey,
-                    onAllowPreciseLocation = onAllowPreciseLocation,
-                    onTurnOnLocation = onTurnOnLocation,
+                    onEvent = onEvent,
                 )
 
                 is OngoingJourneyPhase.Verifying -> VerifyingJourneyCard(
@@ -129,7 +125,7 @@ internal fun ExploreOngoingJourneyOverlay(
         when (phase) {
             is OngoingJourneyPhase.Tracking -> HslNavPrimaryButton(
                 text = "Finish journey",
-                onClick = onFinishJourney,
+                onClick = { onEvent(ExploreEvent.FinishJourney) },
                 variant = HslNavButtonVariant.Live,
                 modifier = Modifier
                     .fillMaxWidth()
@@ -138,7 +134,7 @@ internal fun ExploreOngoingJourneyOverlay(
 
             is OngoingJourneyPhase.Ended.NothingVerified -> HslNavPrimaryButton(
                 text = "Back to map",
-                onClick = onDismissEndedJourney,
+                onClick = { onEvent(ExploreEvent.DismissEndedJourney) },
                 modifier = Modifier
                     .fillMaxWidth()
                     .testTag(ExploreTestTags.DismissEndedJourneyButton),
@@ -152,8 +148,7 @@ internal fun ExploreOngoingJourneyOverlay(
 @Composable
 private fun LiveTransitPassCard(
     journey: OngoingJourney,
-    onAllowPreciseLocation: () -> Unit,
-    onTurnOnLocation: () -> Unit,
+    onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val colors = HslNavTheme.colors
@@ -216,7 +211,7 @@ private fun LiveTransitPassCard(
                 Spacer(modifier = Modifier.height(HslNavDimens.Space12))
                 HslNavSecondaryButton(
                     text = "Allow precise location",
-                    onClick = onAllowPreciseLocation,
+                    onClick = { onEvent(ExploreEvent.AllowPreciseLocation) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -225,7 +220,7 @@ private fun LiveTransitPassCard(
                 Spacer(modifier = Modifier.height(HslNavDimens.Space12))
                 HslNavSecondaryButton(
                     text = "Turn on location",
-                    onClick = onTurnOnLocation,
+                    onClick = { onEvent(ExploreEvent.TurnOnLocation) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }

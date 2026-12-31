@@ -388,15 +388,15 @@ class ExploreViewModelTest {
         collectUiStates(viewModel)
         advanceUntilIdle()
 
-        viewModel.onSelectStop("HSL:1000103")
+        viewModel.onAction(ExploreEvent.SelectStop("HSL:1000103"))
         advanceUntilIdle()
         assertEquals("HSL:1000103", viewModel.uiState.value.selectedStopId)
 
-        viewModel.onSelectModeFilter(TransitMode.METRO)
+        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.METRO))
         advanceUntilIdle()
         assertEquals("HSL:1000103", viewModel.uiState.value.selectedStopId)
 
-        viewModel.onSelectModeFilter(TransitMode.TRAM)
+        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.TRAM))
         advanceUntilIdle()
         assertEquals(TransitMode.TRAM, viewModel.uiState.value.selectedModeFilter)
         assertEquals(1, viewModel.uiState.value.stops.nearby.size)
@@ -404,14 +404,14 @@ class ExploreViewModelTest {
         assertNull(viewModel.uiState.value.selectedStopId)
 
         // Selecting a mode with no matching stops leaves nothing to list
-        viewModel.onSelectModeFilter(TransitMode.FERRY)
+        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.FERRY))
         advanceUntilIdle()
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
         assertTrue(viewModel.uiState.value.stops.nearby.isEmpty())
         assertTrue(viewModel.uiState.value.stops.mapItems.isEmpty())
 
         // Tapping the active mode again clears the filter back to All
-        viewModel.onSelectModeFilter(TransitMode.FERRY)
+        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.FERRY))
         advanceUntilIdle()
         assertNull(viewModel.uiState.value.selectedModeFilter)
         assertEquals(2, viewModel.uiState.value.stops.nearby.size)
@@ -431,7 +431,7 @@ class ExploreViewModelTest {
         assertTrue(viewModel.uiState.value.isOfflineFallback)
         states.clear()
 
-        viewModel.onRetry()
+        viewModel.onAction(ExploreEvent.Retry)
         advanceUntilIdle()
 
         assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
@@ -453,7 +453,7 @@ class ExploreViewModelTest {
 
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Error)
 
-        viewModel.onRetry()
+        viewModel.onAction(ExploreEvent.Retry)
         advanceUntilIdle()
 
         assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
@@ -508,7 +508,7 @@ class ExploreViewModelTest {
             ),
         ).forEach { (failure, expected) ->
             repository.setDefaultResponse(Result.failure(failure))
-            viewModel.onRetry()
+            viewModel.onAction(ExploreEvent.Retry)
             advanceUntilIdle()
             assertEquals(expected, viewModel.uiState.value.nearbyTransitState)
         }
@@ -536,7 +536,7 @@ class ExploreViewModelTest {
         assertEquals(listOf(kamppiStation().id, lasipalatsiStop().id), nearby.map { it.id })
         assertEquals(setOf(TransitMode.METRO, TransitMode.BUS, TransitMode.TRAM), nearby.first().modes)
 
-        viewModel.onSelectModeFilter(TransitMode.METRO)
+        viewModel.onAction(ExploreEvent.SelectModeFilter(TransitMode.METRO))
         advanceUntilIdle()
         assertEquals(
             listOf(kamppiStation().id),
@@ -592,8 +592,8 @@ class ExploreViewModelTest {
         advanceUntilIdle()
 
         val initialState = viewModel.uiState.value
-        viewModel.onSelectStop("HSL:1000103")
-        viewModel.onRecenterMap()
+        viewModel.onAction(ExploreEvent.SelectStop("HSL:1000103"))
+        viewModel.onAction(ExploreEvent.RecenterMap)
         advanceUntilIdle()
 
         val updatedState = viewModel.uiState.value
@@ -612,8 +612,8 @@ class ExploreViewModelTest {
         advanceUntilIdle()
         assertEquals(0, viewModel.uiState.value.recenterRequest)
 
-        viewModel.onRecenterMap()
-        viewModel.onRecenterMap()
+        viewModel.onAction(ExploreEvent.RecenterMap)
+        viewModel.onAction(ExploreEvent.RecenterMap)
         advanceUntilIdle()
         assertEquals(2, viewModel.uiState.value.recenterRequest)
     }

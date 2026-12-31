@@ -21,119 +21,80 @@ import com.proj.hslnav.core.model.TransitMode
 @Composable
 private fun ExploreScreenNewPlayerPreview() {
     val sampleStop = samplePreviewStop()
-    HslNavTheme {
-        ExploreScreen(
-            uiState = ExploreUiState(
-                nearbyTransitState = NearbyTransitUiState.Content(),
-                stops = ExploreStops(listOf(sampleStop)),
-                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
-                progression = NewPlayerProgression.copy(
-                    trackedNetworkDiscoveredCount = 0,
-                    trackedNetworkTotalCount = 106,
-                ),
+    PreviewExplore(
+        ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(),
+            stops = ExploreStops(listOf(sampleStop)),
+            currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+            progression = NewPlayerProgression.copy(
+                trackedNetworkDiscoveredCount = 0,
+                trackedNetworkTotalCount = 106,
             ),
-            onSelectModeFilter = {},
-            onSelectStop = {},
-            onRecenterMap = {},
-            onRetry = {},
-            onStartJourney = {},
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(HslNavTheme.colors.canvas),
-            )
-        }
-    }
+        ),
+    )
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun ExploreScreenPopulatedPreview() {
     val sampleStop = samplePreviewStop()
-    HslNavTheme {
-        ExploreScreen(
-            uiState = ExploreUiState(
-                nearbyTransitState = NearbyTransitUiState.Content(),
-                stops = ExploreStops(listOf(sampleStop), discoveredLocationIds = setOf(sampleStop.location.id)),
-                selectedStopId = sampleStop.location.id,
-                currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
-                progression = NewPlayerProgression.copy(
-                    level = PlayerLevel(
-                        level = 3,
-                        totalXp = 175,
-                        currentLevelMinXp = 125,
-                        nextLevelMinXp = 225,
-                    ),
+    PreviewExplore(
+        ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(),
+            stops = ExploreStops(listOf(sampleStop), discoveredLocationIds = setOf(sampleStop.location.id)),
+            selectedStopId = sampleStop.location.id,
+            currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+            progression = NewPlayerProgression.copy(
+                level = PlayerLevel(
+                    level = 3,
                     totalXp = 175,
-                    trackedNetworkDiscoveredCount = 6,
-                    trackedNetworkTotalCount = 106,
-                    activeSuggestedChallenge = SuggestedChallenge(
-                        id = "challenge-discover-8",
-                        stepOrder = 3,
-                        title = "Discover 8 transit locations",
-                        description = "Expand your personal map to 8 unique stops or stations.",
-                        xpReward = 40,
-                        currentCount = 6,
-                        targetCount = 8,
-                        isCompleted = false,
-                    ),
+                    currentLevelMinXp = 125,
+                    nextLevelMinXp = 225,
+                ),
+                totalXp = 175,
+                trackedNetworkDiscoveredCount = 6,
+                trackedNetworkTotalCount = 106,
+                activeSuggestedChallenge = SuggestedChallenge(
+                    id = "challenge-discover-8",
+                    stepOrder = 3,
+                    title = "Discover 8 transit locations",
+                    description = "Expand your personal map to 8 unique stops or stations.",
+                    xpReward = 40,
+                    currentCount = 6,
+                    targetCount = 8,
+                    isCompleted = false,
                 ),
             ),
-            onSelectModeFilter = {},
-            onSelectStop = {},
-            onRecenterMap = {},
-            onRetry = {},
-            onStartJourney = {},
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(HslNavTheme.colors.canvas),
-            )
-        }
-    }
+        ),
+    )
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun ExploreScreenLoadingPreview() {
-    HslNavTheme {
-        ExploreScreen(
-            uiState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading),
-            onSelectModeFilter = {},
-            onSelectStop = {},
-            onRecenterMap = {},
-            onRetry = {},
-            onStartJourney = {},
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .background(HslNavTheme.colors.canvas),
-            )
-        }
-    }
+    PreviewExplore(
+        ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading),
+    )
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
 @Composable
 private fun ExploreScreenErrorPreview() {
-    HslNavTheme {
-        ExploreScreen(
-            uiState = ExploreUiState(
-                nearbyTransitState = NearbyTransitUiState.Error(
-                    title = "Unable to load stops",
-                    message = "Check your internet connection and try again.",
-                    retryable = true,
-                ),
+    PreviewExplore(
+        ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Error(
+                title = "Unable to load stops",
+                message = "Check your internet connection and try again.",
+                retryable = true,
             ),
-            onSelectModeFilter = {},
-            onSelectStop = {},
-            onRecenterMap = {},
-            onRetry = {},
-            onStartJourney = {},
-        ) {
+        ),
+    )
+}
+
+@Composable
+private fun PreviewExplore(uiState: ExploreUiState) {
+    HslNavTheme {
+        ExploreScreen(uiState = uiState, onEvent = {}) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()

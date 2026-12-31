@@ -112,7 +112,7 @@ class ExploreViewModelLocationTest {
         val viewModel = createExploreViewModel(repository, locationRepository = locationRepository)
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
-        viewModel.onSelectStop("HSL:1000103")
+        viewModel.onAction(ExploreEvent.SelectStop("HSL:1000103"))
         advanceUntilIdle()
         states.clear()
 
@@ -137,7 +137,7 @@ class ExploreViewModelLocationTest {
         val viewModel = createExploreViewModel(locationRepository = locationRepository)
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
-        viewModel.onSelectStop("HSL:1000103")
+        viewModel.onAction(ExploreEvent.SelectStop("HSL:1000103"))
         advanceUntilIdle()
         states.clear()
 
