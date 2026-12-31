@@ -5,7 +5,8 @@ description: >-
   checks (verifyLocal: verifyModuleBoundaries, ktlintCheck, detekt, test, lint,
   assembleDebug, and :app:assembleRelease), capturing before/after UI
   screenshots when applicable, pushing the branch, opening a compliant PR/MR on
-  HSLNav, and running an independent post-push code review on major updates.
+  HSLNav, running an independent post-push code review on major updates, and
+  attaching an explainer video to PRs that are hard to follow.
   This is the only way an agent may commit changes in this repository.
 ---
 
@@ -110,6 +111,9 @@ component/call diff tree, or state-flow sketch):
 - <Short, plain-language bullet explaining what changed and why>
 - <Additional bullet if needed>
 
+## Options considered
+<!-- Only when there was a real choice: each option, and why it won or lost. Omit otherwise. -->
+
 ## Linear
 - `JON-<id>` (<Linear issue URL>)
 
@@ -151,7 +155,43 @@ When triggered:
 3. If the review returns **Must Fix** findings, do not push silently — offer to
    fix them in a follow-up commit and re-run `/push` (or let the user decide).
 
-### 7. Post-merge cleanup
+### 7. Explainer video (complex changes)
+
+Decide once the review has no open **Must Fix** findings, so the video shows the
+code that will merge. Judge **complexity**, not size: make the video when a
+teammate could not explain how the change works after reading the PR description
+and its diagram.
+
+- **Signs of complexity** (one strong sign is enough):
+  - Responsibility moves between modules or classes, or a runtime flow gets a
+    different order, source, or fallback
+  - Concurrency, lifecycle, or state-machine behavior changes
+  - The **Door** is `One-way`, such as a Room migration
+  - Several serious designs were possible, and the reason for the choice is not
+    visible in the diff
+- **Size only prompts a closer look**: at 500+ handwritten lines (without
+  `core/database/schemas/` and detekt baselines), name the reason if you skip it.
+- **Skip** changes that are mechanical however large: renames, moved files, dead
+  code, tests only, docs or skills, dependency or version bumps, and UI changes
+  that the screenshots already explain.
+
+When the answer is yes:
+
+1. Launch a **fresh subagent** that follows
+   `.agents/skills/explainer-video/SKILL.md` in PR mode. It does not re-read this
+   session's history, which costs far fewer tokens. Give it the PR URL, the
+   Linear issue, and the options considered with the reasons from this session.
+2. Check its preview sheets against the diff, then attach the video:
+   `gh pr comment <number> --body "### Explainer video" --attach <file.mp4>`.
+   The repository is public, so the video must show only what the PR shows.
+3. On later pushes, make a new video only when the explained flow or decision
+   changed.
+
+If a tool that the video needs is missing, say which one and continue without it.
+
+End with one line for the user: `Explainer video: <yes | no> - <reason>`.
+
+### 8. Post-merge cleanup
 
 Once a PR is merged and its worktree is clean (`git status --porcelain` is
 empty), remove the temporary worktree (`git worktree remove <path>` and
