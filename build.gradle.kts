@@ -287,57 +287,34 @@ abstract class VerifySubprojectBoundariesTask : DefaultTask() {
     }
 }
 
-private fun collectResolvedProjectPaths(root: ResolvedComponentResult): Set<String> {
-    val visited = HashSet<ComponentIdentifier>()
-    val projectPaths = HashSet<String>()
+private fun reachableComponents(root: ResolvedComponentResult): List<ResolvedComponentResult> {
+    val reachable = LinkedHashMap<ComponentIdentifier, ResolvedComponentResult>()
     val stack = ArrayDeque<ResolvedComponentResult>()
     stack.add(root)
     while (stack.isNotEmpty()) {
         val current = stack.removeLast()
-        if (!visited.add(current.id)) continue
-        (current.id as? ProjectComponentIdentifier)?.let { projectPaths.add(it.projectPath) }
+        if (reachable.putIfAbsent(current.id, current) != null) continue
         current.dependencies.forEach { dep ->
             if (dep is ResolvedDependencyResult) stack.add(dep.selected)
         }
     }
-    return projectPaths
+    return reachable.values.toList()
 }
 
-/** The projects in [root]'s graph that contribute their test fixtures and not only their production code. */
-private fun collectResolvedTestFixtures(root: ResolvedComponentResult): Set<String> {
-    val visited = HashSet<ComponentIdentifier>()
-    val projectPaths = HashSet<String>()
-    val stack = ArrayDeque<ResolvedComponentResult>()
-    stack.add(root)
-    while (stack.isNotEmpty()) {
-        val current = stack.removeLast()
-        if (!visited.add(current.id)) continue
-        val hasTestFixtures = current.variants.any { variant ->
-            variant.capabilities.any { it.name.endsWith("-test-fixtures") }
-        }
-        (current.id as? ProjectComponentIdentifier)?.takeIf { hasTestFixtures }?.let { projectPaths.add(it.projectPath) }
-        current.dependencies.forEach { dep ->
-            if (dep is ResolvedDependencyResult) stack.add(dep.selected)
-        }
-    }
-    return projectPaths
-}
+private fun collectResolvedProjectPaths(root: ResolvedComponentResult): Set<String> =
+    reachableComponents(root).mapNotNull { (it.id as? ProjectComponentIdentifier)?.projectPath }.toSet()
 
-private fun collectResolvedModuleGroups(root: ResolvedComponentResult): Set<String> {
-    val visited = HashSet<ComponentIdentifier>()
-    val moduleGroups = HashSet<String>()
-    val stack = ArrayDeque<ResolvedComponentResult>()
-    stack.add(root)
-    while (stack.isNotEmpty()) {
-        val current = stack.removeLast()
-        if (!visited.add(current.id)) continue
-        (current.id as? ModuleComponentIdentifier)?.let { moduleGroups.add(it.group) }
-        current.dependencies.forEach { dep ->
-            if (dep is ResolvedDependencyResult) stack.add(dep.selected)
+/** The projects that contribute their test fixtures and not only their production code. */
+private fun collectResolvedTestFixtures(root: ResolvedComponentResult): Set<String> =
+    reachableComponents(root)
+        .filter { component ->
+            component.variants.any { variant -> variant.capabilities.any { it.name.endsWith("-test-fixtures") } }
         }
-    }
-    return moduleGroups
-}
+        .mapNotNull { (it.id as? ProjectComponentIdentifier)?.projectPath }
+        .toSet()
+
+private fun collectResolvedModuleGroups(root: ResolvedComponentResult): Set<String> =
+    reachableComponents(root).mapNotNull { (it.id as? ModuleComponentIdentifier)?.group }.toSet()
 
 val verifyModuleBoundariesTask = tasks.register<VerifyRegisteredModulesTask>("verifyModuleBoundaries") {
     group = "verification"
