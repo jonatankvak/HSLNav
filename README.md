@@ -56,7 +56,7 @@ flowchart TD
 
     data --> network & database & location & model & common
     maps --> design & model
-    network --> common
+    network --> model & common
     location --> model & common
 ```
 
@@ -71,7 +71,7 @@ flowchart TD
 | `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, motion & haptics | Zero project dependencies; guarded by `DesignTokenGuardrailTest` & `HslNavColorContractTest` |
 | `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
 | `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
-| `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport; only module allowed to depend on `Apollo` & `Paho MQTT` |
+| `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport that returns `:core:model` types; only module allowed to depend on `Apollo` & `Paho MQTT` |
 | `:core:database` | Room durable tables (`Journeys`, `OngoingJourney`) and disposable TTL-managed API cache tables | Only module allowed to depend on `androidx.room` |
 | `:core:location` | Device location flow & permission checks | Only module allowed to depend on `com.google.android.gms` |
 | `:core:model` | Pure JVM domain models (`Journey`, `TransitLocation`, `Ride`, `PlayerProgression`, etc.) | Zero Android or project dependencies |

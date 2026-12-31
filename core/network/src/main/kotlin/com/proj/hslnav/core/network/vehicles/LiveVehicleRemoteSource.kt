@@ -1,5 +1,7 @@
 package com.proj.hslnav.core.network.vehicles
 
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.LiveVehicleId
 import kotlinx.coroutines.flow.Flow
 
 interface LiveVehicleRemoteSource {
@@ -13,14 +15,13 @@ interface LiveVehicleRemoteSource {
 }
 
 sealed interface NetworkVehicleFilter {
-    /** Every vehicle within [radiusMeters], and some just outside it. */
+    /** Every vehicle within [radiusMeters] of [center], and some just outside it. */
     data class Around(
-        val latitude: Double,
-        val longitude: Double,
+        val center: GeoPoint,
         val radiusMeters: Int,
     ) : NetworkVehicleFilter
 
-    data class Vehicle(val id: NetworkVehicleId) : NetworkVehicleFilter
+    data class Vehicle(val id: LiveVehicleId) : NetworkVehicleFilter
 
     /** Every vehicle that matches at least one of [filters]. */
     data class AnyOf(val filters: List<NetworkVehicleFilter>) : NetworkVehicleFilter

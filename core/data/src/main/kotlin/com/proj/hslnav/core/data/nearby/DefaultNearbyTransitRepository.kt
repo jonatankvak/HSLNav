@@ -5,12 +5,10 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.diagnosticKind
-import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
 import com.proj.hslnav.core.model.NearbyTransitData
-import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import java.util.logging.Level
@@ -72,23 +70,14 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             longitude = bucket.snappedLongitude,
             radiusMeters = radiusMeters,
         )
-        val domainData = NearbyTransitData(
-            items = response.items.map { item ->
-                NearbyTransitItem(
-                    location = item.location.toDomain(),
-                    walkingDistanceMeters = item.walkingDistanceMeters,
-                    parentStation = item.parentStation?.toDomain(),
-                )
-            },
-        )
         if (response.cacheable) {
             val writeTime = clock.nowMillis()
             writeCache(
-                bucket = CachedNearbyTransitBucket(cacheKey, fetchedAtEpochMillis = writeTime, domainData.items),
+                bucket = CachedNearbyTransitBucket(cacheKey, fetchedAtEpochMillis = writeTime, response.items),
                 minFetchedAtEpochMillis = writeTime - NEARBY_STALE_TTL_MILLIS,
             )
         }
-        Result.success(domainData)
+        Result.success(NearbyTransitData(response.items))
     } catch (error: CancellationException) {
         throw error
     } catch (error: NetworkFailure.Configuration) {

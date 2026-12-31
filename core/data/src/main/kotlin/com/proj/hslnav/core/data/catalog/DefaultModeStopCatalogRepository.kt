@@ -5,7 +5,6 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.diagnosticKind
-import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.database.cache.ModeStopCatalogApiCache
 import com.proj.hslnav.core.model.ModeStopCatalog
 import com.proj.hslnav.core.model.ModeStopCatalogSource
@@ -15,7 +14,6 @@ import com.proj.hslnav.core.model.groupByStation
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.catalog.ModeStopCatalogRemoteSource
 import com.proj.hslnav.core.network.catalog.NetworkModeStopCatalogEntry
-import com.proj.hslnav.core.network.catalog.NetworkTrackedMode
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
@@ -50,13 +48,13 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
         }
 
         return try {
-            val remote = remoteSource.getModeStopCatalog(mode.toNetworkTrackedMode())
+            val remote = remoteSource.getModeStopCatalog(mode)
             val writeTime = clock.nowMillis()
-            val domainLocations = remote.entries.toGroupedTransitLocations()
-            if (domainLocations.isNotEmpty()) {
+            val locations = remote.entries.toGroupedTransitLocations()
+            if (locations.isNotEmpty()) {
                 val catalog = ModeStopCatalog(
                     mode = mode,
-                    locations = domainLocations,
+                    locations = locations,
                     updatedAtEpochMillis = writeTime,
                     source = ModeStopCatalogSource.REMOTE,
                 )
@@ -128,22 +126,13 @@ class DefaultModeStopCatalogRepository @Inject internal constructor(
 }
 
 private fun List<NetworkModeStopCatalogEntry>.toGroupedTransitLocations(): List<TransitLocation> =
-    map { entry ->
-        entry.location.toDomain() to entry.parentStation?.toDomain()
-    }.groupByStation(
-        locationOf = { (location, _) -> location },
-        parentStationOf = { (_, parentStation) -> parentStation },
+    groupByStation(
+        locationOf = NetworkModeStopCatalogEntry::location,
+        parentStationOf = NetworkModeStopCatalogEntry::parentStation,
     ).map { it.location }
         .sortedWith(compareBy(TransitLocation::name, TransitLocation::id))
 
 private fun ModeStopCatalog.isFreshAt(nowEpochMillis: Long): Boolean {
     val ageMillis = nowEpochMillis - updatedAtEpochMillis
     return updatedAtEpochMillis > 0L && ageMillis in 0 until MODE_STOP_CATALOG_FRESH_TTL_MILLIS
-}
-
-private fun TrackedMode.toNetworkTrackedMode(): NetworkTrackedMode = when (this) {
-    TrackedMode.METRO -> NetworkTrackedMode.METRO
-    TrackedMode.FERRY -> NetworkTrackedMode.FERRY
-    TrackedMode.COMMUTER_RAIL -> NetworkTrackedMode.COMMUTER_RAIL
-    TrackedMode.TRAM -> NetworkTrackedMode.TRAM
 }

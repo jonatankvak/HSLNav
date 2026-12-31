@@ -1,13 +1,13 @@
 # Core network
 
-Owns Apollo, Digitransit GraphQL operations, HSL's live vehicle feed, generated types, network DTOs, transport failures, and stateless **Remote Source** implementations (`*RemoteSource`). Apollo-generated and MQTT client types stay `internal` to this module, and all API caching lives in `:core:database` and `:core:data` (see `docs/adr/0003-caching-and-storage-architecture.md`).
+Owns Apollo, Digitransit GraphQL operations, HSL's live vehicle feed, generated types, transport failures, and stateless **Remote Source** implementations (`*RemoteSource`). They validate responses and return `:core:model` types. `Network*` types exist only for what is specific to the transport. Apollo-generated and MQTT client types stay `internal` to this module, and all API caching lives in `:core:database` and `:core:data` (see `docs/adr/0003-caching-and-storage-architecture.md`).
 
 ## Package layout
 
-- `nearby/`: Nearby transit remote source (`NearbyTransitRemoteSource`, `ApolloNearbyTransitRemoteSource`) and nearby-specific DTOs (`NetworkNearbyTransitData`).
-- `catalog/`: Mode stop catalog remote source (`ModeStopCatalogRemoteSource`, `ApolloModeStopCatalogRemoteSource`) and catalog DTOs (`NetworkModeStopCatalog`).
+- `nearby/`: Nearby transit remote source (`NearbyTransitRemoteSource`, `ApolloNearbyTransitRemoteSource`) and its result with cacheability (`NetworkNearbyTransitData`).
+- `catalog/`: Mode stop catalog remote source (`ModeStopCatalogRemoteSource`, `ApolloModeStopCatalogRemoteSource`) and its result before **Station Grouping** (`NetworkModeStopCatalog`).
 - `vehicles/`: Live vehicle feed (`LiveVehicleRemoteSource`, `MqttLiveVehicleRemoteSource`) and the lookup of the trip a vehicle is running (`VehicleTripRemoteSource`, `ApolloVehicleTripRemoteSource`).
-- Root (`com.proj.hslnav.core.network`): Shared transport failures (`NetworkFailure`, `NetworkFailureMapping`) and shared location DTOs (`NetworkTransitLocation`).
+- Root (`com.proj.hslnav.core.network`): Shared transport failures (`NetworkFailure`, `NetworkFailureMapping`) and shared response checks and mapping (`PayloadValidation`, `TransitModeMapping`).
 - `di/`: Hilt bindings (`NetworkBindings`), `ApolloClient` and live vehicle feed providers (`NetworkModule`), and `@DigitransitApiKey`.
 
 ## Live vehicle feed

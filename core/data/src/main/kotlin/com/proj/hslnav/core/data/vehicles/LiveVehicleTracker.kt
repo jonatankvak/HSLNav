@@ -1,17 +1,12 @@
 package com.proj.hslnav.core.data.vehicles
 
-import com.proj.hslnav.core.data.toDomain
-import com.proj.hslnav.core.model.GeoPoint
 import com.proj.hslnav.core.model.LiveVehicle
 import com.proj.hslnav.core.model.LiveVehicleId
 import com.proj.hslnav.core.model.LiveVehicles
-import com.proj.hslnav.core.model.VehiclePositionSource
 import com.proj.hslnav.core.model.VehicleTrip
 import com.proj.hslnav.core.model.distanceMetersTo
-import com.proj.hslnav.core.network.vehicles.NetworkPositionSource
 import com.proj.hslnav.core.network.vehicles.NetworkTripKey
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFilter
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.NetworkVehiclePosition
 
 internal const val VEHICLE_STALE_AFTER_MILLIS = 30_000L
@@ -22,7 +17,7 @@ internal const val NEARBY_EXIT_MARGIN_METERS = 300
 internal class LiveVehicleTracker {
     private class TrackedVehicle(val latest: NetworkVehiclePosition, val receivedAtMillis: Long)
 
-    private val vehicles = linkedMapOf<NetworkVehicleId, TrackedVehicle>()
+    private val vehicles = linkedMapOf<LiveVehicleId, TrackedVehicle>()
     private var activeFilter: NetworkVehicleFilter? = null
 
     var isConnected = false
@@ -66,7 +61,7 @@ internal class LiveVehicleTracker {
 
     fun snapshot(findTrip: (NetworkTripKey) -> VehicleTrip?): LiveVehicles = LiveVehicles(
         isConnected = isConnected,
-        vehicles = vehicles.values.map { it.latest.toDomain(trip = findTrip(it.latest.tripKey)) },
+        vehicles = vehicles.values.map { it.latest.toLiveVehicle(trip = findTrip(it.latest.tripKey)) },
     )
 }
 
@@ -82,32 +77,17 @@ private fun NetworkVehicleFilter.matchesFilter(
 ): Boolean = when (this) {
     is NetworkVehicleFilter.Vehicle -> position.vehicleId == id
     is NetworkVehicleFilter.AnyOf -> filters.any { it.matchesFilter(position, marginMeters) }
-    is NetworkVehicleFilter.Around -> {
-        val hasValidFilter = latitude in -90.0..90.0 && longitude in -180.0..180.0
-        val hasValidPosition = position.latitude in -90.0..90.0 && position.longitude in -180.0..180.0
-        if (!hasValidFilter || !hasValidPosition) {
-            false
-        } else {
-            val center = GeoPoint(latitude, longitude)
-            val vehiclePoint = GeoPoint(position.latitude, position.longitude)
-            center.distanceMetersTo(vehiclePoint) <= radiusMeters + marginMeters
-        }
-    }
+    is NetworkVehicleFilter.Around -> center.distanceMetersTo(position.position) <= radiusMeters + marginMeters
 }
 
-private fun NetworkVehiclePosition.toDomain(trip: VehicleTrip?) = LiveVehicle(
-    id = LiveVehicleId(vehicleId.operatorId, vehicleId.vehicleNumber),
-    mode = mode.toDomain(),
+private fun NetworkVehiclePosition.toLiveVehicle(trip: VehicleTrip?) = LiveVehicle(
+    id = vehicleId,
+    mode = mode,
     routeId = tripKey.routeId,
     routeName = routeName,
     directionId = tripKey.directionId,
-    position = GeoPoint(latitude, longitude),
-    positionSource = when (source) {
-        NetworkPositionSource.GPS -> VehiclePositionSource.GPS
-        NetworkPositionSource.ODOMETER -> VehiclePositionSource.ODOMETER
-        NetworkPositionSource.DEAD_RECKONING -> VehiclePositionSource.DEAD_RECKONING
-        NetworkPositionSource.MANUAL -> VehiclePositionSource.MANUAL
-    },
+    position = position,
+    positionSource = source,
     positionAtEpochMillis = recordedAtEpochMillis,
     currentStopId = currentStopId,
     nextStopId = nextStopId,

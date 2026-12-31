@@ -12,7 +12,6 @@ import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.vehicles.LiveVehicleRemoteSource
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFeedEvent
 import com.proj.hslnav.core.network.vehicles.NetworkVehicleFilter
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleId
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -56,12 +55,17 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
         followedVehicles: Flow<Set<LiveVehicleId>>,
     ): Flow<LiveVehicles> = observe(
         combine(playerPositions, followedVehicles.distinctUntilChanged()) { player, followed ->
-            val nearby = NetworkVehicleFilter.Around(player.latitude, player.longitude, NEARBY_RADIUS_METERS)
-            if (followed.isEmpty()) nearby else NetworkVehicleFilter.AnyOf(followed.map { it.toFilter() } + nearby)
+            val nearby = NetworkVehicleFilter.Around(player, NEARBY_RADIUS_METERS)
+            if (followed.isEmpty()) {
+                nearby
+            } else {
+                NetworkVehicleFilter.AnyOf(followed.map(NetworkVehicleFilter::Vehicle) + nearby)
+            }
         },
     )
 
-    override fun observeVehicle(id: LiveVehicleId): Flow<LiveVehicles> = observe(flowOf(id.toFilter()))
+    override fun observeVehicle(id: LiveVehicleId): Flow<LiveVehicles> =
+        observe(flowOf(NetworkVehicleFilter.Vehicle(id)))
 
     private fun observe(filters: Flow<NetworkVehicleFilter>): Flow<LiveVehicles> = channelFlow {
         // Collected once here, so a reconnect starts from the latest filter.
@@ -142,6 +146,3 @@ class DefaultLiveVehicleRepository @Inject internal constructor(
         data class TripLookupFinished(val lookup: FinishedTripLookup) : Input
     }
 }
-
-private fun LiveVehicleId.toFilter() =
-    NetworkVehicleFilter.Vehicle(NetworkVehicleId(operatorId = operatorId, vehicleNumber = vehicleNumber))

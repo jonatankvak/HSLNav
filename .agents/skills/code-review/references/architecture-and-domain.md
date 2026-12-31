@@ -21,11 +21,12 @@ HSLNav's documented contracts (`AGENTS.md`, `GLOSSARY.md`, `DESIGN.md`,
     `MutableStateFlow`.
 - **Repository & Data Source Separation**:
   - `:core:network` is a **stateless** GraphQL/HTTP transport layer returning
-    network DTOs / typed `NetworkFailure` — no caching state, no Apollo types
-    escaping `:core:network`.
+    `:core:model` types / typed `NetworkFailure` — no caching state, no Apollo or
+    MQTT types escaping `:core:network`. `Network*` types are only for what is
+    specific to the transport, never copies of `:core:model` types.
   - `:core:database` exposes narrow store/cache interfaces and keeps Room
     `@Entity` / `@Dao` / `RoomDatabase` `internal`.
-  - `:core:data` owns mapping to `:core:model`, TTL/caching policies, spatial
+  - `:core:data` owns repositories, TTL/caching policies, spatial
     bucketing, fallback ladders, and exposes Kotlin `Result` / `Flow` of domain
     models.
   - `:core:model` holds pure, framework-free domain models and pure domain rules

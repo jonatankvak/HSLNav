@@ -7,15 +7,14 @@ import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.database.cache.CachedNearbyTransitBucket
 import com.proj.hslnav.core.database.cache.NearbyTransitApiCache
 import com.proj.hslnav.core.database.cache.NearbyTransitCacheKey
+import com.proj.hslnav.core.model.GeoPoint
+import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.TransitLocation
 import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.model.TransitMode
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocation
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
-import com.proj.hslnav.core.network.NetworkTransitMode
 import com.proj.hslnav.core.network.nearby.NearbyTransitRemoteSource
 import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitData
-import com.proj.hslnav.core.network.nearby.NetworkNearbyTransitItem
 import com.proj.hslnav.core.testing.fakes.FakeClock
 import com.proj.hslnav.core.testing.fakes.FakeDiagnostics
 import java.net.SocketTimeoutException
@@ -31,18 +30,17 @@ class DefaultNearbyTransitRepositoryTest {
     private val bundledAssetSource = BundledNearbyTransitAssetSource(Dispatchers.Unconfined)
 
     @Test
-    fun mapsNetworkModelsToDomainModelsAndSendsSnappedCoordinates() = runTest {
+    fun returnsRemoteItemsAndSendsSnappedCoordinates() = runTest {
         val remoteSource = RecordingNearbyTransitRemoteSource { _, _, _ ->
             NetworkNearbyTransitData(
                 items = listOf(
-                    NetworkNearbyTransitItem(
-                        location = NetworkTransitLocation(
+                    NearbyTransitItem(
+                        location = TransitLocation(
                             id = "HSL:1000001",
                             name = "Central",
-                            latitude = 60.17,
-                            longitude = 24.94,
-                            kind = NetworkTransitLocationKind.STATION,
-                            modes = setOf(NetworkTransitMode.COMMUTER_RAIL, NetworkTransitMode.METRO),
+                            position = GeoPoint(60.17, 24.94),
+                            kind = TransitLocationKind.STATION,
+                            modes = setOf(TransitMode.COMMUTER_RAIL, TransitMode.METRO),
                         ),
                         walkingDistanceMeters = 140,
                     ),
@@ -529,14 +527,13 @@ class DefaultNearbyTransitRepositoryTest {
         cacheable: Boolean = true,
     ): NetworkNearbyTransitData = NetworkNearbyTransitData(
         items = listOf(
-            NetworkNearbyTransitItem(
-                location = NetworkTransitLocation(
+            NearbyTransitItem(
+                location = TransitLocation(
                     id = id,
                     name = id,
-                    latitude = 60.17,
-                    longitude = 24.94,
-                    kind = NetworkTransitLocationKind.STOP,
-                    modes = setOf(NetworkTransitMode.BUS),
+                    position = GeoPoint(60.17, 24.94),
+                    kind = TransitLocationKind.STOP,
+                    modes = setOf(TransitMode.BUS),
                 ),
                 walkingDistanceMeters = 120,
             ),

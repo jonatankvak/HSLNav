@@ -4,15 +4,10 @@ import com.proj.hslnav.core.common.diagnostics.DiagnosticEvent
 import com.proj.hslnav.core.common.diagnostics.Diagnostics
 import com.proj.hslnav.core.data.DeviceClock
 import com.proj.hslnav.core.data.diagnosticKind
-import com.proj.hslnav.core.data.toDomain
 import com.proj.hslnav.core.model.VehicleTrip
-import com.proj.hslnav.core.model.VehicleTripStop
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.vehicles.NetworkTripKey
-import com.proj.hslnav.core.network.vehicles.NetworkVehicleTrip
 import com.proj.hslnav.core.network.vehicles.VehicleTripRemoteSource
-import java.time.DateTimeException
-import java.time.LocalDate
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.channels.Channel
@@ -144,21 +139,14 @@ internal class VehicleTripResolver(
     private fun knownTrip(key: NetworkTripKey): VehicleTrip? = synchronized(foundTrips) { foundTrips[key] }
 
     private suspend fun findTrip(key: NetworkTripKey): TripLookup.Result = requests.run(key) {
-        knownTrip(key)?.let(TripLookup::Found) ?: lookupLimit.withPermit { requestTrip(key) }
-    }
-
-    private suspend fun requestTrip(key: NetworkTripKey): TripLookup.Result {
-        val serviceDate = parseServiceDateOrNull(key.serviceDate)
-        return when {
-            serviceDate == null -> TripLookup.Unavailable("invalid_service_date")
+        knownTrip(key)?.let(TripLookup::Found) ?: lookupLimit.withPermit {
             // The limit may have been hit while this lookup waited for its turn.
-            clock.elapsedMillis() < rateLimitedUntilMillis.get() -> TripLookup.RateLimited
-            else -> requestTrip(key, serviceDate)
+            if (clock.elapsedMillis() < rateLimitedUntilMillis.get()) TripLookup.RateLimited else requestTrip(key)
         }
     }
 
-    private suspend fun requestTrip(key: NetworkTripKey, serviceDate: LocalDate): TripLookup.Result = try {
-        tripSource.findTrip(key)?.toDomain(serviceDate)
+    private suspend fun requestTrip(key: NetworkTripKey): TripLookup.Result = try {
+        tripSource.findTrip(key)
             ?.also { synchronized(foundTrips) { foundTrips[key] = it } }
             ?.let(TripLookup::Found)
             ?: TripLookup.Unavailable("not_found")
@@ -193,12 +181,6 @@ internal class VehicleTripResolver(
     }
 }
 
-private fun parseServiceDateOrNull(serviceDate: String): LocalDate? = try {
-    LocalDate.parse(serviceDate)
-} catch (_: DateTimeException) {
-    null
-}
-
 private fun rateLimitCooldownMillis(retryAfterSeconds: Long?): Long {
     val requestedMillis = retryAfterSeconds
         ?.takeIf { it > 0L }
@@ -209,9 +191,3 @@ private fun rateLimitCooldownMillis(retryAfterSeconds: Long?): Long {
 
 private fun NetworkFailure.isTemporary(): Boolean =
     this is NetworkFailure.Transport || (this is NetworkFailure.Http && statusCode >= 500)
-
-private fun NetworkVehicleTrip.toDomain(serviceDate: LocalDate) = VehicleTrip(
-    id = id,
-    serviceDate = serviceDate,
-    stops = stops.map { VehicleTripStop(it.location.toDomain(), it.parentStation?.toDomain()) },
-)

@@ -11,6 +11,7 @@ import com.apollographql.apollo.testing.MapTestNetworkTransport
 import com.apollographql.apollo.testing.QueueTestNetworkTransport
 import com.apollographql.apollo.testing.enqueueTestResponse
 import com.apollographql.apollo.testing.registerTestResponse
+import com.proj.hslnav.core.model.NearbyTransitItem
 import com.proj.hslnav.core.network.NetworkFailure
 import com.proj.hslnav.core.network.digitransit.generated.NearbyTransitQuery
 import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
@@ -60,7 +61,7 @@ class ApolloNearbyTransitRemoteSourceTest {
 
         val result = remoteSource.getNearbyTransit(60.17, 24.94, 500)
 
-        assertEquals(emptyList<NetworkNearbyTransitItem>(), result.items)
+        assertEquals(emptyList<NearbyTransitItem>(), result.items)
         assertTrue(result.cacheable)
     }
 

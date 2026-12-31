@@ -1,14 +1,17 @@
 package com.proj.hslnav.core.network.nearby
 
 import com.apollographql.apollo.ApolloClient
+import com.proj.hslnav.core.model.NearbyTransitItem
+import com.proj.hslnav.core.model.TransitLocation
+import com.proj.hslnav.core.model.TransitLocationKind
 import com.proj.hslnav.core.network.NetworkFailure
-import com.proj.hslnav.core.network.NetworkTransitLocation
-import com.proj.hslnav.core.network.NetworkTransitLocationKind
 import com.proj.hslnav.core.network.di.DigitransitApiKey
 import com.proj.hslnav.core.network.digitransit.generated.NearbyTransitQuery
-import com.proj.hslnav.core.network.digitransit.generated.type.LocationType
 import com.proj.hslnav.core.network.queryData
-import com.proj.hslnav.core.network.toNetworkMode
+import com.proj.hslnav.core.network.requireGeoPoint
+import com.proj.hslnav.core.network.requireLocationKind
+import com.proj.hslnav.core.network.requireNotBlank
+import com.proj.hslnav.core.network.toTransitMode
 import javax.inject.Inject
 
 class ApolloNearbyTransitRemoteSource @Inject constructor(
@@ -36,7 +39,7 @@ internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData(): NetworkNearby
     var rejectedItem = false
     val items = edges.mapIndexedNotNull { index, edge ->
         try {
-            edge.toNetworkNearbyTransitItem(index)
+            edge.toNearbyTransitItem(index)
         } catch (_: NetworkFailure.InvalidPayload) {
             rejectedItem = true
             null
@@ -52,7 +55,7 @@ internal fun NearbyTransitQuery.Data.toNetworkNearbyTransitData(): NetworkNearby
     )
 }
 
-private fun NearbyTransitQuery.Edge?.toNetworkNearbyTransitItem(index: Int): NetworkNearbyTransitItem {
+private fun NearbyTransitQuery.Edge?.toNearbyTransitItem(index: Int): NearbyTransitItem {
     val node = this?.node
         ?: throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node")
     val stop = node.stop
@@ -63,14 +66,14 @@ private fun NearbyTransitQuery.Edge?.toNetworkNearbyTransitItem(index: Int): Net
         throw NetworkFailure.InvalidPayload("stopsByRadius.edges[$index].node.distance")
     }
 
-    return NetworkNearbyTransitItem(
-        location = stop.toNetworkLocation(index),
+    return NearbyTransitItem(
+        location = stop.toTransitLocation(index),
         walkingDistanceMeters = distance,
-        parentStation = stop.parentStation?.toNetworkLocation(index),
+        parentStation = stop.parentStation?.toTransitLocation(index),
     )
 }
 
-private fun List<NetworkNearbyTransitItem>.mergeDuplicateLocations(): List<NetworkNearbyTransitItem> =
+private fun List<NearbyTransitItem>.mergeDuplicateLocations(): List<NearbyTransitItem> =
     groupBy { it.location.id }
         .map { (_, group) ->
             val nearest = group.minBy { it.walkingDistanceMeters }
@@ -88,39 +91,24 @@ private fun List<NetworkNearbyTransitItem>.mergeDuplicateLocations(): List<Netwo
         }
         .sortedBy { it.walkingDistanceMeters }
 
-private fun NearbyTransitQuery.Stop.toNetworkLocation(index: Int): NetworkTransitLocation =
-    NetworkTransitLocation(
-        id = gtfsId.requireNotBlank("stopsByRadius.edges[$index].node.stop.gtfsId"),
-        name = name.requireNotBlank("stopsByRadius.edges[$index].node.stop.name"),
-        latitude = lat.requireValidLatitude("stopsByRadius.edges[$index].node.stop.lat"),
-        longitude = lon.requireValidLongitude("stopsByRadius.edges[$index].node.stop.lon"),
-        kind = locationType.toNetworkKind(),
-        modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toNetworkMode() },
+private fun NearbyTransitQuery.Stop.toTransitLocation(index: Int): TransitLocation {
+    val field = "stopsByRadius.edges[$index].node.stop"
+    return TransitLocation(
+        id = gtfsId.requireNotBlank("$field.gtfsId"),
+        name = name.requireNotBlank("$field.name"),
+        position = requireGeoPoint(lat, lon, "$field.lat/lon"),
+        kind = locationType.requireLocationKind("$field.locationType"),
+        modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toTransitMode() },
     )
-
-private fun NearbyTransitQuery.ParentStation.toNetworkLocation(index: Int): NetworkTransitLocation =
-    NetworkTransitLocation(
-        id = gtfsId.requireNotBlank("stopsByRadius.edges[$index].node.stop.parentStation.gtfsId"),
-        name = name.requireNotBlank("stopsByRadius.edges[$index].node.stop.parentStation.name"),
-        latitude = lat.requireValidLatitude("stopsByRadius.edges[$index].node.stop.parentStation.lat"),
-        longitude = lon.requireValidLongitude("stopsByRadius.edges[$index].node.stop.parentStation.lon"),
-        kind = NetworkTransitLocationKind.STATION,
-        modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toNetworkMode() },
-    )
-
-private fun LocationType?.toNetworkKind(): NetworkTransitLocationKind = when (this) {
-    LocationType.STOP, null -> NetworkTransitLocationKind.STOP
-    LocationType.STATION -> NetworkTransitLocationKind.STATION
-    else -> throw NetworkFailure.InvalidPayload("stop.locationType")
 }
 
-private fun Double?.requireValidLatitude(field: String): Double =
-    this?.takeIf { it.isFinite() && it in -90.0..90.0 }
-        ?: throw NetworkFailure.InvalidPayload(field)
-
-private fun Double?.requireValidLongitude(field: String): Double =
-    this?.takeIf { it.isFinite() && it in -180.0..180.0 }
-        ?: throw NetworkFailure.InvalidPayload(field)
-
-private fun String.requireNotBlank(field: String): String =
-    takeUnless(String::isBlank) ?: throw NetworkFailure.InvalidPayload(field)
+private fun NearbyTransitQuery.ParentStation.toTransitLocation(index: Int): TransitLocation {
+    val field = "stopsByRadius.edges[$index].node.stop.parentStation"
+    return TransitLocation(
+        id = gtfsId.requireNotBlank("$field.gtfsId"),
+        name = name.requireNotBlank("$field.name"),
+        position = requireGeoPoint(lat, lon, "$field.lat/lon"),
+        kind = TransitLocationKind.STATION,
+        modes = routes.orEmpty().mapTo(linkedSetOf()) { it.mode.toTransitMode() },
+    )
+}
