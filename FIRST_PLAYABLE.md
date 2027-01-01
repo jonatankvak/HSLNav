@@ -51,7 +51,7 @@ A notification shows the same state while the app is in the background. Explore 
 
 ### Journey results
 
-The reward moment after finishing a journey. If rides still need checking, it waits until they are done.
+The reward moment after finishing a journey. It is shown on the Explore map. If rides still need checking, it waits until they are done.
 
 It reveals rewards in this order:
 
@@ -60,7 +60,7 @@ It reveals rewards in this order:
 3. Territory progress, including any Milestone or Claim reached.
 4. XP earned and level progress.
 5. Achievement unlocks and completed challenges.
-6. A suggested next challenge.
+6. After **Done**, a suggested next challenge, or the next achievement once all challenges are complete.
 
 The reveal should feel celebratory but remain quick and skippable.
 
@@ -72,13 +72,15 @@ It shows:
 
 - Player level and total XP.
 - Unique stops and stations discovered.
-- Territory and Mode Stop Catalog progress.
-- Achievement collection.
+- A card for each Territory, which opens the stops found there and the journeys that found them.
+- Mode Stop Catalog progress.
+- Achievements that are not about a Territory.
+- Crash and problem reports, map and data credits.
 - A confirmed action to reset all progress.
 
 ### Journeys
 
-The history of accepted journeys, newest first. New journeys start on Explore. Opening a journey shows its path on a map, its rides and stops with times, and the XP it earned. Explore does not draw past journeys.
+The history of accepted journeys, newest first. New journeys start on Explore. Each one says what the player rode and what they found. Opening a journey shows its path on a map, its rides and stops with times, which stops were new, and what the XP was for. Explore does not draw past journeys.
 
 ## Initial progression rules
 
@@ -145,7 +147,7 @@ The suggested challenge is the first unfinished one in this list. A later challe
 | 6 | Venture across 4 territories | Discover stops or stations in 4 Territories | 50 XP |
 | 7 | Claim a Helsinki territory | Reach the Claim threshold in any Territory | 75 XP |
 
-After all seven are complete, no challenge is suggested.
+After all seven are complete, the next achievement takes the place of the suggested challenge. It is the locked achievement that needs the fewest further stops or stations. If several need the same number, the one with the highest tier comes first, then the first one in the list of starter achievements, with Territories in the order above. After every achievement is unlocked, nothing is suggested.
 
 ## Journey capture
 

@@ -39,7 +39,7 @@ Deferred until the core loop is proven:
 - Accounts and cloud sync
 - Social feeds, leaderboards, and monetary rewards
 
-`PRODUCT_BRIEF.md`, `FIRST_PLAYABLE.md`, `DESIGN.md`, this file, Figma, and the Notion tracker are the current sources of truth.
+`PRODUCT_BRIEF.md`, `FIRST_PLAYABLE.md`, `DESIGN.md`, this file, Penpot, and the Notion tracker are the current sources of truth.
 
 ## Explore experience
 
@@ -74,11 +74,15 @@ The approved direction is **Helsinki Street Tactile** — a bold daylight urban 
 - Pure-Compose game-like motion (tactile press physics, living map beacons, tap-to-skip choreographed Journey Reveal, snappy springs) plus structured haptics, always respecting Android Reduced Motion.
 - Dark Mode is deferred until post-First-Playable.
 
-Figma source:
+Penpot source:
 
-- https://www.figma.com/design/WmgAH1wW6CNvrcdK0tjUse?node-id=62-2
+- [HelStop — Explore](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=48990264-9594-81a5-8009-2ed390077c74&page-id=51be3c51-43df-80c3-8009-217dd550f3ba): Explore, the ongoing journey on every tab, and the rewards
+- [HelStop — Journey](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=af0d4999-2a12-80e9-8009-2ed390a50478&page-id=af0d4999-2a12-80e9-8009-2ed390a50479): journey history and journey details
+- [HelStop — Profile](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=48990264-9594-81a5-8009-2ed390b98fa9&page-id=48990264-9594-81a5-8009-2ed390b98faa): Profile, diagnostics consent, and the privacy notice
+- [HelStop Design System](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=f432ccc7-88a4-805f-8009-217dea1b9118&page-id=51be3c51-43df-80c3-8009-217dd550f3ba): tokens and components
+- [HSLNav — First Playable](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=569269c4-3cd3-806d-8009-218f4d071ce9&page-id=51be3c51-43df-80c3-8009-217dd550f3ba): the first version of the core loop, kept unchanged as history. Do not build from it
 
-Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HelStopTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HelStopColorContractTest`) and translate the Figma design into reusable components and theme tokens rather than literal canvas coordinates.
+Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HelStopTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HelStopColorContractTest`) and translate the Penpot design into reusable components and theme tokens rather than literal canvas coordinates.
 
 ## Project tracking
 
@@ -159,7 +163,7 @@ Instrumented tests require a connected device or emulator (run before opening an
 ./gradlew connectedAndroidTest
 ```
 
-For visual changes, compare the running compact-phone layout with Figma and verify success, loading, empty, permission-denied, provider-disabled, and network-error states as applicable.
+For visual changes, compare the running compact-phone layout with Penpot and verify success, loading, empty, permission-denied, provider-disabled, and network-error states as applicable.
 
 ## Working rules
 
