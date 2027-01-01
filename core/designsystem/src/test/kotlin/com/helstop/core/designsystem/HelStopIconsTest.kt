@@ -16,6 +16,8 @@ class HelStopIconsTest {
             "Profile" to { HelStopIcons.Profile },
             "Check" to { HelStopIcons.Check },
             "ArrowForward" to { HelStopIcons.ArrowForward },
+            "CaretUp" to { HelStopIcons.CaretUp },
+            "CaretDown" to { HelStopIcons.CaretDown },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
             "Path" to { HelStopIcons.Path },

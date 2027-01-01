@@ -1,25 +1,25 @@
 package com.helstop.app.navigation
 
 import android.Manifest
-import androidx.compose.ui.test.assertHeightIsAtLeast
-import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
-import androidx.compose.ui.unit.dp
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.rule.GrantPermissionRule
 import com.helstop.app.HiltTestActivity
+import com.helstop.app.strip.JourneyStripViewModel
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.OngoingJourneyState
 import com.helstop.core.database.journey.JourneyDurableStore
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.testing.fakes.FakeLocationRepository
 import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
 import com.helstop.core.testing.fixtures.sampleLiveTramJourney
 import com.helstop.core.testing.fixtures.sampleVehicleQuestion
@@ -64,8 +64,9 @@ class OngoingJourneyHandoffTest {
             journeyStore.saveAcceptedJourney(journey)
         }
         val handoff = OngoingJourneyHandoffViewModel(ongoingJourneyRepository)
+        val strip = JourneyStripViewModel(ongoingJourneyRepository, FakeLocationRepository())
         composeRule.setContent {
-            HelStopTheme { HelStopAppRoot(ongoingJourneyHandoff = handoff) }
+            HelStopTheme { HelStopAppRoot(ongoingJourneyHandoff = handoff, journeyStrip = strip) }
         }
     }
 
@@ -75,95 +76,80 @@ class OngoingJourneyHandoffTest {
     }
 
     @Test
-    fun acceptedJourney_opensItsRevealFromExplore() = checkRevealOpensOnceFrom("Explore")
+    fun acceptedJourney_opensItsRevealOnceOnExplore() {
+        showJourney(OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id))
 
-    @Test
-    fun acceptedJourney_opensItsRevealFromJourneys() = checkRevealOpensOnceFrom("Journeys")
-
-    @Test
-    fun acceptedJourney_opensItsRevealFromProfile() = checkRevealOpensOnceFrom("Profile")
-
-    @Test
-    fun openQuestion_isPromptedOnJourneysAndAnsweredOnExplore() =
-        checkPromptLeadsToExploreFrom(
-            "Journeys",
-            trackingWithQuestion(),
-            title = "Tram 4 or tram 10?",
-            action = "Answer",
-        )
-
-    @Test
-    fun openQuestion_isPromptedOnProfileAndAnsweredOnExplore() =
-        checkPromptLeadsToExploreFrom(
-            "Profile",
-            trackingWithQuestion(),
-            title = "Tram 4 or tram 10?",
-            action = "Answer",
-        )
-
-    @Test
-    fun unverifiedJourney_isPromptedOnJourneysAndExplainedOnExplore() =
-        checkPromptLeadsToExploreFrom("Journeys", unverified(), title = "No rides verified", action = "See why")
-
-    @Test
-    fun unverifiedJourney_isPromptedOnProfileAndExplainedOnExplore() =
-        checkPromptLeadsToExploreFrom("Profile", unverified(), title = "No rides verified", action = "See why")
-
-    private fun trackingWithQuestion() = OngoingJourney(
-        id = journey.id,
-        startedAtEpochMillis = journey.startedAtEpochMillis,
-        phase = OngoingJourneyPhase.Tracking(questions = listOf(sampleVehicleQuestion())),
-    )
-
-    private fun unverified() = OngoingJourney(
-        id = journey.id,
-        startedAtEpochMillis = journey.startedAtEpochMillis,
-        phase = OngoingJourneyPhase.Ended.NothingVerified(journey.finishedAtEpochMillis),
-    )
-
-    /** Explore reads the real repository here. Its own banner is covered by the tests of `:feature:explore`. */
-    private fun checkPromptLeadsToExploreFrom(
-        tab: String,
-        ongoingJourney: OngoingJourney,
-        title: String,
-        action: String,
-    ) {
-        ongoingJourneyRepository.setState(OngoingJourneyState.Active(ongoingJourney))
-        composeRule.waitForIdle()
-        composeRule.onNodeWithTag(HelStopAppTestTags.OngoingJourneyPrompt).assertDoesNotExist()
-
-        openTab(tab)
-        waitForText(title)
-        composeRule.onNode(hasText(tab) and isSelectable()).assertIsSelected()
-        composeRule.onNodeWithTag(HelStopAppTestTags.OngoingJourneyPrompt).assertIsDisplayed()
-        composeRule.onNodeWithText(action).assertHeightIsAtLeast(48.dp).performClick()
-
-        composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(title).fetchSemanticsNodes().isEmpty()
-        }
-        composeRule.onNode(hasText("Explore") and isSelectable()).assertIsSelected()
-        composeRule.onNodeWithTag(HelStopAppTestTags.OngoingJourneyPrompt).assertDoesNotExist()
-        assertEquals(0, ongoingJourneyRepository.dismissCount)
+        waitForText("Journey complete!")
+        assertEquals(1, ongoingJourneyRepository.dismissCount)
+        leaveReveal()
+        composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
     }
 
-    private fun checkRevealOpensOnceFrom(tab: String) {
-        openTab(tab)
+    @Test
+    fun acceptedJourney_waitsOnOtherTabsUntilThePlayerWantsToSeeIt() {
+        listOf("Journeys", "Profile").forEach { tab ->
+            openTab(tab)
+            showJourney(OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id + tab))
+            waitForText("Your rewards are ready")
+            composeRule.onNode(hasText(tab) and isSelectable()).assertIsSelected()
+
+            composeRule.onNodeWithText("See rewards").performClick()
+            composeRule.waitUntil(timeoutMillis = 30_000) {
+                composeRule.onAllNodesWithTag(HelStopAppTestTags.BottomBar).fetchSemanticsNodes().isEmpty()
+            }
+            composeRule.onNodeWithTag(HelStopAppTestTags.JourneyStrip).assertDoesNotExist()
+            composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
+            waitForText("Start journey")
+        }
+    }
+
+    @Test
+    fun openQuestion_isAnsweredOnEveryTabWithoutLeavingIt() {
+        listOf("Explore", "Journeys", "Profile").forEachIndexed { index, tab ->
+            openTab(tab)
+            showJourney(OngoingJourneyPhase.Tracking(questions = listOf(sampleVehicleQuestion())))
+            waitForText("Which tram are you on?")
+
+            composeRule.onNodeWithText("Tram 4").performClick()
+
+            waitForText("Looking for your ride")
+            assertEquals(index + 1, ongoingJourneyRepository.recordedAnswers.size)
+            composeRule.onNode(hasText(tab) and isSelectable()).assertIsSelected()
+        }
+    }
+
+    @Test
+    fun journeyThatDidNotCount_isExplainedOnExplore() {
+        openTab("Profile")
+        showJourney(OngoingJourneyPhase.Ended.NothingVerified(journey.finishedAtEpochMillis))
+        waitForText("This one didn't count")
+
+        composeRule.onNodeWithText("See why").performClick()
+        waitForText("Back to map")
+        composeRule.onNode(hasText("Explore") and isSelectable()).assertIsSelected()
+        assertEquals(0, ongoingJourneyRepository.dismissCount)
+
+        composeRule.onNodeWithText("Back to map").performClick()
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(HelStopAppTestTags.JourneyStrip).assertDoesNotExist()
+    }
+
+    /** Explore itself reads the real repository here, so only the strip shows this journey. */
+    private fun showJourney(phase: OngoingJourneyPhase) {
         ongoingJourneyRepository.setState(
             OngoingJourneyState.Active(
                 OngoingJourney(
                     id = journey.id,
                     startedAtEpochMillis = journey.startedAtEpochMillis,
-                    phase = OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id),
+                    phase = phase,
                 ),
             ),
         )
-        waitForText("Journey complete!")
-        assertEquals(1, ongoingJourneyRepository.dismissCount)
+    }
 
+    private fun leaveReveal() {
         composeRule.onNodeWithText("Back to map").performClick()
         waitForText("Start journey")
-        openTab(tab)
-        composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
     }
 
     private fun openTab(label: String) {

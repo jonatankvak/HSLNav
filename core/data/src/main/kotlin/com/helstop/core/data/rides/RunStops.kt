@@ -6,7 +6,9 @@ import com.helstop.core.model.TransitMode
 import com.helstop.core.model.distanceMetersTo
 
 /** The last **Stop** the vehicle had reached when the player was last seen next to it. */
-internal fun VehicleTrack.stopReachedBy(run: SharedRun): Int = reachedStopAt(run.last.atEpochMillis) ?: -1
+internal fun VehicleTrack.stopReachedBy(run: SharedRun): Int = stopReachedBy(run.last)
+
+private fun VehicleTrack.stopReachedBy(fix: PlayerFix): Int = reachedStopAt(fix.atEpochMillis) ?: -1
 
 /** Doors can open just before the stop, while the feed still counts the one before. */
 internal fun VehicleTrack.exitStopNear(run: SharedRun): Int? {
@@ -40,10 +42,13 @@ private fun List<PlayerFix>.standStillAround(fix: PlayerFix): Boolean {
     return listOfNotNull(before, after).any { speedBetween(fix, it) <= RideLimits.MAX_SPEED_WHILE_HALTED }
 }
 
-/** Nobody can get off between stops, so a vehicle seen moving on still had the player on board. */
-internal fun VehicleTrack.confirmedStop(run: SharedRun): Int? {
-    val reached = stopReachedBy(run)
-    val isAtStop = isAtStopAt(run.last.atEpochMillis) || isAtStop(run.last, reached)
+/**
+ * Where a player who was last seen next to the vehicle at [last] can have got off. Nobody can get off between
+ * stops, so a vehicle seen moving on still had the player on board.
+ */
+internal fun VehicleTrack.confirmedStop(last: PlayerFix): Int? {
+    val reached = stopReachedBy(last)
+    val isAtStop = isAtStopAt(last.atEpochMillis) || isAtStop(last, reached)
     return when {
         isAtStop -> reached
         reachedAtMillis(reached + 1) != null -> reached + 1

@@ -47,15 +47,17 @@ fun HelStopRouteBadge(
     }
 }
 
-/** Short neutral [text], such as *+2*. */
+/** Short [text], such as *+2*. */
 @Composable
 fun HelStopTextBadge(
     text: String,
     modifier: Modifier = Modifier,
     size: HelStopBadgeSize = HelStopBadgeSize.Large,
+    containerColor: Color = HelStopTheme.colors.surfaceSubtle,
+    contentColor: Color = HelStopTheme.colors.inkPrimary,
 ) {
-    BadgeBox(size = size, color = HelStopTheme.colors.surfaceSubtle, modifier = modifier) {
-        BadgeText(text = text, color = HelStopTheme.colors.inkPrimary, size = size)
+    BadgeBox(size = size, color = containerColor, modifier = modifier) {
+        BadgeText(text = text, color = contentColor, size = size)
     }
 }
 
@@ -64,12 +66,14 @@ fun HelStopIconBadge(
     icon: ImageVector,
     modifier: Modifier = Modifier,
     size: HelStopBadgeSize = HelStopBadgeSize.Large,
+    containerColor: Color = HelStopTheme.colors.surfaceSubtle,
+    contentColor: Color = HelStopTheme.colors.inkPrimary,
 ) {
-    BadgeBox(size = size, color = HelStopTheme.colors.surfaceSubtle, modifier = modifier) {
+    BadgeBox(size = size, color = containerColor, modifier = modifier) {
         Icon(
             imageVector = icon,
             contentDescription = null,
-            tint = HelStopTheme.colors.inkPrimary,
+            tint = contentColor,
             modifier = Modifier.size(size.iconSize),
         )
     }

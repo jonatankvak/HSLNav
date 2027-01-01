@@ -27,6 +27,7 @@ import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
@@ -38,6 +39,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
+import com.helstop.core.designsystem.HelStopIcons
+import com.helstop.core.designsystem.HelStopMapIconButton
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.maps.TransitMap
 import kotlin.math.roundToInt
@@ -250,15 +253,18 @@ private fun ExploreMapStage(
                     .padding(top = HelStopDimens.Space12),
             )
 
-            val ongoing = uiState.ongoingJourney
-            if (ongoing != null) {
-                ExploreOngoingJourneyOverlay(
-                    journey = ongoing,
-                    onEvent = onEvent,
+            if (uiState.isOngoingJourneyActive) {
+                // The Journey Strip of the app shell is right below.
+                HelStopMapIconButton(
+                    icon = HelStopIcons.Recenter,
+                    contentDescription = "Recenter map",
+                    onClick = { onEvent(ExploreEvent.RecenterMap) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .windowInsetsPadding(horizontalCutoutInsets),
+                        .align(Alignment.End)
+                        .windowInsetsPadding(horizontalCutoutInsets)
+                        .padding(horizontal = HelStopDimens.Space16)
+                        .padding(bottom = HelStopDimens.Space12)
+                        .testTag(ExploreTestTags.RecenterButton),
                 )
             } else if (showBottomActionBar) {
                 ExploreBottomActionBar(

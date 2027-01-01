@@ -37,14 +37,14 @@ The map should make progress visible without requiring the player to read statis
 
 ### Ongoing journey
 
-Explore shows the ongoing journey after **Start journey**. There is no picker and no separate screen, and the phone can stay in a pocket.
+Explore shows the ongoing journey after **Start journey**. There is no picker and no separate screen, and the phone can stay in a pocket. The same strip above the bottom bar is on Journeys and Profile too.
 
 It shows:
 
 - That the journey is live, and the elapsed time.
-- The current state, such as "Looking for your ride" or "Tram 4, next stop Kauppatori".
+- The current state, such as "Looking for your ride" or the next stop.
 - Stops lighting up on the map as they are passed. XP waits for the results.
-- A question when two vehicles are possible, such as "Tram 4 or tram 10?".
+- A question when two vehicles are possible, such as "Which tram are you on?".
 - A clear **Finish journey** action.
 
 A notification shows the same state while the app is in the background. Explore does not show turn-by-turn directions, departure times, or live vehicles during a journey.

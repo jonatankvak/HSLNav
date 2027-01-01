@@ -11,7 +11,7 @@ import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.VehicleTripStop
 
-/** Asks "Tram 4 or tram 10?". */
+/** Asks "Which tram are you on?", with tram 4 and tram 10 as the choices. */
 fun sampleVehicleQuestion(): VehicleQuestion = VehicleQuestion(
     MatchedRide(
         status = RideStatus.ONGOING,

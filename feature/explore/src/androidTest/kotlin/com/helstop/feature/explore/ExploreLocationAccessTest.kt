@@ -45,6 +45,7 @@ class ExploreLocationAccessTest {
     private var locationState: LocationState by mutableStateOf(LocationState.Locating)
     private val calls = mutableListOf<String>()
     private var request: (ExploreEvent.LocationRequest) -> Unit = {}
+    private lateinit var journeyAccess: JourneyLocationAccess
 
     @Before
     fun setUp() {
@@ -232,9 +233,9 @@ class ExploreLocationAccessTest {
         composeRule.setContent { LocationAccess() }
 
         phone.answer = { grantOnly(ACCESS_COARSE_LOCATION, it) }
-        tap(ExploreEvent.AllowPreciseLocation)
+        allowPrecise()
         phone.answer = { grant(it) }
-        tap(ExploreEvent.AllowPreciseLocation)
+        allowPrecise()
 
         composeRule.runOnIdle {
             assertEquals(listOf(LocationDialog, LocationDialog), phone.dialogs)
@@ -248,11 +249,11 @@ class ExploreLocationAccessTest {
         val restorationTester = StateRestorationTester(composeRule)
         restorationTester.setContent { LocationAccess() }
         phone.answer = { deny(it) }
-        tap(ExploreEvent.AllowPreciseLocation)
+        allowPrecise()
         composeRule.runOnIdle { assertEquals(emptyList<String>(), phone.openedSettings) }
 
         restorationTester.emulateSavedInstanceStateRestore()
-        tap(ExploreEvent.AllowPreciseLocation)
+        allowPrecise()
 
         composeRule.runOnIdle {
             assertEquals(listOf(APP_SETTINGS), phone.openedSettings)
@@ -272,7 +273,20 @@ class ExploreLocationAccessTest {
         }
     }
 
+    @Test
+    fun duringAJourney_turnOnOpensTheLocationSettings() {
+        composeRule.setContent { LocationAccess() }
+
+        composeRule.runOnIdle { journeyAccess.turnOn() }
+
+        composeRule.runOnIdle {
+            assertEquals(listOf(Settings.ACTION_LOCATION_SOURCE_SETTINGS), phone.openedSettings)
+        }
+    }
+
     private fun tap(event: ExploreEvent.LocationRequest) = composeRule.runOnIdle { request(event) }
+
+    private fun allowPrecise() = composeRule.runOnIdle { journeyAccess.allowPrecise() }
 
     @Composable
     private fun LocationAccess() {
@@ -287,6 +301,7 @@ class ExploreLocationAccessTest {
                 onReadyToStart = { calls += READY_TO_START },
                 onRequirePreciseLocation = { calls += REQUIRE_PRECISE },
             )
+            journeyAccess = rememberJourneyLocationAccess(onAccessChange = { calls += ACCESS_CHANGE })
         }
     }
 

@@ -36,7 +36,7 @@ val TransitMode.fullLabel: String
         else -> compactLabel
     }
 
-internal val TransitMode.badgeCode: String
+val TransitMode.badgeCode: String
     get() = when (this) {
         TransitMode.METRO -> "M"
         TransitMode.TRAM -> "T"

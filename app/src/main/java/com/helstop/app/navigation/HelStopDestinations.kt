@@ -67,5 +67,5 @@ fun NavController.navigateToTopLevelDestination(destination: TopLevelDestination
 
 object HelStopAppTestTags {
     const val BottomBar = "helstop_bottom_bar"
-    const val OngoingJourneyPrompt = "helstop_ongoing_journey_prompt"
+    const val JourneyStrip = "helstop_journey_strip"
 }

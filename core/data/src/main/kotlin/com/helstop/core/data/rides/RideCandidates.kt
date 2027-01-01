@@ -129,7 +129,7 @@ internal class RideCandidateFinder(
 
     /** The **Ongoing Journey** ended, or the signal was lost for good, next to the vehicle. */
     private fun checkLastFix(run: SharedRun): RideCandidate {
-        val confirmed = track.confirmedStop(run)
+        val confirmed = track.confirmedStop(run.last)
         return when {
             onBoardCheck.isWaitingToBeOnline(run) ->
                 accept(run, track.stopReachedBy(run), RideStatus.PENDING) ?: candidates.unsettled(run, log)
@@ -141,7 +141,7 @@ internal class RideCandidateFinder(
 
     private fun checkUnseenExit(run: SharedRun): RideCandidate {
         val part = onBoardCheck.unseenEndOf(run)
-        val confirmed = track.confirmedStop(run)
+        val confirmed = track.confirmedStop(run.last)
             ?.takeIf { exitCheck.isLastBeforeGap(run.last) && (part.visits.isEmpty() || part.stop == it) }
         return when {
             onBoardCheck.isWaitingToBeOnline(run) ->

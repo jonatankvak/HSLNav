@@ -179,6 +179,36 @@ object HelStopIcons {
         }
     }
 
+    /** Opens more above it. */
+    val CaretUp: ImageVector by lazy {
+        phosphorLightIcon("CaretUp") {
+            moveTo(212.24f, 164.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, 0.0f)
+            lineTo(128.0f, 88.49f)
+            lineTo(52.24f, 164.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineToRelative(80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 0.0f)
+            lineToRelative(80.0f, 80.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 212.24f, 164.24f)
+            close()
+        }
+    }
+
+    val CaretDown: ImageVector by lazy {
+        phosphorLightIcon("CaretDown") {
+            moveTo(212.24f, 100.24f)
+            lineToRelative(-80.0f, 80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, 0.0f)
+            lineToRelative(-80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, -8.48f)
+            lineTo(128.0f, 167.51f)
+            lineToRelative(75.76f, -75.75f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 8.48f)
+            close()
+        }
+    }
+
     val Recenter: ImageVector by lazy {
         phosphorLightIcon("Crosshair") {
             moveTo(232.0f, 122.0f)
