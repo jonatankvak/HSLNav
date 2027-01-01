@@ -16,10 +16,17 @@ class HelStopIconsTest {
             "Profile" to { HelStopIcons.Profile },
             "Check" to { HelStopIcons.Check },
             "ArrowForward" to { HelStopIcons.ArrowForward },
+            "CaretRight" to { HelStopIcons.CaretRight },
+            "Back" to { HelStopIcons.Back },
+            "OpenExternally" to { HelStopIcons.OpenExternally },
             "CaretUp" to { HelStopIcons.CaretUp },
             "CaretDown" to { HelStopIcons.CaretDown },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
+            "Path" to { HelStopIcons.Path },
+            "Alert" to { HelStopIcons.Alert },
+            "Achieved" to { HelStopIcons.Achieved },
+            "Locked" to { HelStopIcons.Locked },
         )
 
         iconGetters.forEach { (label, getter) ->

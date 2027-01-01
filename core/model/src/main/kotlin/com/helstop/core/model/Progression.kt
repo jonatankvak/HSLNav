@@ -87,18 +87,48 @@ data class PlayerProgression(
 
     val unlockedAchievementsCount: Int
         get() = achievements.count(Achievement::isUnlocked)
-
-    val exploredTerritoriesCount: Int
-        get() = territoryProgress.count(TerritoryProgress::isMilestoneReached)
-
-    val claimedTerritoriesCount: Int
-        get() = territoryProgress.count(TerritoryProgress::isClaimed)
 }
 
-/** An accepted [journey] and the XP it added to the player's total. */
+/** An accepted [journey] and the [rewards] it added to the **Journeys** before it. */
 data class JourneyHistoryEntry(
     val journey: Journey,
-    val xpEarned: Int,
+    val rewards: JourneyRewards,
+) {
+    val xpEarned: Int
+        get() = rewards.totalXp
+}
+
+/**
+ * Everything one **Journey** earned **XP** for.
+ *
+ * @property newLocationIds the **Transit Locations** that it discovered.
+ * @property repeatJourneyXp given instead of [discoveryXp] when it discovered nothing.
+ * @property territories the **Territories** it explored or claimed. Their **Achievements** are only here.
+ * @property achievements the other **Achievements** it unlocked.
+ * @property challenges the **Suggested Challenges** it completed.
+ */
+data class JourneyRewards(
+    val newLocationIds: Set<String>,
+    val discoveryXp: Int,
+    val repeatJourneyXp: Int,
+    val territories: List<TerritoryReward>,
+    val achievements: List<Achievement>,
+    val challenges: List<SuggestedChallenge>,
+) {
+    val totalXp: Int
+        get() = discoveryXp + repeatJourneyXp + territories.sumOf(TerritoryReward::xp) +
+            achievements.sumOf(Achievement::xpReward) + challenges.sumOf(SuggestedChallenge::xpReward)
+}
+
+/**
+ * @property isClaimed true for a **Territory Claim**, false for only its **Milestone**.
+ * @property xp for both when one **Journey** reached both.
+ */
+data class TerritoryReward(
+    val territoryId: String,
+    val territoryName: String,
+    val isClaimed: Boolean,
+    val xp: Int,
 )
 
 /** An accepted [journey] and the [rewards] it added to the **Journeys** before it. */

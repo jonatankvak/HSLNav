@@ -117,7 +117,7 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
 
 Replace generic system `SansSerif` with two bundled geometric/humanist fonts (stored in `:core:designsystem` `res/font/`):
 
-- **Display / Urban Signage (`Space Grotesk`)**: Used for `displaySmall`, `headlineSmall`, `titleLarge`, `titleMedium`, `labelLarge`, level numbers, XP pills, stop titles, and Territory and Achievement names. Gives crisp transit-board character.
+- **Display / Urban Signage (`Space Grotesk`)**: Used for `displaySmall`, `headlineSmall`, `titleLarge`, `titleMedium`, `labelLarge`, level numbers, XP pills, stop titles, and Territory names. Gives crisp transit-board character.
 - **Body / Readable UI (`Plus Jakarta Sans`)**: Used for `titleSmall`, `bodyLarge`, `bodyMedium`, `bodySmall`, `labelMedium`, and `labelSmall` (list subtitles, descriptions, helper copy, metadata).
 - **Mandatory Tabular Numerals (`tnum`)**: Every timer, XP counter, distance, stop ratio, and level metric uses `fontFeatureSettings = "tnum"` (`HelStopTabularText` / `.tabularNums()`).
 
@@ -126,8 +126,8 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
 | `displaySmall` | Space Grotesk | Bold (700) | `30sp / 34sp` | `-0.025em` | Reveal XP total, hero level number (`tnum`) |
 | `headlineSmall` | Space Grotesk | Bold (700) | `22sp / 27sp` | `-0.02em` | Screen titles, achievement unlock title |
 | `titleLarge` | Space Grotesk | Bold (700) | `18sp / 24sp` | `-0.015em` | Sheet headers, Challenge headline, stop and notice titles |
-| `titleMedium` | Space Grotesk | Bold (700) | `16sp / 22sp` | `-0.01em` | Card titles, mode mastery headings |
-| `titleSmall` | Plus Jakarta Sans | SemiBold (600) | `14sp / 20sp` | `0em` | List row titles (single-line ellipsized) |
+| `titleMedium` | Space Grotesk | Bold (700) | `16sp / 22sp` | `-0.01em` | Card titles |
+| `titleSmall` | Plus Jakarta Sans | SemiBold (600) | `14sp / 20sp` | `0em` | List row titles (single-line ellipsized), and the names of Achievements and modes on Profile |
 | `bodyLarge` | Plus Jakarta Sans | Regular (400) | `15sp / 22sp` | `0em` | Primary descriptions, onboarding/empty copy |
 | `bodyMedium` | Plus Jakarta Sans | Regular (400) | `14sp / 20sp` | `0em` | Secondary descriptions, challenge details |
 | `bodySmall` | Plus Jakarta Sans | Regular (400) | `13sp / 18sp` | `0em` | Supporting metadata |
@@ -358,7 +358,7 @@ Journeys says what happened, one ride at a time. Profile says what all of it add
 
 **App** is a flat list of rows at the end:
 - **Send crash and problem reports**, with a switch. Turning it off takes one tap. Turning it on opens the question below, because a player has to know what they agree to. A build that cannot send reports does not have this row or the next one.
-- **What the reports contain** opens a page with the same five points as the question, **Read the privacy notice**, and the ID of the reports, if there is one. The ID can be selected.
+- **What the reports contain** opens a page with the same switch, the same five points as the question, **Read the privacy notice**, and the ID of the reports, if there is one. The ID can be selected.
 - **Map and data credits** opens a page that credits Digitransit, HSL (CC BY 4.0), OpenFreeMap, OpenMapTiles, and OpenStreetMap contributors (ODbL), each with a link, and names MapLibre. The row and the page say when the stops were last updated, or the date of the stops that came with the app.
 - **Reset all progress** opens a dialog (§3). It is there only after the first journey.
 
@@ -375,7 +375,7 @@ Journeys says what happened, one ride at a time. Profile says what all of it add
 | No browser | — | *No app on this phone can open this link.*, below the link | — |
 
 **Crash and problem reports: the question**
-- A full screen before the app opens for the first time, and again after a year or when the notice changes. Nothing is switched on beforehand, and nothing is sent before the answer.
+- A full screen before the app opens for the first time, and again after a year or when the notice covers something new. Nothing is switched on beforehand, and nothing is sent before the answer.
 - *Send crash and problem reports?*, five short points with a heading each, and **Read the privacy notice**: what they are for, what is sent, what is never sent, who gets them, and that it is the player's choice. None of the five may be left out. The text is in `DiagnosticsNotice.kt`, and `docs/privacy/diagnostics.md` says when it may change.
 - **Don't send** and **Send reports** are both secondary buttons, equal in size and always visible below the text. Neither may look like the recommended one.
 - From Profile it is the same screen with **Close**, which leaves reports off.

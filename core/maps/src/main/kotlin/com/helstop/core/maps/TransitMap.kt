@@ -118,7 +118,7 @@ fun TransitMap(
         ),
     ) {
         TerritoryLayers(territoryBuckets, colors)
-        JourneyTrailLayers(activeTrailCollection, lineColor = colors.live, colors = colors)
+        JourneyTrailLayers(activeTrailCollection, lineColor = const(colors.live), colors = colors)
         TransitLocationLayers(itemBuckets, colors)
         // Drawn over the normal pin, which still gets the taps.
         TransitLocationLayers(selectedBuckets, colors, scale = selectedPinScale.value, idPrefix = "selected-")
@@ -327,7 +327,7 @@ private fun TerritoryLayers(
 @Composable
 internal fun JourneyTrailLayers(
     trail: FeatureCollection<LineString, JsonObject>,
-    lineColor: Color,
+    lineColor: Expression<ColorValue>,
     colors: HelStopColors,
 ) {
     val trailSource = rememberGeoJsonSource(data = GeoJsonData.Features(trail))
@@ -351,7 +351,7 @@ internal fun JourneyTrailLayers(
     LineLayer(
         id = JourneyTrailLayer,
         source = trailSource,
-        color = const(lineColor),
+        color = lineColor,
         width = const(TrailStyle.CoreWidth),
         cap = const(LineCap.Round),
         join = const(LineJoin.Round),
@@ -370,7 +370,7 @@ internal fun TransitLocationLayers(
     val discoveredStopsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStops))
     val discoveredStationsSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.discoveredStations))
 
-    val primaryModeColor = remember(colors) { colors.primaryModeColorExpression() }
+    val primaryModeColor = remember(colors) { colors.primaryModeColorExpression(unknown = colors.action) }
     val newlyDiscoveredFilter = remember { feature[PropertyNewlyDiscovered].asBoolean(const(false)) }
 
     // Subtle Reward Gold glint beacon behind up to 4 nearby undiscovered targets
@@ -485,10 +485,11 @@ private fun UserLocationPuckLayers(
     )
 }
 
-private fun HelStopColors.primaryModeColorExpression(): Expression<ColorValue> = switch(
+/** The fill of the feature's **Transport Mode**, or [unknown] when it has none. */
+internal fun HelStopColors.primaryModeColorExpression(unknown: Color): Expression<ColorValue> = switch(
     input = feature[PropertyPrimaryMode],
     cases = TransitMode.entries.map { case(label = it.name, output = const(modeColors(it).fill)) }.toTypedArray(),
-    fallback = const(action),
+    fallback = const(unknown),
 )
 
 // 24dp radius -> 48dp x 48dp minimum touch query box centered on each tap across all stop layers.

@@ -31,7 +31,7 @@ import kotlinx.coroutines.withContext
 interface ProgressionRepository {
     fun observeProgression(): Flow<PlayerProgression>
 
-    /** Every accepted **Journey**, newest first, with the XP it earned. */
+    /** Every accepted **Journey**, newest first, with everything it earned **XP** for. */
     fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>>
 
     /**

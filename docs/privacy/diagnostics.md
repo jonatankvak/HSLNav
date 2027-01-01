@@ -72,7 +72,7 @@ The exception's class, cleaned message and stack trace, and the phone model, And
 
 ## When a player asks
 
-**For a copy, or to delete.** Ask for the ID in Profile. Do not ask for proof of identity: the ID is the only link to the data, and more would collect more. In the PostHog project:
+**For a copy, or to delete.** Ask for the ID in Profile, under **What the reports contain**. Do not ask for proof of identity: the ID is the only link to the data, and more would collect more. In the PostHog project:
 
 1. *Copy*: export the crashes and the proof of consent with a query for `distinct_id`, and the app and journey events by searching the logs for `posthogDistinctId`.
 2. *Delete*: first ask the player to turn reports off in Profile, because the app would keep sending with the same ID. PostHog deletes events only together with a person, and the app never creates persons (`PersonProfiles.NEVER`). Send one event for the ID with a `$set` property through the capture API, wait until the person appears, and delete that person with the option to delete its events. PostHog removes events in the background, so check afterwards that the query finds nothing. If it still finds events, ask PostHog's support to delete them.

@@ -148,3 +148,39 @@ private fun HelStopSurfaceCardAndRowsPreview() {
         }
     }
 }
+
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
+@Composable
+private fun HelStopSettingRowsPreview() {
+    HelStopTheme {
+        Column(modifier = Modifier.padding(HelStopDimens.Space16)) {
+            HelStopSwitchRow(title = "Switch, on", checked = true, onCheckedChange = {})
+            HelStopSwitchRow(title = "Switch, off", checked = false, onCheckedChange = {})
+            HelStopSettingRow(title = "Row", onClick = {}, subtitle = "With a second line")
+            HelStopSettingRow(title = "Row, failed", onClick = {}, subtitle = "Please try again.", isError = true)
+            HelStopSettingRow(title = "Row, disabled", onClick = {}, enabled = false)
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
+@Composable
+private fun HelStopBadgesPreview() {
+    HelStopTheme {
+        Column(
+            modifier = Modifier.padding(HelStopDimens.Space16),
+            verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
+        ) {
+            HelStopBadgeSize.entries.forEach { size ->
+                Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
+                    HelStopRouteBadge(mode = TransitMode.METRO, routeName = "M1", size = size)
+                    HelStopRouteBadge(mode = TransitMode.BUS, routeName = "1061N", size = size)
+                    HelStopRouteBadge(mode = TransitMode.TRAM, routeName = null, size = size)
+                    HelStopRouteBadge(mode = null, routeName = null, size = size)
+                    HelStopTextBadge(text = "+2", size = size)
+                    HelStopIconBadge(icon = HelStopIcons.Alert, size = size)
+                }
+            }
+        }
+    }
+}

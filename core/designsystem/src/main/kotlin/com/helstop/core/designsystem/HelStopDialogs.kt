@@ -10,6 +10,9 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
 
+/** With large text, a label such as "Delete everything" needs a second line. */
+private const val ButtonMaxLines = 2
+
 /** Asks before an action that cannot be undone. The safe choice is the prominent button. */
 @Composable
 fun HelStopConfirmationDialog(
@@ -32,11 +35,13 @@ fun HelStopConfirmationDialog(
                     text = dismissLabel,
                     onClick = onDismiss,
                     modifier = Modifier.fillMaxWidth(),
+                    maxLines = ButtonMaxLines,
                 )
                 HelStopSecondaryButton(
                     text = confirmLabel,
                     onClick = onConfirm,
                     modifier = Modifier.fillMaxWidth(),
+                    maxLines = ButtonMaxLines,
                 )
             }
         },

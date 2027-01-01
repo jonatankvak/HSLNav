@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
  *
  * The icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
- * the icon family stays isolated in `:core:designsystem`.
+ * the icon family stays isolated in `:core:designsystem`. [Path], [Alert], [Achieved], and [Locked] are HelStop's own.
  */
 object HelStopIcons {
     val Explore: ImageVector by lazy {
@@ -179,6 +179,52 @@ object HelStopIcons {
         }
     }
 
+    /** A row that opens another screen of the app. */
+    val CaretRight: ImageVector by lazy {
+        phosphorLightIcon("CaretRight") {
+            moveTo(180.24f, 132.24f)
+            lineToRelative(-80.0f, 80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineTo(167.51f, 128.0f)
+            lineTo(91.76f, 52.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, -8.48f)
+            lineToRelative(80.0f, 80.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 180.24f, 132.24f)
+            close()
+        }
+    }
+
+    val Back: ImageVector by lazy {
+        phosphorLightIcon("CaretLeft") {
+            moveTo(164.24f, 203.76f)
+            arcToRelative(6.0f, 6.0f, 0.0f, true, true, -8.48f, 8.48f)
+            lineToRelative(-80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 0.0f, -8.48f)
+            lineToRelative(80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 8.48f)
+            lineTo(88.49f, 128.0f)
+            close()
+        }
+    }
+
+    /** A row that leaves the app, such as a link to a website. */
+    val OpenExternally: ImageVector by lazy {
+        phosphorLightIcon("ArrowUpRight") {
+            moveTo(198.0f, 64.0f)
+            verticalLineTo(168.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -12.0f, 0.0f)
+            verticalLineTo(78.48f)
+            lineTo(68.24f, 196.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineTo(177.52f, 70.0f)
+            horizontalLineTo(88.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 0.0f, -12.0f)
+            horizontalLineTo(192.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 198.0f, 64.0f)
+            close()
+        }
+    }
+
     /** Opens more above it. */
     val CaretUp: ImageVector by lazy {
         phosphorLightIcon("CaretUp") {
@@ -275,7 +321,75 @@ object HelStopIcons {
             close()
         }
     }
+
+    /** A way between two places, for a journey on an unknown vehicle. */
+    val Path: ImageVector by lazy {
+        strokeIcon("Path", strokeWidth = 25.0f) {
+            moveTo(53.0f, 197.0f)
+            curveTo(140.0f, 197.0f, 116.0f, 59.0f, 203.0f, 59.0f)
+            dot(53.0f, 197.0f)
+            dot(203.0f, 59.0f)
+        }
+    }
+
+    /** Something went wrong. */
+    val Alert: ImageVector by lazy {
+        strokeIcon("Alert", strokeWidth = 16.0f) {
+            moveTo(128.0f, 40.0f)
+            lineTo(128.0f, 150.0f)
+            dot(128.0f, 206.0f, radius = 3.0f)
+        }
+    }
+
+    /** An **Achievement** that the player has. */
+    val Achieved: ImageVector by lazy {
+        strokeIcon("Achieved", strokeWidth = 34.0f) {
+            moveTo(53.0f, 133.0f)
+            lineTo(101.0f, 181.0f)
+            lineTo(203.0f, 80.0f)
+        }
+    }
+
+    /** An **Achievement** that the player does not have yet. */
+    val Locked: ImageVector by lazy {
+        strokeIcon("Locked", strokeWidth = 25.0f) {
+            moveTo(80.0f, 117.0f)
+            verticalLineTo(85.0f)
+            arcToRelative(48.0f, 48.0f, 0.0f, false, true, 96.0f, 0.0f)
+            verticalLineTo(117.0f)
+            moveTo(59.0f, 117.0f)
+            horizontalLineTo(197.0f)
+            verticalLineTo(213.0f)
+            horizontalLineTo(59.0f)
+            close()
+        }
+    }
 }
+
+private fun PathBuilder.dot(x: Float, y: Float, radius: Float = 14.0f) {
+    moveTo(x - radius, y)
+    arcToRelative(radius, radius, 0.0f, true, true, 2 * radius, 0.0f)
+    arcToRelative(radius, radius, 0.0f, true, true, -2 * radius, 0.0f)
+    close()
+}
+
+private fun strokeIcon(
+    name: String,
+    strokeWidth: Float,
+    block: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 256f,
+    viewportHeight = 256f,
+).path(
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = strokeWidth,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+    pathBuilder = block,
+).build()
 
 private fun phosphorLightIcon(
     name: String,

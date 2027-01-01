@@ -16,6 +16,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -29,35 +30,48 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
+import com.helstop.core.designsystem.HelStopColors
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.model.HelsinkiCenter
 import kotlinx.coroutines.flow.first
+import kotlinx.serialization.json.JsonObject
 import org.maplibre.compose.camera.CameraFit
 import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.compose.camera.CameraPosition
+import org.maplibre.compose.expressions.dsl.asBoolean
+import org.maplibre.compose.expressions.dsl.const
+import org.maplibre.compose.expressions.dsl.feature
+import org.maplibre.compose.expressions.dsl.not
+import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.map.MapUiOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
 import org.maplibre.compose.overlay.DisappearingCompassButton
 import org.maplibre.compose.overlay.MapOverlay
 import org.maplibre.compose.overlay.include
+import org.maplibre.compose.sources.GeoJsonData
+import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
 import org.maplibre.compose.util.DpPadding
+import org.maplibre.spatialk.geojson.FeatureCollection
+import org.maplibre.spatialk.geojson.Point
 
 /**
- * One **Journey** on the basemap, with the camera showing all of it. Once the player has moved the
- * map, their view is kept until the screen is left, also when the screen is rotated.
+ * One **Journey** on the basemap, with the camera showing all of it. Each ride has its mode color, and
+ * new **Discoveries** have a gold dot, as in the list below the map (`DESIGN.md` §7.5). Once the
+ * player has moved the map, their view is kept until the screen is left, also when it is rotated.
  *
  * The map is meant for the top of a screen: it keeps the journey clear of the status bar, but
  * something below it has to reach the navigation bar.
  *
+ * @param journey null while it loads, for a map of Helsinki without a journey.
  * @param hasTopStartButton whether the caller shows a map icon button over the top start corner,
  * which must not cover the journey.
  */
 @Composable
 fun JourneyMap(
-    journey: JourneyMapData,
+    journey: JourneyMapData?,
     hasTopStartButton: Boolean,
     modifier: Modifier = Modifier,
 ) {
@@ -70,14 +84,23 @@ fun JourneyMap(
             // Otherwise the map credits would keep clear of a navigation bar that is not there.
             .consumeWindowInsets(WindowInsets.safeDrawing.only(WindowInsetsSides.Bottom)),
     ) {
-        FittedJourneyMap(
-            journey = journey,
-            fitPadding = journeyFitPadding(DpSize(maxWidth, maxHeight), safeArea, direction, hasTopStartButton),
-            // On the map itself, because that is what gets focus. It replaces MapLibre's own "Map".
-            modifier = Modifier
-                .fillMaxSize()
-                .semantics { contentDescription = "Map of the journey with ${journey.locationCountText}" },
-        )
+        val fitPadding = journeyFitPadding(DpSize(maxWidth, maxHeight), safeArea, direction, hasTopStartButton)
+        // A journey that has loaded gets its own map, whatever the player did with the empty one.
+        key(journey?.trail?.id) {
+            FittedJourneyMap(
+                journey = journey,
+                fitPadding = fitPadding,
+                // On the map itself, because that is what gets focus. It replaces MapLibre's own "Map".
+                modifier = Modifier
+                    .fillMaxSize()
+                    .semantics {
+                        contentDescription = when (journey) {
+                            null -> "Map"
+                            else -> "Map of the journey with ${journey.locationCountText}"
+                        }
+                    },
+            )
+        }
     }
 }
 
@@ -88,11 +111,12 @@ internal fun journeyFitPadding(
     direction: LayoutDirection,
     hasTopStartButton: Boolean,
 ): DpPadding {
-    // A low map has no height to spare: there is more room beside the button than below it, and the
-    // credits cover only the corners.
+    // A map that is wider than high has more room beside the button than below it.
+    val isWide = mapSize.width > mapSize.height * WIDE_MAP_RATIO
+    val besideButton = if (hasTopStartButton && isWide) MapButtonSpace else 0.dp
+    val belowButton = if (hasTopStartButton && !isWide) MapButtonSpace else 0.dp
+    // On a phone on its side there is no height to spare, and the credits cover only the corners.
     val isLow = mapSize.width > mapSize.height * LOW_MAP_RATIO
-    val besideButton = if (hasTopStartButton && isLow) MapButtonSpace else 0.dp
-    val belowButton = if (hasTopStartButton && !isLow) MapButtonSpace else 0.dp
     val isLeftToRight = direction == LayoutDirection.Ltr
     return DpPadding(
         left = safeArea.calculateLeftPadding(direction) + JourneyMargin + if (isLeftToRight) besideButton else 0.dp,
@@ -104,14 +128,15 @@ internal fun journeyFitPadding(
 
 @Composable
 private fun FittedJourneyMap(
-    journey: JourneyMapData,
+    journey: JourneyMapData?,
     fitPadding: DpPadding,
     modifier: Modifier = Modifier,
 ) {
     val colors = HelStopTheme.colors
-    val trailCollection = remember(journey) { listOf(journey.trail).toTrailFeatureCollection() }
-    val locationBuckets = remember(journey) { journey.locations.partitionToFeatureCollections() }
-    val bounds = remember(journey) { journey.bounds(MinSpanDegrees) }
+    val trailCollection = remember(journey) { journey?.sections.orEmpty().toTrailFeatureCollection() }
+    val locations = remember(journey) { journey?.locations.orEmpty().toLocationFeatureCollection() }
+    val bounds = remember(journey) { journey?.bounds(MinSpanDegrees) }
+    val modeColor = remember(colors) { colors.primaryModeColorExpression(unknown = colors.undiscoveredPin) }
 
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(OpenFreeMapLibertyStyleUri),
@@ -120,11 +145,11 @@ private fun FittedJourneyMap(
             zoom = InitialJourneyZoom,
         ),
     ) {
-        JourneyTrailLayers(trailCollection, lineColor = colors.action, colors = colors)
-        TransitLocationLayers(locationBuckets, colors)
+        JourneyTrailLayers(trailCollection, lineColor = modeColor, colors = colors)
+        JourneyStopLayers(locations, colors)
     }
 
-    var isMovedByPlayer by rememberSaveable(journey.trail.id) { mutableStateOf(false) }
+    var isMovedByPlayer by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(mapState) {
         snapshotFlow { mapState.cameraMoveReason }.first { it == CameraMoveReason.Gesture }
         isMovedByPlayer = true
@@ -158,13 +183,42 @@ private fun FittedJourneyMap(
     )
 }
 
+/** New **Discoveries** are drawn last, so that no other dot covers them. */
+@Composable
+private fun JourneyStopLayers(locations: FeatureCollection<Point, JsonObject>, colors: HelStopColors) {
+    val source = rememberGeoJsonSource(data = GeoJsonData.Features(locations))
+    val isNew = remember { feature[PropertyNewlyDiscovered].asBoolean(const(false)) }
+
+    CircleLayer(
+        id = KnownStopsLayer,
+        source = source,
+        filter = !isNew,
+        radius = const(JourneyStopStyle.KnownRadius),
+        color = const(colors.surface),
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(JourneyStopStyle.OutlineWidth),
+    )
+    CircleLayer(
+        id = NewStopsLayer,
+        source = source,
+        filter = isNew,
+        radius = const(JourneyStopStyle.NewRadius),
+        color = const(colors.reward),
+        strokeColor = const(colors.borderStrong),
+        strokeWidth = const(JourneyStopStyle.OutlineWidth),
+    )
+}
+
+private const val KnownStopsLayer = "helstop-journey-known-stops"
+private const val NewStopsLayer = "helstop-journey-new-stops"
+
 private const val InitialJourneyZoom = 11.0
 
 /** About 900 m from south to north, so one stop is shown with the streets around it. */
 private const val MinSpanDegrees = 0.008
 
-/** In portrait the map is about square. */
-private const val LOW_MAP_RATIO = 1.5f
+private const val WIDE_MAP_RATIO = 1.15f
+private const val LOW_MAP_RATIO = 2f
 
 private val JourneyMargin = HelStopDimens.Space24
 

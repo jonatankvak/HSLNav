@@ -35,12 +35,14 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import com.helstop.app.R
 import com.helstop.core.data.ongoing.OngoingJourneyStatus
-import com.helstop.core.designsystem.HelStopBadge
+import com.helstop.core.designsystem.HelStopBadgeSize
 import com.helstop.core.designsystem.HelStopDimens
+import com.helstop.core.designsystem.HelStopIconBadge
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopRouteBadge
 import com.helstop.core.designsystem.HelStopTextBadge
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.badgeCode
 import com.helstop.core.model.TransitMode
 
 private val ModeEdgeHeight = 4.5.dp
@@ -195,7 +197,7 @@ private fun StatusBadge(
     val colors = HelStopTheme.colors
     when (status) {
         is OngoingJourneyStatus.Riding -> status.mode?.let {
-            HelStopRouteBadge(mode = it, routeName = status.route?.name, modifier = modifier)
+            RideBadge(mode = it, routeName = status.route?.name, modifier = modifier)
         } ?: WaitingBadge(modifier)
         is OngoingJourneyStatus.Looking,
         OngoingJourneyStatus.Checking,
@@ -203,39 +205,72 @@ private fun StatusBadge(
         -> WaitingBadge(modifier)
         is OngoingJourneyStatus.LocationProblem -> HelStopTextBadge(
             text = "!",
+            modifier = modifier,
+            size = HelStopBadgeSize.LargeGlance,
+            containerColor = colors.reward,
+            contentColor = colors.onReward,
+        )
+        is OngoingJourneyStatus.GotOff -> {
+            val modeColors = status.mode?.let(colors::modeColors)
+            CheckBadge(
+                containerColor = modeColors?.fill ?: colors.action,
+                contentColor = modeColors?.onFill ?: colors.onAction,
+                modifier = modifier,
+            )
+        }
+        OngoingJourneyStatus.RewardsReady -> CheckBadge(
             containerColor = colors.reward,
             contentColor = colors.onReward,
             modifier = modifier,
         )
-        is OngoingJourneyStatus.GotOff -> {
-            val modeColors = status.mode?.let(colors::modeColors)
-            HelStopBadge(containerColor = modeColors?.fill ?: colors.action, modifier = modifier) {
-                CheckIcon(tint = modeColors?.onFill ?: colors.onAction)
-            }
-        }
-        OngoingJourneyStatus.RewardsReady -> HelStopBadge(containerColor = colors.reward, modifier = modifier) {
-            CheckIcon(tint = colors.onReward)
-        }
         is OngoingJourneyStatus.Asking, is OngoingJourneyStatus.NothingCounted -> Unit
+    }
+}
+
+/** The route, or the letter of the mode while the route is not known. */
+@Composable
+private fun RideBadge(
+    mode: TransitMode,
+    routeName: String?,
+    modifier: Modifier = Modifier,
+) {
+    if (routeName.isNullOrBlank()) {
+        val modeColors = HelStopTheme.colors.modeColors(mode)
+        HelStopTextBadge(
+            text = mode.badgeCode,
+            modifier = modifier,
+            size = HelStopBadgeSize.LargeGlance,
+            containerColor = modeColors.fill,
+            contentColor = modeColors.onFill,
+        )
+    } else {
+        HelStopRouteBadge(
+            mode = mode,
+            routeName = routeName,
+            modifier = modifier,
+            size = HelStopBadgeSize.LargeGlance,
+        )
     }
 }
 
 @Composable
 private fun WaitingBadge(modifier: Modifier = Modifier) {
-    HelStopTextBadge(
-        text = "…",
-        containerColor = HelStopTheme.colors.surfaceSubtle,
-        contentColor = HelStopTheme.colors.inkPrimary,
-        modifier = modifier,
-    )
+    HelStopTextBadge(text = "…", modifier = modifier, size = HelStopBadgeSize.LargeGlance)
 }
 
 @Composable
-private fun CheckIcon(
-    tint: Color,
+private fun CheckBadge(
+    containerColor: Color,
+    contentColor: Color,
     modifier: Modifier = Modifier,
 ) {
-    Icon(imageVector = HelStopIcons.Check, contentDescription = null, modifier = modifier.size(24.dp), tint = tint)
+    HelStopIconBadge(
+        icon = HelStopIcons.Check,
+        modifier = modifier,
+        size = HelStopBadgeSize.LargeGlance,
+        containerColor = containerColor,
+        contentColor = contentColor,
+    )
 }
 
 @Composable

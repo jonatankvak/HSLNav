@@ -3,6 +3,7 @@ package com.helstop.feature.journey
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -16,34 +17,33 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalLocale
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
+import com.helstop.core.designsystem.HelStopHairlineDivider
 import com.helstop.core.designsystem.HelStopIcons
-import com.helstop.core.designsystem.HelStopListRow
 import com.helstop.core.designsystem.HelStopMapIconButton
-import com.helstop.core.designsystem.HelStopModePill
+import com.helstop.core.designsystem.HelStopStoneShape
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
-import com.helstop.core.designsystem.HelStopXpPill
+import com.helstop.core.designsystem.isLargeText
+import com.helstop.core.designsystem.rememberIsLoadingSlow
 import com.helstop.core.maps.JourneyMap
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
-import java.time.format.FormatStyle
-import java.util.Locale
+import com.helstop.core.maps.JourneyMapData
 
 @Composable
 internal fun JourneyDetailRoute(
@@ -54,38 +54,36 @@ internal fun JourneyDetailRoute(
         hiltViewModel<JourneyDetailViewModel, JourneyDetailViewModel.Factory> { it.create(journeyId) },
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
-    JourneyDetailScreen(uiState = uiState, onClose = onClose, modifier = modifier)
+    JourneyDetailScreen(uiState = uiState, onClose = onClose, onRetry = viewModel::onRetry, modifier = modifier)
 }
 
+/** @param mapContent gets null while the journey loads. */
 @Composable
 internal fun JourneyDetailScreen(
     uiState: JourneyDetailUiState,
     onClose: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    mapContent: @Composable (JourneyDetailUiState.Content) -> Unit = {
-        JourneyMap(journey = it.map, hasTopStartButton = true, modifier = Modifier.fillMaxSize())
+    mapContent: @Composable (JourneyMapData?) -> Unit = {
+        JourneyMap(journey = it, hasTopStartButton = true, modifier = Modifier.fillMaxSize())
     },
 ) {
     Box(modifier = modifier.fillMaxSize().background(HelStopTheme.colors.canvas)) {
-        when (uiState) {
-            JourneyDetailUiState.Loading -> JourneyDetailMessage(
-                title = "Journey",
-                subtitle = "Loading your journey…",
+        if (uiState is JourneyDetailUiState.Error) {
+            JourneyLoadError(
+                title = "This journey didn’t load",
+                onRetry = onRetry,
+                modifier = Modifier
+                    .windowInsetsPadding(WindowInsets.safeDrawing)
+                    // Room for the close button.
+                    .padding(top = HelStopDimens.MinTouchTarget + HelStopDimens.Space16),
             )
-            JourneyDetailUiState.Error -> JourneyDetailMessage(
-                title = "Journey unavailable",
-                subtitle = "This journey could not be loaded. Close it and try again.",
-            )
-            is JourneyDetailUiState.Content -> Column {
-                // The map stays outside the list, so moving it never scrolls the list.
-                Box(modifier = Modifier.weight(MapWeight)) { mapContent(uiState) }
-                Spacer(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(HelStopDimens.BorderStrong)
-                        .background(HelStopTheme.colors.borderStrong),
-                )
-                JourneyDetailList(journey = uiState, modifier = Modifier.weight(1f - MapWeight))
+        } else {
+            val journey = uiState as? JourneyDetailUiState.Content
+            if (journey != null || rememberIsLoadingSlow()) {
+                BelowMap(map = { mapContent(journey?.map) }) {
+                    if (journey != null) JourneyDetailList(journey) else LoadingDetails()
+                }
             }
         }
         HelStopMapIconButton(
@@ -101,20 +99,32 @@ internal fun JourneyDetailScreen(
     }
 }
 
+/** The map stays outside the [content], so moving it never scrolls the list. */
 @Composable
-private fun JourneyDetailMessage(title: String, subtitle: String, modifier: Modifier = Modifier) {
-    JourneyScreenLayout(modifier = modifier) {
-        // Room for the close button.
-        Spacer(modifier = Modifier.height(HelStopDimens.MinTouchTarget))
-        JourneyScreenHeader(title = title, subtitle = subtitle)
+private fun BelowMap(
+    map: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    BoxWithConstraints(modifier = modifier.fillMaxSize()) {
+        // A phone on its side has no room for the whole height.
+        val mapHeight = minOf(MapHeight, maxHeight / 2)
+        Column {
+            Box(modifier = Modifier.fillMaxWidth().height(mapHeight)) { map() }
+            Spacer(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(HelStopDimens.BorderStrong)
+                    .background(HelStopTheme.colors.borderStrong),
+            )
+            content()
+        }
     }
 }
 
 @Composable
 private fun JourneyDetailList(journey: JourneyDetailUiState.Content, modifier: Modifier = Modifier) {
-    val locale = LocalLocale.current.platformLocale
-    val zoneId = ZoneId.systemDefault()
-    val times = remember(locale, zoneId) { JourneyTimes(locale, zoneId) }
+    val dates = rememberJourneyDates()
     LazyColumn(
         modifier = modifier
             .fillMaxWidth()
@@ -123,101 +133,107 @@ private fun JourneyDetailList(journey: JourneyDetailUiState.Content, modifier: M
             start = HelStopDimens.Space20,
             top = HelStopDimens.Space16,
             end = HelStopDimens.Space20,
-            bottom = HelStopDimens.Space16 +
-                WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding(),
+            bottom = HelStopDimens.Space24 + WindowInsets.safeDrawing.asPaddingValues().calculateBottomPadding(),
         ),
     ) {
-        item(contentType = "header") {
-            Row(
-                horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
-                verticalAlignment = Alignment.Top,
-            ) {
-                JourneyScreenHeader(
-                    title = journey.title,
-                    subtitle = times.summary(journey),
-                    modifier = Modifier.weight(1f),
-                )
-                HelStopXpPill(text = "+${journey.xpEarned} XP")
-            }
+        item(contentType = "header") { JourneyDetailHeader(journey, dates) }
+        if (journey.rewards.isNotEmpty()) {
+            item(contentType = "gap") { Spacer(modifier = Modifier.height(HelStopDimens.Space8)) }
+            items(items = journey.rewards, contentType = { "reward" }) { RewardRow(it) }
         }
-        rides(journey.rides, times)
-        stops(journey.stops, times)
-    }
-}
-
-private fun LazyListScope.rides(rides: List<JourneyDetailRide>, times: JourneyTimes) {
-    if (rides.isEmpty()) return
-    item(contentType = "section") { DetailSection(if (rides.size == 1) "1 ride" else "${rides.size} rides") }
-    items(items = rides, contentType = { "ride" }) { ride ->
-        HelStopListRow(
-            title = range(ride.fromName, ride.toName, separator = " – "),
-            subtitle = "${ride.routeName ?: "Vehicle not known"} · " +
-                range(times.time(ride.boardedAtEpochMillis), times.time(ride.exitedAtEpochMillis), separator = "–"),
-            maxLines = RowMaxLines,
-            showBottomDivider = true,
-            leading = ride.mode?.let { mode -> { HelStopModePill(mode) } },
-            modifier = Modifier.semantics(mergeDescendants = true) {},
-        )
-    }
-}
-
-private fun LazyListScope.stops(stops: List<JourneyDetailStop>, times: JourneyTimes) {
-    item(contentType = "section") { DetailSection(stopCount(stops.size)) }
-    items(items = stops, contentType = { "stop" }) { stop ->
-        HelStopListRow(
-            title = stop.name,
-            maxLines = RowMaxLines,
-            showBottomDivider = true,
-            trailing = {
-                HelStopTabularText(
-                    text = times.time(stop.visitedAtEpochMillis),
-                    style = MaterialTheme.typography.labelMedium,
-                    color = HelStopTheme.colors.inkSecondary,
-                )
-            },
-            modifier = Modifier.semantics(mergeDescendants = true) {},
-        )
+        item(contentType = "gap") {
+            Spacer(
+                modifier = Modifier.height(
+                    if (journey.rewards.isEmpty()) HelStopDimens.Space24 else HelStopDimens.Space16,
+                ),
+            )
+        }
+        journey.sections.forEach { section -> journeyLine(section, dates) }
     }
 }
 
 @Composable
-private fun DetailSection(title: String) {
-    SectionTitle(title, modifier = Modifier.padding(top = HelStopDimens.Space20, bottom = HelStopDimens.Space4))
+private fun JourneyDetailHeader(journey: JourneyDetailUiState.Content, dates: JourneyDates) {
+    val isLargeText = isLargeText()
+    Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12)) {
+        Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            Text(
+                text = journey.title,
+                style = MaterialTheme.typography.headlineSmall,
+                color = HelStopTheme.colors.inkPrimary,
+                modifier = Modifier.semantics { heading() },
+            )
+            Text(
+                text = journey.summary(dates),
+                style = MaterialTheme.typography.bodySmall,
+                color = HelStopTheme.colors.inkSecondary,
+            )
+            if (isLargeText) HeaderXp(journey.xpEarned)
+        }
+        if (!isLargeText) HeaderXp(journey.xpEarned)
+    }
 }
 
-/** On an unknown vehicle, sometimes only one **Stop** is certain. */
-private fun range(from: String, to: String, separator: String) = if (from == to) from else "$from$separator$to"
+@Composable
+private fun HeaderXp(xpEarned: Int) = HelStopTabularText(
+    text = "+$xpEarned XP",
+    style = MaterialTheme.typography.headlineSmall,
+    color = HelStopTheme.colors.inkPrimary,
+)
 
-private fun stopCount(count: Int) = if (count == 1) "1 stop" else "$count stops"
-
-private class JourneyTimes(locale: Locale, zoneId: ZoneId) {
-    private val dateTime = DateTimeFormatter.ofLocalizedDateTime(FormatStyle.MEDIUM, FormatStyle.SHORT)
-        .withLocale(locale)
-        .withZone(zoneId)
-    private val time = DateTimeFormatter.ofLocalizedTime(FormatStyle.SHORT).withLocale(locale).withZone(zoneId)
-
-    fun time(epochMillis: Long): String = time.format(Instant.ofEpochMilli(epochMillis))
-
-    fun summary(journey: JourneyDetailUiState.Content): String = listOf(
-        dateTime.format(Instant.ofEpochMilli(journey.startedAtEpochMillis)),
-        if (journey.isSimulated) {
-            "Simulated"
-        } else {
-            journeyDuration(journey.finishedAtEpochMillis - journey.startedAtEpochMillis)
-        },
-    ).joinToString(" · ")
+@Composable
+private fun RewardRow(reward: JourneyRewardLine, modifier: Modifier = Modifier) {
+    val typography = MaterialTheme.typography
+    Column(modifier = modifier.semantics(mergeDescendants = true) {}) {
+        Row(
+            modifier = Modifier.padding(vertical = HelStopDimens.Space8),
+            horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                text = reward.text,
+                style = typography.titleSmall,
+                color = HelStopTheme.colors.inkPrimary,
+                modifier = Modifier.weight(1f),
+            )
+            HelStopTabularText(
+                text = "+${reward.xp}",
+                style = typography.labelLarge.copy(fontSize = typography.titleSmall.fontSize),
+                color = HelStopTheme.colors.inkPrimary,
+                // Alone, the number does not say what it counts.
+                modifier = Modifier.semantics { contentDescription = "+${reward.xp} XP" },
+            )
+        }
+        HelStopHairlineDivider()
+    }
 }
 
-internal fun journeyDuration(millis: Long): String {
-    val minutes = (millis / MillisPerMinute).coerceAtLeast(1)
-    val hours = minutes / MinutesPerHour
-    return if (hours == 0L) "$minutes min" else "$hours h ${minutes % MinutesPerHour} min"
+@Composable
+private fun LoadingDetails(modifier: Modifier = Modifier) {
+    Column(
+        modifier = modifier
+            .windowInsetsPadding(WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal))
+            .padding(start = HelStopDimens.Space20, top = HelStopDimens.Space20, end = HelStopDimens.Space20)
+            .semantics { contentDescription = "Loading your journey" },
+    ) {
+        HelStopStoneShape(modifier = Modifier.size(250.dp, 20.dp))
+        Spacer(modifier = Modifier.height(HelStopDimens.Space12))
+        HelStopStoneShape(modifier = Modifier.size(150.dp, 13.dp))
+        Spacer(modifier = Modifier.height(31.dp))
+        HelStopStoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
+        Spacer(modifier = Modifier.height(21.dp))
+        HelStopStoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
+        Spacer(modifier = Modifier.height(41.dp))
+        HelStopStoneShape(modifier = Modifier.size(32.dp), radius = 9.dp)
+        listOf(200.dp, 170.dp, 210.dp).forEach { width ->
+            HelStopStoneShape(modifier = Modifier.padding(start = 44.dp, top = 25.dp).size(width, 13.dp))
+        }
+    }
 }
 
-private const val MapWeight = 0.45f
+private fun JourneyDetailUiState.Content.summary(dates: JourneyDates): String {
+    val length = if (isSimulated) "Simulated" else journeyDuration(finishedAtEpochMillis - startedAtEpochMillis)
+    return "${dates.day(startedAtEpochMillis)}, ${dates.time(startedAtEpochMillis)} · $length"
+}
 
-/** Large text needs the room, because names and times are shown nowhere else. */
-private const val RowMaxLines = 5
-
-private const val MillisPerMinute = 60_000L
-private const val MinutesPerHour = 60L
+private val MapHeight = 300.dp
