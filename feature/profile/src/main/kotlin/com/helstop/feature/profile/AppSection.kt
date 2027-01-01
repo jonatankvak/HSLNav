@@ -1,8 +1,6 @@
 package com.helstop.feature.profile
 
 import androidx.compose.foundation.layout.Column
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -12,12 +10,9 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
-import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.helstop.core.designsystem.HelStopConfirmationDialog
 import com.helstop.core.designsystem.HelStopSettingRow
-import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.TransitDataFreshness
 import com.helstop.feature.profile.diagnostics.DiagnosticsSwitch
@@ -45,12 +40,7 @@ internal fun AppSection(
     modifier: Modifier = Modifier,
 ) {
     Column(modifier = modifier) {
-        Text(
-            text = "App",
-            style = MaterialTheme.typography.titleLarge,
-            color = HelStopTheme.colors.inkPrimary,
-            modifier = Modifier.semantics { heading() },
-        )
+        SectionTitle("App")
         if (diagnostics is DiagnosticsUiState.Shown) {
             DiagnosticsSwitch(state = diagnostics, actions = diagnosticsActions)
             HelStopSettingRow(title = "What the reports contain", onClick = onOpenReportDetails)
@@ -125,4 +115,5 @@ internal fun resetWarning(progression: PlayerProgression): String {
     return "You will lose $journeys, $stops, and ${progression.totalXp} XP. This cannot be undone."
 }
 
-private fun counted(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"
+/** *1 stop*, *2 stops* */
+internal fun counted(count: Int, noun: String) = if (count == 1) "1 $noun" else "$count ${noun}s"

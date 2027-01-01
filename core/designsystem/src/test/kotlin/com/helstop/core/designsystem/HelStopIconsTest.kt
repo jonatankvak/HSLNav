@@ -23,6 +23,9 @@ class HelStopIconsTest {
             "CaretDown" to { HelStopIcons.CaretDown },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
+            "Alert" to { HelStopIcons.Alert },
+            "Achieved" to { HelStopIcons.Achieved },
+            "Locked" to { HelStopIcons.Locked },
         )
 
         iconGetters.forEach { (label, getter) ->

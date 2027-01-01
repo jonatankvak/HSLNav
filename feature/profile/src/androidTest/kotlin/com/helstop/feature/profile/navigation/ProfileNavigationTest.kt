@@ -127,6 +127,7 @@ class ProfileNavigationTest {
             NavHost(navController = navController, startDestination = ProfileDestination) {
                 profileDestinations(
                     navController = navController,
+                    onGoToExplore = {},
                     profileViewModel = { owner ->
                         viewModel(owner) {
                             ProfileViewModel(FakeProgressionRepository(), FakeDataAttributionRepository())

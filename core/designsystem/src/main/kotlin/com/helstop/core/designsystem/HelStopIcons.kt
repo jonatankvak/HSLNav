@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
  *
  * The icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
- * the icon family stays isolated in `:core:designsystem`.
+ * the icon family stays isolated in `:core:designsystem`. [Alert], [Achieved], and [Locked] are HelStop's own.
  */
 object HelStopIcons {
     val Explore: ImageVector by lazy {
@@ -321,7 +321,65 @@ object HelStopIcons {
             close()
         }
     }
+
+    /** Something went wrong. */
+    val Alert: ImageVector by lazy {
+        strokeIcon("Alert", strokeWidth = 16.0f) {
+            moveTo(128.0f, 40.0f)
+            lineTo(128.0f, 150.0f)
+            dot(128.0f, 206.0f, radius = 3.0f)
+        }
+    }
+
+    /** An **Achievement** that the player has. */
+    val Achieved: ImageVector by lazy {
+        strokeIcon("Achieved", strokeWidth = 34.0f) {
+            moveTo(53.0f, 133.0f)
+            lineTo(101.0f, 181.0f)
+            lineTo(203.0f, 80.0f)
+        }
+    }
+
+    /** An **Achievement** that the player does not have yet. */
+    val Locked: ImageVector by lazy {
+        strokeIcon("Locked", strokeWidth = 25.0f) {
+            moveTo(80.0f, 117.0f)
+            verticalLineTo(85.0f)
+            arcToRelative(48.0f, 48.0f, 0.0f, false, true, 96.0f, 0.0f)
+            verticalLineTo(117.0f)
+            moveTo(59.0f, 117.0f)
+            horizontalLineTo(197.0f)
+            verticalLineTo(213.0f)
+            horizontalLineTo(59.0f)
+            close()
+        }
+    }
 }
+
+private fun PathBuilder.dot(x: Float, y: Float, radius: Float) {
+    moveTo(x - radius, y)
+    arcToRelative(radius, radius, 0.0f, true, true, 2 * radius, 0.0f)
+    arcToRelative(radius, radius, 0.0f, true, true, -2 * radius, 0.0f)
+    close()
+}
+
+private fun strokeIcon(
+    name: String,
+    strokeWidth: Float,
+    block: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 256f,
+    viewportHeight = 256f,
+).path(
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = strokeWidth,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+    pathBuilder = block,
+).build()
 
 private fun phosphorLightIcon(
     name: String,

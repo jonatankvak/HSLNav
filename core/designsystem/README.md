@@ -10,6 +10,7 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HelStopTypography`, `TextStyle.tabularNums()`, and `HelStopTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
 - **Icons (`HelStopIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses; features use `HelStopIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
+- **Line drawings (`HelStopLineDrawing.kt`)**: `helStopLineDrawing` builds a `48.dp` drawing in the style of the Territory cards from SVG path data
 - **Transport Mode presentation (`HelStopModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HelStopModePill`, and `HelStopModeBadge`
 - **Badges (`HelStopRouteBadge.kt`)**: `HelStopRouteBadge` (route number on its mode color), `HelStopTextBadge`, and `HelStopBadge`
 - **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopSettingRows.kt`, `HelStopDialogs.kt`)**:

@@ -32,9 +32,10 @@ internal data object DiagnosticsQuestionDestination
 internal data object DataCreditsDestination
 
 /** Registers the Profile tab and the full screens that it opens. */
-fun NavGraphBuilder.profileDestinations(navController: NavController) {
+fun NavGraphBuilder.profileDestinations(navController: NavController, onGoToExplore: () -> Unit) {
     profileDestinations(
         navController = navController,
+        onGoToExplore = onGoToExplore,
         profileViewModel = { owner -> hiltViewModel(owner) },
         diagnosticsViewModel = { owner -> hiltViewModel(owner) },
     )
@@ -47,6 +48,7 @@ fun NavGraphBuilder.profileDestinations(navController: NavController) {
  */
 internal fun NavGraphBuilder.profileDestinations(
     navController: NavController,
+    onGoToExplore: () -> Unit,
     profileViewModel: @Composable (ViewModelStoreOwner) -> ProfileViewModel,
     diagnosticsViewModel: @Composable (ViewModelStoreOwner) -> DiagnosticsViewModel,
 ) {
@@ -57,6 +59,7 @@ internal fun NavGraphBuilder.profileDestinations(
             onAskAboutReports = { navController.open(DiagnosticsQuestionDestination) },
             onOpenReportDetails = { navController.open(ReportDetailsDestination) },
             onOpenDataCredits = { navController.open(DataCreditsDestination) },
+            onGoToExplore = onGoToExplore,
         )
     }
     composable<ReportDetailsDestination> { entry ->
