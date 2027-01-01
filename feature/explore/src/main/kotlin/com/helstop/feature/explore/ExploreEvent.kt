@@ -1,7 +1,5 @@
 package com.helstop.feature.explore
 
-import com.helstop.core.data.ongoing.VehicleChoice
-import com.helstop.core.data.ongoing.VehicleQuestion
 import com.helstop.core.model.TransitMode
 
 /** Everything the player can ask for on Explore. The nested types say who handles it. */
@@ -20,12 +18,6 @@ sealed interface ExploreEvent {
 
     data object Retry : Action
 
-    data object FinishJourney : Action
-
-    data class AnswerVehicleQuestion(val question: VehicleQuestion, val choice: VehicleChoice) : Action
-
-    data object DismissEndedJourney : Action
-
     data object DismissStartNotice : Action
 
     /** Starts an **Ongoing Journey** once precise location is allowed. */
@@ -33,9 +25,6 @@ sealed interface ExploreEvent {
 
     /** Asks for any location access, to browse the map around the player. */
     data object AllowLocation : LocationRequest
-
-    /** Asks for precise location while an **Ongoing Journey** is already running. */
-    data object AllowPreciseLocation : LocationRequest
 
     data object TurnOnLocation : LocationRequest
 

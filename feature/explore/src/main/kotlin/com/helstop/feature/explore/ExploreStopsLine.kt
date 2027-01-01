@@ -170,7 +170,7 @@ private fun OpenListLine(
             }
             if (!isTextLarge) RefreshAction(line = line, onRefresh = onRefresh)
             Icon(
-                imageVector = HelStopIcons.ChevronUp,
+                imageVector = HelStopIcons.CaretUp,
                 contentDescription = null,
                 tint = HelStopTheme.colors.inkPrimary,
                 modifier = Modifier

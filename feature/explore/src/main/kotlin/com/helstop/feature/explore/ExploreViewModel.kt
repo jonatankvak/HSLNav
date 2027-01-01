@@ -193,14 +193,6 @@ class ExploreViewModel @Inject constructor(
             is ExploreEvent.SelectStop -> selectStop(action.stopId)
             ExploreEvent.RecenterMap -> controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
             ExploreEvent.Retry -> areaFeed.retry()
-            ExploreEvent.FinishJourney -> viewModelScope.launch { ongoingJourneyRepository.finish() }
-            is ExploreEvent.AnswerVehicleQuestion -> viewModelScope.launch {
-                ongoingJourneyRepository.answer(action.question.rideStartedAtEpochMillis, action.choice)
-            }
-            ExploreEvent.DismissEndedJourney -> {
-                areaFeed.selectStop(null)
-                viewModelScope.launch { ongoingJourneyRepository.dismiss() }
-            }
             ExploreEvent.DismissStartNotice -> controls.update {
                 it.copy(preciseLocationNeededForStart = false, startJourneyError = false)
             }

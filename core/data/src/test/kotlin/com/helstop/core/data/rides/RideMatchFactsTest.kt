@@ -40,12 +40,18 @@ class RideMatchFactsTest {
 
     @Test
     fun aPlayerOnBoardHasNotLeft() {
-        assertEquals(OngoingVehicle(now.toMillis(), null), ongoingTram(onBoardExcept(IntRange.EMPTY)))
+        assertEquals(
+            OngoingVehicle(now.toMillis(), null, isBetweenStops = true),
+            ongoingTram(onBoardExcept(IntRange.EMPTY)),
+        )
     }
 
     @Test
     fun leavingIsTheLastTimeNextToTheVehicle() {
-        assertEquals(OngoingVehicle(now.toMillis(), lastTogether), ongoingTram(onBoardExcept(away)))
+        assertEquals(
+            OngoingVehicle(now.toMillis(), lastTogether, isBetweenStops = false),
+            ongoingTram(onBoardExcept(away)),
+        )
     }
 
     @Test
@@ -76,7 +82,7 @@ class RideMatchFactsTest {
 
         val vehicle = ongoingTram(onBoardExcept(away), sightings = tram.sightings(0..lastSeen))
 
-        assertEquals(OngoingVehicle(lastSeen.toMillis(), null), vehicle)
+        assertEquals(OngoingVehicle(lastSeen.toMillis(), null, isBetweenStops = false), vehicle)
     }
 
     @Test

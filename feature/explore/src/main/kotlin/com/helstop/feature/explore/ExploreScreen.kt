@@ -89,7 +89,10 @@ fun ExploreScreen(
     }
     var hudHeightPx by remember { mutableIntStateOf(0) }
     val coveredEdges = with(LocalDensity.current) {
-        PaddingValues(top = hudHeightPx.toDp(), bottom = panelState.collapsedHeightPx.toDp())
+        PaddingValues(
+            top = hudHeightPx.toDp(),
+            bottom = if (uiState.isOngoingJourneyActive) 0.dp else panelState.collapsedHeightPx.toDp(),
+        )
     }
     val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
@@ -121,27 +124,17 @@ fun ExploreScreen(
                 )
             },
             mapControls = {
-                if (!uiState.isOngoingJourneyActive) {
-                    ExploreMapControls(
-                        uiState = uiState,
-                        onEvent = onEvent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(horizontalCutoutInsets),
-                    )
-                }
+                ExploreMapControls(
+                    uiState = uiState,
+                    onEvent = onEvent,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .windowInsetsPadding(horizontalCutoutInsets),
+                )
             },
-            bottom = {
-                val ongoing = uiState.ongoingJourney
-                if (ongoing != null) {
-                    ExploreOngoingJourneyOverlay(
-                        journey = ongoing,
-                        onEvent = onEvent,
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .windowInsetsPadding(horizontalCutoutInsets),
-                    )
-                } else {
+            panel = {
+                // During an Ongoing Journey, the Journey Strip of the app shell is right below the map instead.
+                if (!uiState.isOngoingJourneyActive) {
                     ExplorePanel(uiState = uiState, state = panelState, onEvent = onEvent)
                 }
             },
@@ -150,39 +143,40 @@ fun ExploreScreen(
 }
 
 /**
- * Keeps [bottom] below the [hud], and the [mapControls] just above it. The controls fade out while the panel opens.
+ * Keeps the [panel] below the [hud], and the [mapControls] just above it. The controls fade out while the panel opens.
  */
 @Composable
 private fun ExploreStage(
     panelState: ExplorePanelState,
     hud: @Composable () -> Unit,
     mapControls: @Composable () -> Unit,
-    bottom: @Composable () -> Unit,
+    panel: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Layout(
-        contents = listOf(hud, mapControls, bottom),
+        contents = listOf(hud, mapControls, panel),
         modifier = modifier.fillMaxSize(),
-    ) { (hudSlot, mapControlsSlot, bottomSlot), constraints ->
+    ) { (hudSlot, mapControlsSlot, panelSlot), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val height = constraints.maxHeight
         val hudPlaceable = hudSlot.first().measure(loose)
         val belowHud = height - hudPlaceable.height - HelStopDimens.Space8.roundToPx()
         // On a very low screen, the big button is more important than the filter chips.
-        val bottomPlaceable = bottomSlot.first().measure(
+        val panelPlaceable = panelSlot.firstOrNull()?.measure(
             loose.copy(maxHeight = belowHud.coerceAtLeast(minOf(height, MinPanelHeight.roundToPx()))),
         )
-        val controlsPlaceable = mapControlsSlot.firstOrNull()?.measure(
-            loose.copy(maxHeight = (belowHud - panelState.collapsedHeightPx).coerceAtLeast(0)),
+        val closedPanelHeight = if (panelPlaceable != null) panelState.collapsedHeightPx else 0
+        val controlsPlaceable = mapControlsSlot.first().measure(
+            loose.copy(maxHeight = (belowHud - closedPanelHeight).coerceAtLeast(0)),
         )
         val controlsAlpha = (1f - panelState.openFraction * 3f).coerceIn(0f, 1f)
-        val bottomY = height - bottomPlaceable.height
+        val panelY = height - (panelPlaceable?.height ?: 0)
         layout(constraints.maxWidth, height) {
             hudPlaceable.place(0, 0)
-            if (controlsPlaceable != null && controlsAlpha > 0f) {
-                controlsPlaceable.placeWithLayer(0, bottomY - controlsPlaceable.height) { alpha = controlsAlpha }
+            if (controlsAlpha > 0f) {
+                controlsPlaceable.placeWithLayer(0, panelY - controlsPlaceable.height) { alpha = controlsAlpha }
             }
-            bottomPlaceable.place(0, bottomY)
+            panelPlaceable?.place(0, panelY)
         }
     }
 }

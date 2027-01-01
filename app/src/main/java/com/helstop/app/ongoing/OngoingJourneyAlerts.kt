@@ -70,8 +70,8 @@ internal class OngoingJourneyAlerts(
     }
 
     /**
-     * There are no alerts while the app is on screen, because Explore shows the banner or opens the
-     * reveal directly. That also forgets what was shown, so a player who leaves without an answer is
+     * There are no alerts while the app is on screen, because the Journey Strip shows the same, or Explore opens
+     * the reveal directly. That also forgets what was shown, so a player who leaves without an answer is
      * asked again with a sound.
      */
     fun sync() = synchronized(lock) {

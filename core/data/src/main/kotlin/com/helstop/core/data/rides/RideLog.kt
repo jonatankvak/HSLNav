@@ -50,8 +50,14 @@ data class RideMatches(
  * known yet about later ones.
  * @property leftAtEpochMillis when the player was last with it, or null while they still seem to be on
  * board. This is known before the exit of the **Ride** is certain, and it is no proof of one.
+ * @property isBetweenStops true while the **Ride** would not count if the **Ongoing Journey** ended now, because
+ * nobody can get off here.
  */
-data class OngoingVehicle(val lastSeenAtEpochMillis: Long, val leftAtEpochMillis: Long?)
+data class OngoingVehicle(
+    val lastSeenAtEpochMillis: Long,
+    val leftAtEpochMillis: Long?,
+    val isBetweenStops: Boolean,
+)
 
 /** False for a location that says too little about where the player is to match **Rides** with it. */
 internal fun isUsableForMatching(accuracyMeters: Float): Boolean = accuracyMeters <= RideLimits.MAX_ACCURACY_METERS

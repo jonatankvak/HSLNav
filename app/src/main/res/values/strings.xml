@@ -6,13 +6,23 @@
     <string name="journey_paused">Your journey is paused</string>
     <string name="journey_paused_hint">Open HelStop to continue it.</string>
     <string name="journey_alerts_channel">Journey alerts</string>
-    <string name="vehicle_question_hint">Choose your ride so the right stops count.</string>
     <string name="vehicle_question_more_choices">Open the app to see all %1$d choices.</string>
     <string name="vehicle_question_not_sure">Not sure</string>
-    <string name="prompt_quick_check">Quick check</string>
-    <string name="prompt_before_reveal">Before your reveal</string>
-    <string name="prompt_answer">Answer</string>
-    <string name="prompt_journey_ended">Journey ended</string>
-    <string name="prompt_nothing_verified">No rides verified</string>
-    <string name="prompt_see_why">See why</string>
+    <string name="strip_show_more">Show more about your journey</string>
+    <string name="strip_show_less">Show less about your journey</string>
+    <string name="strip_finish_journey">Finish journey</string>
+    <string name="strip_finish_and_see_rewards">Finish and see rewards</string>
+    <string name="strip_finish_anyway">Finish anyway</string>
+    <string name="strip_keep_riding">Keep riding</string>
+    <string name="strip_turn_on">Turn on</string>
+    <string name="strip_allow_location">Allow location</string>
+    <string name="strip_allow_precise_location">Allow precise location</string>
+    <string name="strip_see_rewards">See rewards</string>
+    <string name="strip_see_why">See why</string>
+    <string name="strip_back_to_map">Back to map</string>
+    <string name="strip_next_stop">Next</string>
+    <plurals name="strip_stops_passed">
+        <item quantity="one">%1$d stop passed</item>
+        <item quantity="other">%1$d stops passed</item>
+    </plurals>
 </resources>

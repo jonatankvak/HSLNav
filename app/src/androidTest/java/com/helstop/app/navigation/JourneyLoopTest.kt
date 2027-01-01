@@ -103,7 +103,7 @@ class JourneyLoopTest {
     fun tappingTheResultNotification_showsOnExploreWhyNothingWasSaved() {
         saveUnseenResult(outcome = OngoingJourneyOutcome(acceptedJourneyId = null, rejected = emptyList()))
         openApp()
-        waitForText("No rides verified")
+        waitForText("This one didn't count")
         openTab("Journeys")
         waitForText("No journeys yet. Start one on Explore and it will appear here.")
 
@@ -116,10 +116,10 @@ class JourneyLoopTest {
             )
         }
 
-        waitForText("No rides verified")
+        waitForText("This one didn't count")
         composeRule.onNodeWithText("Back to map").performClick()
         waitForText("Start journey")
-        composeRule.onNodeWithText("No rides verified").assertDoesNotExist()
+        composeRule.onNodeWithText("This one didn't count").assertDoesNotExist()
     }
 
     @Test

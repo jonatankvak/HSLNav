@@ -14,6 +14,7 @@ import androidx.lifecycle.repeatOnLifecycle
 import com.helstop.app.navigation.HelStopAppRoot
 import com.helstop.app.navigation.OngoingJourneyHandoffViewModel
 import com.helstop.app.ongoing.OngoingJourneyCoordinator
+import com.helstop.app.strip.JourneyStripViewModel
 import com.helstop.core.common.diagnostics.DiagnosticEvent
 import com.helstop.core.common.diagnostics.Diagnostics
 import com.helstop.core.designsystem.HelStopTheme
@@ -29,6 +30,8 @@ class MainActivity : ComponentActivity() {
     @Inject lateinit var diagnostics: Diagnostics
 
     private val ongoingJourneyHandoff: OngoingJourneyHandoffViewModel by viewModels()
+
+    private val journeyStrip: JourneyStripViewModel by viewModels()
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -53,7 +56,10 @@ class MainActivity : ComponentActivity() {
         setContent {
             HelStopTheme {
                 DiagnosticsQuestionGate {
-                    HelStopAppRoot(ongoingJourneyHandoff = ongoingJourneyHandoff)
+                    HelStopAppRoot(
+                        ongoingJourneyHandoff = ongoingJourneyHandoff,
+                        journeyStrip = journeyStrip,
+                    )
                 }
             }
         }

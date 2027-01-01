@@ -146,7 +146,7 @@ class VehicleQuestionNotificationTest {
     fun theTextSaysWhenThereAreMoreChoicesThanButtons() {
         show(tram("4", "A", "B"), tram("7", "A", "C"))
         awaitButtons("Tram 4", "Tram 7", "Not sure")
-        assertEquals("Choose your ride so the right stops count.", text())
+        assertEquals("Your answer decides which stops count.", text())
 
         show(tram("4", "A", "B"), tram("7", "A", "C"), tram("10", "A", "D"))
         awaitText("Open the app to see all 3 choices.")

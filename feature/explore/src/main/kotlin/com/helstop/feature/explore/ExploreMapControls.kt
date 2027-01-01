@@ -23,7 +23,7 @@ import com.helstop.core.designsystem.HelStopSecondaryButton
 import com.helstop.core.designsystem.HelStopSurfaceCard
 import com.helstop.core.designsystem.HelStopTheme
 
-/** What floats over the map, just above the **Explore Panel**. */
+/** What floats over the map, just above the **Explore Panel** or the **Journey Strip**. */
 @Composable
 internal fun ExploreMapControls(
     uiState: ExploreUiState,

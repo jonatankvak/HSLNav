@@ -2,7 +2,9 @@ package com.helstop.core.testing.fixtures
 
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
+import com.helstop.core.data.ongoing.PlayerLocationStatus
 import com.helstop.core.data.ongoing.VehicleQuestion
+import com.helstop.core.model.LiveVehicle
 import com.helstop.core.model.LiveVehicleId
 import com.helstop.core.model.MatchedRide
 import com.helstop.core.model.Ride
@@ -11,7 +13,10 @@ import com.helstop.core.model.RideStop
 import com.helstop.core.model.RideVehicle
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
+import com.helstop.core.model.VehiclePositionSource
+import com.helstop.core.model.VehicleTrip
 import com.helstop.core.model.VehicleTripStop
+import java.time.LocalDate
 
 /** A tram that takes a minute between two of its [stops], which are both the ids and the names. */
 fun sampleTramRide(
@@ -56,6 +61,43 @@ fun sampleJourneyWithQuestions(
         startedAtEpochMillis = 0L,
         phase = phase(undecidedRides.map(::VehicleQuestion)),
         rides = rides.sortedBy { it.options.first().exitStop.visitedAtEpochMillis },
+    )
+}
+
+/**
+ * An **Ongoing Journey** on [tram], which has passed every stop of it. The vehicle is between two stops,
+ * or at [currentStop].
+ */
+fun sampleJourneyOnBoard(
+    tram: Ride = sampleTramRide("3", "Lasipalatsi", "Rautatieasema"),
+    nextStop: String = "Kaisaniemenkatu",
+    currentStop: String? = null,
+): OngoingJourney {
+    val vehicle = checkNotNull(tram.vehicle)
+    return OngoingJourney(
+        id = "journey-on-board",
+        startedAtEpochMillis = 0L,
+        phase = OngoingJourneyPhase.Tracking(),
+        rides = listOf(MatchedRide(RideStatus.ONGOING, listOf(tram))),
+        currentVehicle = LiveVehicle(
+            id = vehicle.id,
+            mode = vehicle.mode,
+            routeId = vehicle.routeId,
+            routeName = vehicle.routeName,
+            directionId = vehicle.directionId,
+            position = HelsinkiTestCoordinates.Kallio,
+            positionSource = VehiclePositionSource.GPS,
+            positionAtEpochMillis = tram.exitStop.visitedAtEpochMillis,
+            currentStopId = currentStop,
+            nextStopId = nextStop,
+            trip = VehicleTrip(
+                id = "trip",
+                serviceDate = LocalDate.of(2026, 12, 27),
+                stops = tram.stops.map(RideStop::stop) + sampleTramRide("3", nextStop).stops.map(RideStop::stop),
+            ),
+        ),
+        isBetweenStops = currentStop == null,
+        location = PlayerLocationStatus.AVAILABLE,
     )
 }
 
