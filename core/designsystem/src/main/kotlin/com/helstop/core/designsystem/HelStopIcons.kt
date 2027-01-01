@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
  *
  * The icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
- * the icon family stays isolated in `:core:designsystem`.
+ * the icon family stays isolated in `:core:designsystem`. [Path] and [Alert] are HelStop's own.
  */
 object HelStopIcons {
     val Explore: ImageVector by lazy {
@@ -275,7 +275,51 @@ object HelStopIcons {
             close()
         }
     }
+
+    /** A way between two places, for a journey on an unknown vehicle. */
+    val Path: ImageVector by lazy {
+        strokeIcon("Path", strokeWidth = 25.0f) {
+            moveTo(53.0f, 197.0f)
+            curveTo(140.0f, 197.0f, 116.0f, 59.0f, 203.0f, 59.0f)
+            dot(53.0f, 197.0f)
+            dot(203.0f, 59.0f)
+        }
+    }
+
+    /** Something went wrong. */
+    val Alert: ImageVector by lazy {
+        strokeIcon("Alert", strokeWidth = 16.0f) {
+            moveTo(128.0f, 40.0f)
+            lineTo(128.0f, 150.0f)
+            dot(128.0f, 206.0f, radius = 3.0f)
+        }
+    }
 }
+
+private fun PathBuilder.dot(x: Float, y: Float, radius: Float = 14.0f) {
+    moveTo(x - radius, y)
+    arcToRelative(radius, radius, 0.0f, true, true, 2 * radius, 0.0f)
+    arcToRelative(radius, radius, 0.0f, true, true, -2 * radius, 0.0f)
+    close()
+}
+
+private fun strokeIcon(
+    name: String,
+    strokeWidth: Float,
+    block: PathBuilder.() -> Unit,
+): ImageVector = ImageVector.Builder(
+    name = name,
+    defaultWidth = 24.dp,
+    defaultHeight = 24.dp,
+    viewportWidth = 256f,
+    viewportHeight = 256f,
+).path(
+    stroke = SolidColor(Color.Black),
+    strokeLineWidth = strokeWidth,
+    strokeLineCap = StrokeCap.Round,
+    strokeLineJoin = StrokeJoin.Round,
+    pathBuilder = block,
+).build()
 
 private fun phosphorLightIcon(
     name: String,

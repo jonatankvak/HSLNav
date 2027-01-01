@@ -35,19 +35,19 @@ class JourneyHistoryViewModelTest {
     @Test
     fun followsAcceptedJourneysAndReset() = runTest {
         val repository = FakeProgressionRepository()
-        val viewModel = JourneyHistoryViewModel(repository)
-        assertEquals(emptyList<JourneyHistoryEntry>(), viewModel.awaitEntries { it.isEmpty() })
+        val viewModel = JourneyHistoryViewModel(repository, dispatcher)
+        assertEquals(emptyList<JourneyHistoryItem>(), viewModel.awaitJourneys { it.isEmpty() })
 
         repository.setJourneys(listOf(journey))
-        assertEquals(listOf(journey), viewModel.awaitEntries { it.isNotEmpty() }.map { it.journey })
+        assertEquals(listOf(journey.id), viewModel.awaitJourneys { it.isNotEmpty() }.map { it.id })
 
         repository.setJourneys(emptyList())
-        assertEquals(emptyList<JourneyHistoryEntry>(), viewModel.awaitEntries { it.isEmpty() })
+        assertEquals(emptyList<JourneyHistoryItem>(), viewModel.awaitJourneys { it.isEmpty() })
     }
 
     @Test
     fun failedLoad_showsAnErrorUntilRetryLoadsTheHistory() = runTest {
-        val entries = listOf(JourneyHistoryEntry(journey, xpEarned = 10))
+        val entries = FakeProgressionRepository(initialJourneys = listOf(journey)).observeJourneyHistory().first()
         var attempts = 0
         val viewModel = createViewModel(
             flow {
@@ -59,19 +59,23 @@ class JourneyHistoryViewModelTest {
         assertEquals(JourneyHistoryUiState.Error, viewModel.uiState.value)
 
         viewModel.onRetry()
-        assertEquals(JourneyHistoryUiState.Content(entries), viewModel.uiState.value)
+        assertEquals(
+            JourneyHistoryUiState.Content(entries.map { it.toHistoryItem() }),
+            viewModel.uiState.value,
+        )
     }
 
-    private suspend fun JourneyHistoryViewModel.awaitEntries(
-        predicate: (List<JourneyHistoryEntry>) -> Boolean,
-    ): List<JourneyHistoryEntry> {
-        val state = uiState.first { it is JourneyHistoryUiState.Content && predicate(it.entries) }
-        return (state as JourneyHistoryUiState.Content).entries
+    private suspend fun JourneyHistoryViewModel.awaitJourneys(
+        predicate: (List<JourneyHistoryItem>) -> Boolean,
+    ): List<JourneyHistoryItem> {
+        val state = uiState.first { it is JourneyHistoryUiState.Content && predicate(it.journeys) }
+        return (state as JourneyHistoryUiState.Content).journeys
     }
 
     private fun createViewModel(history: Flow<List<JourneyHistoryEntry>>) = JourneyHistoryViewModel(
         object : ProgressionRepository by FakeProgressionRepository() {
             override fun observeJourneyHistory() = history
         },
+        dispatcher,
     )
 }

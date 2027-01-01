@@ -167,6 +167,7 @@ class TransitMapGeoJsonTest {
                     GeoPoint(60.1712, 24.9414),
                     GeoPoint(60.1750, 24.9450),
                 ),
+                mode = TransitMode.TRAM,
             ),
         )
 
@@ -175,6 +176,7 @@ class TransitMapGeoJsonTest {
         assertEquals(1, collection.features.size)
         val feature = collection.features.single()
         assertEquals("tram-4", feature.properties[PropertyId]?.jsonPrimitive?.contentOrNull)
+        assertEquals("TRAM", feature.properties[PropertyPrimaryMode]?.jsonPrimitive?.contentOrNull)
         assertEquals(3, feature.geometry.coordinates.size)
         assertEquals(24.9384, feature.geometry.coordinates.first().longitude, 0.00001)
         assertEquals(60.1750, feature.geometry.coordinates.last().latitude, 0.00001)

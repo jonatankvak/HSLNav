@@ -22,6 +22,14 @@ class JourneyFitPaddingTest {
     }
 
     @Test
+    fun theMapOfJourneyDetailsKeepsTheJourneyBesideTheButtonAndAboveTheCredits() {
+        assertEquals(
+            DpPadding(left = 85.dp, top = 54.dp, right = 44.dp, bottom = 64.dp),
+            fitPadding(DpSize(360.dp, 300.dp)),
+        )
+    }
+
+    @Test
     fun aLowMapKeepsTheJourneyBesideTheButton() {
         assertEquals(
             DpPadding(left = 85.dp, top = 54.dp, right = 44.dp, bottom = 24.dp),

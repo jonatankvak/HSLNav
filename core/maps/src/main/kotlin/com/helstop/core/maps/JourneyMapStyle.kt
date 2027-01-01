@@ -12,6 +12,16 @@ internal object TrailStyle {
 }
 
 /**
+ * Sizes of a **Transit Location** in Journey Details, where a new **Discovery** is larger (`DESIGN.md`
+ * §7.5). The outline is drawn outside the radius, as MapLibre does.
+ */
+internal object JourneyStopStyle {
+    val KnownRadius = 4.5.dp
+    val NewRadius = 7.dp
+    val OutlineWidth = 2.dp
+}
+
+/**
  * Sizes of a discovered **Transit Location**, the same on every map. Outlines are drawn outside the
  * radius, as MapLibre does.
  */

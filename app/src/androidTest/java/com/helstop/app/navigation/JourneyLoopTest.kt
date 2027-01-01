@@ -105,7 +105,7 @@ class JourneyLoopTest {
         openApp()
         waitForText("This one didn't count")
         openTab("Journeys")
-        waitForText("No journeys yet. Start one on Explore and it will appear here.")
+        waitForText("Your first journey goes here")
 
         // As the notification does. Copy the launch intent so ActivityScenario still matches it after setIntent().
         scenario?.onActivity { activity ->
@@ -129,11 +129,12 @@ class JourneyLoopTest {
         waitForText("Discover 3 transit locations")
 
         openTab("Journeys")
-        waitForText("1 accepted journey")
+        waitForText(journey.title)
         composeRule.onNodeWithText(journey.title).assertIsDisplayed().performClick()
-        waitForText("2 stops")
+        waitForText("2 new stops")
         composeRule.onNodeWithContentDescription("Close").performClick()
-        waitForText("1 accepted journey")
+        // Only the list counts all stops.
+        waitForText("2 stops", substring = true)
 
         openTab("Profile")
         waitForText("Reset all progress")
@@ -144,8 +145,8 @@ class JourneyLoopTest {
         composeRule.onNodeWithText("Reset all progress").assertDoesNotExist()
 
         openTab("Journeys")
-        waitForText("No journeys yet. Start one on Explore and it will appear here.")
-        openTab("Explore")
+        waitForText("Your first journey goes here")
+        composeRule.onNodeWithText("Go to Explore").performClick()
         waitForText("Take your first journey")
     }
 
@@ -181,9 +182,9 @@ class JourneyLoopTest {
         composeRule.onNode(hasText(label) and isSelectable()).performClick()
     }
 
-    private fun waitForText(text: String) {
+    private fun waitForText(text: String, substring: Boolean = false) {
         composeRule.waitUntil(timeoutMillis = 30_000) {
-            composeRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+            composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
     }
 }

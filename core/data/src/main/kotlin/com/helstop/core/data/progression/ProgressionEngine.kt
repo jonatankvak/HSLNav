@@ -9,6 +9,7 @@ import com.helstop.core.model.Journey
 import com.helstop.core.model.JourneyHistoryEntry
 import com.helstop.core.model.JourneyReveal
 import com.helstop.core.model.JourneyRewardSummary
+import com.helstop.core.model.JourneyRewards
 import com.helstop.core.model.JourneyVisitedStop
 import com.helstop.core.model.ModeStopCatalog
 import com.helstop.core.model.ModeStopCatalogProgress
@@ -18,6 +19,7 @@ import com.helstop.core.model.SuggestedChallenge
 import com.helstop.core.model.Territory
 import com.helstop.core.model.TerritoryProgress
 import com.helstop.core.model.TerritoryProgressDelta
+import com.helstop.core.model.TerritoryReward
 import com.helstop.core.model.TrackedMode
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.groupByStation
@@ -88,21 +90,27 @@ object ProgressionEngine {
         )
     }
 
-    /** Every **Journey**, newest first, with the XP it earned on top of the **Journeys** before it. */
+    /** Every **Journey**, newest first, with what it earned on top of the **Journeys** before it. */
     fun deriveHistory(
         journeys: List<Journey>,
         territories: List<Territory>,
     ): List<JourneyHistoryEntry> {
         if (journeys.isEmpty()) return emptyList()
-        val orderedJourneys = journeys.sortedWith(JourneyOrder)
         val accumulator = ProgressionAccumulator(territories)
-        var previousXp = 0
-        return orderedJourneys.map { journey ->
-            accumulator.process(journey)
-            val currentXp = accumulator.currentTotalXp()
-            JourneyHistoryEntry(journey = journey, xpEarned = currentXp - previousXp).also {
-                previousXp = currentXp
-            }
+        val outcomes = journeys.sortedWith(JourneyOrder).map { journey -> journey to accumulator.process(journey) }
+
+        // Only the final counts are known here, but an unlocked Achievement always shows its target.
+        val discoveries = accumulator.discoveriesById.mapValues { (_, mutable) -> mutable.toImmutable() }
+        val unlockedAchievements = buildAchievements(
+            journeysCount = accumulator.journeysProcessed,
+            discoveries = discoveries,
+            territoryProgress = buildTerritoryProgress(territories, discoveries),
+            unlockedAtByAchievementId = accumulator.unlockedAtByAchievementId,
+        ).filter(Achievement::isUnlocked)
+        val territoryNames = territories.associate { it.id to it.name }
+
+        return outcomes.map { (journey, outcome) ->
+            JourneyHistoryEntry(journey, outcome.toRewards(unlockedAchievements, territoryNames))
         }.asReversed()
     }
 
@@ -429,18 +437,19 @@ object ProgressionEngine {
             private set
         var repeatJourneyXp: Int = 0
             private set
-        private var achievementXp: Int = 0
+        private val completedChallengeIds = hashSetOf<String>()
         private var territoriesWithMilestone: Int = 0
         private var claimedTerritories: Int = 0
 
-        fun process(journey: Journey) {
+        fun process(journey: Journey): JourneyOutcome {
             val groupedStops = journey.visitedStops.groupVisitedStopsByStation()
-            var newDiscoveriesInJourney = 0
+            val newLocationIds = linkedSetOf<String>()
+            val previouslyUnlockedIds = unlockedAtByAchievementId.keys.toSet()
 
             groupedStops.forEach { grouped ->
                 val existing = discoveriesById[grouped.location.id]
                 if (existing == null) {
-                    newDiscoveriesInJourney++
+                    newLocationIds += grouped.location.id
                     recordNewDiscovery(grouped, journey)
                 } else {
                     existing.visitCount += 1
@@ -451,26 +460,29 @@ object ProgressionEngine {
                 }
             }
 
-            if (newDiscoveriesInJourney > 0) {
-                discoveryXp += newDiscoveriesInJourney * DISCOVERY_XP
-            } else {
-                repeatJourneyXp += REPEAT_JOURNEY_XP
-            }
+            val earnedDiscoveryXp = newLocationIds.size * DISCOVERY_XP
+            val earnedRepeatXp = if (newLocationIds.isEmpty()) REPEAT_JOURNEY_XP else 0
+            discoveryXp += earnedDiscoveryXp
+            repeatJourneyXp += earnedRepeatXp
 
             journeysProcessed += 1
             unlockOverallAchievements(journey.finishedAtEpochMillis)
+            return JourneyOutcome(
+                newLocationIds = newLocationIds,
+                discoveryXp = earnedDiscoveryXp,
+                repeatJourneyXp = earnedRepeatXp,
+                unlockedAchievementIds = unlockedAtByAchievementId.keys - previouslyUnlockedIds,
+                completedChallenges = takeNewlyCompletedChallenges(),
+            )
         }
 
-        fun currentTotalXp(): Int {
-            val challengeXp = buildSuggestedChallengeLadder(
-                journeysCount = journeysProcessed,
-                discoveriesCount = discoveriesById.size,
-                territoriesWithDiscoveries = countsByTerritory.size,
-                territoriesWithMilestone = territoriesWithMilestone,
-                claimedTerritories = claimedTerritories,
-            ).sumOf { if (it.isCompleted) it.xpReward else 0 }
-            return discoveryXp + repeatJourneyXp + achievementXp + challengeXp
-        }
+        private fun takeNewlyCompletedChallenges(): List<SuggestedChallenge> = buildSuggestedChallengeLadder(
+            journeysCount = journeysProcessed,
+            discoveriesCount = discoveriesById.size,
+            territoriesWithDiscoveries = countsByTerritory.size,
+            territoriesWithMilestone = territoriesWithMilestone,
+            claimedTerritories = claimedTerritories,
+        ).filter { it.isCompleted && completedChallengeIds.add(it.id) }
 
         private fun recordNewDiscovery(
             grouped: GroupedJourneyLocation,
@@ -496,45 +508,64 @@ object ProgressionEngine {
             val territory = territoriesById[territoryId] ?: return
             if (previousCount < territory.targetDiscoveryCount && newCount >= territory.targetDiscoveryCount) {
                 territoriesWithMilestone += 1
-                unlock(
-                    id = territoryExploreAchievementId(territory.id),
-                    tier = AchievementTier.BRONZE,
-                    unlockedAtEpochMillis = journey.finishedAtEpochMillis,
-                )
+                unlock(territoryExploreAchievementId(territory.id), journey.finishedAtEpochMillis)
             }
             if (previousCount < territory.claimDiscoveryCount && newCount >= territory.claimDiscoveryCount) {
                 claimedTerritories += 1
-                unlock(
-                    id = territoryClaimAchievementId(territory.id),
-                    tier = AchievementTier.GOLD,
-                    unlockedAtEpochMillis = journey.finishedAtEpochMillis,
-                )
+                unlock(territoryClaimAchievementId(territory.id), journey.finishedAtEpochMillis)
             }
         }
 
         private fun unlockOverallAchievements(unlockedAtEpochMillis: Long) {
             if (journeysProcessed >= 1) {
-                unlock(ACHIEVEMENT_FIRST_RIDE, AchievementTier.BRONZE, unlockedAtEpochMillis)
+                unlock(ACHIEVEMENT_FIRST_RIDE, unlockedAtEpochMillis)
             }
             if (discoveriesById.size >= 10) {
-                unlock(ACHIEVEMENT_GETTING_AROUND, AchievementTier.SILVER, unlockedAtEpochMillis)
+                unlock(ACHIEVEMENT_GETTING_AROUND, unlockedAtEpochMillis)
             }
             if (countsByTerritory.size >= 3) {
-                unlock(ACHIEVEMENT_ACROSS_HELSINKI, AchievementTier.SILVER, unlockedAtEpochMillis)
+                unlock(ACHIEVEMENT_ACROSS_HELSINKI, unlockedAtEpochMillis)
             }
             if (discoveriesById.size >= 25) {
-                unlock(ACHIEVEMENT_NETWORK_EXPLORER, AchievementTier.GOLD, unlockedAtEpochMillis)
+                unlock(ACHIEVEMENT_NETWORK_EXPLORER, unlockedAtEpochMillis)
             }
         }
 
-        private fun unlock(
-            id: String,
-            tier: AchievementTier,
-            unlockedAtEpochMillis: Long,
-        ) {
-            if (unlockedAtByAchievementId.putIfAbsent(id, unlockedAtEpochMillis) == null) {
-                achievementXp += tier.xpReward
-            }
+        private fun unlock(id: String, unlockedAtEpochMillis: Long) {
+            unlockedAtByAchievementId.putIfAbsent(id, unlockedAtEpochMillis)
+        }
+    }
+
+    /** What processing one **Journey** changed. */
+    private class JourneyOutcome(
+        val newLocationIds: Set<String>,
+        val discoveryXp: Int,
+        val repeatJourneyXp: Int,
+        val unlockedAchievementIds: Set<String>,
+        val completedChallenges: List<SuggestedChallenge>,
+    ) {
+        fun toRewards(
+            unlockedAchievements: List<Achievement>,
+            territoryNames: Map<String, String>,
+        ): JourneyRewards {
+            val (territoryAchievements, otherAchievements) = unlockedAchievements
+                .filter { it.id in unlockedAchievementIds }
+                .partition { it.territoryId != null }
+            return JourneyRewards(
+                newLocationIds = newLocationIds,
+                discoveryXp = discoveryXp,
+                repeatJourneyXp = repeatJourneyXp,
+                territories = territoryAchievements.groupBy { it.territoryId.orEmpty() }.map { (id, achievements) ->
+                    TerritoryReward(
+                        territoryId = id,
+                        territoryName = territoryNames.getValue(id),
+                        isClaimed = achievements.any { it.id == territoryClaimAchievementId(id) },
+                        xp = achievements.sumOf(Achievement::xpReward),
+                    )
+                },
+                achievements = otherAchievements,
+                challenges = completedChallenges,
+            )
         }
     }
 
