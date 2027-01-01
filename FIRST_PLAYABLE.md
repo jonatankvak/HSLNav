@@ -140,10 +140,10 @@ The suggested challenge is the first unfinished one in this list. A later challe
 | Order | Challenge | Requirement | Reward |
 |---:|---|---|---:|
 | 1 | Take your first journey | Complete 1 journey | 20 XP |
-| 2 | Discover 3 transit locations | Discover 3 unique stops or stations | 25 XP |
+| 2 | Discover 3 stops | Discover 3 unique stops or stations | 25 XP |
 | 3 | Reach a territory milestone | Reach the Milestone in any Territory | 35 XP |
 | 4 | Reach a second territory | Discover stops or stations in 2 Territories | 35 XP |
-| 5 | Discover 8 transit locations | Discover 8 unique stops or stations | 40 XP |
+| 5 | Discover 8 stops | Discover 8 unique stops or stations | 40 XP |
 | 6 | Venture across 4 territories | Discover stops or stations in 4 Territories | 50 XP |
 | 7 | Claim a Helsinki territory | Reach the Claim threshold in any Territory | 75 XP |
 

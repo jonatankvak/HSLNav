@@ -142,8 +142,8 @@ fun HelStopSurfaceCard(
 }
 
 /**
- * Floating **Suggested Challenge** card from `DESIGN.md` §7.1: a floating [HelStopSurfaceCard] with
- * a left vertical Tram Green stripe and a Gold XP reward pill.
+ * The next **Suggested Challenge** at the end of the Reward Reveal: a [HelStopSurfaceCard] with a left vertical Tram
+ * Green stripe and a Gold XP reward pill. On Explore, the Explore Panel shows it instead.
  */
 @Composable
 fun HelStopChallengeCard(

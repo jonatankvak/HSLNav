@@ -130,7 +130,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
         return when {
             isTransientFailure && cachedBucket != null -> {
                 logProblem("fallback_stale_cache", cause)
-                Result.success(cachedBucket.toData())
+                Result.success(cachedBucket.toData().copy(isOfflineFallback = true))
             }
             isTransientFailure -> {
                 val bundled = bundledAssetSource.getNearbyTransit(
@@ -143,12 +143,12 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
                     Result.success(bundled)
                 } else {
                     logProblem("failed", cause)
-                    Result.failure(NearbyTransitFailure.Connection(error))
+                    Result.failure(error.toDataFailure())
                 }
             }
             allowsStaleCache && cachedBucket != null -> {
                 logProblem("fallback_stale_cache", cause)
-                Result.success(cachedBucket.toData())
+                Result.success(cachedBucket.toData().copy(isOfflineFallback = true))
             }
             else -> {
                 logProblem("failed", cause)
@@ -224,7 +224,7 @@ private fun NetworkFailure.toDataFailure(): NearbyTransitFailure = when (this) {
         401, 403 -> NearbyTransitFailure.Authorization(statusCode, this)
         429 -> NearbyTransitFailure.RateLimited(retryAfterSeconds, this)
         in 400..499 -> NearbyTransitFailure.RequestRejected(statusCode, this)
-        else -> NearbyTransitFailure.Connection(this)
+        else -> NearbyTransitFailure.ServiceUnavailable(statusCode, this)
     }
     is NetworkFailure.GraphQl,
     is NetworkFailure.InvalidPayload,

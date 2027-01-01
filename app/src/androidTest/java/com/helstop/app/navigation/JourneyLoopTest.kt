@@ -93,7 +93,7 @@ class JourneyLoopTest {
         composeRule.onNodeWithText("Back to map").performClick()
         // The reveal suggests the same challenge as Explore, but only Explore can start a journey.
         waitForText("Start journey")
-        waitForText("Discover 3 transit locations")
+        waitForText("Discover 3 stops")
         composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
         assertNull(runBlocking { ongoingJourneyStore.load() })
         assertEquals(listOf(journey.id), runBlocking { journeyStore.getJourneys() }.map { it.id })
@@ -126,7 +126,7 @@ class JourneyLoopTest {
     fun acceptedJourney_showsInHistoryAndProfileUntilProgressIsReset() {
         saveJourney()
         openApp()
-        waitForText("Discover 3 transit locations")
+        waitForText("Discover 3 stops")
 
         openTab("Journeys")
         waitForText(journey.title)

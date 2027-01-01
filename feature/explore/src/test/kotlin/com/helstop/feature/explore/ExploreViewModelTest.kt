@@ -357,15 +357,37 @@ class ExploreViewModelTest {
         val viewModel = createExploreViewModel(repository)
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.isOfflineFallback)
+        assertEquals(StopsFreshness.OFFLINE, viewModel.uiState.value.freshness)
         states.clear()
 
         viewModel.onAction(ExploreEvent.Retry)
         advanceUntilIdle()
 
         assertTrue(states.all { it.nearbyTransitState is NearbyTransitUiState.Content })
-        assertFalse(viewModel.uiState.value.isOfflineFallback)
+        assertEquals(StopsFreshness.CURRENT, viewModel.uiState.value.freshness)
         assertEquals(listOf(false, true), repository.forceRefreshCalls)
+    }
+
+    @Test
+    fun refreshThatDoesNotWork_keepsTheStopsAndSaysStillOffline() = runTest(testDispatcher) {
+        val savedStops = Result.success(
+            NearbyTransitData(sampleCentralHelsinkiNearbyItems(), isOfflineFallback = true),
+        )
+        val noConnection = Result.failure<NearbyTransitData>(NearbyTransitFailure.Connection(RuntimeException()))
+
+        listOf(savedStops, noConnection).forEach { refreshed ->
+            val viewModel = createExploreViewModel(
+                FakeNearbyTransitRepository(queuedResponses = listOf(savedStops, refreshed)),
+            )
+            collectUiStates(viewModel)
+            advanceUntilIdle()
+
+            viewModel.onAction(ExploreEvent.Retry)
+            advanceUntilIdle()
+
+            assertEquals(StopsFreshness.STILL_OFFLINE, viewModel.uiState.value.freshness)
+            assertEquals(2, viewModel.uiState.value.stops.nearby.size)
+        }
     }
 
     @Test
@@ -390,56 +412,23 @@ class ExploreViewModelTest {
     }
 
     @Test
-    fun loadFailures_explainWhatHappenedAndWhetherRetryingHelps() = runTest(testDispatcher) {
+    fun loadFailure_blamesTheInternetOnlyWhenThatIsTheProblem() = runTest(testDispatcher) {
         val cause = IllegalStateException()
-        val notAuthorized = NearbyTransitUiState.Error(
-            title = "Transit data unavailable",
-            message = "Digitransit API key is missing or not authorized.",
-            retryable = false,
-        )
         val repository = FakeNearbyTransitRepository()
         val viewModel = createExploreViewModel(repository)
         collectUiStates(viewModel)
 
         mapOf(
-            NearbyTransitFailure.InvalidQuery("radius") to NearbyTransitUiState.Error(
-                title = "Invalid area query",
-                message = "Unable to query stops for this location.",
-                retryable = false,
-            ),
-            NearbyTransitFailure.Configuration(cause) to notAuthorized,
-            NearbyTransitFailure.Authorization(401, cause) to notAuthorized,
-            NearbyTransitFailure.RequestRejected(400, cause) to notAuthorized,
-            NearbyTransitFailure.Connection(cause) to NearbyTransitUiState.Error(
-                title = "Unable to load stops",
-                message = "Check your internet connection and try again.",
-                retryable = true,
-            ),
-            NearbyTransitFailure.RateLimited(30, cause) to NearbyTransitUiState.Error(
-                title = "Too many requests",
-                message = "Digitransit rate limit reached. Try again in 30s.",
-                retryable = true,
-            ),
-            NearbyTransitFailure.RateLimited(null, cause) to NearbyTransitUiState.Error(
-                title = "Too many requests",
-                message = "Digitransit rate limit reached. Please try again shortly.",
-                retryable = true,
-            ),
-            NearbyTransitFailure.InvalidResponse(cause) to NearbyTransitUiState.Error(
-                title = "Unexpected transit data",
-                message = "The transit service returned an unreadable response.",
-                retryable = true,
-            ),
-            cause to NearbyTransitUiState.Error(
-                title = "Could not load stops",
-                message = "Something went wrong while fetching nearby stops.",
-                retryable = true,
-            ),
-        ).forEach { (failure, expected) ->
+            NearbyTransitFailure.Connection(cause) to true,
+            NearbyTransitFailure.ServiceUnavailable(503, cause) to false,
+            NearbyTransitFailure.Authorization(401, cause) to false,
+            NearbyTransitFailure.RateLimited(30, cause) to false,
+            cause to false,
+        ).forEach { (failure, isInternetProblem) ->
             repository.setDefaultResponse(Result.failure(failure))
             viewModel.onAction(ExploreEvent.Retry)
             advanceUntilIdle()
-            assertEquals(expected, viewModel.uiState.value.nearbyTransitState)
+            assertEquals(NearbyTransitUiState.Error(isInternetProblem), viewModel.uiState.value.nearbyTransitState)
         }
     }
 
@@ -624,3 +613,6 @@ class ExploreViewModelTest {
         override fun observeProgression(): Flow<PlayerProgression> = flow
     }
 }
+
+private val ExploreUiState.freshness: StopsFreshness?
+    get() = (nearbyTransitState as? NearbyTransitUiState.Content)?.freshness

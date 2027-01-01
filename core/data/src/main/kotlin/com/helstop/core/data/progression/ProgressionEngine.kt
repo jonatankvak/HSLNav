@@ -364,7 +364,7 @@ object ProgressionEngine {
         SuggestedChallenge(
             id = CHALLENGE_DISCOVER_3,
             stepOrder = 2,
-            title = "Discover 3 transit locations",
+            title = "Discover 3 stops",
             description = "Visit 3 unique stops or stations across the Helsinki network.",
             xpReward = 25,
             currentCount = discoveriesCount.coerceAtMost(3),
@@ -394,7 +394,7 @@ object ProgressionEngine {
         SuggestedChallenge(
             id = CHALLENGE_DISCOVER_8,
             stepOrder = 5,
-            title = "Discover 8 transit locations",
+            title = "Discover 8 stops",
             description = "Expand your personal map to 8 unique stops or stations.",
             xpReward = 40,
             currentCount = discoveriesCount.coerceAtMost(8),

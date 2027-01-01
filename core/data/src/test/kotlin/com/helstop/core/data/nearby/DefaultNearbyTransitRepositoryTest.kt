@@ -312,7 +312,7 @@ class DefaultNearbyTransitRepositoryTest {
         failure = NetworkFailure.Transport(IllegalStateException())
         val fromTransport = repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
         assertEquals("HSL:stale-ok", fromTransport.items.single().location.id)
-        assertFalse(fromTransport.isOfflineFallback)
+        assertTrue(fromTransport.isOfflineFallback)
 
         failure = NetworkFailure.Http(statusCode = 503, retryAfterSeconds = null, cause = IllegalStateException())
         val fromServerError = repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
@@ -379,6 +379,21 @@ class DefaultNearbyTransitRepositoryTest {
     }
 
     @Test
+    fun serverFailureOnCacheMissOutsideBundledAreaIsNotAConnectionError() = runTest {
+        val repository = createRepository(
+            remoteSource = FailingNearbyTransitRemoteSource(
+                NetworkFailure.Http(statusCode = 503, retryAfterSeconds = null, cause = IllegalStateException()),
+            ),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 1_000_000L },
+        )
+
+        val failure = repository.getNearbyTransit(60.3168, 24.9686, 800).exceptionOrNull()
+
+        assertEquals(503, (failure as NearbyTransitFailure.ServiceUnavailable).statusCode)
+    }
+
+    @Test
     fun expiredBucketBeyond24HoursIsNotServedOnTransportFailure() = runTest {
         var now = 1_000_000L
         var shouldFail = false
@@ -420,16 +435,14 @@ class DefaultNearbyTransitRepositoryTest {
         now += NEARBY_FRESH_TTL_MILLIS + 1L
 
         failure = NetworkFailure.Http(statusCode = 429, retryAfterSeconds = 45, cause = IllegalStateException())
-        assertEquals(
-            "HSL:cached",
-            repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow().items.single().location.id,
-        )
+        val whenRateLimited = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertEquals("HSL:cached", whenRateLimited.items.single().location.id)
+        assertTrue(whenRateLimited.isOfflineFallback)
 
         failure = NetworkFailure.Http(statusCode = 403, retryAfterSeconds = null, cause = IllegalStateException())
-        assertEquals(
-            "HSL:cached",
-            repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow().items.single().location.id,
-        )
+        val whenForbidden = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertEquals("HSL:cached", whenForbidden.items.single().location.id)
+        assertTrue(whenForbidden.isOfflineFallback)
 
         // On a cache miss (even in central Helsinki), 429 and 401/403 must surface instead of bundled fallback
         now += NEARBY_STALE_TTL_MILLIS

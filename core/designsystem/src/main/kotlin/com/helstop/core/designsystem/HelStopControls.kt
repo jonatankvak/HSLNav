@@ -37,8 +37,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -46,6 +49,8 @@ import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.progressBarRangeInfo
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
@@ -145,7 +150,9 @@ fun HelStopPrimaryButton(
             .layout { measurable, constraints ->
                 val lipHeight = animatedLipHeightState.value.coerceIn(0.dp, HelStopDimens.TactileLip)
                 val borderPx = HelStopDimens.BorderStrong.roundToPx()
-                val bottomPx = (HelStopDimens.BorderStrong + lipHeight).roundToPx()
+                // Rounded together with the top, so that the button keeps its height during a press.
+                val topPx = (HelStopDimens.TactileLip - lipHeight).roundToPx()
+                val bottomPx = (HelStopDimens.BorderStrong + HelStopDimens.TactileLip).roundToPx() - topPx
                 val placeable = measurable.measure(
                     constraints.offset(
                         horizontal = -borderPx * 2,
@@ -348,14 +355,12 @@ fun HelStopXpPill(
     val colors = HelStopTheme.colors
     val containerColor = if (soft) colors.rewardSoft else colors.reward
     val contentColor = if (soft) colors.rewardOnSoft else colors.onReward
-    val borderColor = if (soft) colors.rewardOnSoft else colors.borderStrong
-    val borderWidth = if (soft) HelStopDimens.Hairline else HelStopDimens.BorderStrong
 
     Box(
         modifier = modifier
             .clip(CircleShape)
             .background(containerColor)
-            .border(width = borderWidth, color = borderColor, shape = CircleShape)
+            .border(width = HelStopDimens.BorderStrong, color = colors.borderStrong, shape = CircleShape)
             .padding(horizontal = 10.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center,
     ) {
@@ -424,6 +429,59 @@ fun HelStopProgressBar(
             },
     )
 }
+
+/**
+ * Progress ring with *5/8* in its center, for the goal in the Explore Panel. The text beside it must
+ * say what is counted.
+ */
+@Composable
+fun HelStopProgressRing(
+    currentCount: Int,
+    targetCount: Int,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HelStopTheme.colors
+    val reducedMotion = rememberReducedMotionEnabled()
+    val displayedProgressState = animateFloatAsState(
+        targetValue = if (targetCount > 0) (currentCount.toFloat() / targetCount).coerceIn(0f, 1f) else 1f,
+        animationSpec = if (reducedMotion) {
+            tween(durationMillis = 0)
+        } else {
+            HelStopMotion.snappyTransitionSpring()
+        },
+        label = "HelStopProgressRing",
+    )
+    Box(
+        modifier = modifier
+            .size(HelStopDimens.PanelBadgeSize)
+            .clearAndSetSemantics { contentDescription = "$currentCount of $targetCount" }
+            .drawBehind {
+                val stroke = Stroke(width = HelStopDimens.ProgressRingStroke.toPx(), cap = StrokeCap.Round)
+                val inset = stroke.width / 2 + RingMargin.toPx()
+                val arcSize = Size(size.width - inset * 2, size.height - inset * 2)
+                drawArc(colors.surfaceSubtle, 0f, 360f, false, Offset(inset, inset), arcSize, style = stroke)
+                val sweep = 360f * displayedProgressState.value.coerceIn(0f, 1f)
+                // A round cap would leave a dot at no progress.
+                if (sweep > 0f) {
+                    drawArc(colors.action, -90f, sweep, false, Offset(inset, inset), arcSize, style = stroke)
+                }
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        HelStopTabularText(
+            text = "$currentCount/$targetCount",
+            style = MaterialTheme.typography.labelMedium.copy(
+                fontFamily = SpaceGroteskFontFamily,
+                fontWeight = FontWeight.Bold,
+            ),
+            color = colors.inkPrimary,
+            maxLines = 1,
+        )
+    }
+}
+
+/** The ring's outer edge is `1.dp` inside the badge size it shares with the other panel badges. */
+private val RingMargin = 1.dp
 
 /**
  * Authentic HSL transport-mode filter chip (`DESIGN.md` §2.3 & §7.1):

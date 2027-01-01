@@ -8,6 +8,7 @@ import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.maps.TerritoryOverlay
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.PlayerProgression
+import com.helstop.core.model.SuggestedChallenge
 import com.helstop.core.model.TransitMode
 
 /** The **Territory** around Explore. The counts are zero between **Territories**. */
@@ -41,14 +42,18 @@ data class ExploreUiState(
 
     val isCityPreview: Boolean = userPosition == null
 
-    val isOfflineFallback: Boolean =
-        (nearbyTransitState as? NearbyTransitUiState.Content)?.isOfflineFallback == true
-
     val selectedStop: ExploreStop? =
         selectedStopId?.let { id -> stops.nearby.firstOrNull { it.item.location.id == id } }
 
-    val hasCompletedAllChallenges: Boolean =
-        progression.activeSuggestedChallenge == null && progression.completedChallenges.isNotEmpty()
+    /** Null when there is nothing to suggest. The row then goes away. */
+    val nowRow: ExploreNowRow? = selectedStop?.let(ExploreNowRow::SelectedStop)
+        ?: progression.activeSuggestedChallenge?.toGoal()
+
+    val stopsLine: ExploreStopsLine = nearbyTransitState.toStopsLine(
+        stops = stops.nearby,
+        modeFilter = selectedModeFilter,
+        isCityPreview = isCityPreview,
+    )
 
     companion object {
         const val DefaultTerritoryName = "Central Helsinki"
@@ -63,6 +68,14 @@ data class ExploreUiState(
         )
     }
 }
+
+private fun SuggestedChallenge.toGoal() = ExploreNowRow.Goal(
+    eyebrow = "Suggested challenge",
+    title = title,
+    currentCount = currentCount,
+    targetCount = targetCount,
+    xpReward = xpReward,
+)
 
 internal val NewPlayerProgression: PlayerProgression = ProgressionEngine.derive(
     journeys = emptyList(),

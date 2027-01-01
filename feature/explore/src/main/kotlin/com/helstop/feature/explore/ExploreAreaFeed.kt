@@ -88,15 +88,27 @@ internal data class ExploreArea(
     fun loaded(finished: StopSearch, result: Result<NearbyTransitData>): ExploreArea {
         if (finished.number != search.number) return this
         val idle = copy(search = search.copy(isRunning = false))
-        val keepsStops = result.isFailure && nearbyTransitState is NearbyTransitUiState.Content
-        return if (keepsStops) {
-            idle
-        } else {
-            idle.copy(
-                nearbyTransitState = result.toNearbyTransitUiState(),
+        val shown = nearbyTransitState as? NearbyTransitUiState.Content
+        val loaded = result.toNearbyTransitUiState()
+        val showsSavedStops = loaded == NearbyTransitUiState.Content(StopsFreshness.OFFLINE) ||
+            (result.isFailure && shown != null)
+        val isRepeated = finished.forceRefresh && shown != null && shown.freshness != StopsFreshness.CURRENT
+        val newState = when {
+            !showsSavedStops -> loaded
+            isRepeated -> NearbyTransitUiState.Content(StopsFreshness.STILL_OFFLINE)
+            else -> NearbyTransitUiState.Content(StopsFreshness.OFFLINE)
+        }
+        return when {
+            result.isSuccess -> idle.copy(
+                nearbyTransitState = newState,
                 loadedItems = result.getOrNull()?.items.orEmpty(),
-                loadedAround = if (result.isSuccess) finished.center else loadedAround,
+                loadedAround = finished.center,
             ).withoutHiddenSelection()
+
+            // The stops already shown are better than none.
+            shown != null -> idle.copy(nearbyTransitState = newState)
+
+            else -> idle.copy(nearbyTransitState = newState, loadedItems = emptyList()).withoutHiddenSelection()
         }
     }
 

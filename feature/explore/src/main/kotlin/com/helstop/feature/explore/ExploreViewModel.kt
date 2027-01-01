@@ -53,7 +53,7 @@ private data class ExploreControls(
 private data class ExploreProgressionState(
     val progression: PlayerProgression,
     val territoryOverlays: List<TerritoryOverlay>,
-    val discoveredLocationIds: Set<String>,
+    val discoveryTimes: Map<String, Long>,
 )
 
 private data class ExploreUiInputs(
@@ -242,7 +242,7 @@ private fun PlayerProgression.toProgressionState(territories: List<Territory>) =
     territoryOverlays = territoryProgress
         .map(TerritoryProgress::toTerritoryOverlay)
         .ifEmpty { territories.map(Territory::toUnclaimedTerritoryOverlay) },
-    discoveredLocationIds = toDiscoveredLocationIds(),
+    discoveryTimes = toDiscoveryTimes(),
 )
 
 private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiState(
@@ -257,7 +257,7 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     progression = progressionState.progression,
     stops = previousStops.updated(
         visibleItems = area.visibleItems,
-        discoveredLocationIds = progressionState.discoveredLocationIds,
+        discoveryTimes = progressionState.discoveryTimes,
         passedStops = ongoingJourney?.passedStops().orEmpty(),
     ),
     selectedStopId = area.selectedStopId,

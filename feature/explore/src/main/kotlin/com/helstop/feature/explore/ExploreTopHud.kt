@@ -38,7 +38,6 @@ import com.helstop.core.designsystem.HelStopFilterChip
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopMapOverlayPill
 import com.helstop.core.designsystem.HelStopProgressBar
-import com.helstop.core.designsystem.HelStopSurfaceCard
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.SpaceGroteskFontFamily
@@ -49,7 +48,6 @@ import com.helstop.core.model.TransitMode
 @Composable
 internal fun ExploreTopHud(
     uiState: ExploreUiState,
-    isNearbySheetHidden: Boolean,
     onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -89,33 +87,6 @@ internal fun ExploreTopHud(
                 CityPreviewPill(
                     locationState = uiState.locationState,
                     onEvent = onEvent,
-                    modifier = Modifier.padding(horizontal = HelStopDimens.Space16),
-                )
-            }
-
-            // The Nearby sheet explains missing stops itself. The map only does it while the sheet is hidden.
-            if (isNearbySheetHidden && uiState.stops.nearby.isEmpty()) {
-                HelStopSurfaceCard(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = HelStopDimens.Space16)
-                        .testTag(ExploreTestTags.NearbyStatusCard),
-                    floatingOverMap = true,
-                    contentPadding = PaddingValues(
-                        horizontal = HelStopDimens.Space16,
-                        vertical = HelStopDimens.Space12,
-                    ),
-                ) {
-                    NearbyStatus(
-                        nearbyTransitState = uiState.nearbyTransitState,
-                        selectedMode = uiState.selectedModeFilter,
-                        onRetry = { onEvent(ExploreEvent.Retry) },
-                        onClearFilter = { onEvent(ExploreEvent.SelectModeFilter(null)) },
-                    )
-                }
-            } else if (uiState.isOfflineFallback) {
-                OfflineStopsPill(
-                    onRetry = { onEvent(ExploreEvent.Retry) },
                     modifier = Modifier.padding(horizontal = HelStopDimens.Space16),
                 )
             }
@@ -314,29 +285,5 @@ private fun ModeFilterRow(
                 modifier = Modifier.testTag(ExploreTestTags.modeChip(mode)),
             )
         }
-    }
-}
-
-@Composable
-private fun OfflineStopsPill(
-    onRetry: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HelStopTheme.colors
-    HelStopMapOverlayPill(
-        containerColor = colors.surfaceSubtle,
-        contentColor = colors.inkPrimary,
-        contentPadding = PaddingValues(horizontal = HelStopDimens.Space12, vertical = 6.dp),
-        onClick = onRetry,
-        modifier = modifier
-            .testTag(ExploreTestTags.OfflineFallbackBanner)
-            .semantics { liveRegion = LiveRegionMode.Polite },
-    ) {
-        Text(
-            text = "Offline stops · Tap to refresh",
-            style = MaterialTheme.typography.labelMedium,
-            color = colors.inkSecondary,
-            maxLines = 1,
-        )
     }
 }

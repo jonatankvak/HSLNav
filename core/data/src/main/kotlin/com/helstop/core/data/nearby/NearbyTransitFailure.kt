@@ -8,7 +8,13 @@ sealed class NearbyTransitFailure(
 
     class Configuration(cause: Throwable) : NearbyTransitFailure("Nearby transit is not configured.", cause)
 
+    /** The phone could not reach Digitransit. */
     class Connection(cause: Throwable) : NearbyTransitFailure("Nearby transit could not be loaded.", cause)
+
+    class ServiceUnavailable(
+        val statusCode: Int,
+        cause: Throwable,
+    ) : NearbyTransitFailure("Digitransit is not working.", cause)
 
     class Authorization(
         val statusCode: Int,

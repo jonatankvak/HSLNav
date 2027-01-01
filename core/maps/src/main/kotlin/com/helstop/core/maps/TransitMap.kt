@@ -1,7 +1,19 @@
 package com.helstop.core.maps
 
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.WindowInsets
+import androidx.compose.foundation.layout.WindowInsetsSides
+import androidx.compose.foundation.layout.displayCutout
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -9,6 +21,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpRect
@@ -20,12 +33,14 @@ import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.TransitMode
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
 import org.maplibre.compose.camera.CameraAnimation
 import org.maplibre.compose.camera.CameraPosition
 import org.maplibre.compose.camera.CameraUpdate
+import org.maplibre.compose.camera.CubicBezier
 import org.maplibre.compose.expressions.ast.Expression
 import org.maplibre.compose.expressions.dsl.asBoolean
 import org.maplibre.compose.expressions.dsl.case
@@ -40,9 +55,14 @@ import org.maplibre.compose.interaction.MapInteractions
 import org.maplibre.compose.layers.CircleLayer
 import org.maplibre.compose.layers.FillLayer
 import org.maplibre.compose.layers.LineLayer
+import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MapUiOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
+import org.maplibre.compose.overlay.DisappearingCompassButton
+import org.maplibre.compose.overlay.ExpandingAttributionButton
+import org.maplibre.compose.overlay.MapOverlay
+import org.maplibre.compose.overlay.MapOverlayScope
 import org.maplibre.compose.sources.GeoJsonData
 import org.maplibre.compose.sources.rememberGeoJsonSource
 import org.maplibre.compose.style.BaseStyle
@@ -53,20 +73,28 @@ import org.maplibre.spatialk.geojson.Point
 internal const val OpenFreeMapLibertyStyleUri = "https://tiles.openfreemap.org/styles/liberty"
 private const val DefaultMapZoom = 13.2
 
+/**
+ * @param coveredEdges what something else covers. The map's own controls stay clear of it. The camera centers above the
+ * bottom edge, and ignores the others, because on a low screen nothing might be left between them.
+ * @param selectedItemId the item of [items] whose pin grows. The camera moves to it once, when it becomes selected.
+ * @param onClick gets the id of the item, or null for a tap on the empty map.
+ */
 @Composable
 fun TransitMap(
     items: List<TransitMapItem>,
     userPosition: GeoPoint?,
     recenterRequest: Int,
     modifier: Modifier = Modifier,
+    coveredEdges: PaddingValues = PaddingValues(),
     territories: List<TerritoryOverlay> = emptyList(),
     activeJourneyTrail: JourneyTrail? = null,
-    onItemClick: ((String) -> Unit)? = null,
+    selectedItemId: String? = null,
+    onClick: ((itemId: String?) -> Unit)? = null,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val scope = rememberCoroutineScope()
-    val currentOnItemClick by rememberUpdatedState(onItemClick)
+    val currentOnClick by rememberUpdatedState(onClick)
     val initialCenter = remember { userPosition ?: HelsinkiCenter }
     val itemBuckets = remember(items) { items.partitionToFeatureCollections() }
     val territoryBuckets = remember(territories) { territories.partitionToFeatureCollections() }
@@ -74,6 +102,13 @@ fun TransitMap(
         listOfNotNull(activeJourneyTrail).toTrailFeatureCollection()
     }
     val userCollection = remember(userPosition) { userPosition.toUserFeatureCollection() }
+    val selectedItem = remember(items, selectedItemId) { items.firstOrNull { it.id == selectedItemId } }
+    val selectedBuckets = remember(selectedItem) {
+        // The glint stays as it is below the larger pin.
+        listOfNotNull(selectedItem).partitionToFeatureCollections()
+            .copy(undiscoveredNearbyGlint = FeatureCollection(emptyList()))
+    }
+    val selectedPinScale = animateSelectedPinScale(selectedItem?.id, reducedMotion)
 
     val mapState = rememberMapState(
         baseStyle = BaseStyle.Uri(OpenFreeMapLibertyStyleUri),
@@ -85,6 +120,8 @@ fun TransitMap(
         TerritoryLayers(territoryBuckets, colors)
         JourneyTrailLayers(activeTrailCollection, lineColor = const(colors.live), colors = colors)
         TransitLocationLayers(itemBuckets, colors)
+        // Drawn over the normal pin, which still gets the taps.
+        TransitLocationLayers(selectedBuckets, colors, scale = selectedPinScale.value, idPrefix = "selected-")
         UserLocationPuckLayers(userCollection, colors)
     }
 
@@ -126,13 +163,15 @@ fun TransitMap(
         }
     }
 
+    FlyToSelectedItem(mapState, selectedItem, reducedMotion)
+
     var clickQueryJob by remember { mutableStateOf<Job?>(null) }
     val interactions = remember(mapState, scope) {
         MapInteractions {
             callbacks {
                 click {
                     onEvent { event ->
-                        val handler = currentOnItemClick ?: return@onEvent ClickResult.Pass
+                        val handler = currentOnClick ?: return@onEvent ClickResult.Pass
                         val hitRect = DpRect(
                             left = event.screenOffset.x - TapHitRadius,
                             top = event.screenOffset.y - TapHitRadius,
@@ -145,10 +184,7 @@ fun TransitMap(
                                 rect = hitRect,
                                 layerIds = ClickableStopLayerIds,
                             )
-                            val clickedId = pickNearestFeatureId(features, event.position)
-                            if (clickedId != null) {
-                                handler(clickedId)
-                            }
+                            handler(pickNearestFeatureId(features, event.position))
                         }
                         ClickResult.Pass
                     }
@@ -168,7 +204,69 @@ fun TransitMap(
         state = mapState,
         interactions = interactions,
         uiOptions = uiOptions,
+        viewportInsets = PaddingValues(bottom = coveredEdges.calculateBottomPadding()),
+        overlay = { MapOwnControls(coveredEdges) },
     )
+}
+
+/** Null when the camera stays: nothing is selected, or the camera has already moved to this item. */
+internal fun cameraTargetForSelection(lastSelectedId: String?, selectedItem: TransitMapItem?): GeoPoint? =
+    selectedItem?.takeIf { it.id != lastSelectedId }?.position
+
+/** Grows with a small bounce each time another item is selected. */
+@Composable
+private fun animateSelectedPinScale(selectedItemId: String?, reducedMotion: Boolean): State<Float> {
+    val scale = remember(selectedItemId) { Animatable(1f) }
+    LaunchedEffect(scale, reducedMotion) {
+        if (reducedMotion) {
+            scale.snapTo(SELECTED_PIN_SCALE)
+        } else {
+            scale.animateTo(SELECTED_PIN_SCALE, spring(dampingRatio = 0.5f, stiffness = 500f))
+        }
+    }
+    return scale.asState()
+}
+
+@Composable
+private fun FlyToSelectedItem(mapState: MapState, selectedItem: TransitMapItem?, reducedMotion: Boolean) {
+    // Rotating or returning to the map keeps the restored camera.
+    var lastSelectedId by rememberSaveable { mutableStateOf(selectedItem?.id) }
+    LaunchedEffect(mapState, selectedItem?.id) {
+        val target = cameraTargetForSelection(lastSelectedId, selectedItem)
+        lastSelectedId = selectedItem?.id
+        if (target != null) {
+            mapState.animateCamera(
+                update = CameraUpdate(center = target.toPosition()),
+                animation = CameraAnimation.Ease {
+                    duration = if (reducedMotion) Duration.ZERO else SelectedItemFlight
+                    easing = EaseOut
+                },
+            )
+        }
+    }
+}
+
+/**
+ * A compass while the map is rotated, and the attribution that the map data license requires. The attribution is on the
+ * left, because the app has its own button on the right.
+ */
+@Composable
+private fun MapOverlayScope.MapOwnControls(coveredEdges: PaddingValues) {
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(coveredEdges)
+            .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
+            .padding(MapOverlay.Spacing),
+    ) {
+        DisappearingCompassButton(modifier = Modifier.align(Alignment.TopEnd))
+        ExpandingAttributionButton(
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(end = MapButtonSpace),
+            contentAlignment = Alignment.BottomStart,
+        )
+    }
 }
 
 @Composable
@@ -264,6 +362,8 @@ internal fun JourneyTrailLayers(
 internal fun TransitLocationLayers(
     buckets: TransitMapItemBuckets,
     colors: HelStopColors,
+    scale: Float = 1f,
+    idPrefix: String = "",
 ) {
     val undiscoveredGlintSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscoveredNearbyGlint))
     val undiscoveredSource = rememberGeoJsonSource(data = GeoJsonData.Features(buckets.undiscovered))
@@ -275,80 +375,80 @@ internal fun TransitLocationLayers(
 
     // Subtle Reward Gold glint beacon behind up to 4 nearby undiscovered targets
     CircleLayer(
-        id = UndiscoveredGlintLayer,
+        id = idPrefix + UndiscoveredGlintLayer,
         source = undiscoveredGlintSource,
-        radius = const(11.dp),
+        radius = const(11.dp * scale),
         color = const(colors.reward),
         opacity = const(0.24f),
         strokeColor = const(colors.reward),
-        strokeWidth = const(1.5.dp),
+        strokeWidth = const(1.5.dp * scale),
     )
 
     // Hollow undiscovered stops: white fill + 2dp undiscoveredPin stroke
     CircleLayer(
-        id = UndiscoveredLayer,
+        id = idPrefix + UndiscoveredLayer,
         source = undiscoveredSource,
-        radius = const(4.5.dp),
+        radius = const(4.5.dp * scale),
         color = const(colors.surface),
         strokeColor = const(colors.undiscoveredPin),
-        strokeWidth = const(2.dp),
+        strokeWidth = const(2.dp * scale),
     )
 
     // Gold celebration ripple halos for newly discovered stops/stations
     CircleLayer(
-        id = NewlyDiscoveredStopsHaloLayer,
+        id = idPrefix + NewlyDiscoveredStopsHaloLayer,
         source = discoveredStopsSource,
         filter = newlyDiscoveredFilter,
-        radius = const(DiscoveredMarkerStyle.Stop.haloRadius),
+        radius = const(DiscoveredMarkerStyle.Stop.haloRadius * scale),
         color = const(colors.reward),
         opacity = const(DiscoveredMarkerStyle.HALO_OPACITY),
     )
     CircleLayer(
-        id = NewlyDiscoveredStationsHaloLayer,
+        id = idPrefix + NewlyDiscoveredStationsHaloLayer,
         source = discoveredStationsSource,
         filter = newlyDiscoveredFilter,
-        radius = const(DiscoveredMarkerStyle.Station.haloRadius),
+        radius = const(DiscoveredMarkerStyle.Station.haloRadius * scale),
         color = const(colors.reward),
         opacity = const(DiscoveredMarkerStyle.HALO_OPACITY),
     )
 
     // Discovered stops: single source styled by PropertyPrimaryMode (white inner halo + dark ink ring)
     CircleLayer(
-        id = DiscoveredStopsRingLayer,
+        id = idPrefix + DiscoveredStopsRingLayer,
         source = discoveredStopsSource,
-        radius = const(DiscoveredMarkerStyle.Stop.ringRadius),
+        radius = const(DiscoveredMarkerStyle.Stop.ringRadius * scale),
         color = const(colors.surface),
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth),
+        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth * scale),
     )
     CircleLayer(
-        id = DiscoveredStopsLayer,
+        id = idPrefix + DiscoveredStopsLayer,
         source = discoveredStopsSource,
-        radius = const(DiscoveredMarkerStyle.Stop.coreRadius),
+        radius = const(DiscoveredMarkerStyle.Stop.coreRadius * scale),
         color = primaryModeColor,
     )
 
     // Multi-mode hubs & stations: 25%+ larger double-ring hub halo styled by PropertyPrimaryMode
     CircleLayer(
-        id = DiscoveredStationsOuterRingLayer,
+        id = idPrefix + DiscoveredStationsOuterRingLayer,
         source = discoveredStationsSource,
-        radius = const(DiscoveredMarkerStyle.Station.ringRadius),
+        radius = const(DiscoveredMarkerStyle.Station.ringRadius * scale),
         color = const(colors.surface),
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth),
+        strokeWidth = const(DiscoveredMarkerStyle.RingOutlineWidth * scale),
     )
     CircleLayer(
-        id = DiscoveredStationsLayer,
+        id = idPrefix + DiscoveredStationsLayer,
         source = discoveredStationsSource,
-        radius = const(DiscoveredMarkerStyle.Station.coreRadius),
+        radius = const(DiscoveredMarkerStyle.Station.coreRadius * scale),
         color = primaryModeColor,
         strokeColor = const(colors.borderStrong),
-        strokeWidth = const(DiscoveredMarkerStyle.Station.coreOutlineWidth),
+        strokeWidth = const(DiscoveredMarkerStyle.Station.coreOutlineWidth * scale),
     )
     CircleLayer(
-        id = DiscoveredStationsCenterPipLayer,
+        id = idPrefix + DiscoveredStationsCenterPipLayer,
         source = discoveredStationsSource,
-        radius = const(DiscoveredMarkerStyle.Station.pipRadius),
+        radius = const(DiscoveredMarkerStyle.Station.pipRadius * scale),
         color = const(colors.surface),
     )
 }
@@ -394,6 +494,13 @@ internal fun HelStopColors.primaryModeColorExpression(unknown: Color): Expressio
 
 // 24dp radius -> 48dp x 48dp minimum touch query box centered on each tap across all stop layers.
 private val TapHitRadius = 24.dp
+
+private const val SELECTED_PIN_SCALE = 1.25f
+private val SelectedItemFlight = 450.milliseconds
+private val EaseOut = CubicBezier(x1 = 0.0, y1 = 0.0, x2 = 0.58, y2 = 1.0)
+
+/** Keeps the attribution text clear of a map button at the other side. */
+private val MapButtonSpace = 64.dp
 
 private const val TerritoriesUnclaimedFillLayer = "helstop-territories-unclaimed-fill"
 private const val TerritoriesUnclaimedBorderLayer = "helstop-territories-unclaimed-border"

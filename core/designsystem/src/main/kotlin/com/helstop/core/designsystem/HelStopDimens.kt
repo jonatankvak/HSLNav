@@ -26,7 +26,11 @@ object HelStopDimens {
 
     val ProgressTrackHeight = 8.dp
     val MiniProgressTrackHeight = 6.dp
+    val ProgressRingStroke = 6.dp
     val LiveDotSize = 8.dp
+
+    /** The badge or progress ring that leads a row of a panel. */
+    val PanelBadgeSize = 48.dp
     val BottomBarContentHeight = 68.dp
     val BottomBarIconSize = 20.dp
 

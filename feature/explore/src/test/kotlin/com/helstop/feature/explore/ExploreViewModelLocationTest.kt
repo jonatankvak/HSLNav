@@ -214,7 +214,10 @@ class ExploreViewModelLocationTest {
         advanceUntilIdle()
 
         assertEquals(2, repository.forceRefreshCalls.size)
-        assertTrue(viewModel.uiState.value.nearbyTransitState is NearbyTransitUiState.Content)
+        assertEquals(
+            NearbyTransitUiState.Content(StopsFreshness.OFFLINE),
+            viewModel.uiState.value.nearbyTransitState,
+        )
 
         // Four moves of about 220 m leave the 800 m area around the loaded stops.
         for (step in 2..4) {
