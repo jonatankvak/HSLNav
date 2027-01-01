@@ -107,7 +107,7 @@ Single-context (`GLOSSARY.md` and `docs/adr/` at the repo root). See `docs/agent
 HelStop uses feature and core modules so the first playable can grow without coupling transport, persistence, and UI concerns. Keep module APIs narrow and introduce another module only when it has clear ownership and a useful build boundary.
 
 ```text
-:app                Application, composition root, platform configuration, and the Ongoing Journey service
+:app                Application, composition root, platform configuration, the Ongoing Journey service, and the Journey Strip
 :feature:explore    Explore UI, navigation destination, and feature-owned UI state
 :feature:journey    Reward Reveal, and journey history and details
 :feature:profile    Level, XP, mode, Territory, and Achievement progress, and the full progress reset

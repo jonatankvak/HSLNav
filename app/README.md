@@ -1,6 +1,6 @@
 # App module
 
-Owns the Android application, manifest, activity, Hilt component root, platform configuration bindings, and the app shell in `navigation/` (`TopLevelDestination` and its `HelStopBottomBar`). Other product UI and data behavior belong to feature/core modules.
+Owns the Android application, manifest, activity, Hilt component root, platform configuration bindings, the app shell in `navigation/` (`TopLevelDestination` and its `HelStopBottomBar`), and the Journey Strip in `strip/`. Other product UI and data behavior belong to feature/core modules.
 
 ## Ongoing Journey
 
@@ -11,6 +11,14 @@ Owns the Android application, manifest, activity, Hilt component root, platform 
 - `OngoingJourneyService`: a foreground service of type `location`. It starts while the app is on screen, so "while using the app" location access is enough. When Android closes the app, the journey resumes when the player opens it again; a notification asks for that when Android allows it.
 - `OngoingJourneyActionReceiver`: handles the buttons of the notifications (finish the journey, answer a **Vehicle Question**), also after Android has closed the app.
 - `VerifyOngoingJourneyWorker`: verifies a finished journey with WorkManager. It is scheduled twice (`JourneyVerificationSchedule.kt`), once for when the phone is online and once for when the 24 hours are over. Both survive a restart of the phone.
+
+## Journey Strip
+
+`strip/` shows the **Ongoing Journey** on top of the bottom bar, the same on every tab (`DESIGN.md` §7.2). It belongs to the app shell, because feature modules cannot depend on each other.
+
+- Its state and words come from `OngoingJourneyStatus` in `:core:data`, which the notifications use too, so both always say the same. Only button labels are in `:app`.
+- `JourneyStripViewModel`: one for the whole app. It remembers whether the strip is expanded or asks before **Finish**.
+- `OngoingJourneyHandoffViewModel` in `navigation/` opens the Reward Reveal. Only Explore opens it by itself. Other tabs are left when the player asks for it.
 
 ## Fake rides (debug builds only)
 
