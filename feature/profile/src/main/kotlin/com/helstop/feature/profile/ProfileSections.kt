@@ -28,6 +28,7 @@ import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
 import com.helstop.core.designsystem.fullLabel
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.Achievement
 import com.helstop.core.model.ModeStopCatalogProgress
 import com.helstop.core.model.TrackedMode

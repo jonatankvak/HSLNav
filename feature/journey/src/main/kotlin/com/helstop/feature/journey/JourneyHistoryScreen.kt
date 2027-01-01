@@ -42,8 +42,11 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopHairlineDivider
 import com.helstop.core.designsystem.HelStopRouteBadge
+import com.helstop.core.designsystem.HelStopStoneShape
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
+import com.helstop.core.designsystem.isLargeText
+import com.helstop.core.designsystem.rememberIsLoadingSlow
 import com.helstop.core.designsystem.statusBarProtection
 import com.helstop.core.model.TransitMode
 
@@ -245,10 +248,10 @@ private fun LoadingRows(modifier: Modifier = Modifier) {
                 horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
-                StoneShape(modifier = Modifier.size(44.dp), radius = HelStopDimens.RadiusCardInner)
+                HelStopStoneShape(modifier = Modifier.size(44.dp), radius = HelStopDimens.RadiusCardInner)
                 Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
-                    StoneShape(modifier = Modifier.size(200.dp, 13.dp))
-                    StoneShape(modifier = Modifier.size(120.dp, 13.dp))
+                    HelStopStoneShape(modifier = Modifier.size(200.dp, 13.dp))
+                    HelStopStoneShape(modifier = Modifier.size(120.dp, 13.dp))
                 }
             }
             HelStopHairlineDivider()

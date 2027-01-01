@@ -37,8 +37,11 @@ import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopHairlineDivider
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopMapIconButton
+import com.helstop.core.designsystem.HelStopStoneShape
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
+import com.helstop.core.designsystem.rememberIsLoadingSlow
 import com.helstop.core.maps.JourneyMap
 import com.helstop.core.maps.JourneyMapData
 
@@ -213,17 +216,17 @@ private fun LoadingDetails(modifier: Modifier = Modifier) {
             .padding(start = HelStopDimens.Space20, top = HelStopDimens.Space20, end = HelStopDimens.Space20)
             .semantics { contentDescription = "Loading your journey" },
     ) {
-        StoneShape(modifier = Modifier.size(250.dp, 20.dp))
+        HelStopStoneShape(modifier = Modifier.size(250.dp, 20.dp))
         Spacer(modifier = Modifier.height(HelStopDimens.Space12))
-        StoneShape(modifier = Modifier.size(150.dp, 13.dp))
+        HelStopStoneShape(modifier = Modifier.size(150.dp, 13.dp))
         Spacer(modifier = Modifier.height(31.dp))
-        StoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
+        HelStopStoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
         Spacer(modifier = Modifier.height(21.dp))
-        StoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
+        HelStopStoneShape(modifier = Modifier.fillMaxWidth().height(13.dp))
         Spacer(modifier = Modifier.height(41.dp))
-        StoneShape(modifier = Modifier.size(32.dp), radius = 9.dp)
+        HelStopStoneShape(modifier = Modifier.size(32.dp), radius = 9.dp)
         listOf(200.dp, 170.dp, 210.dp).forEach { width ->
-            StoneShape(modifier = Modifier.padding(start = 44.dp, top = 25.dp).size(width, 13.dp))
+            HelStopStoneShape(modifier = Modifier.padding(start = 44.dp, top = 25.dp).size(width, 13.dp))
         }
     }
 }

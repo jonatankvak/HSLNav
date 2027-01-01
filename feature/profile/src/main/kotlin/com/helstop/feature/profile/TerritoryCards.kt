@@ -37,6 +37,7 @@ import com.helstop.core.designsystem.HelStopLineDrawingSize
 import com.helstop.core.designsystem.HelStopPrimaryButton
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter

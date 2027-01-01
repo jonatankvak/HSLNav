@@ -33,8 +33,8 @@ import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopSecondaryButton
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.feature.profile.PageIconButton
-import com.helstop.feature.profile.isLargeText
 
 /**
  * Asks for consent once, before the rest of the app opens. Both answers lead to the same app. When

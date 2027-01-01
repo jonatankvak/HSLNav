@@ -26,6 +26,7 @@ import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopProgressBar
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.PlayerLevel
 import com.helstop.core.model.PlayerProgression
 
