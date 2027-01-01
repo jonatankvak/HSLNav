@@ -31,6 +31,7 @@ import com.helstop.core.model.PlayerLevel
 import com.helstop.core.model.PlayerProgression
 
 internal val LevelEmblemSize = 64.dp
+internal val LargeTextLevelEmblemSize = 84.dp
 internal val LevelTrackHeight = 10.dp
 
 @Composable
@@ -39,7 +40,7 @@ internal fun Level(level: PlayerLevel, modifier: Modifier = Modifier) {
     val merged = modifier.fillMaxWidth().semantics(mergeDescendants = true) {}
     if (isLargeText()) {
         Column(modifier = merged, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
-            LevelEmblem(level.level, size = 84.dp, textSize = 42.dp)
+            LevelEmblem(level.level, size = LargeTextLevelEmblemSize, textSize = 42.dp)
             LevelProgress(level)
         }
     } else {

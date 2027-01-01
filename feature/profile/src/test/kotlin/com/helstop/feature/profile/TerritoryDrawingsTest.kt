@@ -1,5 +1,6 @@
 package com.helstop.feature.profile
 
+import androidx.compose.ui.graphics.vector.VectorPath
 import com.helstop.core.data.territory.BundledTerritoryAssetSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.test.runTest
@@ -21,7 +22,9 @@ class TerritoryDrawingsTest {
                 assertTrue("${territory.id} is empty", drawing.root.size > 0)
             }
         }
-        assertEquals(territories.size, drawings.distinct().size)
+        // Two drawings with different names are never equal, so this compares their lines.
+        val lines = drawings.map { drawing -> (drawing.root.first() as VectorPath).pathData }
+        assertEquals(territories.size, lines.distinct().size)
     }
 
     @Test

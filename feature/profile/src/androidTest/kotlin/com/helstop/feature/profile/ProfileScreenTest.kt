@@ -6,6 +6,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
@@ -23,11 +24,16 @@ import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.helstop.core.data.privacy.DataController
+import com.helstop.core.data.progression.ProgressionEngine
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.testing.fixtures.samplePlayerProgression
 import com.helstop.core.testing.fixtures.samplePopulatedPlayerProgression
 import com.helstop.feature.profile.diagnostics.DiagnosticsSwitchActions
 import com.helstop.feature.profile.diagnostics.DiagnosticsUiState
+import java.time.LocalDate
+import java.time.LocalTime
+import java.time.Month
+import java.time.ZoneId
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -78,6 +84,37 @@ class ProfileScreenTest {
             .assertExists()
         composeRule.onNodeWithText("Go to Explore").assertDoesNotExist()
     }
+
+    /** Half an hour from midnight, so that another time zone gives another day. */
+    @Test
+    fun claimedAndExploredTerritories_showTheLocalDay() {
+        val progression = samplePlayerProgression()
+        val (claimed, explored) = progression.territoryProgress
+        val days = mapOf(
+            ProgressionEngine.territoryClaimAchievementId(claimed.territory.id) to december(day = 11, "23:30"),
+            ProgressionEngine.territoryExploreAchievementId(explored.territory.id) to december(day = 6, "00:30"),
+        )
+        uiState = ProfileUiState.Content(
+            progression.copy(
+                territoryProgress = listOf(
+                    claimed.copy(discoveredCount = claimed.claimCount),
+                    explored.copy(discoveredCount = explored.targetCount),
+                ),
+                achievements = progression.achievements.map { it.copy(unlockedAtEpochMillis = days[it.id]) },
+            ),
+        )
+        showScreen()
+
+        composeRule.onNode(hasText(claimed.territory.name) and hasParts("Claimed", "Dec", "11")).assertExists()
+        composeRule.onNode(hasText(explored.territory.name) and hasParts("Explored", "Dec", "6")).assertExists()
+    }
+
+    private fun december(day: Int, time: String): Long =
+        LocalDate.of(2026, Month.DECEMBER, day).atTime(LocalTime.parse(time)).atZone(ZoneId.systemDefault())
+            .toInstant().toEpochMilli()
+
+    private fun hasParts(vararg parts: String): SemanticsMatcher =
+        parts.map { hasText(it, substring = true) }.reduce(SemanticsMatcher::and)
 
     /** Their cards say it already. */
     @Test

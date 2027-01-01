@@ -87,12 +87,6 @@ data class PlayerProgression(
 
     val unlockedAchievementsCount: Int
         get() = achievements.count(Achievement::isUnlocked)
-
-    val exploredTerritoriesCount: Int
-        get() = territoryProgress.count(TerritoryProgress::isMilestoneReached)
-
-    val claimedTerritoriesCount: Int
-        get() = territoryProgress.count(TerritoryProgress::isClaimed)
 }
 
 /** An accepted [journey] and the [rewards] it added to the **Journeys** before it. */

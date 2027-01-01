@@ -24,6 +24,7 @@ import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopPrimaryButton
 import com.helstop.core.designsystem.HelStopStoneShape
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.designsystem.rememberIsLoadingSlow
 
 /** Stone shapes in place of the level and the cards. A short load shows nothing, so it does not flash. */
@@ -34,17 +35,9 @@ internal fun ProfileLoading(modifier: Modifier = Modifier) {
 
 @Composable
 internal fun LoadingShapes(modifier: Modifier = Modifier) {
+    val columns = if (isLargeText()) 1 else 2
     Column(modifier = modifier.semantics { contentDescription = "Loading your progress" }) {
-        Row(
-            horizontalArrangement = Arrangement.spacedBy(14.dp),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            HelStopStoneShape(Modifier.size(LevelEmblemSize), radius = LevelEmblemSize / 2)
-            Column(verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space20)) {
-                HelStopStoneShape(Modifier.size(width = 120.dp, height = 22.dp))
-                HelStopStoneShape(Modifier.fillMaxWidth().height(LevelTrackHeight))
-            }
-        }
+        LoadingLevel()
         Spacer(modifier = Modifier.height(HelStopDimens.Space20))
         HelStopStoneShape(Modifier.size(width = 260.dp, height = 20.dp))
         Spacer(modifier = Modifier.height(HelStopDimens.Space32))
@@ -54,7 +47,7 @@ internal fun LoadingShapes(modifier: Modifier = Modifier) {
                 modifier = Modifier.padding(top = HelStopDimens.Space12),
                 horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
             ) {
-                repeat(2) {
+                repeat(columns) {
                     HelStopStoneShape(
                         Modifier.weight(1f).height(TerritoryCardMinHeight),
                         radius = TerritoryCardRadius,
@@ -62,6 +55,33 @@ internal fun LoadingShapes(modifier: Modifier = Modifier) {
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun LoadingLevel(modifier: Modifier = Modifier) {
+    if (isLargeText()) {
+        Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12)) {
+            HelStopStoneShape(Modifier.size(LargeTextLevelEmblemSize), radius = LargeTextLevelEmblemSize / 2)
+            LoadingLevelProgress()
+        }
+    } else {
+        Row(
+            modifier = modifier,
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            HelStopStoneShape(Modifier.size(LevelEmblemSize), radius = LevelEmblemSize / 2)
+            LoadingLevelProgress()
+        }
+    }
+}
+
+@Composable
+private fun LoadingLevelProgress(modifier: Modifier = Modifier) {
+    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space20)) {
+        HelStopStoneShape(Modifier.size(width = 120.dp, height = 22.dp))
+        HelStopStoneShape(Modifier.fillMaxWidth().height(LevelTrackHeight))
     }
 }
 

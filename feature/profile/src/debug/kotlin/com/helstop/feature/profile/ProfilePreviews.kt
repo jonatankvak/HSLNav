@@ -33,6 +33,7 @@ private fun TerritoriesPreview() = HelStopTheme {
 }
 
 @Preview(name = "Loading")
+@Preview(name = "Loading, large text", fontScale = 1.5f)
 @Composable
 private fun LoadingPreview() = HelStopTheme {
     Box(Modifier.background(HelStopTheme.colors.canvas).padding(HelStopDimens.Space20)) {

@@ -63,6 +63,21 @@ class TerritoryCardStateTest {
     }
 
     @Test
+    fun theStatusHasNoDay_whenItIsUnknown() {
+        val cards = territoryCards(progressionOf("explored" to 3, "claimed" to 5))
+
+        assertEquals(listOf("Claimed", "Explored"), cards.map { card -> card.status { error("There is no day") } })
+    }
+
+    @Test
+    fun aTerritoryIsClaimed_whenItsMilestoneIsAlsoItsClaim() {
+        val small = progress("small", discovered = 5, target = 5)
+        val cards = territoryCards(samplePlayerProgression().copy(territoryProgress = listOf(small)))
+
+        assertEquals(listOf(TerritoryStage.Claimed), cards.map(TerritoryCardState::stage))
+    }
+
+    @Test
     fun achievementsAboutATerritoryAreLeftToTheCards() {
         val achievements = achievementsOutsideTerritories(samplePopulatedPlayerProgression())
         assertEquals(
