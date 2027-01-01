@@ -274,7 +274,7 @@ object ProgressionEngine {
             Achievement(
                 id = ACHIEVEMENT_FIRST_RIDE,
                 title = "First Ride",
-                description = "Complete your first transit journey in Helsinki.",
+                description = "Finish your first journey.",
                 category = AchievementCategory.OVERALL,
                 tier = AchievementTier.BRONZE,
                 currentCount = journeysCount.coerceAtMost(1),
@@ -284,7 +284,7 @@ object ProgressionEngine {
             Achievement(
                 id = ACHIEVEMENT_GETTING_AROUND,
                 title = "Getting Around",
-                description = "Discover 10 transit locations across the network.",
+                description = "Find 10 stops.",
                 category = AchievementCategory.OVERALL,
                 tier = AchievementTier.SILVER,
                 currentCount = discoveredCount.coerceAtMost(10),
@@ -294,7 +294,7 @@ object ProgressionEngine {
             Achievement(
                 id = ACHIEVEMENT_ACROSS_HELSINKI,
                 title = "Across Helsinki",
-                description = "Discover transit locations in 3 different territories.",
+                description = "Find stops in 3 Territories.",
                 category = AchievementCategory.OVERALL,
                 tier = AchievementTier.SILVER,
                 currentCount = territoriesVisited.coerceAtMost(3),
@@ -304,7 +304,7 @@ object ProgressionEngine {
             Achievement(
                 id = ACHIEVEMENT_NETWORK_EXPLORER,
                 title = "Network Explorer",
-                description = "Discover 25 unique transit locations.",
+                description = "Find 25 stops.",
                 category = AchievementCategory.OVERALL,
                 tier = AchievementTier.GOLD,
                 currentCount = discoveredCount.coerceAtMost(25),

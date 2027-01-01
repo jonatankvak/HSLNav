@@ -24,7 +24,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
@@ -34,10 +33,8 @@ import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopSecondaryButton
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.feature.profile.PageIconButton
-
-/** Above this font scale, the two answers stand below each other (`DESIGN.md` §7.4). */
-private const val MAX_FONT_SCALE_SIDE_BY_SIDE = 1.3f
 
 /**
  * Asks for consent once, before the rest of the app opens. Both answers lead to the same app. When
@@ -151,7 +148,7 @@ internal fun DiagnosticsQuestionScreen(
 /** The same style and size for both, so that neither answer is easier to give. */
 @Composable
 private fun Answers(onAnswer: (Boolean) -> Unit, modifier: Modifier = Modifier) {
-    val isStacked = LocalDensity.current.fontScale > MAX_FONT_SCALE_SIDE_BY_SIDE
+    val isStacked = isLargeText()
     val answers = listOf(false to "Don't send", true to "Send reports")
     if (isStacked) {
         Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12)) {

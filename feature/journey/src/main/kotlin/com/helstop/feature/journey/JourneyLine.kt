@@ -33,6 +33,7 @@ import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopRouteBadge
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.isLargeText
 
 /**
  * One ride and its **Stops** along a line in its mode color (`DESIGN.md` §7.5). Every row draws its own

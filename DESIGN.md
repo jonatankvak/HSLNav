@@ -117,7 +117,7 @@ Our craft language is **Street Tactile (Hybrid)**: clean, high-contrast urban HU
 
 Replace generic system `SansSerif` with two bundled geometric/humanist fonts (stored in `:core:designsystem` `res/font/`):
 
-- **Display / Urban Signage (`Space Grotesk`)**: Used for `displaySmall`, `headlineSmall`, `titleLarge`, `titleMedium`, `labelLarge`, level numbers, XP pills, stop titles, and Territory and Achievement names. Gives crisp transit-board character.
+- **Display / Urban Signage (`Space Grotesk`)**: Used for `displaySmall`, `headlineSmall`, `titleLarge`, `titleMedium`, `labelLarge`, level numbers, XP pills, stop titles, and Territory names. Gives crisp transit-board character.
 - **Body / Readable UI (`Plus Jakarta Sans`)**: Used for `titleSmall`, `bodyLarge`, `bodyMedium`, `bodySmall`, `labelMedium`, and `labelSmall` (list subtitles, descriptions, helper copy, metadata).
 - **Mandatory Tabular Numerals (`tnum`)**: Every timer, XP counter, distance, stop ratio, and level metric uses `fontFeatureSettings = "tnum"` (`HelStopTabularText` / `.tabularNums()`).
 
@@ -126,8 +126,8 @@ Replace generic system `SansSerif` with two bundled geometric/humanist fonts (st
 | `displaySmall` | Space Grotesk | Bold (700) | `30sp / 34sp` | `-0.025em` | Reveal XP total, hero level number (`tnum`) |
 | `headlineSmall` | Space Grotesk | Bold (700) | `22sp / 27sp` | `-0.02em` | Screen titles, achievement unlock title |
 | `titleLarge` | Space Grotesk | Bold (700) | `18sp / 24sp` | `-0.015em` | Sheet headers, Challenge headline, stop and notice titles |
-| `titleMedium` | Space Grotesk | Bold (700) | `16sp / 22sp` | `-0.01em` | Card titles, mode mastery headings |
-| `titleSmall` | Plus Jakarta Sans | SemiBold (600) | `14sp / 20sp` | `0em` | List row titles (single-line ellipsized) |
+| `titleMedium` | Space Grotesk | Bold (700) | `16sp / 22sp` | `-0.01em` | Card titles |
+| `titleSmall` | Plus Jakarta Sans | SemiBold (600) | `14sp / 20sp` | `0em` | List row titles (single-line ellipsized), and the names of Achievements and modes on Profile |
 | `bodyLarge` | Plus Jakarta Sans | Regular (400) | `15sp / 22sp` | `0em` | Primary descriptions, onboarding/empty copy |
 | `bodyMedium` | Plus Jakarta Sans | Regular (400) | `14sp / 20sp` | `0em` | Secondary descriptions, challenge details |
 | `bodySmall` | Plus Jakarta Sans | Regular (400) | `13sp / 18sp` | `0em` | Supporting metadata |

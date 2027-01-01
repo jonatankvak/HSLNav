@@ -6,7 +6,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
@@ -17,12 +16,12 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
-import com.helstop.core.designsystem.HelStopSecondaryButton
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.statusBarProtection
 import com.helstop.core.model.PlayerProgression
@@ -35,6 +34,7 @@ internal fun ProfileRoute(
     onAskAboutReports: () -> Unit,
     onOpenReportDetails: () -> Unit,
     onOpenDataCredits: () -> Unit,
+    onGoToExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
@@ -45,6 +45,7 @@ internal fun ProfileRoute(
     ProfileScreen(
         uiState = uiState,
         onRetry = viewModel::onRetry,
+        onGoToExplore = onGoToExplore,
         modifier = modifier,
     ) {
         AppSection(
@@ -66,6 +67,7 @@ internal fun ProfileRoute(
 internal fun ProfileScreen(
     uiState: ProfileUiState,
     onRetry: () -> Unit,
+    onGoToExplore: () -> Unit,
     modifier: Modifier = Modifier,
     appSection: @Composable () -> Unit,
 ) {
@@ -88,49 +90,28 @@ internal fun ProfileScreen(
             modifier = Modifier.semantics { heading() },
         )
         when (uiState) {
-            ProfileUiState.Loading -> Message("Loading your progress…")
+            ProfileUiState.Loading -> ProfileLoading()
             ProfileUiState.Error -> ProfileError(onRetry = onRetry)
-            is ProfileUiState.Content -> ProgressSections(uiState.progression)
+            is ProfileUiState.Content -> ProgressSections(uiState.progression, onGoToExplore)
         }
         appSection()
     }
 }
 
 @Composable
-private fun ProfileError(
-    onRetry: () -> Unit,
+private fun ProgressSections(
+    progression: PlayerProgression,
+    onGoToExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12)) {
-        Message("Your progress could not be loaded. Please try again.")
-        HelStopSecondaryButton(
-            text = "Retry",
-            onClick = onRetry,
-            modifier = Modifier.fillMaxWidth(),
-        )
-    }
-}
-
-@Composable
-private fun ProgressSections(progression: PlayerProgression, modifier: Modifier = Modifier) {
+    val cards = remember(progression) { territoryCards(progression) }
     Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space24)) {
-        LevelCard(progression.level)
-        if (progression.journeysCount == 0) {
-            Message("Accept your first journey to start discovering stops, Territories, and Achievements.")
+        Column(verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12)) {
+            Level(progression.level)
+            Totals(progression)
         }
-        DiscoverySummary(progression)
-        ModeBreakdown(progression.modeProgress)
-        Territories(progression.territoryProgress)
-        Achievements(progression.achievements)
+        Territories(cards = cards, onGoToExplore = onGoToExplore.takeIf { progression.journeysCount == 0 })
+        Achievements(achievementsOutsideTerritories(progression))
+        StopsByMode(progression.modeProgress)
     }
-}
-
-@Composable
-private fun Message(text: String, modifier: Modifier = Modifier) {
-    Text(
-        text = text,
-        style = MaterialTheme.typography.bodyMedium,
-        color = HelStopTheme.colors.inkSecondary,
-        modifier = modifier,
-    )
 }

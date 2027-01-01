@@ -25,6 +25,8 @@ class HelStopIconsTest {
             "Close" to { HelStopIcons.Close },
             "Path" to { HelStopIcons.Path },
             "Alert" to { HelStopIcons.Alert },
+            "Achieved" to { HelStopIcons.Achieved },
+            "Locked" to { HelStopIcons.Locked },
         )
 
         iconGetters.forEach { (label, getter) ->
