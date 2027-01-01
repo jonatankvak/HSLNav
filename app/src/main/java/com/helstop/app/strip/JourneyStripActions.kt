@@ -27,11 +27,11 @@ import com.helstop.core.data.ongoing.OngoingJourneyStatus
 import com.helstop.core.data.ongoing.VehicleChoice
 import com.helstop.core.data.ongoing.VehicleOption
 import com.helstop.core.data.ongoing.VehicleQuestion
+import com.helstop.core.designsystem.HelStopBadgeSize
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopPrimaryButton
 import com.helstop.core.designsystem.HelStopRouteBadge
 import com.helstop.core.designsystem.HelStopSecondaryButton
-import com.helstop.core.designsystem.HelStopSmallBadgeSize
 import com.helstop.core.designsystem.HelStopTheme
 
 private const val MAX_FONT_SCALE_SIDE_BY_SIDE = 1.3f
@@ -189,7 +189,7 @@ private fun ChoiceButton(
                 mode = route.mode,
                 routeName = route.name,
                 modifier = Modifier.padding(end = HelStopDimens.Space8),
-                size = HelStopSmallBadgeSize,
+                size = HelStopBadgeSize.MediumGlance,
             )
             Text(text = option.routes, style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
         } else {

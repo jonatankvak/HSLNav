@@ -7,10 +7,12 @@ import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.Journey
 import com.helstop.core.model.JourneyHistoryEntry
 import com.helstop.core.model.JourneyPathPoint
+import com.helstop.core.model.JourneyRewards
 import com.helstop.core.model.JourneySource
 import com.helstop.core.model.JourneyVisitedStop
 import com.helstop.core.model.ModeStopCatalog
 import com.helstop.core.model.ModeStopCatalogSource
+import com.helstop.core.model.TerritoryReward
 import com.helstop.core.model.TrackedMode
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
@@ -115,8 +117,8 @@ class ProgressionEngineTest {
         val history = ProgressionEngine.deriveHistory(journeys, territories)
 
         assertEquals(
-            listOf(JourneyHistoryEntry(repeatJourney, xpEarned = 5), JourneyHistoryEntry(firstJourney, xpEarned = 55)),
-            history,
+            listOf(repeatJourney to 5, firstJourney to 55),
+            history.map { it.journey to it.xpEarned },
         )
         assertEquals(
             ProgressionEngine.derive(journeys, territories, modeStopCatalogs).totalXp,
@@ -419,20 +421,64 @@ class ProgressionEngineTest {
         val shuffled = listOf(journeys[3], journeys[0], journeys[4], journeys[1], journeys[2])
         val actual = ProgressionEngine.deriveHistory(shuffled, territories)
 
-        var previousPrefixXp = 0
         val expected = journeys.mapIndexed { index, j ->
-            val prefixXp = ProgressionEngine.derive(
-                journeys = journeys.take(index + 1),
-                territories = territories,
-                modeStopCatalogs = emptyList(),
-            ).totalXp
-            JourneyHistoryEntry(j, xpEarned = prefixXp - previousPrefixXp).also { previousPrefixXp = prefixXp }
+            JourneyHistoryEntry(j, rewardsFromScratch(priorJourneys = journeys.take(index), journey = j))
         }.asReversed()
 
         assertEquals(expected, actual)
         assertEquals(
             ProgressionEngine.derive(journeys, territories, emptyList()).totalXp,
             actual.sumOf(JourneyHistoryEntry::xpEarned),
+        )
+    }
+
+    @Test
+    fun aTerritoryExploredAndClaimedByOneJourneyIsOneRewardWithTheXpOfBoth() {
+        val territory = territories.single { it.id == "central-helsinki" }
+        val claimingJourney = journey(
+            id = "j-1",
+            startedAt = 1_000L,
+            finishedAt = 2_000L,
+            stops = (1..territory.claimDiscoveryCount).map { index ->
+                standaloneStop("HSL:$index", "Stop $index", 60.1689, 24.9317, TransitMode.TRAM, 1_000L)
+            },
+        )
+
+        val rewards = ProgressionEngine.deriveHistory(listOf(claimingJourney), territories).single().rewards
+
+        assertEquals(
+            listOf(TerritoryReward(territory.id, territory.name, isClaimed = true, xp = 125)),
+            rewards.territories,
+        )
+        assertTrue(rewards.achievements.none { it.territoryId != null })
+    }
+
+    /** What the reveal of [journey] shows, which is derived twice from all **Journeys** up to it. */
+    private fun rewardsFromScratch(priorJourneys: List<Journey>, journey: Journey): JourneyRewards {
+        val summary = ProgressionEngine.summarizeJourneyRewards(
+            priorJourneys = priorJourneys,
+            acceptedJourney = journey,
+            territories = territories,
+            modeStopCatalogs = emptyList(),
+        )
+        return JourneyRewards(
+            newLocationIds = summary.newlyDiscoveredLocations.mapTo(hashSetOf()) { it.id },
+            discoveryXp = summary.discoveryXp,
+            repeatJourneyXp = summary.repeatJourneyXp,
+            territories = summary.updatedTerritories
+                .filter { it.newlyReachedMilestone || it.newlyClaimed }
+                .map { delta ->
+                    TerritoryReward(
+                        territoryId = delta.territory.id,
+                        territoryName = delta.territory.name,
+                        isClaimed = delta.newlyClaimed,
+                        xp = summary.newlyUnlockedAchievements
+                            .filter { it.territoryId == delta.territory.id }
+                            .sumOf { it.xpReward },
+                    )
+                },
+            achievements = summary.newlyUnlockedAchievements.filter { it.territoryId == null },
+            challenges = summary.completedChallenges,
         )
     }
 

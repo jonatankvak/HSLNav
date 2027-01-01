@@ -3,6 +3,7 @@ package com.helstop.core.maps
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.Journey
 import com.helstop.core.model.JourneyPathPoint
+import com.helstop.core.model.JourneyRide
 import com.helstop.core.model.JourneySource
 import com.helstop.core.model.JourneyVisitedStop
 import com.helstop.core.model.TransitLocationKind
@@ -62,6 +63,39 @@ class JourneyMapDataTest {
     }
 
     @Test
+    fun theTrailIsCutWhereRidesStartAndEnd() {
+        val map = journey(lasipalatsi).copy(
+            path = (0..6).map { JourneyPathPoint(point(it), recordedAtEpochMillis = it * 10L) },
+            rides = listOf(
+                ride(TransitMode.METRO, boardedAt = 0L, exitedAt = 20L),
+                ride(mode = null, boardedAt = 34L, exitedAt = 46L),
+                ride(TransitMode.TRAM, boardedAt = 46L, exitedAt = 60L),
+            ),
+        ).toMapData()
+
+        assertEquals(
+            listOf(
+                TransitMode.METRO to listOf(point(0), point(1), point(2)),
+                null to listOf(point(2), point(3)),
+                null to listOf(point(3), point(4), point(5)),
+                TransitMode.TRAM to listOf(point(5), point(6)),
+            ),
+            map.sections.map { it.mode to it.points },
+        )
+        assertEquals("every section has its own id", 4, map.sections.distinctBy { it.id }.size)
+    }
+
+    @Test
+    fun aJourneyWithoutSavedRidesIsOneSectionWithoutAMode() {
+        val path = listOf(point(0), point(1), point(2))
+
+        val section = journey(lasipalatsi, path = path).toMapData().sections.single()
+
+        assertNull(section.mode)
+        assertEquals(path, section.points)
+    }
+
+    @Test
     fun boundsHoldTheTrailAndTheLocationsBesideIt() {
         val map = journey(lasipalatsi, trainPlatform, path = listOf(GeoPoint(60.16, 24.95))).toMapData()
 
@@ -75,6 +109,17 @@ class JourneyMapDataTest {
     fun aJourneyWithoutPathAndStopsHasNoBounds() {
         assertNull(journey().toMapData().bounds(minSpanDegrees = 0.001))
     }
+
+    private fun point(index: Int) = GeoPoint(60.17 + index * 0.001, 24.94)
+
+    private fun ride(mode: TransitMode?, boardedAt: Long, exitedAt: Long) = JourneyRide(
+        vehicle = null,
+        boardingStopId = "HSL:from",
+        boardedAtEpochMillis = boardedAt,
+        exitStopId = "HSL:to",
+        exitedAtEpochMillis = exitedAt,
+        mode = mode,
+    )
 
     private fun journey(vararg stops: JourneyVisitedStop, path: List<GeoPoint> = emptyList()) = Journey(
         id = "journey",
