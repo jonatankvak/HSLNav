@@ -5,6 +5,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableLongStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -13,6 +14,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalLocale
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.semantics
+import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.helstop.core.designsystem.HelStopConfirmationDialog
 import com.helstop.core.designsystem.HelStopSettingRow
 import com.helstop.core.designsystem.HelStopTheme
@@ -73,8 +75,14 @@ private fun DataCreditsRow(
 ) {
     val locale = LocalLocale.current.platformLocale
     val zoneId = ZoneId.systemDefault()
-    val subtitle = remember(dataFreshness, zoneId, locale) {
-        dataFreshness?.let { stopsDateSummary(it, System.currentTimeMillis(), zoneId, locale) }
+    // The app can stay on Profile overnight, and then "today" has to become a date.
+    var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LifecycleResumeEffect(Unit) {
+        now = System.currentTimeMillis()
+        onPauseOrDispose {}
+    }
+    val subtitle = remember(dataFreshness, now, zoneId, locale) {
+        dataFreshness?.let { stopsDateSummary(it, now, zoneId, locale) }
     }
     HelStopSettingRow(title = DATA_CREDITS_TITLE, onClick = onClick, modifier = modifier, subtitle = subtitle)
 }

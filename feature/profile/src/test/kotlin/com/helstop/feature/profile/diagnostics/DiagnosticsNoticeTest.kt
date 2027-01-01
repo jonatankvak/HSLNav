@@ -14,6 +14,9 @@ class DiagnosticsNoticeTest {
         listOf(
             "Test Controller",
             "Finding and fixing problems",
+            "when you open and close the app",
+            "during a journey",
+            "connection problems",
             "random ID",
             "What is never sent",
             "PostHog",

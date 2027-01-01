@@ -18,8 +18,9 @@ internal class DiagnosticsNotice(controller: DataController) {
         ),
         Section(
             "What is sent",
-            "Crashes, and how the app behaves during a journey. With each report: its time, your phone model, " +
-                "Android and app version, and a random ID for this installation.",
+            "Crashes, when you open and close the app, how it behaves during a journey, and connection problems. " +
+                "With them: the time, your phone model, Android and app version, and a random ID for this " +
+                "installation.",
         ),
         Section(
             "What is never sent",
@@ -70,7 +71,7 @@ internal class DiagnosticsNotice(controller: DataController) {
             "Legal basis",
             "Your consent (GDPR Article 6(1)(a) and section 205 of the Finnish Act on Electronic Communications " +
                 "Services). You do not have to agree, and nothing in the app changes if you do not. The app asks " +
-                "again after a year, or earlier if this notice changes.",
+                "again after a year, or earlier if it would cover anything new.",
         ),
         Section(
             "Who receives it",
