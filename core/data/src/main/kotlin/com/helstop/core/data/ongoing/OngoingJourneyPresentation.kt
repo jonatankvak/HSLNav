@@ -1,113 +1,13 @@
 package com.helstop.core.data.ongoing
 
-import com.helstop.core.model.LiveVehicle
-import com.helstop.core.model.MatchedRide
 import com.helstop.core.model.RejectedRide
 import com.helstop.core.model.RideRejectionReason
-import com.helstop.core.model.RideStatus
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.VehicleTripStop
 import java.util.Locale
 
 private const val SECONDS_PER_MINUTE = 60L
 private const val SECONDS_PER_HOUR = 3_600L
-
-/**
- * Shared plain-language status for an **Ongoing Journey**, used by both Explore and notifications
- * so the two never drift out of sync.
- */
-data class OngoingJourneyStatusCopy(
-    val title: String,
-    val subtitle: String? = null,
-)
-
-fun OngoingJourney.statusCopy(): OngoingJourneyStatusCopy = when (phase) {
-    is OngoingJourneyPhase.Tracking -> trackingStatusCopy()
-    is OngoingJourneyPhase.Verifying -> {
-        val waitingForInternet = isOffline || rides.any { it.status == RideStatus.PENDING }
-        if (waitingForInternet) {
-            OngoingJourneyStatusCopy(
-                title = "Waiting to verify your journey",
-                subtitle = "Waiting for internet to check offline parts. Held for up to 24 hours.",
-            )
-        } else {
-            OngoingJourneyStatusCopy(
-                title = "Checking your rides…",
-                subtitle = "Verifying the stops from your journey.",
-            )
-        }
-    }
-    is OngoingJourneyPhase.Asking -> OngoingJourneyStatusCopy(
-        title = phase.activeQuestion.title,
-        subtitle = "Answer once so the right stops count before your reveal.",
-    )
-    is OngoingJourneyPhase.Ended.Accepted -> OngoingJourneyStatusCopy(
-        title = "Journey ready to reveal",
-        subtitle = "Tap to see your discovered stops and rewards.",
-    )
-    is OngoingJourneyPhase.Ended.NothingVerified -> OngoingJourneyStatusCopy(
-        title = "No rides verified",
-        subtitle = "No journey was saved to your history.",
-    )
-}
-
-private fun OngoingJourney.trackingStatusCopy(): OngoingJourneyStatusCopy = when (location) {
-    PlayerLocationStatus.PERMISSION_REQUIRED -> OngoingJourneyStatusCopy(
-        title = "Location permission needed",
-        subtitle = "Allow precise location so HelStop can match your ride.",
-    )
-    PlayerLocationStatus.APPROXIMATE_ONLY -> OngoingJourneyStatusCopy(
-        title = "Precise location needed",
-        subtitle = "Approximate location is too coarse to match a vehicle.",
-    )
-    PlayerLocationStatus.TURNED_OFF -> OngoingJourneyStatusCopy(
-        title = "Location is turned off",
-        subtitle = "Turn on device location to match your ride.",
-    )
-    PlayerLocationStatus.LOCATING, PlayerLocationStatus.AVAILABLE -> activeTrackingStatusCopy()
-}
-
-private val OngoingJourney.currentRide: MatchedRide? get() = rides.lastOrNull { it.status == RideStatus.ONGOING }
-
-/** The **Transport Mode** the player is on. After "Not sure" the vehicles can still share it. */
-val OngoingJourney.currentMode: TransitMode? get() = currentVehicle?.mode ?: currentRide?.sharedMode
-
-private fun OngoingJourney.activeTrackingStatusCopy(): OngoingJourneyStatusCopy {
-    val vehicle = currentVehicle
-    val stopCount = passedStops().size
-    val completedRides = rides.count { it.status != RideStatus.ONGOING }
-    return when {
-        vehicle != null || currentRide != null -> OngoingJourneyStatusCopy(
-            title = vehicle?.statusLabel() ?: "On your ride",
-            subtitle = when {
-                isOffline -> "No internet · Recording offline"
-                stopCount == 0 -> null
-                stopCount == 1 -> "1 stop passed"
-                else -> "$stopCount stops passed"
-            },
-        )
-        isOffline -> OngoingJourneyStatusCopy(
-            title = "No internet · Looking for your ride",
-            subtitle = "Offline parts will be checked once you are back online.",
-        )
-        location == PlayerLocationStatus.LOCATING -> OngoingJourneyStatusCopy(
-            title = "Finding your location…",
-            subtitle = "Waiting for a precise GPS fix.",
-        )
-        completedRides > 0 -> {
-            val rideText = if (completedRides == 1) "1 ride" else "$completedRides rides"
-            val stopText = if (stopCount == 1) "1 stop" else "$stopCount stops"
-            OngoingJourneyStatusCopy(
-                title = "Looking for your next ride",
-                subtitle = "$rideText · $stopText passed",
-            )
-        }
-        else -> OngoingJourneyStatusCopy(
-            title = "Looking for your ride",
-            subtitle = "Board any HSL vehicle. Stops light up as you ride.",
-        )
-    }
-}
 
 /**
  * Distinct stops passed so far in this **Ongoing Journey**. An **Undecided Ride** adds only
@@ -127,26 +27,41 @@ fun OngoingJourney.passedStops(): List<VehicleTripStop> {
     return result
 }
 
-/** Why **Rides** were dropped, in plain language. Each reason is named once. */
+/** Why **Rides** were dropped, with the vehicle when it is known. Each one is named once. */
 val OngoingJourneyPhase.Ended.droppedRideNotes: List<String>
-    get() = rejected.map(RejectedRide::explanationText).distinct()
+    get() = rejected.map { ride ->
+        listOfNotNull(ride.vehicle?.let { formatVehicleLabel(it.mode, it.routeName) }, ride.reasonText())
+            .joinToString(" · ")
+    }.distinct()
 
-internal fun RejectedRide.explanationText(): String {
-    val reasonText = when (reason) {
-        RideRejectionReason.NO_MATCHING_VEHICLE -> "Moved without a matching HSL vehicle"
-        RideRejectionReason.NEVER_MATCHED_ONLINE -> "Could not match a vehicle while offline"
-        RideRejectionReason.NOT_LEFT_AT_STOP -> "Separated from the vehicle between stops"
-        RideRejectionReason.NOT_CLEARLY_ON_BOARD -> "Too slow to confirm you were on board"
-        RideRejectionReason.NO_LATER_STOP -> "Did not reach a later stop on the vehicle"
-        RideRejectionReason.STILL_ON_BOARD -> "Finished while the vehicle was between stops"
-        RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED -> "Offline stretch could not be confirmed"
-        RideRejectionReason.TRIP_UNKNOWN -> "HSL timetable did not list this trip's stops"
-        RideRejectionReason.FAKE_LOCATION -> "Mock location was ignored"
-        RideRejectionReason.NOTHING_SHARED -> "Could not tell which vehicle, and they shared no stops"
+internal const val NO_VEHICLE_MOVED_ALONG = "No HSL vehicle moved along with you."
+
+/** See the table in `DESIGN.md` §7.3. */
+internal fun RejectedRide.reasonText(): String {
+    val vehicleNoun = vehicle?.mode?.vehicleNoun ?: "vehicle"
+    return when (reason) {
+        RideRejectionReason.NO_MATCHING_VEHICLE -> NO_VEHICLE_MOVED_ALONG
+        RideRejectionReason.NEVER_MATCHED_ONLINE -> "You were offline, so we couldn't tell which vehicle it was."
+        RideRejectionReason.NOT_LEFT_AT_STOP -> "We lost the $vehicleNoun between two stops."
+        RideRejectionReason.NOT_CLEARLY_ON_BOARD -> "It was too slow to tell if you were on board."
+        RideRejectionReason.NO_LATER_STOP -> "You didn't reach another stop with it."
+        RideRejectionReason.STILL_ON_BOARD -> "You finished while the $vehicleNoun was between stops."
+        RideRejectionReason.UNSEEN_PART_NOT_CONFIRMED -> "We couldn't check the part you rode offline."
+        RideRejectionReason.TRIP_UNKNOWN -> "HSL's timetable doesn't list its stops."
+        RideRejectionReason.FAKE_LOCATION -> "Your phone was using a mock location."
+        RideRejectionReason.NOTHING_SHARED -> "We couldn't tell which vehicle it was."
     }
-    val vehicleLabel = vehicle?.let { formatVehicleLabel(it.mode, it.routeName) }
-    return if (vehicleLabel != null) "$vehicleLabel · $reasonText" else reasonText
 }
+
+/** One vehicle in the middle of a sentence, or null when the **Transport Mode** has no short word for it. */
+internal val TransitMode.vehicleNoun: String?
+    get() = when (this) {
+        TransitMode.METRO -> "metro"
+        TransitMode.TRAM -> "tram"
+        TransitMode.BUS -> "bus"
+        TransitMode.FERRY -> "ferry"
+        TransitMode.COMMUTER_RAIL, TransitMode.OTHER -> null
+    }
 
 fun formatOngoingElapsed(elapsedMillis: Long): String {
     val totalSeconds = (elapsedMillis.coerceAtLeast(0L)) / 1_000L
@@ -157,24 +72,6 @@ fun formatOngoingElapsed(elapsedMillis: Long): String {
         String.format(Locale.US, "%d:%02d:%02d", hours, minutes, seconds)
     } else {
         String.format(Locale.US, "%d:%02d", minutes, seconds)
-    }
-}
-
-private fun LiveVehicle.statusLabel(): String {
-    val base = formatVehicleLabel(mode, routeName)
-    val tripStops = trip?.stops.orEmpty()
-    val nextStopName = nextStopId?.let { id ->
-        tripStops.firstOrNull { it.location.id == id || it.parentStation?.id == id }
-            ?.let { it.parentStation?.name ?: it.location.name }
-    }
-    val currentStopName = currentStopId?.let { id ->
-        tripStops.firstOrNull { it.location.id == id || it.parentStation?.id == id }
-            ?.let { it.parentStation?.name ?: it.location.name }
-    }
-    return when {
-        nextStopName != null -> "$base, next stop $nextStopName"
-        currentStopName != null -> "$base, at $currentStopName"
-        else -> base
     }
 }
 

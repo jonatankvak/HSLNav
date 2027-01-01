@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -400,8 +401,9 @@ class OngoingJourneyRepositoryTest {
             val journey = checkNotNull(world.journey)
             assertEquals(moment, RideStatus.ONGOING, journey.rides.single().status)
             assertEquals(moment, emptyList<VehicleQuestion>(), journey.questions)
-            assertEquals(moment, "On your ride", journey.statusCopy().title)
-            assertEquals(moment, TransitMode.TRAM, journey.currentMode)
+            val status = journey.status as OngoingJourneyStatus.Riding
+            assertEquals(moment, "On your ride", status.title)
+            assertEquals(moment, TransitMode.TRAM, status.mode)
             world.goTo(world.second + 6)
         }
     }
@@ -416,6 +418,46 @@ class OngoingJourneyRepositoryTest {
         world.repository.answer(question.rideStartedAtEpochMillis, choiceOf(other))
 
         assertEquals(other.id, world.journey?.currentVehicle?.id)
+    }
+
+    /** Finish counts at such a stop too, so a warning would be wrong. */
+    @Test
+    fun finishingAtAStopNeedsNoWarningWhenTheVehicleDoesNotReportItsStops() = runTest {
+        val tram = TestVehicle(stopsEvery(spacing = 400, count = 6), startSecond = 60, reportsStops = false)
+        val world = world(tram.passenger(boarding = 0, exit = 5), tram)
+        world.start()
+        fun finishWarning() = (world.journey?.status as OngoingJourneyStatus.Riding).finishWarning
+
+        world.goTo(tram.leaves(2) + 20)
+        assertNotNull("between stops", finishWarning())
+
+        world.goTo(tram.arrivesAt(3) + 15)
+        assertNull("at a stop", finishWarning())
+        world.finish()
+        world.goTo(tram.arrivesAt(3) + 30)
+        world.assertPhase<OngoingJourneyPhase.Ended.Accepted>()
+    }
+
+    @Test
+    fun finishingIsOnlyWarnedAboutWhileThePlayerIsOnBoardBetweenStops() = runTest {
+        val tram = TestVehicle(stopsEvery(spacing = 400, count = 6), startSecond = 60)
+        val world = world(tram.passenger(boarding = 0, exit = 3), tram)
+        world.start()
+        fun isWarned() = (world.journey?.status as? OngoingJourneyStatus.Riding)?.finishWarning != null
+
+        world.goTo(tram.leaves(2) + 20)
+        assertTrue("between stops", isWarned())
+
+        world.goTo(tram.arrivesAt(3) + 15)
+        assertFalse("at a stop", isWarned())
+
+        world.goTo(tram.leaves(3) + 20)
+        val walkingAway = (tram.leaves(3) + 20..tram.leaves(4) + 120 step 5).map { second ->
+            world.goTo(second)
+            checkNotNull(world.journey)
+        }
+        assertFalse("just got off", walkingAway.last { it.status is OngoingJourneyStatus.Riding }.isBetweenStops)
+        assertTrue("${world.journey?.status}", world.journey?.status is OngoingJourneyStatus.GotOff)
     }
 
     @Test

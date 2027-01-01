@@ -59,7 +59,6 @@ internal fun rememberExploreLocationAccess(
     }
 
     val browse = rememberLocationPrompt(AnyLocation) { onAccessChange() }
-    val upgrade = rememberLocationPrompt(PreciseLocation) { onAccessChange() }
     val start = rememberLocationPrompt(PreciseLocation) { answer ->
         onAccessChange()
         when (answer) {
@@ -73,12 +72,10 @@ internal fun rememberExploreLocationAccess(
         if (locationState == LocationState.PermissionRequired) browse.askFirstTime()
     }
 
-    return remember(context, notificationLauncher, browse, upgrade, start) {
+    return remember(context, notificationLauncher, browse, start) {
         { request ->
             when (request) {
                 ExploreEvent.AllowLocation -> browse.ask()
-
-                ExploreEvent.AllowPreciseLocation -> upgrade.ask()
 
                 ExploreEvent.StartJourney ->
                     if (context.isGranted(Manifest.permission.ACCESS_FINE_LOCATION)) {
@@ -87,10 +84,26 @@ internal fun rememberExploreLocationAccess(
                         start.ask()
                     }
 
-                ExploreEvent.TurnOnLocation ->
-                    context.openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
+                ExploreEvent.TurnOnLocation -> context.openLocationSettings()
             }
         }
+    }
+}
+
+/** What the player can do on any tab when an **Ongoing Journey** cannot see where they are. */
+class JourneyLocationAccess internal constructor(
+    /** Shows the system dialog, or opens the app settings when Android no longer shows the dialog. */
+    val allowPrecise: () -> Unit,
+    val turnOn: () -> Unit,
+)
+
+/** @param onAccessChange location access may have changed, called after every answer. */
+@Composable
+fun rememberJourneyLocationAccess(onAccessChange: () -> Unit): JourneyLocationAccess {
+    val context = LocalContext.current
+    val upgrade = rememberLocationPrompt(PreciseLocation) { onAccessChange() }
+    return remember(context, upgrade) {
+        JourneyLocationAccess(allowPrecise = upgrade.ask, turnOn = { context.openLocationSettings() })
     }
 }
 
@@ -151,6 +164,8 @@ private fun Context.isGranted(permission: String): Boolean =
 
 private fun Context.needsNotificationPermission(): Boolean =
     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !isGranted(Manifest.permission.POST_NOTIFICATIONS)
+
+private fun Context.openLocationSettings() = openSettings(Intent(Settings.ACTION_LOCATION_SOURCE_SETTINGS))
 
 private fun Context.openAppSettings() = openSettings(
     Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.fromParts("package", packageName, null)),

@@ -1,7 +1,6 @@
 package com.helstop.core.data.ongoing
 
 import com.helstop.core.model.GeoPoint
-import com.helstop.core.model.LiveVehicle
 import com.helstop.core.model.LiveVehicleId
 import com.helstop.core.model.MatchedRide
 import com.helstop.core.model.RejectedRide
@@ -13,8 +12,6 @@ import com.helstop.core.model.RideVehicle
 import com.helstop.core.model.TransitLocation
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
-import com.helstop.core.model.VehiclePositionSource
-import com.helstop.core.model.VehicleTrip
 import com.helstop.core.model.VehicleTripStop
 import java.time.LocalDate
 import org.junit.Assert.assertEquals
@@ -29,66 +26,17 @@ class OngoingJourneyPresentationTest {
     private val stopC = tripStop("HSL:3", "Katajanokka")
 
     @Test
-    fun trackingWithCurrentVehicleShowsVehicleAndNextStop() {
-        val vehicle = LiveVehicle(
-            id = LiveVehicleId(1, 401),
-            mode = TransitMode.TRAM,
-            routeId = "HSL:1004",
-            routeName = "4",
-            directionId = 0,
-            position = GeoPoint(60.17, 24.94),
-            positionSource = VehiclePositionSource.GPS,
-            positionAtEpochMillis = 10_000L,
-            currentStopId = stopA.location.id,
-            nextStopId = stopB.location.id,
-            trip = VehicleTrip("trip-4", LocalDate.of(2026, 12, 27), listOf(stopA, stopB, stopC)),
-        )
-        val journey = baseJourney(currentVehicle = vehicle)
-
-        assertEquals("Tram 4, next stop Kauppatori", journey.statusCopy().title)
-    }
-
-    @Test
-    fun locationProblemsTakePriorityOverLookingState() {
-        assertEquals(
-            "Location permission needed",
-            baseJourney(location = PlayerLocationStatus.PERMISSION_REQUIRED).statusCopy().title,
-        )
-        assertEquals(
-            "Precise location needed",
-            baseJourney(location = PlayerLocationStatus.APPROXIMATE_ONLY).statusCopy().title,
-        )
-        assertEquals(
-            "Location is turned off",
-            baseJourney(location = PlayerLocationStatus.TURNED_OFF).statusCopy().title,
-        )
-    }
-
-    @Test
-    fun offlineTrackingAndPendingVerificationExplainOfflineHold() {
-        val offlineTracking = baseJourney(isOffline = true)
-        assertTrue(offlineTracking.statusCopy().title.contains("No internet"))
-
-        val pendingVerifying = baseJourney(
-            phase = OngoingJourneyPhase.Verifying(finishedAtEpochMillis = 60_000L),
-            isOffline = true,
-        )
-        assertEquals("Waiting to verify your journey", pendingVerifying.statusCopy().title)
-        assertTrue(pendingVerifying.statusCopy().subtitle.orEmpty().contains("24 hours"))
-    }
-
-    @Test
-    fun vehicleQuestionFormatsNaturalTwoVehiclePromptAndDisambiguatesSameRoute() {
+    fun vehicleQuestionNamesTheModeAndTellsChoicesOfTheSameRouteApart() {
         val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
         val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
         val question = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram10)))
 
-        assertEquals("Tram 4 or tram 10?", question.title)
+        assertEquals("Which tram are you on?", question.title)
         assertEquals(listOf("Tram 4", "Tram 10"), question.labels())
 
         val tram4Alt = Ride(rideVehicle(TransitMode.TRAM, "4", 3), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
         val sameRoute = VehicleQuestion(MatchedRide(RideStatus.ONGOING, listOf(tram4, tram4Alt)))
-        assertEquals("Were you on tram 4?", sameRoute.title)
+        assertEquals("Which tram are you on?", sameRoute.title)
         assertEquals(listOf("Tram 4 · to Kauppatori", "Tram 4 · to Katajanokka"), sameRoute.labels())
     }
 
@@ -104,7 +52,6 @@ class OngoingJourneyPresentationTest {
         fun question(vararg rides: Ride) = VehicleQuestion(MatchedRide(RideStatus.ONGOING, rides.toList()))
 
         val twoRoutes = question(tram4, tram10, tram7)
-        assertEquals("Which vehicle were you on?", twoRoutes.title)
         assertEquals(listOf("Tram 4 or 7", "Tram 10"), twoRoutes.labels())
         assertEquals(
             listOf(listOf(1, 3), listOf(5)),
@@ -119,11 +66,9 @@ class OngoingJourneyPresentationTest {
         assertEquals(listOf("Bus 20 or tram 4", "Tram 10"), question(tram4, bus20, tram10).labels())
 
         val sameRouteTwice = question(tram4, coupled, tram10)
-        assertEquals("Tram 4 or tram 10?", sameRouteTwice.title)
         assertEquals(listOf("Tram 4", "Tram 10"), sameRouteTwice.labels())
 
         val alsoElsewhere = question(tram4, tram7, tram10.copy(vehicle = rideVehicle(TransitMode.TRAM, "7", 8)))
-        assertEquals("Which vehicle were you on?", alsoElsewhere.title)
         assertEquals(
             listOf("Tram 4 or 7 · to Kauppatori", "Tram 7 · to Katajanokka"),
             alsoElsewhere.labels(),
@@ -165,7 +110,7 @@ class OngoingJourneyPresentationTest {
 
         listOf(question(tram4, tram10), question(tram10, tram4)).forEach { question ->
             assertEquals(listOf("Tram 4", "Tram 10"), question.labels())
-            assertEquals("Tram 4 or tram 10?", question.title)
+            assertEquals("Which tram are you on?", question.title)
         }
         listOf(question(tram4, other4), question(other4, tram4)).forEach { question ->
             assertEquals(listOf("Tram 4 · to Kauppatori", "Tram 4 · to Katajanokka"), question.labels())
@@ -176,7 +121,7 @@ class OngoingJourneyPresentationTest {
         assertEquals(
             "the best two",
             listOf("Tram 4 · to Katajanokka", "Tram 10"),
-            question(tram10, other4, tram4).choices(maxCount = 2).map(VehicleOption::label),
+            question(tram10, other4, tram4).choices(maxCount = 2).map { it.label() },
         )
     }
 
@@ -228,7 +173,6 @@ class OngoingJourneyPresentationTest {
             assertEquals(questions, baseJourney(phase).questions)
             assertEquals(questions.last(), baseJourney(phase).activeQuestion)
         }
-        assertEquals("Tram 20 or tram 21?", baseJourney(asking).statusCopy().title)
     }
 
     @Test
@@ -271,22 +215,10 @@ class OngoingJourneyPresentationTest {
         val tooSlow = RejectedRide(null, RideRejectionReason.NOT_CLEARLY_ON_BOARD, 1L, 2L)
         val noLaterStop = RejectedRide(null, RideRejectionReason.NO_LATER_STOP, 3L, 4L)
         val rejected = listOf(tooSlow, noLaterStop, tooSlow.copy(startedAtEpochMillis = 5L))
-        val notes = listOf("Too slow to confirm you were on board", "Did not reach a later stop on the vehicle")
+        val notes = listOf("It was too slow to tell if you were on board.", "You didn't reach another stop with it.")
 
         assertEquals(notes, OngoingJourneyPhase.Ended.Accepted(60_000L, "journey", rejected).droppedRideNotes)
         assertEquals(notes, OngoingJourneyPhase.Ended.NothingVerified(60_000L, rejected).droppedRideNotes)
-    }
-
-    @Test
-    fun endedJourneysTellWhetherThereIsSomethingToReveal() {
-        assertEquals(
-            "Journey ready to reveal",
-            baseJourney(OngoingJourneyPhase.Ended.Accepted(60_000L, "journey")).statusCopy().title,
-        )
-        assertEquals(
-            "No rides verified",
-            baseJourney(OngoingJourneyPhase.Ended.NothingVerified(60_000L)).statusCopy().title,
-        )
     }
 
     @Test
@@ -299,35 +231,23 @@ class OngoingJourneyPresentationTest {
     }
 
     @Test
-    fun afterNotSureThePlayerIsStillOnTheirRide() {
-        val tram4 = Ride(rideVehicle(TransitMode.TRAM, "4", 1), listOf(RideStop(stopA, 1L), RideStop(stopB, 2L)))
-        val tram10 = Ride(rideVehicle(TransitMode.TRAM, "10", 2), listOf(RideStop(stopA, 1L), RideStop(stopC, 2L)))
-        val bus = tram10.copy(vehicle = rideVehicle(TransitMode.BUS, "20", 3), mode = TransitMode.BUS)
-        fun notSure(vararg options: Ride, status: RideStatus = RideStatus.ONGOING) =
-            baseJourney(
-                rides = listOf(MatchedRide(status, listOfNotNull(MatchedRide(status, options.toList()).unsureRide()))),
-            )
-
-        val onBoard = notSure(tram4, tram10)
-        assertEquals(OngoingJourneyStatusCopy("On your ride", "1 stop passed"), onBoard.statusCopy())
-        assertEquals("No internet · Recording offline", onBoard.copy(isOffline = true).statusCopy().subtitle)
-        assertEquals(TransitMode.TRAM, onBoard.currentMode)
-        assertEquals("a tram or a bus", null, notSure(tram4, bus).currentMode)
-
-        val gotOff = notSure(tram4, tram10, status = RideStatus.VERIFIED)
-        assertEquals("Looking for your next ride", gotOff.statusCopy().title)
-        assertEquals(null, gotOff.currentMode)
-    }
-
-    @Test
-    fun everyRejectionReasonProducesReadableExplanation() {
+    fun everyReasonIsASentenceAndNamesTheVehicleWhenItIsKnown() {
         val vehicle = rideVehicle(TransitMode.BUS, "550", 9)
         RideRejectionReason.entries.forEach { reason ->
-            val withVehicle = RejectedRide(vehicle, reason, 1L, 2L).explanationText()
-            assertTrue("Expected vehicle prefix for $reason", withVehicle.startsWith("Bus 550 · "))
-            val withoutVehicle = RejectedRide(null, reason, 1L, 2L).explanationText()
-            assertTrue("Expected non-blank text for $reason", withoutVehicle.isNotBlank())
+            listOf(vehicle, null).forEach { rideVehicle ->
+                val text = RejectedRide(rideVehicle, reason, 1L, 2L).reasonText()
+                assertTrue("$reason: $text", text.endsWith(".") && text.first().isUpperCase())
+            }
         }
+        fun lost(mode: TransitMode) =
+            RejectedRide(rideVehicle(mode, "1", 1), RideRejectionReason.NOT_LEFT_AT_STOP, 1L, 2L)
+        assertEquals("We lost the bus between two stops.", lost(TransitMode.BUS).reasonText())
+        assertEquals("We lost the vehicle between two stops.", lost(TransitMode.COMMUTER_RAIL).reasonText())
+        assertEquals("We lost the vehicle between two stops.", lost(TransitMode.BUS).copy(vehicle = null).reasonText())
+        assertEquals(
+            listOf("Bus 1 · We lost the bus between two stops."),
+            OngoingJourneyPhase.Ended.Accepted(60_000L, "journey", listOf(lost(TransitMode.BUS))).droppedRideNotes,
+        )
     }
 
     @Test
@@ -337,22 +257,19 @@ class OngoingJourneyPresentationTest {
         assertEquals("1:05:09", formatOngoingElapsed((3_600 + 5 * 60 + 9) * 1_000L))
     }
 
-    private fun VehicleQuestion.labels(): List<String> = choices().map(VehicleOption::label)
+    private fun VehicleQuestion.labels(): List<String> = choices().map { it.label() }
+
+    private fun VehicleOption.label(): String = listOfNotNull(routes, stops).joinToString(" · ")
 
     private fun baseJourney(
         phase: OngoingJourneyPhase = OngoingJourneyPhase.Tracking(),
-        location: PlayerLocationStatus = PlayerLocationStatus.AVAILABLE,
-        isOffline: Boolean = false,
-        currentVehicle: LiveVehicle? = null,
         rides: List<MatchedRide> = emptyList(),
     ) = OngoingJourney(
         id = "ongoing-1",
         startedAtEpochMillis = 1_000L,
         phase = phase,
         rides = rides,
-        currentVehicle = currentVehicle,
-        isOffline = isOffline,
-        location = location,
+        location = PlayerLocationStatus.AVAILABLE,
     )
 
     private fun rideVehicle(mode: TransitMode, routeName: String, number: Int) = RideVehicle(

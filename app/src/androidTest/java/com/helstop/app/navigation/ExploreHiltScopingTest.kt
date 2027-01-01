@@ -64,8 +64,7 @@ class ExploreHiltScopingTest {
                 val navController = rememberNavController()
                 HelStopAppShell(
                     navController = navController,
-                    ongoingJourneyPrompt = null,
-                    onOpenOngoingJourneyPrompt = {},
+                    journeyStrip = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             ExploreHiltHarness(

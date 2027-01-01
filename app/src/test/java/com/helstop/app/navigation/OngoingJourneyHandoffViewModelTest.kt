@@ -4,14 +4,13 @@ import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.OngoingJourneyRepository
 import com.helstop.core.data.ongoing.OngoingJourneyState
-import com.helstop.core.data.ongoing.VehicleChoice
 import com.helstop.core.model.RejectedRide
 import com.helstop.core.model.RideRejectionReason
 import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
-import com.helstop.core.testing.fixtures.sampleVehicleQuestion
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestScope
@@ -21,7 +20,6 @@ import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -39,6 +37,7 @@ class OngoingJourneyHandoffViewModelTest {
 
     /** Where the app went, in order. */
     private val opened = mutableListOf<String>()
+    private val isExploreShown = MutableStateFlow(true)
 
     @Before
     fun setUp() {
@@ -76,7 +75,7 @@ class OngoingJourneyHandoffViewModelTest {
         val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(withDroppedRides))
         showApp(OngoingJourneyHandoffViewModel(repository))
 
-        assertEquals(listOf("reveal journey [Did not reach a later stop on the vehicle]"), opened)
+        assertEquals(listOf("reveal journey [You didn't reach another stop with it.]"), opened)
     }
 
     @Test
@@ -104,6 +103,7 @@ class OngoingJourneyHandoffViewModelTest {
         showApp(OngoingJourneyHandoffViewModel(repository))
 
         val next = OngoingJourney("next", 3_000L, OngoingJourneyPhase.Ended.Accepted(4_000L, "next"))
+        isExploreShown.value = true
         repository.setState(OngoingJourneyState.Active(next))
         runCurrent()
 
@@ -184,72 +184,45 @@ class OngoingJourneyHandoffViewModelTest {
     }
 
     @Test
-    fun openQuestion_promptsUntilItIsAnsweredWithoutLeavingTheTab() = runTest(testDispatcher) {
-        val question = sampleVehicleQuestion()
-        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(tracking))
-        val handoff = OngoingJourneyHandoffViewModel(repository)
-        showApp(handoff)
-        collectPrompt(handoff)
-        assertNull(handoff.prompt.value)
-
-        repository.setState(
-            OngoingJourneyState.Active(tracking.copy(phase = OngoingJourneyPhase.Tracking(listOf(question)))),
-        )
-        runCurrent()
-        assertEquals(
-            OngoingJourneyPrompt.Question("Tram 4 or tram 10?", isBeforeReveal = false),
-            handoff.prompt.value,
-        )
-
-        repository.setState(
-            OngoingJourneyState.Active(tracking.copy(phase = OngoingJourneyPhase.Asking(2_000L, question))),
-        )
-        runCurrent()
-        assertEquals(
-            OngoingJourneyPrompt.Question("Tram 4 or tram 10?", isBeforeReveal = true),
-            handoff.prompt.value,
-        )
+    fun acceptedJourney_neverLeavesAnotherScreenByItself() = runTest(testDispatcher) {
+        isExploreShown.value = false
+        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted))
+        showApp(OngoingJourneyHandoffViewModel(repository))
         assertTrue(opened.isEmpty())
+        assertEquals(0, repository.dismissCount)
 
-        repository.answer(question.rideStartedAtEpochMillis, VehicleChoice.NotSure)
+        isExploreShown.value = true
         runCurrent()
-        assertNull(handoff.prompt.value)
+
+        assertEquals(listOf("reveal journey []"), opened)
+        assertEquals(1, repository.dismissCount)
     }
 
     @Test
-    fun journeyWithoutVerifiedRides_promptsUntilItIsDismissed() = runTest(testDispatcher) {
-        val repository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(unverified))
-        val handoff = OngoingJourneyHandoffViewModel(repository)
+    fun requestForTheRewardsOnAnotherScreen_opensThemOnExplore() = runTest(testDispatcher) {
+        isExploreShown.value = false
+        val handoff = OngoingJourneyHandoffViewModel(
+            FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted)),
+        )
         showApp(handoff)
-        collectPrompt(handoff)
-        assertEquals(OngoingJourneyPrompt.NothingVerified, handoff.prompt.value)
-        assertTrue(opened.isEmpty())
 
-        repository.dismiss()
+        handoff.onResultRequested()
         runCurrent()
-        assertNull(handoff.prompt.value)
-    }
 
-    @Test
-    fun acceptedJourney_neverPrompts() = runTest(testDispatcher) {
-        val repository = SlowlyDismissingRepository(FakeOngoingJourneyRepository(OngoingJourneyState.Active(accepted)))
-        val handoff = OngoingJourneyHandoffViewModel(repository)
-        showApp(handoff)
-        collectPrompt(handoff)
-
-        assertEquals(OngoingJourneyState.Active(accepted), repository.state.value)
-        assertNull(handoff.prompt.value)
-    }
-
-    private fun TestScope.collectPrompt(handoff: OngoingJourneyHandoffViewModel) {
-        backgroundScope.launch { handoff.prompt.collect {} }
-        runCurrent()
+        assertEquals(listOf("explore", "reveal journey []"), opened)
     }
 
     private fun TestScope.showApp(handoff: OngoingJourneyHandoffViewModel) = backgroundScope.launch {
         handoff.handOff(
-            openReveal = { journeyId, droppedRideNotes -> opened += "reveal $journeyId $droppedRideNotes" },
-            showExplore = { opened += "explore" },
+            isExploreShown = isExploreShown,
+            openReveal = { journeyId, droppedRideNotes ->
+                opened += "reveal $journeyId $droppedRideNotes"
+                isExploreShown.value = false
+            },
+            showExplore = {
+                opened += "explore"
+                isExploreShown.value = true
+            },
         )
     }.also { runCurrent() }
 

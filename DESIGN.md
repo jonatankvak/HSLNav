@@ -279,6 +279,8 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 | Vehicle question | Which tram are you on? | Your answer decides which stops count. | One for each choice, Not sure |
 | Question before the reveal | Which tram were you on? | Answer to see your rewards. | One for each choice, Not sure |
 | Location off | Location is off | We can't see your ride without it. | Finish, Turn on |
+| Location not allowed | Location is off | We can't see your ride without it. | Finish, Allow location |
+| Only approximate location | Precise location is off | We can't see your ride without it. | Finish, Allow precise location |
 | Checking | Checking your rides | You can close the app. We'll tell you. | — |
 | Waiting for internet | Waiting for internet | We'll check your offline stops for up to 24 hours. You can close the app. | — |
 | Rewards ready, on Journeys and Profile | Your rewards are ready | See them on your map. | See rewards |

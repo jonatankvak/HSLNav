@@ -46,7 +46,7 @@ class OngoingJourneyNotifications @Inject constructor(
             .setContentTitle(title)
             .setOngoing(true)
             .setForegroundServiceBehavior(NotificationCompat.FOREGROUND_SERVICE_IMMEDIATE)
-        status?.subtitle?.let { builder.setContentText(it) }
+        status?.let { builder.setContentText(it.text) }
         if (journey?.phase is OngoingJourneyPhase.Tracking) {
             builder.setWhen(journey.startedAtEpochMillis)
                 .setUsesChronometer(true)
@@ -87,7 +87,7 @@ class OngoingJourneyNotifications @Inject constructor(
             .setContentTitle(question.title)
             .setContentText(
                 if (hasRoomForAll) {
-                    context.getString(R.string.vehicle_question_hint)
+                    question.hint(isBeforeReveal = alert.isLastTime)
                 } else {
                     context.getString(R.string.vehicle_question_more_choices, choiceCount)
                 },
@@ -114,11 +114,12 @@ class OngoingJourneyNotifications @Inject constructor(
 
     private fun createReveal(journey: OngoingJourney): Notification {
         val status = journey.statusCopy()
-        val builder = context.alertNotificationBuilder()
+        return context.alertNotificationBuilder()
             .setContentTitle(status.title)
+            .setContentText(status.text)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(status.text))
             .setAutoCancel(true)
-        status.subtitle?.let { builder.setContentText(it) }
-        return builder.build()
+            .build()
     }
 
     // Without the permission Android drops the notification, which is fine.

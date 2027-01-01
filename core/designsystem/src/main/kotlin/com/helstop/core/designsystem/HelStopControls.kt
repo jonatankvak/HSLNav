@@ -12,7 +12,9 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsPressedAsState
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -60,7 +62,7 @@ import com.helstop.core.model.TransitMode
 /**
  * Street Tactile primary CTA (`DESIGN.md` §3 & §6):
  * - `1.5.dp` solid `borderStrong` (`#14191F`) outline
- * - `3.dp` solid bottom lip (`actionPressed` / `liveLip`) that physically collapses
+ * - `3.dp` solid bottom lip (`actionPressed`) that physically collapses
  *   to `0.dp` on press while the face translates down `3.dp` with tactile haptic click.
  */
 @Composable
@@ -69,7 +71,6 @@ fun HelStopPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    variant: HelStopButtonVariant = HelStopButtonVariant.Action,
     trailingIcon: ImageVector? = null,
     maxLines: Int = 1,
 ) {
@@ -80,7 +81,7 @@ fun HelStopPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val isPressedActive = pressed && enabled
 
-    val palette = resolveButtonPalette(colors = colors, variant = variant)
+    val palette = actionButtonPalette(colors)
     val animatedLipHeightState = animateDpAsState(
         targetValue = if (isPressedActive || !enabled) 0.dp else HelStopDimens.TactileLip,
         animationSpec = buttonLipAnimationSpec(isPressedActive, reducedMotion),
@@ -209,23 +210,12 @@ private fun PrimaryButtonFaceRow(
     }
 }
 
-private fun resolveButtonPalette(
-    colors: HelStopColors,
-    variant: HelStopButtonVariant,
-): ButtonPalette = when (variant) {
-    HelStopButtonVariant.Action -> ButtonPalette(
-        face = colors.action,
-        pressedFace = colors.actionPressed,
-        lip = colors.actionPressed,
-        content = colors.onAction,
-    )
-    HelStopButtonVariant.Live -> ButtonPalette(
-        face = colors.live,
-        pressedFace = colors.liveLip,
-        lip = colors.liveLip,
-        content = colors.onLive,
-    )
-}
+private fun actionButtonPalette(colors: HelStopColors) = ButtonPalette(
+    face = colors.action,
+    pressedFace = colors.actionPressed,
+    lip = colors.actionPressed,
+    content = colors.onAction,
+)
 
 private fun buttonLipAnimationSpec(
     pressed: Boolean,
@@ -259,7 +249,11 @@ private data class ButtonPalette(
     }
 }
 
-/** Secondary tactile surface button (e.g., "Retry", "Show all", "Discard"). */
+/**
+ * Secondary tactile surface button (e.g., "Retry", "Show all", "Discard").
+ *
+ * @param isDestructive true when it throws something away.
+ */
 @Composable
 fun HelStopSecondaryButton(
     text: String,
@@ -267,6 +261,33 @@ fun HelStopSecondaryButton(
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
     maxLines: Int = 1,
+    isDestructive: Boolean = false,
+) {
+    val colors = HelStopTheme.colors
+    HelStopSecondaryButton(onClick = onClick, modifier = modifier, enabled = enabled) {
+        Text(
+            text = text,
+            style = MaterialTheme.typography.labelLarge,
+            color = when {
+                !enabled -> colors.inkMuted
+                isDestructive -> colors.liveOnSoft
+                else -> colors.inkPrimary
+            },
+            textAlign = TextAlign.Center,
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** [HelStopSecondaryButton] with more than a label. The [content] is centered. */
+@Composable
+fun HelStopSecondaryButton(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    enabled: Boolean = true,
+    contentPadding: PaddingValues = PaddingValues(horizontal = HelStopDimens.Space16, vertical = 12.dp),
+    content: @Composable RowScope.() -> Unit,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -279,7 +300,6 @@ fun HelStopSecondaryButton(
         animationSpec = HelStopMotion.tactilePressSpring(),
         label = "HelStopSecondaryButtonScale",
     )
-    val contentColor = if (enabled) colors.inkPrimary else colors.inkMuted
     val shape = RoundedCornerShape(HelStopDimens.RadiusButton)
 
     Surface(
@@ -297,7 +317,7 @@ fun HelStopSecondaryButton(
         enabled = enabled,
         shape = shape,
         color = if (pressed && enabled) colors.surfaceSubtle else colors.surface,
-        contentColor = contentColor,
+        contentColor = if (enabled) colors.inkPrimary else colors.inkMuted,
         border = BorderStroke(
             width = HelStopDimens.BorderStrong,
             color = if (enabled) colors.borderStrong else colors.hairline,
@@ -307,19 +327,11 @@ fun HelStopSecondaryButton(
         shadowElevation = 0.dp,
     ) {
         Row(
-            modifier = Modifier.padding(horizontal = HelStopDimens.Space16, vertical = 12.dp),
+            modifier = Modifier.padding(contentPadding),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center,
-        ) {
-            Text(
-                text = text,
-                style = MaterialTheme.typography.labelLarge,
-                color = contentColor,
-                textAlign = TextAlign.Center,
-                maxLines = maxLines,
-                overflow = TextOverflow.Ellipsis,
-            )
-        }
+            content = content,
+        )
     }
 }
 

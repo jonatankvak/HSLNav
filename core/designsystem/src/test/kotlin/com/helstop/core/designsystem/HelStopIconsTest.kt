@@ -19,6 +19,8 @@ class HelStopIconsTest {
             "CaretRight" to { HelStopIcons.CaretRight },
             "Back" to { HelStopIcons.Back },
             "OpenExternally" to { HelStopIcons.OpenExternally },
+            "CaretUp" to { HelStopIcons.CaretUp },
+            "CaretDown" to { HelStopIcons.CaretDown },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
         )
