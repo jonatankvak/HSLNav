@@ -358,7 +358,7 @@ Journeys says what happened, one ride at a time. Profile says what all of it add
 
 **App** is a flat list of rows at the end:
 - **Send crash and problem reports**, with a switch. Turning it off takes one tap. Turning it on opens the question below, because a player has to know what they agree to. A build that cannot send reports does not have this row or the next one.
-- **What the reports contain** opens a page with the same five points as the question, **Read the privacy notice**, and the ID of the reports, if there is one. The ID can be selected.
+- **What the reports contain** opens a page with the same switch, the same five points as the question, **Read the privacy notice**, and the ID of the reports, if there is one. The ID can be selected.
 - **Map and data credits** opens a page that credits Digitransit, HSL (CC BY 4.0), OpenFreeMap, OpenMapTiles, and OpenStreetMap contributors (ODbL), each with a link, and names MapLibre. The row and the page say when the stops were last updated, or the date of the stops that came with the app.
 - **Reset all progress** opens a dialog (§3). It is there only after the first journey.
 
@@ -375,7 +375,7 @@ Journeys says what happened, one ride at a time. Profile says what all of it add
 | No browser | — | *No app on this phone can open this link.*, below the link | — |
 
 **Crash and problem reports: the question**
-- A full screen before the app opens for the first time, and again after a year or when the notice changes. Nothing is switched on beforehand, and nothing is sent before the answer.
+- A full screen before the app opens for the first time, and again after a year or when the notice covers something new. Nothing is switched on beforehand, and nothing is sent before the answer.
 - *Send crash and problem reports?*, five short points with a heading each, and **Read the privacy notice**: what they are for, what is sent, what is never sent, who gets them, and that it is the player's choice. None of the five may be left out. The text is in `DiagnosticsNotice.kt`, and `docs/privacy/diagnostics.md` says when it may change.
 - **Don't send** and **Send reports** are both secondary buttons, equal in size and always visible below the text. Neither may look like the recommended one.
 - From Profile it is the same screen with **Close**, which leaves reports off.

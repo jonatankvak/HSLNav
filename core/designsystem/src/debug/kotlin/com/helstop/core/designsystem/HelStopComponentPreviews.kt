@@ -148,6 +148,20 @@ private fun HelStopSurfaceCardAndRowsPreview() {
 
 @Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
 @Composable
+private fun HelStopSettingRowsPreview() {
+    HelStopTheme {
+        Column(modifier = Modifier.padding(HelStopDimens.Space16)) {
+            HelStopSwitchRow(title = "Switch, on", checked = true, onCheckedChange = {})
+            HelStopSwitchRow(title = "Switch, off", checked = false, onCheckedChange = {})
+            HelStopSettingRow(title = "Row", onClick = {}, subtitle = "With a second line")
+            HelStopSettingRow(title = "Row, failed", onClick = {}, subtitle = "Please try again.", isError = true)
+            HelStopSettingRow(title = "Row, disabled", onClick = {}, enabled = false)
+        }
+    }
+}
+
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
+@Composable
 private fun HelStopBadgesPreview() {
     HelStopTheme {
         Column(

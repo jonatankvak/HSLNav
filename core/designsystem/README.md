@@ -12,10 +12,11 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
 - **Icons (`HelStopIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses, and a few of its own; features use `HelStopIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
 - **Transport Mode presentation (`HelStopModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HelStopModePill`, and `HelStopModeBadge`
 - **Badges (`HelStopBadges.kt`)**: `HelStopRouteBadge` shows what is known about a ride: its route, *?* on the mode color, or a path icon. `HelStopTextBadge` and `HelStopIconBadge` are its siblings, neutral unless given colors. The `Glance` sizes of `HelStopBadgeSize` are for the Journey Strip
-- **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopDialogs.kt`)**:
+- **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopSettingRows.kt`, `HelStopDialogs.kt`)**:
   - `HelStopSurfaceCard`, `HelStopChallengeCard`, `HelStopHairlineDivider`, `HelStopListRow`
   - `HelStopMapOverlayPill`, `HelStopMapIconButton`
   - `HelStopPrimaryButton` (`Action`, `Live` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HelStopSecondaryButton`, `HelStopFilterChip` (HSL mode-colored), `HelStopXpPill`, `HelStopProgressBar`
+  - `HelStopSettingRow` and `HelStopSwitchRow` for the app's own settings
   - `HelStopConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HelStopComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.
 - **Compose tests (`src/androidTest/`)**: what the primitives do on a device: press and release, touch targets, semantics, and card layout

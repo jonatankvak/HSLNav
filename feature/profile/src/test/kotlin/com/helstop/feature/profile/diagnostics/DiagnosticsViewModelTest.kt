@@ -85,6 +85,42 @@ class DiagnosticsViewModelTest {
         assertEquals(true, viewModel.shown().unsavedAnswer)
     }
 
+    @Test
+    fun theSwitchCanTurnReportsOffButNotOn() = runTest(dispatcher) {
+        consents.consent.value = DiagnosticsConsent.Declined(installId = null)
+        val viewModel = open()
+        var timesAsked = 0
+        val actions = viewModel.switchActions(onAsk = { timesAsked++ })
+
+        actions.onAsk()
+        actions.onRetryAnswer()
+        actions.onTurnOff()
+        runCurrent()
+        assertEquals(1, timesAsked)
+        assertFalse(viewModel.shown().isOn)
+
+        viewModel.onAnswer(true)
+        runCurrent()
+        assertTrue(viewModel.shown().isOn)
+        actions.onTurnOff()
+        runCurrent()
+        assertFalse(viewModel.shown().isOn)
+    }
+
+    @Test
+    fun tryingAgainSavesTheAnswerThatThePlayerGave() = runTest(dispatcher) {
+        consents.saveResult = Result.failure(IOException("disk"))
+        val viewModel = open()
+        viewModel.onAnswer(true)
+        runCurrent()
+
+        consents.saveResult = Result.success(Unit)
+        viewModel.onRetryAnswer()
+        runCurrent()
+        assertTrue(viewModel.shown().isOn)
+        assertNull(viewModel.shown().unsavedAnswer)
+    }
+
     private fun TestScope.open() = DiagnosticsViewModel(consents).also { viewModel ->
         backgroundScope.launch { viewModel.uiState.collect {} }
         runCurrent()

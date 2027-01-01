@@ -179,6 +179,52 @@ object HelStopIcons {
         }
     }
 
+    /** A row that opens another screen of the app. */
+    val CaretRight: ImageVector by lazy {
+        phosphorLightIcon("CaretRight") {
+            moveTo(180.24f, 132.24f)
+            lineToRelative(-80.0f, 80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineTo(167.51f, 128.0f)
+            lineTo(91.76f, 52.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, -8.48f)
+            lineToRelative(80.0f, 80.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 180.24f, 132.24f)
+            close()
+        }
+    }
+
+    val Back: ImageVector by lazy {
+        phosphorLightIcon("CaretLeft") {
+            moveTo(164.24f, 203.76f)
+            arcToRelative(6.0f, 6.0f, 0.0f, true, true, -8.48f, 8.48f)
+            lineToRelative(-80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 0.0f, -8.48f)
+            lineToRelative(80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 8.48f)
+            lineTo(88.49f, 128.0f)
+            close()
+        }
+    }
+
+    /** A row that leaves the app, such as a link to a website. */
+    val OpenExternally: ImageVector by lazy {
+        phosphorLightIcon("ArrowUpRight") {
+            moveTo(198.0f, 64.0f)
+            verticalLineTo(168.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -12.0f, 0.0f)
+            verticalLineTo(78.48f)
+            lineTo(68.24f, 196.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineTo(177.52f, 70.0f)
+            horizontalLineTo(88.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 0.0f, -12.0f)
+            horizontalLineTo(192.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 198.0f, 64.0f)
+            close()
+        }
+    }
+
     /** Opens more above it. */
     val CaretUp: ImageVector by lazy {
         phosphorLightIcon("CaretUp") {

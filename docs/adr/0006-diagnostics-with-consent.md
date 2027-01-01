@@ -19,7 +19,7 @@ After a real trip, it has to be possible to see how the app behaved without conn
 - **The question comes before the app opens.** It names the controller, the purpose, the data, and the right to change one's mind. The full notice is one tap away. Both buttons look the same, nothing is switched on beforehand, and the app is the same after either answer.
 - **The SDK does not start before consent.** It would store files and contact its server at once. Events from before the answer are thrown away.
 - **Turning it off is one tap in Profile.** It stops the SDK and deletes reports that still wait on the phone, before the SDK can send them.
-- **Consent is asked again after a year or when the notice changes.** A "no" is never asked again unless the player opens Profile.
+- **Consent is asked again after a year or when the notice covers something new.** A "no" is never asked again unless the player opens Profile.
 - **The app decides what is sent, not the SDK.** Automatic collection is off. Events are a closed list in code, and properties that are not listed are removed.
 - **No location, stops, routes, or vehicles.** Finding bugs in ride matching has not needed them so far: the reason a ride was rejected is sent instead. This is not a permanent rule. Location may be processed on a server later, with its own purpose and consent.
 - **No configuration, no question.** A build without the project token, the controller's name, and a contact address sends nothing.

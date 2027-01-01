@@ -1,25 +1,27 @@
 package com.helstop.feature.profile.diagnostics
 
 import androidx.compose.material3.Text
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsOff
-import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
-import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
 import com.helstop.core.data.privacy.DiagnosticsConsent
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.testing.fakes.FakeDiagnosticsConsentRepository
 import java.io.IOException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
 
@@ -72,41 +74,48 @@ class DiagnosticsQuestionTest {
     }
 
     @Test
-    fun profileTurnsItOffWithOneTap() {
-        openProfile()
-        composeRule.onNode(isToggleable() and hasText("Send reports")).assertIsOn().performClick().assertIsOff()
-        composeRule.onNodeWithText(FakeDiagnosticsConsentRepository.SAMPLE_CONSENT.installId, substring = true)
-            .assertExists()
+    fun withLargeText_theAnswersStandBelowEachOtherAndStayEqual() {
+        openApp(fontScale = 2f)
+        val no = composeRule.onNodeWithText("Don't send").assertIsDisplayed().getUnclippedBoundsInRoot()
+        val yes = composeRule.onNodeWithText("Send reports").assertIsDisplayed().getUnclippedBoundsInRoot()
+        assertTrue(no.bottom <= yes.top)
+        assertEquals((no.right - no.left).value, (yes.right - yes.left).value, 1f)
+        assertEquals((no.bottom - no.top).value, (yes.bottom - yes.top).value, 1f)
+
+        composeRule.onNodeWithText("Your choice").performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Read the privacy notice").performScrollTo().assertIsDisplayed()
     }
 
     @Test
     fun aNoThatCouldNotBeSavedCanBeTriedAgain() {
         consents.saveResult = Result.failure(IOException("disk"))
-        openProfile()
+        openSwitch()
         composeRule.onNode(isToggleable()).performClick().assertIsOff()
-        composeRule.onNodeWithText("could not be saved", substring = true).assertIsDisplayed()
+        composeRule.onNodeWithText("this wasn't saved", substring = true).assertIsDisplayed()
 
         consents.saveResult = Result.success(Unit)
         composeRule.onNodeWithText("Try again").assertHeightIsAtLeast(48.dp).performClick()
-        composeRule.onNodeWithText("could not be saved", substring = true).assertDoesNotExist()
+        composeRule.onNodeWithText("this wasn't saved", substring = true).assertDoesNotExist()
         composeRule.onNode(isToggleable()).assertIsOff()
     }
 
-    private fun openProfile() {
+    private fun openSwitch() {
         consents.consent.value = FakeDiagnosticsConsentRepository.SAMPLE_CONSENT
         val viewModel = DiagnosticsViewModel(consents)
         composeRule.setContent {
             HelStopTheme {
                 val state by viewModel.uiState.collectAsState()
-                (state as? DiagnosticsUiState.Shown)?.let { DiagnosticsSection(it, viewModel::onAnswer) }
+                (state as? DiagnosticsUiState.Shown)?.let { DiagnosticsSwitch(it, viewModel.switchActions(onAsk = {})) }
             }
         }
     }
 
-    private fun openApp() {
+    private fun openApp(fontScale: Float = 1f) {
         val viewModel = DiagnosticsViewModel(consents)
         composeRule.setContent {
-            HelStopTheme { DiagnosticsQuestionGate(viewModel) { Text("The app") } }
+            CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                HelStopTheme { DiagnosticsQuestionGate(viewModel) { Text("The app") } }
+            }
         }
     }
 }
