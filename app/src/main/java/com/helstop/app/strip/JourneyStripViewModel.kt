@@ -23,7 +23,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
@@ -42,9 +41,7 @@ class JourneyStripViewModel @Inject constructor(
         .distinctUntilChanged()
         .flatMapLatest { isTracking ->
             if (isTracking) {
-                locationRepository.observeLocation().map {
-                    it != LocationState.PermissionRequired
-                }.onStart { emit(true) }
+                locationRepository.observeLocation().map { it != LocationState.PermissionRequired }
             } else {
                 flowOf(true)
             }

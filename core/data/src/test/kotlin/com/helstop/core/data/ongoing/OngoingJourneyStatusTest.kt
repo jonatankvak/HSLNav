@@ -63,12 +63,11 @@ class OngoingJourneyStatusTest {
 
     @Test
     fun onlyFinishingBetweenStopsNeedsAWarning() {
-        val betweenStops = onBoard(nextStop = stopB)
+        val betweenStops = onBoard(nextStop = stopB).copy(isBetweenStops = true)
 
         assertEquals("Still on tram 4?", riding(betweenStops).finishWarning?.title)
         listOf(
-            "at a stop" to onBoard(nextStop = stopB, currentStop = stopA),
-            "just got off" to betweenStops.copy(hasLeftVehicle = true),
+            "at a stop, or just got off" to onBoard(nextStop = stopB),
             "offline, where the vehicle is now is not known" to betweenStops.copy(isOffline = true),
             "no vehicle" to tracking(notSure(RideStatus.ONGOING, tram4, tram10)),
         ).forEach { (reason, journey) -> assertNull(reason, riding(journey).finishWarning) }

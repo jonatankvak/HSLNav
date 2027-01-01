@@ -122,6 +122,36 @@ class JourneyStripTest {
     }
 
     @Test
+    fun everyWayOut_reachesWhoCanHandleIt() {
+        val calls = mutableListOf<String>()
+        composeRule.setContent {
+            HelStopTheme {
+                JourneyStripHost(
+                    uiState = uiState,
+                    isOnExplore = false,
+                    onAction = { calls += it.toString() },
+                    onRefreshLocation = {},
+                    onAllowPreciseLocation = { calls += "allow" },
+                    onTurnOnLocation = { calls += "turn on" },
+                    onOpenExplore = { calls += "explore" },
+                )
+            }
+        }
+
+        listOf(
+            OngoingJourneyStatus.LocationProblem(LocationProblemCause.TURNED_OFF) to "Turn on",
+            OngoingJourneyStatus.LocationProblem(LocationProblemCause.NOT_ALLOWED) to "Allow location",
+            OngoingJourneyStatus.LocationProblem(LocationProblemCause.APPROXIMATE_ONLY) to "Allow precise location",
+            OngoingJourneyStatus.RewardsReady to "See rewards",
+        ).forEach { (status, button) ->
+            uiState = shown(status)
+            composeRule.onNodeWithText(button).performClick()
+        }
+
+        assertEquals(listOf("turn on", "allow", "allow", "explore"), calls)
+    }
+
+    @Test
     fun rewardsAndReasons_openExploreFromOtherTabs() {
         isOnExplore = false
         uiState = shown(OngoingJourneyStatus.RewardsReady)

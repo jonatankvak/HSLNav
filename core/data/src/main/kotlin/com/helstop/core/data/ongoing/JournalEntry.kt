@@ -124,7 +124,7 @@ internal class JournalEntry(
         journey = journey.copy(
             phase = OngoingJourneyPhase.Verifying(atMillis, tracking.questions),
             currentVehicle = null,
-            hasLeftVehicle = false,
+            isBetweenStops = false,
             path = record.pathWith(answered, clock.nowMillis()),
         )
         diagnostics.log(DiagnosticEvent.JourneyFinished(record.id, isAutomatic))
@@ -271,7 +271,7 @@ private fun OngoingJourney.withRides(
     return copy(
         rides = answered.rides,
         currentVehicle = vehicle?.let { record.lastSightings[it.id] },
-        hasLeftVehicle = vehicle?.let { answered.ongoingVehicles[it.id]?.leftAtEpochMillis } != null,
+        isBetweenStops = vehicle?.let { answered.ongoingVehicles[it.id]?.isBetweenStops } == true,
         path = record.pathWith(answered, nowMillis),
     )
 }

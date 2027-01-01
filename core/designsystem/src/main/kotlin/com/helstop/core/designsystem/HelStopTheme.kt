@@ -26,11 +26,6 @@ data class HslModeColorSpec(
     val onSoft: Color,
 )
 
-enum class HelStopButtonVariant {
-    Action,
-    Live,
-}
-
 /**
  * Custom **Helsinki Street Tactile** daylight color contract from `DESIGN.md` and the
  * HelStop Design System file in Penpot.

@@ -62,7 +62,7 @@ import com.helstop.core.model.TransitMode
 /**
  * Street Tactile primary CTA (`DESIGN.md` §3 & §6):
  * - `1.5.dp` solid `borderStrong` (`#14191F`) outline
- * - `3.dp` solid bottom lip (`actionPressed` / `liveLip`) that physically collapses
+ * - `3.dp` solid bottom lip (`actionPressed`) that physically collapses
  *   to `0.dp` on press while the face translates down `3.dp` with tactile haptic click.
  */
 @Composable
@@ -71,7 +71,6 @@ fun HelStopPrimaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
-    variant: HelStopButtonVariant = HelStopButtonVariant.Action,
     trailingIcon: ImageVector? = null,
     maxLines: Int = 1,
 ) {
@@ -82,7 +81,7 @@ fun HelStopPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val isPressedActive = pressed && enabled
 
-    val palette = resolveButtonPalette(colors = colors, variant = variant)
+    val palette = actionButtonPalette(colors)
     val animatedLipHeightState = animateDpAsState(
         targetValue = if (isPressedActive || !enabled) 0.dp else HelStopDimens.TactileLip,
         animationSpec = buttonLipAnimationSpec(isPressedActive, reducedMotion),
@@ -211,23 +210,12 @@ private fun PrimaryButtonFaceRow(
     }
 }
 
-private fun resolveButtonPalette(
-    colors: HelStopColors,
-    variant: HelStopButtonVariant,
-): ButtonPalette = when (variant) {
-    HelStopButtonVariant.Action -> ButtonPalette(
-        face = colors.action,
-        pressedFace = colors.actionPressed,
-        lip = colors.actionPressed,
-        content = colors.onAction,
-    )
-    HelStopButtonVariant.Live -> ButtonPalette(
-        face = colors.live,
-        pressedFace = colors.liveLip,
-        lip = colors.liveLip,
-        content = colors.onLive,
-    )
-}
+private fun actionButtonPalette(colors: HelStopColors) = ButtonPalette(
+    face = colors.action,
+    pressedFace = colors.actionPressed,
+    lip = colors.actionPressed,
+    content = colors.onAction,
+)
 
 private fun buttonLipAnimationSpec(
     pressed: Boolean,

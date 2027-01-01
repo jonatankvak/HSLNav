@@ -8,10 +8,9 @@ import androidx.compose.ui.platform.testTag
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import com.helstop.app.navigation.HelStopAppTestTags
 import com.helstop.core.data.ongoing.OngoingJourneyStatus
-import com.helstop.feature.explore.rememberJourneyLocationAccess
 
 /**
- * Connects the Journey Strip to the system dialogs and the Settings app.
+ * Shows the Journey Strip while there is an **Ongoing Journey**, and sends each tap to who can handle it.
  *
  * @param uiState null without an **Ongoing Journey**.
  * @param onRefreshLocation location access may have changed.
@@ -23,11 +22,12 @@ internal fun JourneyStripHost(
     isOnExplore: Boolean,
     onAction: (JourneyStripEvent.Action) -> Unit,
     onRefreshLocation: () -> Unit,
+    onAllowPreciseLocation: () -> Unit,
+    onTurnOnLocation: () -> Unit,
     onOpenExplore: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val currentOnRefreshLocation by rememberUpdatedState(onRefreshLocation)
-    val locationAccess = rememberJourneyLocationAccess(onAccessChange = onRefreshLocation)
     // Permission and location settings can change while the app is in the background.
     LifecycleResumeEffect(Unit) {
         currentOnRefreshLocation()
@@ -42,8 +42,8 @@ internal fun JourneyStripHost(
             onEvent = { event ->
                 when (event) {
                     is JourneyStripEvent.Action -> onAction(event)
-                    JourneyStripEvent.AllowPreciseLocation -> locationAccess.allowPrecise()
-                    JourneyStripEvent.TurnOnLocation -> locationAccess.turnOn()
+                    JourneyStripEvent.AllowPreciseLocation -> onAllowPreciseLocation()
+                    JourneyStripEvent.TurnOnLocation -> onTurnOnLocation()
                     JourneyStripEvent.OpenExplore -> onOpenExplore()
                 }
             },

@@ -33,6 +33,7 @@ import com.helstop.core.designsystem.HelStopMotion
 import com.helstop.core.designsystem.rememberReducedMotionEnabled
 import com.helstop.feature.explore.navigation.ExploreDestination
 import com.helstop.feature.explore.navigation.exploreDestination
+import com.helstop.feature.explore.rememberJourneyLocationAccess
 import com.helstop.feature.journey.navigation.journeyDestinations
 import com.helstop.feature.journey.navigation.journeyHistoryDestination
 import com.helstop.feature.journey.navigation.navigateToJourneyDetail
@@ -58,6 +59,8 @@ fun HelStopAppRoot(
             )
         }
     }
+    // Out here, because it remembers what it asked while a full screen hides the strip.
+    val locationAccess = rememberJourneyLocationAccess(onAccessChange = journeyStrip::onRefreshLocation)
     HelStopAppShell(
         navController = navController,
         journeyStrip = { tab ->
@@ -67,6 +70,8 @@ fun HelStopAppRoot(
                 isOnExplore = tab == TopLevelDestination.Explore,
                 onAction = journeyStrip::onAction,
                 onRefreshLocation = journeyStrip::onRefreshLocation,
+                onAllowPreciseLocation = locationAccess.allowPrecise,
+                onTurnOnLocation = locationAccess.turnOn,
                 onOpenExplore = ongoingJourneyHandoff::onResultRequested,
             )
         },

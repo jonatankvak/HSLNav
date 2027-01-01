@@ -190,7 +190,7 @@ private fun OngoingJourney.ridingStatus(): OngoingJourneyStatus.Riding? {
         lastStopName = if (nextStop == null) vehicle?.tripStop(vehicle.currentStopId)?.name else null,
         // At a stop, the ride already has it, but HSL calls it the next one until the vehicle leaves.
         passedStopCount = ride?.countedStops.orEmpty().count { it != nextStop?.transitLocationId },
-        isBetweenStops = vehicle != null && vehicle.currentStopId == null && !hasLeftVehicle && !isOffline,
+        isBetweenStops = isBetweenStops && !isOffline,
         isOffline = isOffline,
     )
 }

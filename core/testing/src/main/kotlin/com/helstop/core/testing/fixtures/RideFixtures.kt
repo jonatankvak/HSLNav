@@ -96,6 +96,7 @@ fun sampleJourneyOnBoard(
                 stops = tram.stops.map(RideStop::stop) + sampleTramRide("3", nextStop).stops.map(RideStop::stop),
             ),
         ),
+        isBetweenStops = currentStop == null,
         location = PlayerLocationStatus.AVAILABLE,
     )
 }

@@ -18,6 +18,7 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -419,6 +420,24 @@ class OngoingJourneyRepositoryTest {
         assertEquals(other.id, world.journey?.currentVehicle?.id)
     }
 
+    /** Finish counts at such a stop too, so a warning would be wrong. */
+    @Test
+    fun finishingAtAStopNeedsNoWarningWhenTheVehicleDoesNotReportItsStops() = runTest {
+        val tram = TestVehicle(stopsEvery(spacing = 400, count = 6), startSecond = 60, reportsStops = false)
+        val world = world(tram.passenger(boarding = 0, exit = 5), tram)
+        world.start()
+        fun finishWarning() = (world.journey?.status as OngoingJourneyStatus.Riding).finishWarning
+
+        world.goTo(tram.leaves(2) + 20)
+        assertNotNull("between stops", finishWarning())
+
+        world.goTo(tram.arrivesAt(3) + 15)
+        assertNull("at a stop", finishWarning())
+        world.finish()
+        world.goTo(tram.arrivesAt(3) + 30)
+        world.assertPhase<OngoingJourneyPhase.Ended.Accepted>()
+    }
+
     @Test
     fun finishingIsOnlyWarnedAboutWhileThePlayerIsOnBoardBetweenStops() = runTest {
         val tram = TestVehicle(stopsEvery(spacing = 400, count = 6), startSecond = 60)
@@ -429,17 +448,15 @@ class OngoingJourneyRepositoryTest {
         world.goTo(tram.leaves(2) + 20)
         assertTrue("between stops", isWarned())
 
+        world.goTo(tram.arrivesAt(3) + 15)
+        assertFalse("at a stop", isWarned())
+
         world.goTo(tram.leaves(3) + 20)
         val walkingAway = (tram.leaves(3) + 20..tram.leaves(4) + 120 step 5).map { second ->
             world.goTo(second)
             checkNotNull(world.journey)
         }
-        assertTrue(walkingAway.any { it.hasLeftVehicle && it.status is OngoingJourneyStatus.Riding })
-        assertTrue(
-            walkingAway.filter { it.hasLeftVehicle }.none { journey ->
-                (journey.status as? OngoingJourneyStatus.Riding)?.finishWarning != null
-            },
-        )
+        assertFalse("just got off", walkingAway.last { it.status is OngoingJourneyStatus.Riding }.isBetweenStops)
         assertTrue("${world.journey?.status}", world.journey?.status is OngoingJourneyStatus.GotOff)
     }
 
