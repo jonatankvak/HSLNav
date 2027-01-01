@@ -18,6 +18,8 @@ class HelStopIconsTest {
             "ArrowForward" to { HelStopIcons.ArrowForward },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
+            "Path" to { HelStopIcons.Path },
+            "Alert" to { HelStopIcons.Alert },
         )
 
         iconGetters.forEach { (label, getter) ->

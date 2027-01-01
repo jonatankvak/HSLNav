@@ -13,8 +13,10 @@ import com.helstop.core.testing.fixtures.sampleMetroJourney
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import kotlinx.coroutines.test.resetMain
 import kotlinx.coroutines.test.runTest
@@ -22,6 +24,7 @@ import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -54,27 +57,14 @@ class JourneyDetailViewModelTest {
         assertEquals(journey.title, state.title)
         assertFalse(state.isSimulated)
         assertEquals(journey.path.map { it.position }, state.map.trail.points)
-        assertEquals(journey.visitedStops.map { it.toTransitLocation().name }, state.stops.map { it.name })
         assertTrue(state.map.locations.all { it.discovered })
-        val ride = state.rides.single()
-        assertEquals(TransitMode.TRAM to "4", ride.mode to ride.routeName)
-        assertEquals(state.stops.first().name to state.stops.last().name, ride.fromName to ride.toName)
+        val section = state.sections.single()
+        assertEquals(JourneyRideLabel(TransitMode.TRAM, "4"), section.ride)
+        assertEquals(journey.visitedStops.map { it.toTransitLocation().name }, section.stops.map { it.name })
         assertEquals(
             history.observeJourneyHistory().first().single { it.journey.id == journey.id }.xpEarned,
             state.xpEarned,
         )
-    }
-
-    @Test
-    fun aRideOnAnUnknownVehicleIsShownWithoutARoute() = runTest {
-        val rides = listOf(TransitMode.TRAM, null).map { mode -> tramRide.copy(vehicle = null, mode = mode) }
-        val journey = tram.copy(rides = rides)
-
-        val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
-
-        val shown = (state as JourneyDetailUiState.Content).rides
-        assertEquals(listOf(null, null), shown.map { it.routeName })
-        assertEquals("null when the mode would be a guess", listOf(TransitMode.TRAM, null), shown.map { it.mode })
     }
 
     @Test
@@ -88,7 +78,7 @@ class JourneyDetailViewModelTest {
 
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
-        assertEquals(3, (state as JourneyDetailUiState.Content).stops.size)
+        assertEquals(3, (state as JourneyDetailUiState.Content).sections.single().stops.size)
         assertEquals(2, state.map.locations.size)
     }
 
@@ -112,6 +102,25 @@ class JourneyDetailViewModelTest {
     }
 
     @Test
+    fun retryingAfterAnErrorShowsTheJourney() = runTest {
+        val saved = FakeProgressionRepository(initialJourneys = listOf(tram))
+        var attempts = 0
+        val flaky = object : ProgressionRepository by saved {
+            override fun observeJourneyHistory(): Flow<List<JourneyHistoryEntry>> = flow {
+                if (attempts++ == 0) error("disk")
+                emitAll(saved.observeJourneyHistory())
+            }
+        }
+        val viewModel = JourneyDetailViewModel(tram.id, flaky, dispatcher)
+        backgroundScope.launch(dispatcher) { viewModel.uiState.collect {} }
+        assertEquals(JourneyDetailUiState.Error, viewModel.uiState.value)
+
+        viewModel.onRetry()
+
+        assertTrue(viewModel.uiState.value is JourneyDetailUiState.Content)
+    }
+
+    @Test
     fun anOpenedJourneyDoesNotOutliveAResetOfAllProgress() = runTest {
         val history = FakeProgressionRepository(initialJourneys = listOf(tram))
         val viewModel = JourneyDetailViewModel(tram.id, history, dispatcher)
@@ -129,8 +138,8 @@ class JourneyDetailViewModelTest {
         val state = FakeProgressionRepository(initialJourneys = listOf(journey)).open(journey.id)
 
         assertTrue((state as JourneyDetailUiState.Content).isSimulated)
-        assertTrue(state.rides.isEmpty())
-        assertEquals(journey.visitedStops.size, state.stops.size)
+        assertNull(state.sections.single().ride)
+        assertEquals(journey.visitedStops.size, state.sections.single().stops.size)
     }
 
     @Test

@@ -30,8 +30,10 @@ data class TerritoryOverlay(
     val status: TerritoryOverlayStatus,
 )
 
+/** @property mode the **Transport Mode** ridden here, or null when it is not known. */
 @Immutable
 data class JourneyTrail(
     val id: String,
     val points: List<GeoPoint>,
+    val mode: TransitMode? = null,
 )

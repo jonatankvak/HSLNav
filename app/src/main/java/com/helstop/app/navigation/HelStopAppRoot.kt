@@ -58,7 +58,12 @@ fun HelStopAppRoot(
                     navController.navigateToTopLevelDestination(TopLevelDestination.Profile)
                 },
             )
-            journeyHistoryDestination(onOpenJourney = navController::navigateToJourneyDetail)
+            journeyHistoryDestination(
+                onOpenJourney = navController::navigateToJourneyDetail,
+                onGoToExplore = {
+                    navController.navigateToTopLevelDestination(TopLevelDestination.Explore)
+                },
+            )
             profileDestination()
             journeyDestinations(
                 navController = navController,

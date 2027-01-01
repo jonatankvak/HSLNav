@@ -9,8 +9,9 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
   - `HelStopColors.modeColors(mode)` resolves the `HslModeColorSpec` of a `:core:model` `TransitMode`
   - Bundled **Space Grotesk** + **Plus Jakarta Sans** (`res/font/`), `HelStopTypography`, `TextStyle.tabularNums()`, and `HelStopTabularText`
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
-- **Icons (`HelStopIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses; features use `HelStopIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
+- **Icons (`HelStopIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses, and a few of its own; features use `HelStopIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
 - **Transport Mode presentation (`HelStopModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HelStopModePill`, and `HelStopModeBadge`
+- **Badges (`HelStopBadges.kt`)**: `HelStopRouteBadge` shows what is known about a ride: its route, *?* on the mode color, or a path icon. `HelStopTextBadge` and `HelStopIconBadge` are its neutral siblings
 - **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopDialogs.kt`)**:
   - `HelStopSurfaceCard`, `HelStopChallengeCard`, `HelStopHairlineDivider`, `HelStopListRow`
   - `HelStopMapOverlayPill`, `HelStopMapIconButton`

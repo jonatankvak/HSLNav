@@ -101,6 +101,10 @@ internal fun List<TransitMapItem>.partitionToFeatureCollections(): TransitMapIte
     )
 }
 
+/** All of them in one collection, for a map that draws every **Transit Location** in the same way. */
+internal fun List<TransitMapItem>.toLocationFeatureCollection(): FeatureCollection<Point, JsonObject> =
+    FeatureCollection(map { it.toFeature(it.modes.dominantTransitMode()) })
+
 internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOverlayBuckets {
     val unclaimed = mutableListOf<Feature<Polygon, JsonObject>>()
     val inProgress = mutableListOf<Feature<Polygon, JsonObject>>()
@@ -129,6 +133,7 @@ internal fun List<JourneyTrail>.toTrailFeatureCollection(): FeatureCollection<Li
             geometry = LineString(trail.points.map(GeoPoint::toPosition)),
             properties = buildJsonObject {
                 put(PropertyId, trail.id)
+                trail.mode?.let { put(PropertyPrimaryMode, it.name) }
             },
             id = JsonPrimitive(trail.id),
         )
