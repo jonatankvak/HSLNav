@@ -38,13 +38,14 @@ private fun ExploreScreenNewPlayerPreview() {
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, fontScale = 2f)
 @Composable
 private fun ExploreScreenPopulatedPreview() {
     val sampleStop = samplePreviewStop()
     PreviewExplore(
         ExploreUiState(
             nearbyTransitState = NearbyTransitUiState.Content(),
-            stops = ExploreStops(listOf(sampleStop), discoveredLocationIds = setOf(sampleStop.location.id)),
+            stops = ExploreStops(listOf(sampleStop), discoveryTimes = mapOf(sampleStop.location.id to 0L)),
             selectedStopId = sampleStop.location.id,
             currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
             progression = NewPlayerProgression.copy(
@@ -60,7 +61,7 @@ private fun ExploreScreenPopulatedPreview() {
                 activeSuggestedChallenge = SuggestedChallenge(
                     id = "challenge-discover-8",
                     stepOrder = 3,
-                    title = "Discover 8 transit locations",
+                    title = "Discover 8 stops",
                     description = "Expand your personal map to 8 unique stops or stations.",
                     xpReward = 40,
                     currentCount = 6,
@@ -85,11 +86,7 @@ private fun ExploreScreenLoadingPreview() {
 private fun ExploreScreenErrorPreview() {
     PreviewExplore(
         ExploreUiState(
-            nearbyTransitState = NearbyTransitUiState.Error(
-                title = "Unable to load stops",
-                message = "Check your internet connection and try again.",
-                retryable = true,
-            ),
+            nearbyTransitState = NearbyTransitUiState.Error(isInternetProblem = true),
         ),
     )
 }
@@ -112,7 +109,7 @@ private fun ExploreScreenOngoingJourneyPreview() {
 @Composable
 private fun PreviewExplore(uiState: ExploreUiState) {
     HelStopTheme {
-        ExploreScreen(uiState = uiState, onEvent = {}) {
+        ExploreScreen(uiState = uiState, onEvent = {}) { _, _ ->
             Box(
                 modifier = Modifier
                     .fillMaxSize()

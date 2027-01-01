@@ -149,7 +149,7 @@ class ExploreOngoingJourneyScreenTest {
             ExploreScreen(
                 uiState = ExploreUiState(ongoingJourney = journey),
                 onEvent = events::add,
-                mapContent = {},
+                mapContent = { _, _ -> },
             )
         }
     }
@@ -166,7 +166,7 @@ class ExploreOngoingJourneyScreenTest {
                 ),
             ),
             onEvent = events::add,
-            mapContent = {},
+            mapContent = { _, _ -> },
         )
     }
 
@@ -329,7 +329,7 @@ class ExploreOngoingJourneyScreenTest {
                             ),
                         ),
                         onEvent = events::add,
-                        mapContent = {},
+                        mapContent = { _, _ -> },
                     )
                 }
             }
@@ -369,7 +369,7 @@ class ExploreOngoingJourneyScreenTest {
                                 ),
                             ),
                             onEvent = events::add,
-                            mapContent = {},
+                            mapContent = { _, _ -> },
                         )
                     }
                 }

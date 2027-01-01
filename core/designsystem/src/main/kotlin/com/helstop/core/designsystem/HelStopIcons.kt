@@ -39,7 +39,7 @@ import androidx.compose.ui.unit.dp
 /**
  * App icon set using Phosphor Icons (Light weight, MIT License — https://phosphoricons.com/).
  *
- * The 7 icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
+ * The 8 icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
  * the icon family stays isolated in `:core:designsystem`.
  */
@@ -175,6 +175,21 @@ object HelStopIcons {
             arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, -8.48f)
             lineToRelative(72.0f, 72.0f)
             arcTo(6.0f, 6.0f, 0.0f, false, true, 220.24f, 132.24f)
+            close()
+        }
+    }
+
+    val ChevronUp: ImageVector by lazy {
+        phosphorLightIcon("CaretUp") {
+            moveTo(212.24f, 164.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, 0.0f)
+            lineTo(128.0f, 88.49f)
+            lineTo(52.24f, 164.24f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, -8.48f, -8.48f)
+            lineToRelative(80.0f, -80.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, true, 8.48f, 0.0f)
+            lineToRelative(80.0f, 80.0f)
+            arcTo(6.0f, 6.0f, 0.0f, false, true, 212.24f, 164.24f)
             close()
         }
     }

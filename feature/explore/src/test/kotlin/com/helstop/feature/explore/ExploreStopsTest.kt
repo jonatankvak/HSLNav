@@ -20,7 +20,7 @@ class ExploreStopsTest {
 
     @Test
     fun listSelectionAndMap_agreeOnWhatIsDiscovered() {
-        val stops = ExploreStops(nearbyItems, discoveredLocationIds = setOf(rautatientoriStation().id))
+        val stops = ExploreStops(nearbyItems, discoveryTimes = mapOf(rautatientoriStation().id to 1_000L))
         val expected = mapOf(rautatientoriStation().id to true, lasipalatsiStop().id to false)
 
         assertEquals(expected, stops.nearby.associate { it.item.location.id to it.discovered })
@@ -32,7 +32,7 @@ class ExploreStopsTest {
     }
 
     @Test
-    fun visitedStopWithoutKnownStation_isStillDiscovered() {
+    fun visitedStopWithoutKnownStation_isDiscoveredSinceTheSameDay() {
         val platform = sampleTransitLocation(id = "HSL:1020601", name = "Kamppi platform 1")
         val progression = NewPlayerProgression.copy(
             discoveries = mapOf(
@@ -49,10 +49,10 @@ class ExploreStopsTest {
 
         val stops = ExploreStops(
             visibleItems = listOf(sampleNearbyTransitItem(kamppiStation()), sampleNearbyTransitItem(platform)),
-            discoveredLocationIds = progression.toDiscoveredLocationIds(),
+            discoveryTimes = progression.toDiscoveryTimes(),
         )
 
-        assertTrue(stops.nearby.all(ExploreStop::discovered))
+        assertEquals(listOf(1_000L, 1_000L), stops.nearby.map(ExploreStop::discoveredAtEpochMillis))
     }
 
     @Test
@@ -76,10 +76,10 @@ class ExploreStopsTest {
 
     @Test
     fun updatingWithEqualInputs_keepsTheSameInstance() {
-        val discovered = setOf(rautatientoriStation().id)
+        val discovered = mapOf(rautatientoriStation().id to 1_000L)
         val stops = ExploreStops(nearbyItems, discovered)
 
-        assertSame(stops, stops.updated(sampleCentralHelsinkiNearbyItems(), discovered.toSet(), emptyList()))
-        assertNotEquals(stops, stops.updated(nearbyItems, emptySet(), emptyList()))
+        assertSame(stops, stops.updated(sampleCentralHelsinkiNearbyItems(), discovered.toMap(), emptyList()))
+        assertNotEquals(stops, stops.updated(nearbyItems, emptyMap(), emptyList()))
     }
 }

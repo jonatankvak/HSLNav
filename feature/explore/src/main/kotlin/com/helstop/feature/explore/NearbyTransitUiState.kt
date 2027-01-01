@@ -7,68 +7,35 @@ sealed interface NearbyTransitUiState {
     data object Loading : NearbyTransitUiState
 
     data class Content(
-        val isOfflineFallback: Boolean = false,
+        val freshness: StopsFreshness = StopsFreshness.CURRENT,
     ) : NearbyTransitUiState
 
     data object Empty : NearbyTransitUiState
 
-    /** Loading failed. [title] and [message] are shown to the player. */
+    /** There are no stops to show, not even saved ones. */
     data class Error(
-        val title: String,
-        val message: String,
-        val retryable: Boolean,
+        /** True when the player can do something about it. */
+        val isInternetProblem: Boolean,
     ) : NearbyTransitUiState
+}
+
+enum class StopsFreshness {
+    CURRENT,
+
+    /** Saved earlier, because the newest ones could not be loaded. */
+    OFFLINE,
+
+    /** The player asked for a refresh, and it did not work. */
+    STILL_OFFLINE,
 }
 
 internal fun Result<NearbyTransitData>.toNearbyTransitUiState(): NearbyTransitUiState = fold(
     onSuccess = { data ->
-        if (data.items.isEmpty()) {
-            NearbyTransitUiState.Empty
-        } else {
-            NearbyTransitUiState.Content(isOfflineFallback = data.isOfflineFallback)
+        when {
+            data.items.isEmpty() -> NearbyTransitUiState.Empty
+            data.isOfflineFallback -> NearbyTransitUiState.Content(StopsFreshness.OFFLINE)
+            else -> NearbyTransitUiState.Content()
         }
     },
-    onFailure = Throwable::toNearbyTransitError,
+    onFailure = { NearbyTransitUiState.Error(isInternetProblem = it is NearbyTransitFailure.Connection) },
 )
-
-private fun Throwable.toNearbyTransitError(): NearbyTransitUiState.Error = when (this) {
-    is NearbyTransitFailure.InvalidQuery -> NearbyTransitUiState.Error(
-        title = "Invalid area query",
-        message = "Unable to query stops for this location.",
-        retryable = false,
-    )
-
-    is NearbyTransitFailure.Configuration,
-    is NearbyTransitFailure.Authorization,
-    is NearbyTransitFailure.RequestRejected,
-    -> NearbyTransitUiState.Error(
-        title = "Transit data unavailable",
-        message = "Digitransit API key is missing or not authorized.",
-        retryable = false,
-    )
-
-    is NearbyTransitFailure.Connection -> NearbyTransitUiState.Error(
-        title = "Unable to load stops",
-        message = "Check your internet connection and try again.",
-        retryable = true,
-    )
-
-    is NearbyTransitFailure.RateLimited -> NearbyTransitUiState.Error(
-        title = "Too many requests",
-        message = retryAfterSeconds?.let { "Digitransit rate limit reached. Try again in ${it}s." }
-            ?: "Digitransit rate limit reached. Please try again shortly.",
-        retryable = true,
-    )
-
-    is NearbyTransitFailure.InvalidResponse -> NearbyTransitUiState.Error(
-        title = "Unexpected transit data",
-        message = "The transit service returned an unreadable response.",
-        retryable = true,
-    )
-
-    else -> NearbyTransitUiState.Error(
-        title = "Could not load stops",
-        message = "Something went wrong while fetching nearby stops.",
-        retryable = true,
-    )
-}

@@ -68,32 +68,42 @@ fun HelStopModePill(
 /**
  * Square one-letter badge for a stop's main Transport Mode. It is hidden from accessibility
  * services, so the text beside it must name the mode.
+ *
+ * @param large whether it leads a panel row (`48.dp`) instead of a list row.
+ * @param filled false leaves the badge hollow, for a stop that the player has not discovered yet.
  */
 @Composable
 fun HelStopModeBadge(
     mode: TransitMode,
     modifier: Modifier = Modifier,
+    large: Boolean = false,
+    filled: Boolean = true,
 ) {
     val colors = HelStopTheme.colors
     val modeColors = colors.modeColors(mode)
-    val shape = RoundedCornerShape(10.dp)
+    val shape = RoundedCornerShape(if (large) HelStopDimens.RadiusCardInner else 10.dp)
+    val codeStyle = if (large) {
+        MaterialTheme.typography.titleLarge
+    } else {
+        MaterialTheme.typography.labelSmall.copy(
+            fontFamily = SpaceGroteskFontFamily,
+            fontWeight = FontWeight.Bold,
+            fontSize = 12.sp,
+            lineHeight = 14.sp,
+        )
+    }
     Box(
         modifier = modifier
-            .size(34.dp)
-            .background(modeColors.fill, shape)
+            .size(if (large) HelStopDimens.PanelBadgeSize else 34.dp)
+            .background(if (filled) modeColors.fill else colors.surface, shape)
             .border(HelStopDimens.BorderStrong, colors.borderStrong, shape)
             .clearAndSetSemantics {},
         contentAlignment = Alignment.Center,
     ) {
         Text(
             text = mode.badgeCode,
-            style = MaterialTheme.typography.labelSmall.copy(
-                fontFamily = SpaceGroteskFontFamily,
-                fontWeight = FontWeight.Bold,
-                fontSize = 12.sp,
-                lineHeight = 14.sp,
-            ),
-            color = modeColors.onFill,
+            style = codeStyle,
+            color = if (filled) modeColors.onFill else modeColors.onSoft,
             maxLines = 1,
         )
     }

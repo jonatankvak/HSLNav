@@ -312,7 +312,7 @@ class DefaultNearbyTransitRepositoryTest {
         failure = NetworkFailure.Transport(IllegalStateException())
         val fromTransport = repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
         assertEquals("HSL:stale-ok", fromTransport.items.single().location.id)
-        assertFalse(fromTransport.isOfflineFallback)
+        assertTrue(fromTransport.isOfflineFallback)
 
         failure = NetworkFailure.Http(statusCode = 503, retryAfterSeconds = null, cause = IllegalStateException())
         val fromServerError = repository.getNearbyTransit(60.3168, 24.9686, 800).getOrThrow()
@@ -376,6 +376,21 @@ class DefaultNearbyTransitRepositoryTest {
         val result = repository.getNearbyTransit(60.3168, 24.9686, 800)
 
         assertTrue(result.exceptionOrNull() is NearbyTransitFailure.Connection)
+    }
+
+    @Test
+    fun serverFailureOnCacheMissOutsideBundledAreaIsNotAConnectionError() = runTest {
+        val repository = createRepository(
+            remoteSource = FailingNearbyTransitRemoteSource(
+                NetworkFailure.Http(statusCode = 503, retryAfterSeconds = null, cause = IllegalStateException()),
+            ),
+            bundledAssetSource = bundledAssetSource,
+            clock = FakeClock { 1_000_000L },
+        )
+
+        val failure = repository.getNearbyTransit(60.3168, 24.9686, 800).exceptionOrNull()
+
+        assertEquals(503, (failure as NearbyTransitFailure.ServiceUnavailable).statusCode)
     }
 
     @Test

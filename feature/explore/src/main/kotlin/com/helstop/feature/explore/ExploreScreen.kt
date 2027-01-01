@@ -1,10 +1,8 @@
 package com.helstop.feature.explore
 
 import androidx.compose.foundation.background
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
@@ -14,23 +12,11 @@ import androidx.compose.foundation.layout.only
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.windowInsetsPadding
-import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.BottomSheetScaffold
-import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.SheetState
-import androidx.compose.material3.SheetValue
-import androidx.compose.material3.rememberBottomSheetScaffoldState
-import androidx.compose.material3.rememberStandardBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.layout
+import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -40,8 +26,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.maps.TransitMap
-import kotlin.math.roundToInt
-import kotlinx.coroutines.launch
 
 @Composable
 internal fun ExploreRoute(
@@ -75,243 +59,124 @@ internal fun ExploreRoute(
     )
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
+/** @param mapContent gets the height at the bottom that the **Explore Panel** covers. */
 @Composable
 fun ExploreScreen(
     uiState: ExploreUiState,
     onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
-    mapContent: @Composable (ExploreUiState) -> Unit = { state ->
+    mapContent: @Composable (ExploreUiState, PaddingValues) -> Unit = { state, coveredArea ->
         TransitMap(
             items = state.stops.mapItems,
             userPosition = state.userPosition,
             recenterRequest = state.recenterRequest,
+            viewportInsets = coveredArea,
             territories = state.territories,
             activeJourneyTrail = state.activeJourneyTrail,
-            onItemClick = { stopId -> onEvent(ExploreEvent.SelectStop(stopId)) },
+            selectedItemId = state.selectedStopId,
+            onClick = { stopId -> onEvent(ExploreEvent.SelectStop(stopId)) },
             modifier = Modifier.fillMaxSize(),
         )
     },
 ) {
-    val colors = HelStopTheme.colors
-    val scope = rememberCoroutineScope()
-    val sheetState = rememberStandardBottomSheetState(
-        initialValue = if (uiState.isOngoingJourneyActive) SheetValue.Hidden else SheetValue.PartiallyExpanded,
-        skipHiddenState = false,
-    )
-    val scaffoldState = rememberBottomSheetScaffoldState(bottomSheetState = sheetState)
-    val sheetShape = RoundedCornerShape(
-        topStart = HelStopDimens.RadiusSheet,
-        topEnd = HelStopDimens.RadiusSheet,
-    )
-    val density = LocalDensity.current
-    val activePeekHeight = if (uiState.isOngoingJourneyActive) 0.dp else NearbySheetPeekHeight
-    val peekHeightPx = with(density) { activePeekHeight.toPx() }
-    val isSheetExpanded by remember(sheetState) {
-        derivedStateOf { sheetState.targetValue == SheetValue.Expanded }
-    }
+    val panelState = rememberExplorePanelState()
     LaunchedEffect(uiState.isOngoingJourneyActive) {
-        if (uiState.isOngoingJourneyActive) {
-            sheetState.hide()
-        } else if (sheetState.currentValue == SheetValue.Hidden) {
-            sheetState.partialExpand()
-        }
+        if (uiState.isOngoingJourneyActive) panelState.collapseNow()
     }
-
-    BoxWithConstraints(
-        modifier = modifier
-            .fillMaxSize()
-            .background(colors.canvas)
-            .testTag(ExploreTestTags.Root),
-    ) {
-        val containerHeightPx = constraints.maxHeight.toFloat()
-        val maxSheetHeight = (maxHeight - 136.dp).coerceAtLeast(320.dp)
-        val expandedHeightPx = with(density) { maxSheetHeight.toPx() }
-        BottomSheetScaffold(
-            scaffoldState = scaffoldState,
-            sheetPeekHeight = activePeekHeight,
-            sheetSwipeEnabled = !uiState.isOngoingJourneyActive,
-            sheetShape = sheetShape,
-            sheetContainerColor = Color.Transparent,
-            sheetContentColor = colors.inkPrimary,
-            sheetTonalElevation = 0.dp,
-            sheetShadowElevation = 0.dp,
-            sheetDragHandle = null,
-            containerColor = colors.canvas,
-            sheetContent = {
-                if (!uiState.isOngoingJourneyActive) {
-                    ExploreNearbySheetContent(
-                        stops = uiState.stops.nearby,
-                        selectedStopId = uiState.selectedStopId,
-                        progression = uiState.progression,
-                        expanded = isSheetExpanded,
-                        maxSheetHeight = maxSheetHeight,
-                        onToggleExpand = {
-                            scope.launch { sheetState.toggleExpand() }
-                        },
-                        onSelectStop = { stopId ->
-                            onEvent(ExploreEvent.SelectStop(stopId))
-                            if (sheetState.currentValue == SheetValue.Expanded) {
-                                scope.launch { sheetState.partialExpand() }
-                            }
-                        },
-                        emptyContent = {
-                            NearbyStatus(
-                                nearbyTransitState = uiState.nearbyTransitState,
-                                selectedMode = uiState.selectedModeFilter,
-                                onRetry = { onEvent(ExploreEvent.Retry) },
-                                onClearFilter = { onEvent(ExploreEvent.SelectModeFilter(null)) },
-                            )
-                        },
-                    )
-                }
-            },
-        ) {
-            ExploreMapStage(
-                uiState = uiState,
-                sheetState = sheetState,
-                containerHeightPx = containerHeightPx,
-                peekHeightPx = peekHeightPx,
-                expandedHeightPx = expandedHeightPx,
-                onEvent = onEvent,
-                onRestoreSheet = { scope.launch { sheetState.partialExpand() } },
-                mapContent = mapContent,
-            )
-        }
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun ExploreMapStage(
-    uiState: ExploreUiState,
-    sheetState: SheetState,
-    containerHeightPx: Float,
-    peekHeightPx: Float,
-    expandedHeightPx: Float,
-    onEvent: (ExploreEvent) -> Unit,
-    onRestoreSheet: () -> Unit,
-    modifier: Modifier = Modifier,
-    mapContent: @Composable (ExploreUiState) -> Unit,
-) {
-    val showBottomActionBar by remember(sheetState, containerHeightPx, peekHeightPx, expandedHeightPx) {
-        derivedStateOf {
-            sheetState.expansionFraction(containerHeightPx, peekHeightPx, expandedHeightPx) < 0.85f
-        }
-    }
-    val isNearbySheetHidden by remember(sheetState) {
-        derivedStateOf { sheetState.currentValue == SheetValue.Hidden }
-    }
+    val coveredHeight = with(LocalDensity.current) { panelState.collapsedHeightPx.toDp() }
     val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
-    Box(modifier = modifier.fillMaxSize()) {
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(HelStopTheme.colors.canvas)
+            .testTag(ExploreTestTags.Root),
+    ) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .testTag(ExploreTestTags.MapContainer),
         ) {
-            mapContent(uiState)
+            mapContent(uiState, PaddingValues(bottom = coveredHeight))
         }
-
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .layout { measurable, constraints ->
-                    // Defer sheet offset reads to the layout phase so dragging does not recompose Explore.
-                    val stageHeightPx = constraints.maxHeight.toFloat()
-                    val visibleSheetPx = if (uiState.isOngoingJourneyActive) {
-                        0
-                    } else {
-                        sheetState.visibleHeightPx(stageHeightPx, peekHeightPx)
-                            .roundToInt()
-                            .coerceIn(0, constraints.maxHeight)
-                    }
-                    val availableHeight = (constraints.maxHeight - visibleSheetPx).coerceAtLeast(0)
-                    val placeable = measurable.measure(
-                        constraints.copy(
-                            minHeight = availableHeight,
-                            maxHeight = availableHeight,
-                        ),
-                    )
-                    layout(constraints.maxWidth, constraints.maxHeight) {
-                        placeable.placeRelative(0, 0)
-                    }
-                },
-            verticalArrangement = Arrangement.SpaceBetween,
-        ) {
-            ExploreTopHud(
-                uiState = uiState,
-                isNearbySheetHidden = isNearbySheetHidden,
-                onEvent = onEvent,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .statusBarsPadding()
-                    .windowInsetsPadding(horizontalCutoutInsets)
-                    .padding(top = HelStopDimens.Space12),
-            )
-
-            val ongoing = uiState.ongoingJourney
-            if (ongoing != null) {
-                ExploreOngoingJourneyOverlay(
-                    journey = ongoing,
-                    onEvent = onEvent,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .windowInsetsPadding(horizontalCutoutInsets),
-                )
-            } else if (showBottomActionBar) {
-                ExploreBottomActionBar(
+        ExploreStage(
+            panelState = panelState,
+            hud = {
+                ExploreTopHud(
                     uiState = uiState,
-                    showRestoreSheetPill = isNearbySheetHidden,
-                    onRestoreSheet = onRestoreSheet,
                     onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .statusBarsPadding()
                         .windowInsetsPadding(horizontalCutoutInsets)
-                        .graphicsLayer {
-                            val fraction = sheetState.expansionFraction(
-                                containerHeightPx = containerHeightPx,
-                                peekHeightPx = peekHeightPx,
-                                expandedHeightPx = expandedHeightPx,
-                            )
-                            alpha = (1f - fraction * 1.4f).coerceIn(0f, 1f)
-                        },
+                        .padding(top = HelStopDimens.Space12),
                 )
+            },
+            mapControls = {
+                if (!uiState.isOngoingJourneyActive) {
+                    ExploreMapControls(
+                        uiState = uiState,
+                        onEvent = onEvent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(horizontalCutoutInsets),
+                    )
+                }
+            },
+            bottom = {
+                val ongoing = uiState.ongoingJourney
+                if (ongoing != null) {
+                    ExploreOngoingJourneyOverlay(
+                        journey = ongoing,
+                        onEvent = onEvent,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .windowInsetsPadding(horizontalCutoutInsets),
+                    )
+                } else {
+                    ExplorePanel(uiState = uiState, state = panelState, onEvent = onEvent)
+                }
+            },
+        )
+    }
+}
+
+/**
+ * Keeps [bottom] below the [hud], and the [mapControls] just above it. The controls fade out while the panel opens.
+ */
+@Composable
+private fun ExploreStage(
+    panelState: ExplorePanelState,
+    hud: @Composable () -> Unit,
+    mapControls: @Composable () -> Unit,
+    bottom: @Composable () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Layout(
+        contents = listOf(hud, mapControls, bottom),
+        modifier = modifier.fillMaxSize(),
+    ) { (hudSlot, mapControlsSlot, bottomSlot), constraints ->
+        val loose = constraints.copy(minWidth = 0, minHeight = 0)
+        val height = constraints.maxHeight
+        val hudPlaceable = hudSlot.first().measure(loose)
+        val belowHud = height - hudPlaceable.height - HelStopDimens.Space8.roundToPx()
+        // On a very low screen, the big button is more important than the filter chips.
+        val bottomPlaceable = bottomSlot.first().measure(
+            loose.copy(maxHeight = belowHud.coerceAtLeast(minOf(height, MinPanelHeight.roundToPx()))),
+        )
+        val controlsPlaceable = mapControlsSlot.firstOrNull()?.measure(
+            loose.copy(maxHeight = (belowHud - panelState.collapsedHeightPx).coerceAtLeast(0)),
+        )
+        val controlsAlpha = (1f - panelState.openFraction * 3f).coerceIn(0f, 1f)
+        val bottomY = height - bottomPlaceable.height
+        layout(constraints.maxWidth, height) {
+            hudPlaceable.place(0, 0)
+            if (controlsPlaceable != null && controlsAlpha > 0f) {
+                controlsPlaceable.placeWithLayer(0, bottomY - controlsPlaceable.height) { alpha = controlsAlpha }
             }
+            bottomPlaceable.place(0, bottomY)
         }
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
-private suspend fun SheetState.toggleExpand() {
-    if (currentValue == SheetValue.Expanded) {
-        partialExpand()
-    } else {
-        expand()
-    }
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-private fun SheetState.expansionFraction(
-    containerHeightPx: Float,
-    peekHeightPx: Float,
-    expandedHeightPx: Float,
-): Float {
-    val visibleSheetPx = visibleHeightPx(containerHeightPx, peekHeightPx)
-    val expansionSpan = (expandedHeightPx - peekHeightPx).coerceAtLeast(1f)
-    return ((visibleSheetPx - peekHeightPx) / expansionSpan).coerceIn(0f, 1f)
-}
-
-@OptIn(ExperimentalMaterial3Api::class)
-private fun SheetState.visibleHeightPx(
-    containerHeightPx: Float,
-    fallbackPeekHeightPx: Float,
-): Float {
-    val offset = runCatching { requireOffset() }.getOrNull()
-    return when {
-        offset != null && offset.isFinite() -> (containerHeightPx - offset).coerceIn(0f, containerHeightPx)
-        currentValue == SheetValue.Hidden -> 0f
-        else -> fallbackPeekHeightPx
-    }
-}
+private val MinPanelHeight = 320.dp

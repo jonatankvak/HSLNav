@@ -1,19 +1,99 @@
 package com.helstop.feature.explore
 
-import org.junit.Assert.assertFalse
-import org.junit.Assert.assertTrue
+import com.helstop.core.model.TransitMode
+import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
+import com.helstop.core.testing.fixtures.lasipalatsiStop
+import com.helstop.core.testing.fixtures.rautatientoriStation
+import com.helstop.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Test
 
 class ExploreUiStateTest {
-    @Test
-    fun allChallengesAreCompleted_onlyWhenSomeAreDoneAndNoneIsSuggested() {
-        val challenge = checkNotNull(NewPlayerProgression.activeSuggestedChallenge)
-        val oneDone = NewPlayerProgression.copy(completedChallenges = listOf(challenge))
+    private val stops = ExploreStops(
+        visibleItems = sampleCentralHelsinkiNearbyItems(),
+        discoveryTimes = mapOf(rautatientoriStation().id to 1_000L),
+    )
 
-        assertFalse(ExploreUiState().hasCompletedAllChallenges)
-        assertFalse(ExploreUiState(progression = oneDone).hasCompletedAllChallenges)
-        assertTrue(
-            ExploreUiState(progression = oneDone.copy(activeSuggestedChallenge = null)).hasCompletedAllChallenges,
+    @Test
+    fun nowRow_isTheSelectedStopThenTheSuggestedChallengeThenNothing() {
+        val challenge = checkNotNull(NewPlayerProgression.activeSuggestedChallenge)
+        val withChallenge = ExploreUiState(stops = stops)
+        val withSelection = withChallenge.copy(selectedStopId = lasipalatsiStop().id)
+        val allDone = ExploreUiState(progression = NewPlayerProgression.copy(activeSuggestedChallenge = null))
+
+        assertEquals(
+            ExploreNowRow.Goal(
+                eyebrow = "Suggested challenge",
+                title = challenge.title,
+                currentCount = challenge.currentCount,
+                targetCount = challenge.targetCount,
+                xpReward = challenge.xpReward,
+            ),
+            withChallenge.nowRow,
+        )
+        assertEquals(
+            lasipalatsiStop().id,
+            (withSelection.nowRow as ExploreNowRow.SelectedStop).stop.item.location.id,
+        )
+        assertNull(allDone.nowRow)
+    }
+
+    @Test
+    fun stopsLine_countsTheStopsAndSaysHowCurrentTheyAre() {
+        fun lineOf(freshness: StopsFreshness, isCityPreview: Boolean = false) = ExploreUiState(
+            nearbyTransitState = NearbyTransitUiState.Content(freshness),
+            stops = stops,
+            userPosition = if (isCityPreview) null else HelsinkiTestCoordinates.Kallio,
+        ).stopsLine as ExploreStopsLine.Stops
+
+        fun textsOf(line: ExploreStopsLine.Stops) = listOf(line.title, line.statusText, line.refreshLabel)
+
+        assertEquals(listOf("2 stops nearby", "1 new", null), textsOf(lineOf(StopsFreshness.CURRENT)))
+        assertEquals(listOf("2 stops nearby", "Offline", "Refresh"), textsOf(lineOf(StopsFreshness.OFFLINE)))
+        assertEquals(
+            listOf("2 stops nearby", "Still offline", "Try again"),
+            textsOf(lineOf(StopsFreshness.STILL_OFFLINE)),
+        )
+        assertEquals(
+            listOf("2 stops in central Helsinki", null, null),
+            textsOf(lineOf(StopsFreshness.CURRENT, isCityPreview = true)),
+        )
+        assertEquals("1 stop nearby", lineOf(StopsFreshness.CURRENT).copy(count = 1).title)
+        assertNull(lineOf(StopsFreshness.CURRENT).copy(newCount = 0).statusText)
+    }
+
+    @Test
+    fun stopsLine_explainsWhyThereAreNoStops() {
+        fun lineOf(state: NearbyTransitUiState, modeFilter: TransitMode? = null) =
+            ExploreUiState(nearbyTransitState = state, selectedModeFilter = modeFilter).stopsLine
+
+        val noInternet = ExploreStopsLine.Problem(
+            title = "Can't load stops",
+            text = "Check your internet connection.",
+            solution = ExploreStopsLine.Solution.TRY_AGAIN,
+        )
+        assertEquals(ExploreStopsLine.Loading, lineOf(NearbyTransitUiState.Loading))
+        assertEquals(noInternet, lineOf(NearbyTransitUiState.Error(isInternetProblem = true)))
+        assertEquals(
+            noInternet.copy(text = "Something went wrong on our side."),
+            lineOf(NearbyTransitUiState.Error(isInternetProblem = false)),
+        )
+        assertEquals(
+            ExploreStopsLine.Problem(
+                title = "No stops nearby",
+                text = "There are no HSL stops close to you.",
+                solution = ExploreStopsLine.Solution.TRY_AGAIN,
+            ),
+            lineOf(NearbyTransitUiState.Empty),
+        )
+        assertEquals(
+            ExploreStopsLine.Problem(
+                title = "No ferry stops nearby",
+                text = "Other stops are close by.",
+                solution = ExploreStopsLine.Solution.SHOW_ALL_MODES,
+            ),
+            lineOf(NearbyTransitUiState.Content(), TransitMode.FERRY),
         )
     }
 }

@@ -75,6 +75,7 @@ private fun HelStopMapHudPreview() {
                 horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
+                HelStopProgressRing(currentCount = 5, targetCount = 8)
                 HelStopMapOverlayPill(onClick = {}) {
                     Text(text = "Nearby stops", style = MaterialTheme.typography.titleSmall)
                 }
@@ -108,6 +109,8 @@ private fun HelStopModePreview() {
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     HelStopModeBadge(mode = mode)
+                    HelStopModeBadge(mode = mode, large = true)
+                    HelStopModeBadge(mode = mode, large = true, filled = false)
                     HelStopModePill(mode = mode)
                 }
             }
