@@ -1,6 +1,9 @@
 package com.helstop.app.navigation
 
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.material3.Button
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -14,12 +17,14 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotSelected
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.isSelectable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hasRoute
@@ -96,8 +101,7 @@ class HelStopAppNavigationTest {
                 val navController = rememberNavController()
                 HelStopAppShell(
                     navController = navController,
-                    ongoingJourneyPrompt = null,
-                    onOpenOngoingJourneyPrompt = {},
+                    journeyStrip = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             StatefulTabStub(
@@ -168,8 +172,7 @@ class HelStopAppNavigationTest {
                 navController = rememberNavController()
                 HelStopAppShell(
                     navController = navController,
-                    ongoingJourneyPrompt = null,
-                    onOpenOngoingJourneyPrompt = {},
+                    journeyStrip = {},
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -204,7 +207,7 @@ class HelStopAppNavigationTest {
     }
 
     @Test
-    fun fullScreenDestination_hidesBottomBarAndClearsViewModelOnPop() {
+    fun fullScreenDestination_hidesStripAndBottomBarAndClearsViewModelOnPop() {
         lateinit var navController: NavHostController
         val recordingVmIds = mutableListOf<Int>()
 
@@ -213,8 +216,7 @@ class HelStopAppNavigationTest {
                 navController = rememberNavController()
                 HelStopAppShell(
                     navController = navController,
-                    ongoingJourneyPrompt = OngoingJourneyPrompt.NothingVerified,
-                    onOpenOngoingJourneyPrompt = {},
+                    journeyStrip = { tab -> Text("StripOn${tab.label}") },
                     graphBuilder = {
                         composable<ExploreDestination> {
                             Text("ExploreStub")
@@ -236,13 +238,17 @@ class HelStopAppNavigationTest {
         }
 
         composeRule.onNodeWithTag(HelStopAppTestTags.BottomBar).assertIsDisplayed()
+        bottomTab("Journeys").performClick()
+        composeRule.onNodeWithText("StripOnJourneys").assertIsDisplayed()
+        bottomTab("Explore").performClick()
+        composeRule.onNodeWithText("StripOnExplore").assertIsDisplayed()
 
         composeRule.runOnIdle {
             navController.navigate(FullScreenRecordingStub)
         }
         composeRule.onNodeWithText("RecordingFullScreen").assertIsDisplayed()
         composeRule.onNodeWithTag(HelStopAppTestTags.BottomBar).assertDoesNotExist()
-        composeRule.onNodeWithTag(HelStopAppTestTags.OngoingJourneyPrompt).assertDoesNotExist()
+        composeRule.onNodeWithText("StripOnExplore").assertDoesNotExist()
         val firstRecordingVmId = composeRule.runOnIdle { recordingVmIds.last() }
 
         // Popping a non-saved full-screen destination restores the bottom bar and clears its VM
@@ -263,6 +269,29 @@ class HelStopAppNavigationTest {
         composeRule.runOnIdle {
             assertNotEquals(firstRecordingVmId, recordingVmIds.last())
         }
+    }
+
+    @Test
+    fun aTallStrip_leavesTheBottomBarInPlace() {
+        composeRule.setContent {
+            HelStopTheme {
+                HelStopAppShell(
+                    navController = rememberNavController(),
+                    journeyStrip = { Box(Modifier.fillMaxWidth().height(5_000.dp).testTag("strip")) },
+                    graphBuilder = {
+                        composable<ExploreDestination> { Text("ExploreStub") }
+                        composable<JourneyHistoryDestination> {}
+                        composable<ProfileDestination> {}
+                    },
+                )
+            }
+        }
+
+        val strip = composeRule.onNodeWithTag("strip").getUnclippedBoundsInRoot()
+        val bottomBar = composeRule.onNodeWithTag(HelStopAppTestTags.BottomBar).assertIsDisplayed()
+            .getUnclippedBoundsInRoot()
+        assertTrue(bottomBar.bottom - bottomBar.top >= 68.dp)
+        assertTrue(strip.bottom <= bottomBar.top + 1.dp)
     }
 
     private fun bottomTab(label: String) =

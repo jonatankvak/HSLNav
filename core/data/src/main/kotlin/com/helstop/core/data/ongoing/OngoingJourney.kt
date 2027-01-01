@@ -21,6 +21,8 @@ val OngoingJourneyState.journeyOrNull: OngoingJourney?
  *
  * @property rides in travel order. Answered questions leave only the chosen vehicle.
  * @property currentVehicle the vehicle the player is on, as it was last seen. Null after "Not sure".
+ * @property isBetweenStops true while the player is on [currentVehicle] and nobody can get off, so finishing now
+ * would lose the **Ride**.
  * @property isOffline true while **Live Vehicles** cannot be seen.
  */
 data class OngoingJourney(
@@ -30,6 +32,7 @@ data class OngoingJourney(
     val path: List<JourneyPathPoint> = emptyList(),
     val rides: List<MatchedRide> = emptyList(),
     val currentVehicle: LiveVehicle? = null,
+    val isBetweenStops: Boolean = false,
     val isOffline: Boolean = false,
     val location: PlayerLocationStatus = PlayerLocationStatus.LOCATING,
 ) {

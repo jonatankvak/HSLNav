@@ -20,9 +20,12 @@ internal fun List<MatchedRide>.ongoingVehicles(
         .mapNotNull { option ->
             option.vehicle?.id?.let { id ->
                 val ownTracks = tracksById.getValue(id)
+                val latest = ownTracks.maxBy { it.points.last().atMillis }
+                val leftAt = ownTracks.leftAtMillis(fixes, option.boardingStop.visitedAtEpochMillis)
                 id to OngoingVehicle(
-                    lastSeenAtEpochMillis = ownTracks.maxOf { it.points.last().atMillis },
-                    leftAtEpochMillis = ownTracks.leftAtMillis(fixes, option.boardingStop.visitedAtEpochMillis),
+                    lastSeenAtEpochMillis = latest.points.last().atMillis,
+                    leftAtEpochMillis = leftAt,
+                    isBetweenStops = leftAt == null && latest.confirmedStop(fixes.last()) == null,
                 )
             }
         }

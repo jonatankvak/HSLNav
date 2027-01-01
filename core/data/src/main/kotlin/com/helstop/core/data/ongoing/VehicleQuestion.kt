@@ -3,7 +3,8 @@ package com.helstop.core.data.ongoing
 import com.helstop.core.model.LiveVehicleId
 import com.helstop.core.model.MatchedRide
 import com.helstop.core.model.Ride
-import java.util.Locale
+import com.helstop.core.model.RideStatus
+import com.helstop.core.model.RideVehicle
 
 /** Asks which vehicle the player was on, because the answer changes which **Transit Locations** count. */
 data class VehicleQuestion(internal val ride: MatchedRide) {
@@ -18,17 +19,20 @@ data class VehicleQuestion(internal val ride: MatchedRide) {
     /** One for each choice: the best match of the vehicles behind it. The best choice comes first. */
     internal val options: List<Ride> = ride.choices
 
-    /** The question itself, such as "Tram 4 or tram 10?". */
+    /** The question itself, such as "Which tram are you on?". */
     val title: String
         get() {
-            val labels = ride.options.sortedWith(byRoute).map(Ride::vehicleLabel).distinct()
-            val hasOneRoutePerChoice = options.all { ridesOf(it).distinctBy(Ride::vehicleLabel).size == 1 }
-            return when {
-                labels.size == 1 -> "Were you on ${labels.single().lowercaseFirst()}?"
-                labels.size == 2 && hasOneRoutePerChoice -> "${labels[0]} or ${labels[1].lowercaseFirst()}?"
-                else -> "Which vehicle were you on?"
-            }
+            val vehicle = ride.sharedMode?.vehicleNoun ?: "one"
+            return "Which $vehicle ${if (ride.status == RideStatus.ONGOING) "are" else "were"} you on?"
         }
+
+    /**
+     * Why it is worth an answer.
+     *
+     * @param isBeforeReveal true when the journey is finished.
+     */
+    fun hint(isBeforeReveal: Boolean): String =
+        if (isBeforeReveal) "Answer to see your rewards." else "Your answer decides which stops count."
 
     /**
      * What the player can pick besides [VehicleChoice.NotSure]: the [maxCount] choices that match best, in
@@ -41,7 +45,9 @@ data class VehicleQuestion(internal val ride: MatchedRide) {
             val stops = stopsThatTellApart(option)
             VehicleOption(
                 choice = choiceOf(option),
-                label = listOfNotNull(routes, stops).joinToString(" · "),
+                route = ridesOf(option).mapNotNull { it.vehicle?.route }.distinct().singleOrNull(),
+                routes = routes,
+                stops = stops,
                 shortLabel = if (stops == null) routes else "${stops.uppercaseFirst()} · ${routes.lowercaseFirst()}",
             )
         }
@@ -105,15 +111,17 @@ data class VehicleQuestion(internal val ride: MatchedRide) {
  * One button of a [VehicleQuestion].
  *
  * @property choice what to answer when the player picks it.
- * @property label names every route behind the choice, such as "Tram 4 or 7" or "Bus 20 or tram 4". When
- * another choice has the same route, it adds the last stop, and also the first one when the last stop is
- * the same too.
- * @property shortLabel like [label], but starts with what tells the choices apart, because a small button
- * cuts off the end.
+ * @property route the route behind the choice, or null when there are several.
+ * @property routes names every route behind the choice, such as "Tram 4 or 7" or "Bus 20 or tram 4".
+ * @property stops what tells it apart from another choice with the same route: the last stop, such as "to
+ * Katajanokka", and also the first one when the last stop is the same too. Null when no other one has it.
+ * @property shortLabel [stops] before [routes], because a small button cuts off the end.
  */
 data class VehicleOption(
     val choice: VehicleChoice.Vehicles,
-    val label: String,
+    val route: VehicleRoute?,
+    val routes: String,
+    val stops: String?,
     val shortLabel: String,
 ) {
     /** Stays the same while the same vehicles are behind the choice, whichever of them matches best. */
@@ -131,6 +139,4 @@ private val byRoute: Comparator<Ride> = compareBy(
 
 private fun Ride.vehicleLabel(): String = formatVehicleLabel(vehicle?.mode, vehicle?.routeName)
 
-private fun String.lowercaseFirst(): String = replaceFirstChar { it.lowercase(Locale.ROOT) }
-
-private fun String.uppercaseFirst(): String = replaceFirstChar { it.uppercase(Locale.ROOT) }
+private val RideVehicle.route: VehicleRoute get() = VehicleRoute(mode, routeName.trim())

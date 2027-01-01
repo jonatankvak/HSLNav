@@ -3,8 +3,6 @@ package com.helstop.feature.explore
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.OngoingJourneyState
-import com.helstop.core.data.ongoing.VehicleChoice
-import com.helstop.core.data.ongoing.VehicleQuestion
 import com.helstop.core.location.LocationState
 import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.model.GeoPoint
@@ -186,46 +184,6 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
-    fun finishAnswerAndDismiss_delegateToOngoingJourneyRepository() = runTest(testDispatcher) {
-        val locationRepo = FakeLocationRepository()
-        val ongoingRepo = FakeOngoingJourneyRepository()
-        val viewModel = createExploreViewModel(
-            locationRepository = locationRepo,
-            ongoingJourneyRepository = ongoingRepo,
-        )
-        val vehicleId = LiveVehicleId(1, 401)
-        val ride = Ride(
-            vehicle = RideVehicle(vehicleId, TransitMode.TRAM, "HSL:1004", "4", 0, "t", LocalDate.of(2026, 12, 27)),
-            stops = listOf(
-                RideStop(
-                    VehicleTripStop(
-                        TransitLocation(
-                            "HSL:1",
-                            "Stop 1",
-                            GeoPoint(60.17, 24.94),
-                            TransitLocationKind.STOP,
-                            setOf(TransitMode.TRAM),
-                        ),
-                        parentStation = null,
-                    ),
-                    1_000L,
-                ),
-            ),
-        )
-        val question = VehicleQuestion(MatchedRide(RideStatus.VERIFIED, listOf(ride)))
-        val choice = VehicleChoice.Vehicles(listOf(vehicleId))
-
-        viewModel.onAction(ExploreEvent.FinishJourney)
-        viewModel.onAction(ExploreEvent.AnswerVehicleQuestion(question, choice))
-        viewModel.onAction(ExploreEvent.DismissEndedJourney)
-        advanceUntilIdle()
-
-        assertEquals(1, ongoingRepo.finishCount)
-        assertEquals(listOf(question.rideStartedAtEpochMillis to choice), ongoingRepo.recordedAnswers)
-        assertEquals(1, ongoingRepo.dismissCount)
-    }
-
-    @Test
     fun journeyThatEndsWhileExploreIsNotShown_isGoneOnReturnWithoutUsingLocation() = runTest(testDispatcher) {
         val tracking = OngoingJourney(
             id = "journey",
@@ -293,13 +251,12 @@ class ExploreOngoingJourneyViewModelTest {
             startedAtEpochMillis = 1_000L,
             phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = 2_000L),
         )
-        val viewModel = createExploreViewModel(
-            ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
-        )
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
+        val viewModel = createExploreViewModel(ongoingJourneyRepository = ongoingRepository)
         val states = collectUiStates(viewModel)
         advanceUntilIdle()
 
-        viewModel.onAction(ExploreEvent.DismissEndedJourney)
+        ongoingRepository.dismiss()
         advanceUntilIdle()
 
         val journeys = states.map { it.ongoingJourney }
@@ -315,16 +272,17 @@ class ExploreOngoingJourneyViewModelTest {
             phase = OngoingJourneyPhase.Ended.NothingVerified(finishedAtEpochMillis = 2_000L),
         )
         val locationRepository = FakeLocationRepository()
+        val ongoingRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended))
         val viewModel = createExploreViewModel(
             locationRepository = locationRepository,
-            ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(ended)),
+            ongoingJourneyRepository = ongoingRepository,
         )
         val explore = launch { viewModel.uiState.collect {} }
         advanceUntilIdle()
         assertTrue(locationRepository.isObserved)
 
         repeat(2) {
-            viewModel.onAction(ExploreEvent.DismissEndedJourney)
+            ongoingRepository.dismiss()
             advanceUntilIdle()
         }
         explore.cancel()
