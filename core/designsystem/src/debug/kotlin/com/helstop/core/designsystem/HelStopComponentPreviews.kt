@@ -159,3 +159,25 @@ private fun HelStopSettingRowsPreview() {
         }
     }
 }
+
+@Preview(showBackground = true, backgroundColor = 0xFFF6F4EE)
+@Composable
+private fun HelStopBadgesPreview() {
+    HelStopTheme {
+        Column(
+            modifier = Modifier.padding(HelStopDimens.Space16),
+            verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
+        ) {
+            HelStopBadgeSize.entries.forEach { size ->
+                Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
+                    HelStopRouteBadge(mode = TransitMode.METRO, routeName = "M1", size = size)
+                    HelStopRouteBadge(mode = TransitMode.BUS, routeName = "1061N", size = size)
+                    HelStopRouteBadge(mode = TransitMode.TRAM, routeName = null, size = size)
+                    HelStopRouteBadge(mode = null, routeName = null, size = size)
+                    HelStopTextBadge(text = "+2", size = size)
+                    HelStopIconBadge(icon = HelStopIcons.Alert, size = size)
+                }
+            }
+        }
+    }
+}

@@ -41,7 +41,7 @@ import androidx.compose.ui.unit.dp
  *
  * The icons used by HelStop are defined inline as [ImageVector]s rather than pulling the full
  * ~9,000-class Phosphor icon artifact into R8, Lint, and DEXing. Features use these aliases so
- * the icon family stays isolated in `:core:designsystem`. [Alert], [Achieved], and [Locked] are HelStop's own.
+ * the icon family stays isolated in `:core:designsystem`. [Path], [Alert], [Achieved], and [Locked] are HelStop's own.
  */
 object HelStopIcons {
     val Explore: ImageVector by lazy {
@@ -322,6 +322,16 @@ object HelStopIcons {
         }
     }
 
+    /** A way between two places, for a journey on an unknown vehicle. */
+    val Path: ImageVector by lazy {
+        strokeIcon("Path", strokeWidth = 25.0f) {
+            moveTo(53.0f, 197.0f)
+            curveTo(140.0f, 197.0f, 116.0f, 59.0f, 203.0f, 59.0f)
+            dot(53.0f, 197.0f)
+            dot(203.0f, 59.0f)
+        }
+    }
+
     /** Something went wrong. */
     val Alert: ImageVector by lazy {
         strokeIcon("Alert", strokeWidth = 16.0f) {
@@ -356,7 +366,7 @@ object HelStopIcons {
     }
 }
 
-private fun PathBuilder.dot(x: Float, y: Float, radius: Float) {
+private fun PathBuilder.dot(x: Float, y: Float, radius: Float = 14.0f) {
     moveTo(x - radius, y)
     arcToRelative(radius, radius, 0.0f, true, true, 2 * radius, 0.0f)
     arcToRelative(radius, radius, 0.0f, true, true, -2 * radius, 0.0f)

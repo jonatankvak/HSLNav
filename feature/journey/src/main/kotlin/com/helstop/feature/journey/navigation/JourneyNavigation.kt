@@ -37,9 +37,12 @@ fun NavController.navigateToJourneyReveal(
     }
 }
 
-fun NavGraphBuilder.journeyHistoryDestination(onOpenJourney: (String) -> Unit) {
+fun NavGraphBuilder.journeyHistoryDestination(
+    onOpenJourney: (String) -> Unit,
+    onGoToExplore: () -> Unit,
+) {
     composable<JourneyHistoryDestination> {
-        JourneyHistoryRoute(onOpenJourney = onOpenJourney)
+        JourneyHistoryRoute(onOpenJourney = onOpenJourney, onGoToExplore = onGoToExplore)
     }
 }
 
