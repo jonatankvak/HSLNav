@@ -15,7 +15,7 @@ import com.helstop.core.designsystem.HelStopTextBadge
 /** The [rides] of one **Journey** in the space of a large badge (`DESIGN.md` §7.5). */
 @Composable
 internal fun JourneyBadge(rides: List<JourneyRideLabel>, modifier: Modifier = Modifier) {
-    val description = rides.joinToString(transform = JourneyRideLabel::name)
+    val description = rides.spokenText()
     Box(
         // No row names its rides in text.
         modifier = modifier

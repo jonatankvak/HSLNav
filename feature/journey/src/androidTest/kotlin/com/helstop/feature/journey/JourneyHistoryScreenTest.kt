@@ -93,11 +93,14 @@ class JourneyHistoryScreenTest {
     }
 
     @Test
-    fun largeText_leavesOutTheBadgeButNotTheXp() {
+    fun largeText_leavesOutTheBadgeButNotTheXpOrTheSpokenRides() {
         uiState = JourneyHistoryUiState.Content(listOf(journey))
         showScreen(fontScale = 2f)
 
-        composeRule.onNode(hasText(journey.title) and hasText("+105 XP")).assertIsDisplayed()
+        composeRule.onNode(
+            hasText(journey.title) and hasText("+105 XP") and
+                hasContentDescription("Metro M1, Tram 3", substring = true),
+        ).assertIsDisplayed()
         composeRule.onNodeWithContentDescription("Metro M1, Tram 3", useUnmergedTree = true).assertDoesNotExist()
     }
 

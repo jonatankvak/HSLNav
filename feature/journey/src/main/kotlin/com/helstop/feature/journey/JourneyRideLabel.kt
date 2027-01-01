@@ -23,6 +23,10 @@ data class JourneyRideLabel(val mode: TransitMode?, val routeName: String?) {
         }
 }
 
+/** The rides for a screen reader: *Metro M1, Tram 3*. Empty when there are none. */
+internal fun List<JourneyRideLabel>.spokenText(): String =
+    (if (all { it.mode == null }) distinct() else this).joinToString(transform = JourneyRideLabel::name)
+
 internal fun JourneyRide.toLabel() = JourneyRideLabel(
     mode = mode,
     routeName = vehicle?.routeName?.ifBlank { null },

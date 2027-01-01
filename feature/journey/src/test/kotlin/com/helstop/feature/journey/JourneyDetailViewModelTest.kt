@@ -57,7 +57,12 @@ class JourneyDetailViewModelTest {
         assertEquals(journey.title, state.title)
         assertFalse(state.isSimulated)
         assertEquals(journey.path.map { it.position }, state.map.trail.points)
-        assertTrue(state.map.locations.all { it.discovered })
+        assertEquals(
+            "the map marks the same stops as new as the line",
+            state.sections.single().stops.map { it.name to it.isNew },
+            state.map.locations.map { it.name to it.newlyDiscovered },
+        )
+        assertTrue(state.map.locations.any { it.newlyDiscovered })
         val section = state.sections.single()
         assertEquals(JourneyRideLabel(TransitMode.TRAM, "4"), section.ride)
         assertEquals(journey.visitedStops.map { it.toTransitLocation().name }, section.stops.map { it.name })

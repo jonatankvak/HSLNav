@@ -188,7 +188,16 @@ private fun JourneyRowText(journey: JourneyHistoryItem, dates: JourneyDates, mod
     val colors = HelStopTheme.colors
     val stops = if (journey.stopCount == 1) "1 stop" else "${journey.stopCount} stops"
     Column(modifier = modifier) {
-        Text(text = journey.title, style = MaterialTheme.typography.labelLarge, color = colors.inkPrimary)
+        // Large text leaves out the badge, which names the rides for screen readers.
+        val spokenRides = if (isLargeText()) journey.rides.spokenText() else ""
+        Text(
+            text = journey.title,
+            style = MaterialTheme.typography.labelLarge,
+            color = colors.inkPrimary,
+            modifier = Modifier.semantics {
+                if (spokenRides.isNotEmpty()) contentDescription = "$spokenRides, ${journey.title}"
+            },
+        )
         Text(
             text = "${dates.day(journey.startedAtEpochMillis)} · $stops",
             style = MaterialTheme.typography.bodySmall,

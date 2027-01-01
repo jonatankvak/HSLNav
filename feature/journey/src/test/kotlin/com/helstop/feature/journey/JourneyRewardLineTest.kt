@@ -71,9 +71,13 @@ class JourneyRewardLineTest {
     }
 
     @Test
-    fun linesAreLeftOutWhenStopsAreTheOnlyReward() {
-        assertTrue("one new stop", history[2].toDetail().rewards.isEmpty())
-        assertTrue("nothing new", history[1].toDetail().rewards.isEmpty())
+    fun linesAreLeftOutWhenNewStopsAreTheOnlyReward() {
+        assertTrue(history[2].toDetail().rewards.isEmpty())
+    }
+
+    @Test
+    fun aJourneyThatFoundNothingStillSaysWhatItsXpWasFor() {
+        assertEquals(listOf(JourneyRewardLine("No new stops", 5)), history[1].toDetail().rewards)
     }
 
     @Test

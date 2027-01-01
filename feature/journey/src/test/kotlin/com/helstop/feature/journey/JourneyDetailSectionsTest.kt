@@ -76,6 +76,19 @@ class JourneyDetailSectionsTest {
     }
 
     @Test
+    fun aRideWithOnlyOneCertainStopDoesNotReachALaterVisitToThatStop() {
+        val sections = sectionsOf(
+            stops = listOf(stop("a", 0), stop("b", 5), stop("c", 20), stop("b", 25)),
+            rides = listOf(ride(tram, "a", 0, "b", 5), ride(null, "b", 11, "b", 11), ride(tram, "c", 20, "b", 25)),
+        )
+
+        assertEquals(
+            listOf(listOf("a", "b"), listOf("b"), listOf("c", "b")),
+            sections.map { section -> section.stops.map { it.name } },
+        )
+    }
+
+    @Test
     fun withoutRidesAllStopsAreOneSectionWithoutARide() {
         val section = sectionsOf(stops = listOf(stop("a", 0), stop("b", 2)), rides = emptyList()).single()
 
@@ -105,6 +118,17 @@ class JourneyDetailSectionsTest {
         assertEquals("Tram, not sure which", ride(null, "a", 0, "b", 1).copy(mode = TransitMode.TRAM).toLabel().name)
         assertEquals("Vehicle not known", ride(null, "a", 0, "b", 1).toLabel().name)
         assertEquals("Vehicle 7", JourneyRideLabel(TransitMode.OTHER, "7").name)
+    }
+
+    @Test
+    fun unknownRidesAreSpokenOnce() {
+        val unknown = JourneyRideLabel(mode = null, routeName = null)
+
+        assertEquals("Vehicle not known", listOf(unknown, unknown).spokenText())
+        assertEquals(
+            "Metro M1, Vehicle not known",
+            listOf(JourneyRideLabel(TransitMode.METRO, "M1"), unknown).spokenText(),
+        )
     }
 
     private fun sectionsOf(stops: List<JourneyVisitedStop>, rides: List<JourneyRide>): List<JourneyDetailSection> {

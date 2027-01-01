@@ -13,8 +13,8 @@ sealed interface JourneyDetailUiState {
     data object Error : JourneyDetailUiState
 
     /**
-     * @property rewards add up to [xpEarned]. Empty when the stops are the only reward, because the rest of
-     * the screen already says it.
+     * @property rewards add up to [xpEarned]. Empty when new stops are the only reward, because the rest
+     * of the screen already says it.
      * @property sections the whole journey from the first **Stop** to the last.
      */
     data class Content(
@@ -54,7 +54,7 @@ internal fun JourneyHistoryEntry.toDetail() = JourneyDetailUiState.Content(
     startedAtEpochMillis = journey.startedAtEpochMillis,
     finishedAtEpochMillis = journey.finishedAtEpochMillis,
     xpEarned = xpEarned,
-    rewards = rewards.toLines().takeIf { it.size > 1 }.orEmpty(),
+    rewards = rewards.toLines().takeIf { it.size > 1 || rewards.newLocationIds.isEmpty() }.orEmpty(),
     sections = journey.toSections(rewards.newLocationIds),
     map = journey.toMapData(newlyDiscoveredIds = rewards.newLocationIds),
 )
@@ -95,9 +95,10 @@ private fun Journey.rideStopRanges(): List<IntRange>? {
     var previousExit = -1
     val ranges = rides.map { ride ->
         val boarding = visitedStops.indexOfFrom(previousExit) { it.stopId == ride.boardingStopId }
-        // A ride can pass its exit stop earlier, so the time decides.
+        // A ride can pass its exit stop earlier or the journey can return to it later, so the time decides.
+        // Only a visit that was merged with the one before has another time, and then it is the first match.
         val exit = visitedStops.indexOfFrom(boarding) {
-            it.stopId == ride.exitStopId && it.visitedAtEpochMillis >= ride.exitedAtEpochMillis
+            it.stopId == ride.exitStopId && it.visitedAtEpochMillis == ride.exitedAtEpochMillis
         }.takeIf { it >= 0 } ?: visitedStops.indexOfFrom(boarding) { it.stopId == ride.exitStopId }
         if (boarding < 0 || exit < 0 || boarding > previousExit + 1) return null
         previousExit = exit
