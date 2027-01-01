@@ -1,23 +1,31 @@
 package com.helstop.feature.profile
 
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotEnabled
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.hasProgressBarRangeInfo
 import androidx.compose.ui.test.hasStateDescription
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.isToggleable
 import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.dp
+import com.helstop.core.data.privacy.DataController
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.testing.fixtures.samplePlayerProgression
 import com.helstop.core.testing.fixtures.samplePopulatedPlayerProgression
+import com.helstop.feature.profile.diagnostics.DiagnosticsSwitchActions
+import com.helstop.feature.profile.diagnostics.DiagnosticsUiState
 import org.junit.Assert.assertEquals
 import org.junit.Rule
 import org.junit.Test
@@ -30,6 +38,8 @@ class ProfileScreenTest {
     private var uiState: ProfileUiState by mutableStateOf(ProfileUiState.Content(samplePlayerProgression()))
     private var resetFailed by mutableStateOf(false)
     private var isResetting by mutableStateOf(false)
+    private var diagnostics: DiagnosticsUiState by mutableStateOf(DiagnosticsUiState.Hidden)
+    private var turnedOffCount = 0
     private var resetCount = 0
     private var retryCount = 0
 
@@ -65,6 +75,7 @@ class ProfileScreenTest {
         showScreen()
 
         composeRule.onNodeWithText("Reset all progress").performScrollTo().assertHeightIsAtLeast(48.dp).performClick()
+        composeRule.onNodeWithText("You will lose 1 journey, 2 stops, and", substring = true).assertIsDisplayed()
         composeRule.onNodeWithText("Keep my progress").performClick()
         composeRule.onNodeWithText("Reset all progress?").assertDoesNotExist()
         assertEquals(0, resetCount)
@@ -82,9 +93,11 @@ class ProfileScreenTest {
         resetFailed = true
         showScreen()
 
-        composeRule.onNodeWithText("Your progress could not be reset. Please try again.").performScrollTo()
+        composeRule.onNode(hasText("Reset all progress") and hasText("Nothing was deleted. Please try again."))
+            .performScrollTo()
             .assertIsDisplayed()
-        composeRule.onNodeWithText("Reset all progress").assertExists()
+            .performClick()
+        composeRule.onNodeWithText("Reset all progress?").assertIsDisplayed()
     }
 
     @Test
@@ -112,18 +125,72 @@ class ProfileScreenTest {
         assertEquals(1, retryCount)
     }
 
-    private fun showScreen() = composeRule.setContent {
-        HelStopTheme {
-            ProfileScreen(
-                uiState = uiState,
-                resetFailed = resetFailed,
-                isResetting = isResetting,
-                onRetry = { retryCount++ },
-                onResetProgress = {
-                    resetCount++
-                    uiState = ProfileUiState.Content(samplePlayerProgression())
-                },
-            )
+    /** Reports can always be turned off, whatever happens to the progress. */
+    @Test
+    fun appRowsAreThereWithoutProgress_butNotReset() {
+        diagnostics = reportsOn()
+        for (state in listOf(ProfileUiState.Loading, ProfileUiState.Error)) {
+            uiState = state
+            if (state == ProfileUiState.Loading) showScreen()
+            composeRule.onNode(isToggleable()).performScrollTo().assertIsOn()
+            composeRule.onNodeWithText("Map and data credits").assertExists()
+            composeRule.onNodeWithText("Reset all progress").assertDoesNotExist()
+        }
+        composeRule.onNode(isToggleable()).performClick()
+        assertEquals(1, turnedOffCount)
+    }
+
+    @Test
+    fun aBuildThatCannotSendReports_hasNoRowsAboutThem() {
+        showScreen()
+        composeRule.onNode(isToggleable()).assertDoesNotExist()
+        composeRule.onNodeWithText("What the reports contain").assertDoesNotExist()
+        composeRule.onNodeWithText("Map and data credits").assertExists()
+    }
+
+    @Test
+    fun withTheLargestText_theRowsAndTheResetCanBeUsed() {
+        uiState = ProfileUiState.Content(samplePopulatedPlayerProgression())
+        diagnostics = reportsOn()
+        showScreen(fontScale = 2f)
+
+        composeRule.onNode(isToggleable()).performScrollTo().assertIsDisplayed()
+        composeRule.onNodeWithText("Reset all progress").performScrollTo().performClick()
+        composeRule.onNodeWithText("Keep my progress").assertIsDisplayed()
+        composeRule.onNodeWithText("Delete everything").assertIsDisplayed().performClick()
+        assertEquals(1, resetCount)
+    }
+
+    private fun reportsOn() = DiagnosticsUiState.Shown(
+        controller = DataController("Test Controller", "privacy@example.com"),
+        isOn = true,
+        needsAnswer = false,
+    )
+
+    private fun showScreen(fontScale: Float = 1f) = composeRule.setContent {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            HelStopTheme {
+                ProfileScreen(uiState = uiState, onRetry = { retryCount++ }) {
+                    AppSection(
+                        progression = (uiState as? ProfileUiState.Content)?.progression,
+                        dataFreshness = null,
+                        diagnostics = diagnostics,
+                        diagnosticsActions = DiagnosticsSwitchActions(
+                            onAsk = {},
+                            onTurnOff = { turnedOffCount++ },
+                            onRetryAnswer = {},
+                        ),
+                        isResetting = isResetting,
+                        resetFailed = resetFailed,
+                        onOpenReportDetails = {},
+                        onOpenDataCredits = {},
+                        onResetProgress = {
+                            resetCount++
+                            uiState = ProfileUiState.Content(samplePlayerProgression())
+                        },
+                    )
+                }
+            }
         }
     }
 }

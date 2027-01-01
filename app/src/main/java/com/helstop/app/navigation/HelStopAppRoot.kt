@@ -30,7 +30,7 @@ import com.helstop.feature.journey.navigation.journeyDestinations
 import com.helstop.feature.journey.navigation.journeyHistoryDestination
 import com.helstop.feature.journey.navigation.navigateToJourneyDetail
 import com.helstop.feature.journey.navigation.navigateToJourneyReveal
-import com.helstop.feature.profile.navigation.profileDestination
+import com.helstop.feature.profile.navigation.profileDestinations
 
 @Composable
 fun HelStopAppRoot(
@@ -59,7 +59,7 @@ fun HelStopAppRoot(
                 },
             )
             journeyHistoryDestination(onOpenJourney = navController::navigateToJourneyDetail)
-            profileDestination()
+            profileDestinations(navController)
             journeyDestinations(
                 navController = navController,
                 onBackToMap = { navController.popBackStack<ExploreDestination>(inclusive = false) },

@@ -17,32 +17,26 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
-import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.semantics.LiveRegionMode
 import androidx.compose.ui.semantics.heading
-import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
-import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import com.helstop.core.designsystem.HelStopConfirmationDialog
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopSecondaryButton
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.statusBarProtection
 import com.helstop.core.model.PlayerProgression
-import com.helstop.core.model.TransitDataFreshness
-import com.helstop.feature.profile.diagnostics.DiagnosticsSection
-import com.helstop.feature.profile.diagnostics.DiagnosticsUiState
 import com.helstop.feature.profile.diagnostics.DiagnosticsViewModel
 
 @Composable
 internal fun ProfileRoute(
+    viewModel: ProfileViewModel,
+    diagnosticsViewModel: DiagnosticsViewModel,
+    onAskAboutReports: () -> Unit,
+    onOpenReportDetails: () -> Unit,
+    onOpenDataCredits: () -> Unit,
     modifier: Modifier = Modifier,
-    viewModel: ProfileViewModel = hiltViewModel(),
-    diagnosticsViewModel: DiagnosticsViewModel = hiltViewModel(),
 ) {
     val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val resetFailed by viewModel.resetFailed.collectAsStateWithLifecycle()
@@ -51,29 +45,30 @@ internal fun ProfileRoute(
     val diagnosticsState by diagnosticsViewModel.uiState.collectAsStateWithLifecycle()
     ProfileScreen(
         uiState = uiState,
-        resetFailed = resetFailed,
-        isResetting = isResetting,
         onRetry = viewModel::onRetry,
-        onResetProgress = viewModel::onResetProgress,
         modifier = modifier,
-        dataFreshness = dataFreshness,
-        diagnostics = diagnosticsState,
-        onAnswerDiagnostics = diagnosticsViewModel::onAnswer,
-    )
+    ) {
+        AppSection(
+            progression = (uiState as? ProfileUiState.Content)?.progression,
+            dataFreshness = dataFreshness,
+            diagnostics = diagnosticsState,
+            diagnosticsActions = diagnosticsViewModel.switchActions(onAskAboutReports),
+            isResetting = isResetting,
+            resetFailed = resetFailed,
+            onOpenReportDetails = onOpenReportDetails,
+            onOpenDataCredits = onOpenDataCredits,
+            onResetProgress = viewModel::onResetProgress,
+        )
+    }
 }
 
+/** @param appSection shown in every state, below the player's progress. */
 @Composable
 internal fun ProfileScreen(
     uiState: ProfileUiState,
-    resetFailed: Boolean,
-    onResetProgress: () -> Unit,
+    onRetry: () -> Unit,
     modifier: Modifier = Modifier,
-    isResetting: Boolean = false,
-    onRetry: () -> Unit = {},
-    dataFreshness: TransitDataFreshness? = null,
-    onOpenUrl: ((String) -> Boolean)? = null,
-    diagnostics: DiagnosticsUiState = DiagnosticsUiState.Hidden,
-    onAnswerDiagnostics: (Boolean) -> Unit = {},
+    appSection: @Composable () -> Unit,
 ) {
     Column(
         modifier = modifier
@@ -98,20 +93,7 @@ internal fun ProfileScreen(
             ProfileUiState.Error -> ProfileError(onRetry = onRetry)
             is ProfileUiState.Content -> ProgressSections(uiState.progression)
         }
-        DataAttributionSection(
-            dataFreshness = dataFreshness,
-            onOpenUrl = onOpenUrl,
-        )
-        if (diagnostics is DiagnosticsUiState.Shown) {
-            DiagnosticsSection(state = diagnostics, onAnswer = onAnswerDiagnostics)
-        }
-        if (uiState is ProfileUiState.Content && uiState.progression.journeysCount > 0) {
-            ResetProgress(
-                resetFailed = resetFailed,
-                isResetting = isResetting,
-                onResetProgress = onResetProgress,
-            )
-        }
+        appSection()
     }
 }
 
@@ -141,45 +123,6 @@ private fun ProgressSections(progression: PlayerProgression, modifier: Modifier 
         ModeBreakdown(progression.modeProgress)
         Territories(progression.territoryProgress)
         Achievements(progression.achievements)
-    }
-}
-
-@Composable
-private fun ResetProgress(
-    resetFailed: Boolean,
-    isResetting: Boolean,
-    onResetProgress: () -> Unit,
-    modifier: Modifier = Modifier,
-) {
-    var isConfirming by rememberSaveable { mutableStateOf(false) }
-    if (isConfirming) {
-        HelStopConfirmationDialog(
-            title = "Reset all progress?",
-            text = "This deletes every journey, discovery, and Achievement, and all your XP. It cannot be undone.",
-            confirmLabel = "Delete everything",
-            dismissLabel = "Keep my progress",
-            onConfirm = {
-                isConfirming = false
-                onResetProgress()
-            },
-            onDismiss = { isConfirming = false },
-        )
-    }
-    Column(modifier = modifier, verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
-        if (resetFailed) {
-            Text(
-                text = "Your progress could not be reset. Please try again.",
-                style = MaterialTheme.typography.bodySmall,
-                color = HelStopTheme.colors.liveOnSoft,
-                modifier = Modifier.semantics { liveRegion = LiveRegionMode.Polite },
-            )
-        }
-        HelStopSecondaryButton(
-            text = if (isResetting) "Resetting…" else "Reset all progress",
-            onClick = { isConfirming = true },
-            enabled = !isResetting,
-            modifier = Modifier.fillMaxWidth(),
-        )
     }
 }
 

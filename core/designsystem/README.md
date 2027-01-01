@@ -11,10 +11,11 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
   - Tactile press/release/snappy spring specs and `rememberReducedMotionEnabled()`
 - **Icons (`HelStopIcons.kt`)**: inlined MIT-licensed [Phosphor Icons](https://phosphoricons.com/) (Light weight) `ImageVector`s for the icons HelStop uses; features use `HelStopIcons.*` so the icon family stays isolated without pulling ~9,000 unused icon classes into builds.
 - **Transport Mode presentation (`HelStopModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HelStopModePill`, and `HelStopModeBadge`
-- **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopDialogs.kt`)**:
+- **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopSettingRows.kt`, `HelStopDialogs.kt`)**:
   - `HelStopSurfaceCard`, `HelStopChallengeCard`, `HelStopHairlineDivider`, `HelStopListRow`
   - `HelStopMapOverlayPill`, `HelStopMapIconButton`
   - `HelStopPrimaryButton` (`Action`, `Live` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HelStopSecondaryButton`, `HelStopFilterChip` (HSL mode-colored), `HelStopXpPill`, `HelStopProgressBar`
+  - `HelStopSettingRow` and `HelStopSwitchRow` for the app's own settings
   - `HelStopConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HelStopComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.
 - **Compose tests (`src/androidTest/`)**: what the primitives do on a device: press and release, touch targets, semantics, and card layout

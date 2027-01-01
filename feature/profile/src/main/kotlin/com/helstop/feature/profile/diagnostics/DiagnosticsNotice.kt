@@ -7,17 +7,33 @@ import com.helstop.core.data.privacy.DataController
  * `DIAGNOSTICS_NOTICE_VERSION` and update `docs/privacy/diagnostics.md`.
  */
 internal class DiagnosticsNotice(controller: DataController) {
-    /** Shown with the question itself: who asks, for what purpose, which data, and that it is a free choice. */
-    val summary: List<String> = listOf(
-        "HelStop can send reports about crashes and about how the app behaves during a journey. They are used only " +
-            "to find and fix problems in the app.",
-        "The reports contain technical events with their time, your phone model, Android and app version, and a " +
-            "random ID for this installation. They never contain your name, your location, or the stops and routes " +
-            "you travel.",
-        "${controller.name} is responsible for the reports. They are stored in the EU by PostHog, a service for " +
-            "app developers.",
-        "This is your choice. HelStop works the same either way, and you can change your mind at any time in " +
-            "Profile. Please say yes only if you are 16 or older.",
+    /**
+     * Shown with the question itself: for what purpose, which data, who asks, and that it is a free
+     * choice. None of them may be left out.
+     */
+    val summary: List<Section> = listOf(
+        Section(
+            "What they are for",
+            "Finding and fixing problems in HelStop. Nothing else.",
+        ),
+        Section(
+            "What is sent",
+            "Crashes, and how the app behaves during a journey. With each report: its time, your phone model, " +
+                "Android and app version, and a random ID for this installation.",
+        ),
+        Section(
+            "What is never sent",
+            "Your name, your location, or the stops and routes you travel.",
+        ),
+        Section(
+            "Who gets them",
+            "${controller.name} is responsible for them. PostHog, a service for app developers, stores them in the EU.",
+        ),
+        Section(
+            "Your choice",
+            "HelStop works the same either way, and you can change your mind at any time in Profile. Please say yes " +
+                "only if you are 16 or older.",
+        ),
     )
 
     /** Everything that GDPR Article 13 asks for. */
@@ -76,9 +92,9 @@ internal class DiagnosticsNotice(controller: DataController) {
         Section(
             "Your rights",
             "You can ask to see, correct, delete, restrict, or receive a copy of your data. Write to " +
-                "${controller.email} and include the ID shown in Profile, because the reports cannot be found " +
-                "without it. You can also complain to the Finnish Data Protection Ombudsman at tietosuoja.fi, or " +
-                "to the authority where you live.",
+                "${controller.email} and include the ID shown in Profile under \"What the reports contain\", " +
+                "because the reports cannot be found without it. You can also complain to the Finnish Data " +
+                "Protection Ombudsman at tietosuoja.fi, or to the authority where you live.",
         ),
     )
 

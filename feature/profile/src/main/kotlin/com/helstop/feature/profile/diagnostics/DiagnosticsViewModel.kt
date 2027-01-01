@@ -54,11 +54,25 @@ class DiagnosticsViewModel @Inject constructor(
         }
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(STOP_TIMEOUT_MILLIS), DiagnosticsUiState.Loading)
 
+    /** Only for the question itself. Everywhere else, reports can only be turned off. */
     fun onAnswer(isGranted: Boolean) {
         viewModelScope.launch {
             turnOnFailed.value = consents.setGranted(isGranted).isFailure && isGranted
         }
     }
+
+    fun onTurnOff() = onAnswer(isGranted = false)
+
+    /** Saves the last answer again. Does nothing unless the player gave one that could not be saved. */
+    fun onRetryAnswer() {
+        (uiState.value as? DiagnosticsUiState.Shown)?.unsavedAnswer?.let(::onAnswer)
+    }
+
+    internal fun switchActions(onAsk: () -> Unit) = DiagnosticsSwitchActions(
+        onAsk = onAsk,
+        onTurnOff = ::onTurnOff,
+        onRetryAnswer = ::onRetryAnswer,
+    )
 
     private fun shown(isOn: Boolean, needsAnswer: Boolean, installId: String?, unsaved: Boolean?) =
         DiagnosticsUiState.Shown(consents.controller, isOn, needsAnswer, installId, unsaved)

@@ -10,14 +10,22 @@ class DiagnosticsNoticeTest {
     /** EDPB Guidelines 05/2020 on consent, paragraph 64. */
     @Test
     fun theQuestionSaysWhatConsentNeeds() {
-        val summary = notice.summary.joinToString("\n")
+        val summary = notice.summary.joinToString("\n") { "${it.title}\n${it.text}" }
         listOf(
             "Test Controller",
-            "find and fix problems",
+            "Finding and fixing problems",
             "random ID",
+            "What is never sent",
+            "PostHog",
             "change your mind at any time",
             "works the same either way",
         ).forEach { assertTrue(it, it in summary) }
+    }
+
+    @Test
+    fun thePlayerIsToldWhereTheIdIs() {
+        val rights = notice.sections.single { it.title == "Your rights" }.text
+        assertTrue(rights, "in Profile under \"What the reports contain\"" in rights)
     }
 
     /** GDPR Article 13. */

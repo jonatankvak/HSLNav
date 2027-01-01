@@ -266,6 +266,7 @@ fun HelStopSecondaryButton(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    maxLines: Int = 1,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -314,7 +315,8 @@ fun HelStopSecondaryButton(
                 text = text,
                 style = MaterialTheme.typography.labelLarge,
                 color = contentColor,
-                maxLines = 1,
+                textAlign = TextAlign.Center,
+                maxLines = maxLines,
                 overflow = TextOverflow.Ellipsis,
             )
         }
