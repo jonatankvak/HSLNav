@@ -624,6 +624,19 @@ class OngoingJourneyRepositoryTest {
     }
 
     @Test
+    fun aFullPhoneCannotStartAJourney() = runTest {
+        val world = world(onTram)
+        world.store.isFull = true
+
+        assertTrue(world.repository.start().exceptionOrNull() is PhoneFullException)
+        assertNull(world.journey)
+
+        world.store.isFull = false
+        world.start()
+        world.assertPhase<OngoingJourneyPhase.Tracking>()
+    }
+
+    @Test
     fun startingTwiceKeepsTheFirstJourney() = runTest {
         val world = world(onTram)
         world.start()

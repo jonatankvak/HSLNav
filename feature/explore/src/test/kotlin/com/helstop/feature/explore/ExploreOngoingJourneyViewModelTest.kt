@@ -1,8 +1,10 @@
 package com.helstop.feature.explore
 
+import android.database.sqlite.SQLiteFullException
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.OngoingJourneyState
+import com.helstop.core.data.ongoing.PhoneFullException
 import com.helstop.core.location.LocationState
 import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.model.GeoPoint
@@ -71,10 +73,15 @@ class ExploreOngoingJourneyViewModelTest {
         collectUiStates(viewModel)
         advanceUntilIdle()
 
+        viewModel.onAction(ExploreEvent.SelectStop(viewModel.uiState.value.stops.nearby.first().item.location.id))
         viewModel.onStartJourney()
         advanceUntilIdle()
         assertEquals(0, ongoingRepo.startCount)
-        assertTrue(viewModel.uiState.value.preciseLocationNeededForStart)
+        assertEquals(
+            "No selected stop covers the answer",
+            ExploreNowRow.Notice(ExploreNotice.PRECISE_LOCATION_NEEDED),
+            viewModel.uiState.value.nowRow,
+        )
 
         locationRepo.precisePermissionGranted = true
         locationRepo.setState(
@@ -88,7 +95,7 @@ class ExploreOngoingJourneyViewModelTest {
         viewModel.onStartJourney()
         advanceUntilIdle()
         assertEquals(1, ongoingRepo.startCount)
-        assertFalse(viewModel.uiState.value.preciseLocationNeededForStart)
+        assertNull(viewModel.uiState.value.startNotice)
         assertTrue(viewModel.uiState.value.isOngoingJourneyActive)
     }
 
@@ -155,10 +162,10 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
-    fun startFailure_setsErrorBannerAndStopSelectionIsIgnoredWhileOngoing() = runTest(testDispatcher) {
+    fun startFailure_saysWhyAndStopSelectionIsIgnoredWhileOngoing() = runTest(testDispatcher) {
         val locationRepo = FakeLocationRepository()
         val ongoingRepo = FakeOngoingJourneyRepository().apply {
-            startResult = Result.failure(IllegalStateException("disk full"))
+            startResult = Result.failure(IllegalStateException("not saved"))
         }
         val viewModel = createExploreViewModel(
             locationRepository = locationRepo,
@@ -169,11 +176,16 @@ class ExploreOngoingJourneyViewModelTest {
 
         viewModel.onStartJourney()
         advanceUntilIdle()
-        assertTrue(viewModel.uiState.value.startJourneyError)
+        assertEquals(ExploreNotice.START_FAILED, viewModel.uiState.value.startNotice)
+
+        ongoingRepo.startResult = Result.failure(PhoneFullException(SQLiteFullException()))
+        viewModel.onStartJourney()
+        advanceUntilIdle()
+        assertEquals(ExploreNotice.PHONE_FULL, viewModel.uiState.value.startNotice)
 
         viewModel.onAction(ExploreEvent.DismissStartNotice)
         advanceUntilIdle()
-        assertFalse(viewModel.uiState.value.startJourneyError)
+        assertNull(viewModel.uiState.value.startNotice)
 
         ongoingRepo.startResult = Result.success(Unit)
         viewModel.onStartJourney()

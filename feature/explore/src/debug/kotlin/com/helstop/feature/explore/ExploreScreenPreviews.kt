@@ -10,6 +10,7 @@ import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.PlayerLocationStatus
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.location.LocationState
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.NearbyTransitItem
 import com.helstop.core.model.PlayerLevel
@@ -89,6 +90,20 @@ private fun ExploreScreenErrorPreview() {
             nearbyTransitState = NearbyTransitUiState.Error(isInternetProblem = true),
         ),
     )
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, fontScale = 2f)
+@Composable
+private fun ExploreScreenPhoneFullPreview() {
+    PreviewExplore(ExploreUiState(startNotice = ExploreNotice.PHONE_FULL))
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Composable
+private fun ExploreScreenOutsideHslAreaPreview() {
+    val lahti = LocationState.Fix(GeoPoint(60.9827, 25.6615), accuracyMeters = 5f, timestampMillis = 0L)
+    PreviewExplore(ExploreUiState(locationState = lahti))
 }
 
 @Preview(showBackground = true, widthDp = 360, heightDp = 800)

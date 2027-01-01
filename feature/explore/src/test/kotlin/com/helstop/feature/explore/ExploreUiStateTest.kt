@@ -1,5 +1,6 @@
 package com.helstop.feature.explore
 
+import com.helstop.core.location.LocationState
 import com.helstop.core.model.TransitMode
 import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
 import com.helstop.core.testing.fixtures.lasipalatsiStop
@@ -7,6 +8,7 @@ import com.helstop.core.testing.fixtures.rautatientoriStation
 import com.helstop.core.testing.fixtures.sampleCentralHelsinkiNearbyItems
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class ExploreUiStateTest {
@@ -37,6 +39,35 @@ class ExploreUiStateTest {
             (withSelection.nowRow as ExploreNowRow.SelectedStop).stop.item.location.id,
         )
         assertNull(allDone.nowRow)
+    }
+
+    @Test
+    fun notice_isTheOneThatMattersMost() {
+        val outside = LocationState.Fix(HelsinkiTestCoordinates.OutsideHslServiceArea, 5f, 1_000L)
+        val inside = outside.copy(position = HelsinkiTestCoordinates.Kallio)
+        fun noticeOf(state: LocationState, startNotice: ExploreNotice? = null) = ExploreUiState(
+            locationState = state,
+            userPosition = HelsinkiTestCoordinates.Kallio.takeIf { state == inside },
+            startNotice = startNotice,
+        ).notice
+
+        assertNull(noticeOf(LocationState.Locating))
+        assertNull(noticeOf(inside))
+        assertEquals(ExploreNotice.OUTSIDE_HSL_AREA, noticeOf(outside))
+        val failed = ExploreNotice.START_FAILED
+        listOf(LocationState.Locating, inside, outside).forEach { assertEquals(failed, noticeOf(it, failed)) }
+        assertEquals(ExploreNotice.LOCATION_NOT_ALLOWED, noticeOf(LocationState.PermissionRequired, failed))
+        assertEquals(ExploreNotice.LOCATION_OFF, noticeOf(LocationState.ProviderDisabled, failed))
+    }
+
+    @Test
+    fun nowRow_showsANoticeUnlessAStopIsSelected() {
+        val state = ExploreUiState(stops = stops, locationState = LocationState.ProviderDisabled)
+        assertEquals(ExploreNowRow.Notice(ExploreNotice.LOCATION_OFF), state.nowRow)
+
+        val withSelection = state.copy(selectedStopId = lasipalatsiStop().id)
+        assertTrue(withSelection.nowRow is ExploreNowRow.SelectedStop)
+        assertEquals("The big button stays the same", ExploreNotice.LOCATION_OFF, withSelection.notice)
     }
 
     @Test

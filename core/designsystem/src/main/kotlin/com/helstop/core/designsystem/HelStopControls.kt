@@ -69,6 +69,8 @@ import com.helstop.core.model.TransitMode
  * - `1.5.dp` solid `borderStrong` (`#14191F`) outline
  * - `3.dp` solid bottom lip (`actionPressed`) that physically collapses
  *   to `0.dp` on press while the face translates down `3.dp` with tactile haptic click.
+ *
+ * @param isQuiet `surface` instead of green, for an action that is possible but not what is needed now.
  */
 @Composable
 fun HelStopPrimaryButton(
@@ -78,6 +80,7 @@ fun HelStopPrimaryButton(
     enabled: Boolean = true,
     trailingIcon: ImageVector? = null,
     maxLines: Int = 1,
+    isQuiet: Boolean = false,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -86,7 +89,7 @@ fun HelStopPrimaryButton(
     val pressed by interactionSource.collectIsPressedAsState()
     val isPressedActive = pressed && enabled
 
-    val palette = actionButtonPalette(colors)
+    val palette = primaryButtonPalette(colors, isQuiet)
     val animatedLipHeightState = animateDpAsState(
         targetValue = if (isPressedActive || !enabled) 0.dp else HelStopDimens.TactileLip,
         animationSpec = buttonLipAnimationSpec(isPressedActive, reducedMotion),
@@ -217,12 +220,21 @@ private fun PrimaryButtonFaceRow(
     }
 }
 
-private fun actionButtonPalette(colors: HelStopColors) = ButtonPalette(
-    face = colors.action,
-    pressedFace = colors.actionPressed,
-    lip = colors.actionPressed,
-    content = colors.onAction,
-)
+private fun primaryButtonPalette(colors: HelStopColors, isQuiet: Boolean) = if (isQuiet) {
+    ButtonPalette(
+        face = colors.surface,
+        pressedFace = colors.surfaceSubtle,
+        lip = colors.hairline,
+        content = colors.inkPrimary,
+    )
+} else {
+    ButtonPalette(
+        face = colors.action,
+        pressedFace = colors.actionPressed,
+        lip = colors.actionPressed,
+        content = colors.onAction,
+    )
+}
 
 private fun buttonLipAnimationSpec(
     pressed: Boolean,

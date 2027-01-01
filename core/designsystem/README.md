@@ -17,7 +17,7 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
 - **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopSettingRows.kt`, `HelStopDialogs.kt`)**:
   - `HelStopSurfaceCard`, `HelStopChallengeCard`, `HelStopHairlineDivider`, `HelStopListRow`
   - `HelStopMapOverlayPill`, `HelStopMapIconButton`
-  - `HelStopPrimaryButton` (`Action`, `Live` with `1.5.dp` ink outline and collapsing `3.dp` bottom lip), `HelStopSecondaryButton`, `HelStopFilterChip` (HSL mode-colored), `HelStopXpPill`, `HelStopProgressBar`, `HelStopProgressRing`
+  - `HelStopPrimaryButton` (`1.5.dp` ink outline and collapsing `3.dp` bottom lip, green or quiet `surface`), `HelStopSecondaryButton`, `HelStopFilterChip` (HSL mode-colored), `HelStopXpPill`, `HelStopProgressBar`, `HelStopProgressRing`
   - `HelStopSettingRow` and `HelStopSwitchRow` for the app's own settings
   - `HelStopConfirmationDialog` for actions that cannot be undone
 - **Previews (`src/debug/.../HelStopComponentPreviews.kt`)**: all `@Preview`s live in the debug source set so `ui-tooling` never ships in release.

@@ -28,6 +28,8 @@ import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import androidx.lifecycle.compose.LifecycleResumeEffect
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.helstop.core.designsystem.HelStopDimens
+import com.helstop.core.designsystem.HelStopIcons
+import com.helstop.core.designsystem.HelStopMapIconButton
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.maps.TransitMap
 
@@ -123,13 +125,19 @@ fun ExploreScreen(
                         .padding(top = HelStopDimens.Space12),
                 )
             },
-            mapControls = {
-                ExploreMapControls(
-                    uiState = uiState,
-                    onEvent = onEvent,
+            recenterButton = {
+                HelStopMapIconButton(
+                    icon = HelStopIcons.Recenter,
+                    contentDescription = "Recenter map",
+                    onClick = { onEvent(ExploreEvent.RecenterMap) },
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .windowInsetsPadding(horizontalCutoutInsets),
+                        .windowInsetsPadding(horizontalCutoutInsets)
+                        .padding(
+                            start = HelStopDimens.Space16,
+                            end = HelStopDimens.Space16,
+                            bottom = HelStopDimens.Space12,
+                        )
+                        .testTag(ExploreTestTags.RecenterButton),
                 )
             },
             panel = {
@@ -143,20 +151,21 @@ fun ExploreScreen(
 }
 
 /**
- * Keeps the [panel] below the [hud], and the [mapControls] just above it. The controls fade out while the panel opens.
+ * Keeps the [panel] below the [hud], and the [recenterButton] just above it on the right. The button fades out while
+ * the panel opens.
  */
 @Composable
 private fun ExploreStage(
     panelState: ExplorePanelState,
     hud: @Composable () -> Unit,
-    mapControls: @Composable () -> Unit,
+    recenterButton: @Composable () -> Unit,
     panel: @Composable () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     Layout(
-        contents = listOf(hud, mapControls, panel),
+        contents = listOf(hud, recenterButton, panel),
         modifier = modifier.fillMaxSize(),
-    ) { (hudSlot, mapControlsSlot, panelSlot), constraints ->
+    ) { (hudSlot, recenterSlot, panelSlot), constraints ->
         val loose = constraints.copy(minWidth = 0, minHeight = 0)
         val height = constraints.maxHeight
         val hudPlaceable = hudSlot.first().measure(loose)
@@ -166,15 +175,18 @@ private fun ExploreStage(
             loose.copy(maxHeight = belowHud.coerceAtLeast(minOf(height, MinPanelHeight.roundToPx()))),
         )
         val closedPanelHeight = if (panelPlaceable != null) panelState.collapsedHeightPx else 0
-        val controlsPlaceable = mapControlsSlot.first().measure(
+        val recenterPlaceable = recenterSlot.first().measure(
             loose.copy(maxHeight = (belowHud - closedPanelHeight).coerceAtLeast(0)),
         )
-        val controlsAlpha = (1f - panelState.openFraction * 3f).coerceIn(0f, 1f)
+        val recenterAlpha = (1f - panelState.openFraction * 3f).coerceIn(0f, 1f)
         val panelY = height - (panelPlaceable?.height ?: 0)
         layout(constraints.maxWidth, height) {
             hudPlaceable.place(0, 0)
-            if (controlsAlpha > 0f) {
-                controlsPlaceable.placeWithLayer(0, panelY - controlsPlaceable.height) { alpha = controlsAlpha }
+            if (recenterAlpha > 0f) {
+                recenterPlaceable.placeWithLayer(
+                    x = constraints.maxWidth - recenterPlaceable.width,
+                    y = panelY - recenterPlaceable.height,
+                ) { alpha = recenterAlpha }
             }
             panelPlaceable?.place(0, panelY)
         }

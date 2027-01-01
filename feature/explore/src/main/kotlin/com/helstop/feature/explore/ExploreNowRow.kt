@@ -18,11 +18,16 @@ import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
+import com.helstop.core.designsystem.HelStopBadgeSize
 import com.helstop.core.designsystem.HelStopDimens
+import com.helstop.core.designsystem.HelStopIconBadge
 import com.helstop.core.designsystem.HelStopIcons
 import com.helstop.core.designsystem.HelStopModeBadge
 import com.helstop.core.designsystem.HelStopProgressRing
@@ -48,6 +53,8 @@ sealed interface ExploreNowRow {
     ) : ExploreNowRow
 
     data class SelectedStop(val stop: ExploreStop) : ExploreNowRow
+
+    data class Notice(val notice: ExploreNotice) : ExploreNowRow
 }
 
 @Composable
@@ -55,6 +62,7 @@ internal fun ExploreNowRow(
     row: ExploreNowRow,
     showDistance: Boolean,
     onDeselectStop: () -> Unit,
+    onDismissNotice: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     when (row) {
@@ -65,6 +73,12 @@ internal fun ExploreNowRow(
             showDistance = showDistance,
             onClose = onDeselectStop,
             modifier = modifier.testTag(ExploreTestTags.SelectedStopRow),
+        )
+
+        is ExploreNowRow.Notice -> NoticeRow(
+            notice = row.notice,
+            onDismiss = onDismissNotice,
+            modifier = modifier.testTag(ExploreTestTags.NoticeRow),
         )
     }
 }
@@ -161,6 +175,76 @@ private fun SelectedStopRow(
         PanelCloseButton(contentDescription = "Close stop details", onClick = onClose)
     }
 }
+
+@Composable
+private fun NoticeRow(
+    notice: ExploreNotice,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val colors = HelStopTheme.colors
+    val isTextLarge = isLargeText()
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .heightIn(min = HelStopDimens.PanelBadgeSize),
+    ) {
+        Row(
+            modifier = Modifier
+                .weight(1f)
+                .semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
+            horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
+        ) {
+            if (!isTextLarge) {
+                HelStopIconBadge(
+                    icon = notice.icon,
+                    size = HelStopBadgeSize.Panel,
+                    containerColor = if (notice.needsPlayer) colors.reward else colors.surfaceSubtle,
+                    contentColor = if (notice.needsPlayer) colors.onReward else colors.inkPrimary,
+                )
+            }
+            Column(
+                modifier = Modifier.weight(1f),
+                verticalArrangement = Arrangement.spacedBy(if (isTextLarge) HelStopDimens.Space4 else 0.dp),
+            ) {
+                Text(
+                    text = notice.title,
+                    style = MaterialTheme.typography.titleLarge,
+                    color = colors.inkPrimary,
+                )
+                Text(
+                    text = notice.text,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = colors.inkSecondary,
+                )
+            }
+        }
+        if (notice.answersStart) {
+            PanelCloseButton(
+                contentDescription = "Dismiss notice",
+                onClick = onDismiss,
+                // Lines up the icon with the first line of the title.
+                modifier = Modifier.offset(y = -NowRowRoomAbove),
+            )
+        }
+    }
+}
+
+private val ExploreNotice.icon: ImageVector
+    get() = when (this) {
+        ExploreNotice.LOCATION_NOT_ALLOWED,
+        ExploreNotice.LOCATION_OFF,
+        ExploreNotice.PRECISE_LOCATION_NEEDED,
+        ExploreNotice.OUTSIDE_HSL_AREA,
+        -> HelStopIcons.Location
+
+        ExploreNotice.START_FAILED -> HelStopIcons.Alert
+
+        ExploreNotice.PHONE_FULL -> HelStopIcons.Phone
+    }
+
+/** The close button of a notice reaches this far above its row. */
+internal val NowRowRoomAbove = HelStopDimens.Space12
 
 /** The `48.dp` target ends closer to the edge than the other rows, so that the icon lines up with them. */
 @Composable

@@ -322,6 +322,71 @@ object HelStopIcons {
         }
     }
 
+    /** Something about where the player is. */
+    val Location: ImageVector by lazy {
+        phosphorLightIcon("MapPin") {
+            moveTo(128.0f, 66.0f)
+            arcToRelative(38.0f, 38.0f, 0.0f, true, false, 38.0f, 38.0f)
+            arcTo(38.0f, 38.0f, 0.0f, false, false, 128.0f, 66.0f)
+            close()
+            moveTo(128.0f, 130.0f)
+            arcToRelative(26.0f, 26.0f, 0.0f, true, true, 26.0f, -26.0f)
+            arcTo(26.0f, 26.0f, 0.0f, false, true, 128.0f, 130.0f)
+            close()
+            moveTo(128.0f, 18.0f)
+            arcToRelative(86.1f, 86.1f, 0.0f, false, false, -86.0f, 86.0f)
+            curveToRelative(0.0f, 30.91f, 14.34f, 63.74f, 41.47f, 94.94f)
+            arcToRelative(252.32f, 252.32f, 0.0f, false, false, 41.09f, 38.0f)
+            arcToRelative(6.0f, 6.0f, 0.0f, false, false, 6.88f, 0.0f)
+            arcToRelative(252.32f, 252.32f, 0.0f, false, false, 41.09f, -38.0f)
+            curveToRelative(27.13f, -31.2f, 41.47f, -64.0f, 41.47f, -94.94f)
+            arcTo(86.1f, 86.1f, 0.0f, false, false, 128.0f, 18.0f)
+            close()
+            moveTo(128.0f, 224.51f)
+            curveTo(113.0f, 212.93f, 54.0f, 163.62f, 54.0f, 104.0f)
+            arcToRelative(74.0f, 74.0f, 0.0f, false, true, 148.0f, 0.0f)
+            curveTo(202.0f, 163.62f, 143.0f, 212.93f, 128.0f, 224.51f)
+            close()
+        }
+    }
+
+    /** Something about the player's phone. */
+    val Phone: ImageVector by lazy {
+        phosphorLightIcon("DeviceMobile") {
+            moveTo(176.0f, 18.0f)
+            lineTo(80.0f, 18.0f)
+            arcTo(22.0f, 22.0f, 0.0f, false, false, 58.0f, 40.0f)
+            lineTo(58.0f, 216.0f)
+            arcToRelative(22.0f, 22.0f, 0.0f, false, false, 22.0f, 22.0f)
+            horizontalLineToRelative(96.0f)
+            arcToRelative(22.0f, 22.0f, 0.0f, false, false, 22.0f, -22.0f)
+            lineTo(198.0f, 40.0f)
+            arcTo(22.0f, 22.0f, 0.0f, false, false, 176.0f, 18.0f)
+            close()
+            moveTo(70.0f, 62.0f)
+            lineTo(186.0f, 62.0f)
+            lineTo(186.0f, 194.0f)
+            lineTo(70.0f, 194.0f)
+            close()
+            moveTo(80.0f, 30.0f)
+            horizontalLineToRelative(96.0f)
+            arcToRelative(10.0f, 10.0f, 0.0f, false, true, 10.0f, 10.0f)
+            lineTo(186.0f, 50.0f)
+            lineTo(70.0f, 50.0f)
+            lineTo(70.0f, 40.0f)
+            arcTo(10.0f, 10.0f, 0.0f, false, true, 80.0f, 30.0f)
+            close()
+            moveTo(176.0f, 226.0f)
+            lineTo(80.0f, 226.0f)
+            arcToRelative(10.0f, 10.0f, 0.0f, false, true, -10.0f, -10.0f)
+            lineTo(70.0f, 206.0f)
+            lineTo(186.0f, 206.0f)
+            verticalLineToRelative(10.0f)
+            arcTo(10.0f, 10.0f, 0.0f, false, true, 176.0f, 226.0f)
+            close()
+        }
+    }
+
     /** A way between two places, for a journey on an unknown vehicle. */
     val Path: ImageVector by lazy {
         strokeIcon("Path", strokeWidth = 25.0f) {
