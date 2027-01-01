@@ -39,6 +39,8 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
+import com.helstop.core.data.ongoing.OngoingJourney
+import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.location.LocationState
 import com.helstop.core.model.GeoPoint
@@ -432,6 +434,37 @@ class ExploreScreenTest {
         composeRule.onNodeWithText("Allow precise location").assertHeightIsAtLeast(48.dp).performClick()
         composeRule.onNodeWithContentDescription("Dismiss notice").performClick()
         assertEquals(listOf(ExploreEvent.StartJourney, ExploreEvent.DismissStartNotice), events)
+    }
+
+    @Test
+    fun startThatFailsWhileTheListIsOpen_showsTheNoticeEachTime() {
+        setExploreScreen(stateWithStops(numberedStops()))
+
+        repeat(2) {
+            openList()
+            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).performClick()
+            shownState = shownState.copy(startJourneyError = true)
+
+            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyErrorBanner).assertIsDisplayed()
+        }
+        assertEquals(List(2) { ExploreEvent.StartJourney }, events)
+    }
+
+    @Test
+    fun journeyThatStartsWhileTheListIsOpen_leavesThePanelClosed() {
+        val explore = stateWithStops(numberedStops())
+        setExploreScreen(explore)
+        openList()
+
+        // Not by a tap on the button, which closes the list itself.
+        val journey = OngoingJourney("live-1", startedAtEpochMillis = 1_000L, OngoingJourneyPhase.Tracking())
+        shownState = explore.copy(ongoingJourney = journey)
+        composeRule.onNodeWithTag(ExploreTestTags.Panel).assertDoesNotExist()
+        composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).assertIsDisplayed()
+
+        shownState = explore
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
     }
 
     @Test

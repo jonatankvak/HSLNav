@@ -15,12 +15,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
-import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalConfiguration
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
@@ -31,6 +29,7 @@ import com.helstop.core.designsystem.HelStopProgressRing
 import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.dominantTransitMode
 import java.time.Instant
 import java.time.ZoneId
@@ -50,13 +49,6 @@ sealed interface ExploreNowRow {
 
     data class SelectedStop(val stop: ExploreStop) : ExploreNowRow
 }
-
-/** Above this font scale, the badges go away and their numbers become text (`DESIGN.md` §7.1). */
-private const val MAX_FONT_SCALE_WITH_BADGES = 1.3f
-
-@Composable
-@ReadOnlyComposable
-internal fun isPanelTextLarge(): Boolean = LocalDensity.current.fontScale > MAX_FONT_SCALE_WITH_BADGES
 
 @Composable
 internal fun ExploreNowRow(
@@ -83,7 +75,7 @@ private fun GoalRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = HelStopTheme.colors
-    val isTextLarge = isPanelTextLarge()
+    val isTextLarge = isLargeText()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -127,7 +119,7 @@ private fun SelectedStopRow(
     modifier: Modifier = Modifier,
 ) {
     val colors = HelStopTheme.colors
-    val isTextLarge = isPanelTextLarge()
+    val isTextLarge = isLargeText()
     val mode = stop.item.location.modes.dominantTransitMode()
     val details = listOfNotNull(
         stop.modesText,

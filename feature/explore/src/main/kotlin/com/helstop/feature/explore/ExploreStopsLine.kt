@@ -31,6 +31,7 @@ import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
 import com.helstop.core.designsystem.compactLabel
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.TransitMode
 
 /** The last line of the **Explore Panel**: the stops in the list, or why there are none. */
@@ -143,7 +144,7 @@ private fun OpenListLine(
     onRefresh: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isTextLarge = isPanelTextLarge()
+    val isTextLarge = isLargeText()
     Column(
         modifier = modifier
             .fillMaxWidth()
@@ -200,7 +201,7 @@ internal fun StopsStatus(
 ) {
     val text = line.statusText ?: return
     val isOffline = line.freshness != StopsFreshness.CURRENT
-    if (isOffline || isPanelTextLarge()) {
+    if (isOffline || isLargeText()) {
         HelStopTabularText(
             text = text,
             style = MaterialTheme.typography.bodySmall,
@@ -254,7 +255,7 @@ private fun ProblemLine(
     onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val isTextLarge = isPanelTextLarge()
+    val isTextLarge = isLargeText()
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
             modifier = Modifier

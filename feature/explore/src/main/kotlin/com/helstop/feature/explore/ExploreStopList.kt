@@ -38,6 +38,7 @@ import com.helstop.core.designsystem.HelStopListRow
 import com.helstop.core.designsystem.HelStopModeBadge
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.dominantTransitMode
 import kotlinx.coroutines.flow.drop
@@ -142,7 +143,7 @@ private fun StopListRow(
     HelStopListRow(
         title = stop.item.location.name,
         subtitle = if (showDistance) "${stop.modesText} · ${stop.distanceText}" else stop.modesText,
-        maxLines = if (isPanelTextLarge()) Int.MAX_VALUE else 1,
+        maxLines = if (isLargeText()) Int.MAX_VALUE else 1,
         selected = selected,
         showBottomDivider = showBottomDivider,
         dividerStartIndent = HelStopDimens.Space16,

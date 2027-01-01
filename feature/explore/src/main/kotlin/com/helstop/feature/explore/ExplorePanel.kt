@@ -118,7 +118,11 @@ internal fun ExplorePanel(
             {
                 HelStopPrimaryButton(
                     text = "Start journey",
-                    onClick = { onEvent(ExploreEvent.StartJourney) },
+                    onClick = {
+                        onEvent(ExploreEvent.StartJourney)
+                        // The open list hides the notice that says why a journey did not start.
+                        animateTo(ExplorePanelValue.Collapsed)
+                    },
                     maxLines = 2,
                     modifier = Modifier.testTag(ExploreTestTags.StartJourneyButton),
                 )
