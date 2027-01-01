@@ -124,6 +124,10 @@ _Avoid_: Quest, mission, daily task
 The first unfinished **Challenge** in the list, offered to guide the player toward their next **Journey**.
 _Avoid_: Current challenge, active challenge
 
+**Next Achievement**:
+The locked **Achievement** that needs the fewest further **Discoveries**, offered in place of the **Suggested Challenge** once every **Challenge** is complete.
+_Avoid_: Suggested achievement, eighth challenge
+
 **Progression**:
 The derived summary of a player's **Discoveries**, XP, level, **Territory** progress, **Mode Stop Catalog** progress, **Achievements**, and **Challenges** computed from accepted **Journeys**.
 _Avoid_: Profile state, player stats

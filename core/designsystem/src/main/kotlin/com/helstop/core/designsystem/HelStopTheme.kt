@@ -32,8 +32,8 @@ enum class HelStopButtonVariant {
 }
 
 /**
- * Custom **Helsinki Street Tactile** daylight color contract from `DESIGN.md` and Figma
- * `v2 — Helsinki Street Tactile` (`node-id=62-2`).
+ * Custom **Helsinki Street Tactile** daylight color contract from `DESIGN.md` and the
+ * HelStop Design System file in Penpot.
  *
  * Feature modules must consume [HelStopTheme.colors] rather than raw `Color(0x...)` literals or
  * Material 3 `secondaryContainer` / `tertiaryContainer` fills.

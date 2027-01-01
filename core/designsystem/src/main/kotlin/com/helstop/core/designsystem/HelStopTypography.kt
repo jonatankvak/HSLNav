@@ -31,7 +31,7 @@ val PlusJakartaSansFontFamily = FontFamily(
 )
 
 /**
- * **Helsinki Street Tactile** typography ramp matching `DESIGN.md` §4 and Figma `v2`:
+ * **Helsinki Street Tactile** typography ramp matching `DESIGN.md` §4 and Penpot:
  * - **Space Grotesk** for display metrics, screen titles, card headlines, CTA & pill labels
  * - **Plus Jakarta Sans** for readable body copy, list rows, filter chips, and metadata
  * - Mandatory OpenType tabular numerals (`tnum`) on metric roles and via [tabularNums]

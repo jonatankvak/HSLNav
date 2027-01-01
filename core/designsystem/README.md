@@ -1,6 +1,6 @@
 # Core design system
 
-Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` and Figma `v2 — Helsinki Street Tactile`, `node-id=62-2`), bundled typography, pure-Compose tactile motion, and reusable Street Tactile Compose primitives. It must not contain feature or transit-data behavior.
+Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` and the [HelStop Design System](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=f432ccc7-88a4-805f-8009-217dea1b9118&page-id=51be3c51-43df-80c3-8009-217dd550f3ba) file in Penpot), bundled typography, pure-Compose tactile motion, and reusable Street Tactile Compose primitives. It must not contain feature or transit-data behavior.
 
 ## Key exports
 
