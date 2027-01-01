@@ -66,11 +66,18 @@ internal class ExplorePanelState(initialValue: ExplorePanelValue) {
         if (draggable.anchors.hasPositionFor(value)) draggable.animateTo(value, animationSpec)
     }
 
+    /** For scrolls that end without a fling, such as those of TalkBack and a mouse wheel. */
+    suspend fun settleAfterScroll(animationSpec: AnimationSpec<Float>) {
+        if (draggable.isAnimationRunning) return
+        val closest = draggable.anchors.closestAnchor(draggable.offset) ?: return
+        if (draggable.offset != draggable.anchors.positionOf(closest)) animateTo(closest, animationSpec)
+    }
+
     suspend fun collapseNow() = draggable.snapTo(ExplorePanelValue.Collapsed)
 
     companion object {
         val Saver = Saver<ExplorePanelState, ExplorePanelValue>(
-            save = { it.draggable.settledValue },
+            save = { it.draggable.targetValue },
             restore = ::ExplorePanelState,
         )
     }

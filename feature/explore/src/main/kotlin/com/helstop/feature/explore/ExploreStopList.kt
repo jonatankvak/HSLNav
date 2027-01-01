@@ -21,7 +21,11 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.SideEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
@@ -36,6 +40,8 @@ import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.HelStopXpPill
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.dominantTransitMode
+import kotlinx.coroutines.flow.drop
+import kotlinx.coroutines.flow.filterNot
 
 /** The open list of the **Explore Panel**, nearest stop first. */
 @Composable
@@ -45,8 +51,17 @@ internal fun ExploreStopList(
     selectedStopId: String?,
     onClose: () -> Unit,
     onSelectStop: (String) -> Unit,
+    onScrollEnd: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val listState = rememberNearestFirstListState(stops)
+    val currentOnScrollEnd by rememberUpdatedState(onScrollEnd)
+    LaunchedEffect(listState) {
+        snapshotFlow { listState.isScrollInProgress }
+            .drop(1)
+            .filterNot { it }
+            .collect { currentOnScrollEnd() }
+    }
     val isCityPreview = (stopsLine as? ExploreStopsLine.Stops)?.isCityPreview == true
     Column(modifier = modifier.fillMaxWidth()) {
         Row(
@@ -76,7 +91,7 @@ internal fun ExploreStopList(
             )
         }
         LazyColumn(
-            state = rememberNearestFirstListState(stops),
+            state = listState,
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)

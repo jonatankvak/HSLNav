@@ -1,15 +1,20 @@
 package com.helstop.feature.explore
 
+import androidx.activity.OnBackPressedDispatcher
+import androidx.activity.compose.LocalOnBackPressedDispatcherOwner
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
@@ -18,16 +23,19 @@ import androidx.compose.ui.test.assertIsNotDisplayed
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.junit4.StateRestorationTester
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
+import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
@@ -267,6 +275,92 @@ class ExploreScreenTest {
     }
 
     @Test
+    fun nowRowThatIsTooHigh_scrollsAndStillLetsTheListOpen() {
+        setExploreScreen(
+            stateWithStops(numberedStops()),
+            modifier = Modifier.size(width = 360.dp, height = 280.dp),
+            fontScale = 2f,
+        )
+        val lastLine = composeRule.onNodeWithText("0 of 1 · +20 XP", useUnmergedTree = true)
+        fun buttonTop() =
+            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).getUnclippedBoundsInRoot().top
+        assertTrue("The Now row has to be too high", lastLine.getUnclippedBoundsInRoot().bottom > buttonTop())
+
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).performTouchInput { swipeUp(endY = top - 600f) }
+
+        assertTrue(lastLine.getUnclippedBoundsInRoot().bottom <= buttonTop())
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
+        openList()
+    }
+
+    @Test
+    fun scrollWithoutAFling_neverLeavesThePanelHalfOpen() {
+        setExploreScreen(stateWithStops(numberedStops()))
+        openList()
+        val openHeight = panelHeight()
+
+        // What TalkBack does. The list is at its top, so all of it moves the panel.
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).performSemanticsAction(SemanticsActions.ScrollBy) {
+            it(0f, -300f)
+        }
+
+        composeRule.waitForIdle()
+        assertEquals(openHeight.value, panelHeight().value, 1f)
+    }
+
+    @Test
+    fun back_closesTheListFirst() {
+        lateinit var dispatcher: OnBackPressedDispatcher
+        shownState = stateWithStops(numberedStops())
+        composeRule.setContent {
+            dispatcher = checkNotNull(LocalOnBackPressedDispatcherOwner.current).onBackPressedDispatcher
+            TestScreen()
+        }
+        openList()
+
+        composeRule.runOnUiThread { dispatcher.onBackPressed() }
+
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertIsDisplayed()
+    }
+
+    @Test
+    fun restoredScreen_keepsTheListOpenOnlyWhileThereAreStops() {
+        val restorationTester = StateRestorationTester(composeRule)
+        shownState = stateWithStops(numberedStops())
+        restorationTester.setContent { TestScreen() }
+        openList()
+
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).assertIsDisplayed()
+
+        shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading)
+        restorationTester.emulateSavedInstanceStateRestore()
+        composeRule.onNodeWithTag(ExploreTestTags.LoadingStatus).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+    }
+
+    @Test
+    fun smallAndLandscapeScreens_keepEveryPartOnTheScreen() {
+        val stop = sampleStop()
+        var size by mutableStateOf(DpSize(360.dp, 640.dp))
+        shownState = stateWithStops(listOf(stop))
+        composeRule.setContent { TestScreen(modifier = Modifier.size(size)) }
+
+        listOf(DpSize(360.dp, 640.dp), DpSize(400.dp, 340.dp)).forEach { screen ->
+            listOf(null, stop.location.id).forEach { selectedStopId ->
+                size = screen
+                shownState = shownState.copy(selectedStopId = selectedStopId)
+                assertInsideScreen(
+                    if (selectedStopId == null) ExploreTestTags.GoalRow else ExploreTestTags.SelectedStopRow,
+                )
+                assertInsideScreen(ExploreTestTags.StartJourneyButton)
+                assertInsideScreen(ExploreTestTags.StopsLine)
+            }
+        }
+    }
+
+    @Test
     fun nearerStopsLoadedAtTopOfList_areShownFirst() {
         val stops = numberedStops()
         setExploreScreen(stateWithStops(stops.drop(5)))
@@ -394,13 +488,15 @@ class ExploreScreenTest {
         fontScale: Float = 1f,
     ) {
         shownState = uiState
-        composeRule.setContent {
-            val density = Density(LocalDensity.current.density, fontScale)
-            CompositionLocalProvider(LocalDensity provides density) {
-                HelStopTheme {
-                    ExploreScreen(uiState = shownState, onEvent = events::add, modifier = modifier) { _, _ ->
-                        Box(modifier = Modifier.fillMaxSize())
-                    }
+        composeRule.setContent { TestScreen(modifier, fontScale) }
+    }
+
+    @Composable
+    private fun TestScreen(modifier: Modifier = Modifier, fontScale: Float = 1f) {
+        CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            HelStopTheme {
+                ExploreScreen(uiState = shownState, onEvent = events::add, modifier = modifier) { _, _ ->
+                    Box(modifier = Modifier.fillMaxSize())
                 }
             }
         }

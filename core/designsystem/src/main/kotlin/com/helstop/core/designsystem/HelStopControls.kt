@@ -149,7 +149,9 @@ fun HelStopPrimaryButton(
             .layout { measurable, constraints ->
                 val lipHeight = animatedLipHeightState.value.coerceIn(0.dp, HelStopDimens.TactileLip)
                 val borderPx = HelStopDimens.BorderStrong.roundToPx()
-                val bottomPx = (HelStopDimens.BorderStrong + lipHeight).roundToPx()
+                // Rounded together with the top, so that the button keeps its height during a press.
+                val topPx = (HelStopDimens.TactileLip - lipHeight).roundToPx()
+                val bottomPx = (HelStopDimens.BorderStrong + HelStopDimens.TactileLip).roundToPx() - topPx
                 val placeable = measurable.measure(
                     constraints.offset(
                         horizontal = -borderPx * 2,

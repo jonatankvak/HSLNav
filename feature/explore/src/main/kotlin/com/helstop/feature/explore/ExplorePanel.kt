@@ -98,6 +98,9 @@ internal fun ExplorePanel(
                             onEvent(ExploreEvent.SelectStop(stopId))
                             animateTo(ExplorePanelValue.Collapsed)
                         },
+                        onScrollEnd = { scope.launch { state.settleAfterScroll(animationSpec) } },
+                        // Only the list moves the panel. A Now row that is too high has to scroll itself.
+                        modifier = Modifier.nestedScroll(nestedScroll),
                     )
                 }
             },
@@ -131,7 +134,6 @@ internal fun ExplorePanel(
         ),
         modifier = modifier
             .panelSurface(HelStopTheme.colors)
-            .nestedScroll(nestedScroll)
             .anchoredDraggable(
                 state = state.draggable,
                 orientation = Orientation.Vertical,
@@ -173,7 +175,10 @@ private class ExplorePanelMeasurePolicy(
         val button = checkNotNull(measureSlot(PanelSlot.Button, rowConstraints))
         val stopsLine = checkNotNull(measureSlot(PanelSlot.StopsLine, rowConstraints))
         val belowNowRow = button.height + StopsLineGap.roundToPx() + stopsLine.height + StopsLineBottom.roundToPx()
-        val nowRowMaxHeight = (constraints.maxHeight - rowsTop - rowGap - belowNowRow).coerceAtLeast(0)
+        // Without room to grow, the list could never open.
+        val roomToOpen = if (canOpen) MinRoomToOpen.roundToPx() else 0
+        val nowRowMaxHeight =
+            (constraints.maxHeight - rowsTop - rowGap - belowNowRow - roomToOpen).coerceAtLeast(0)
         val nowRow = measureSlot(PanelSlot.NowRow, rowConstraints.copy(maxHeight = nowRowMaxHeight))
 
         val closedButtonY = rowsTop + if (nowRow != null) nowRow.height + rowGap else 0
@@ -271,6 +276,7 @@ private fun Modifier.panelSurface(colors: HelStopColors): Modifier = this
 
 private val PanelShape = RoundedCornerShape(topStart = HelStopDimens.RadiusSheet, topEnd = HelStopDimens.RadiusSheet)
 private val MinFlingVelocity = 125.dp
+private val MinRoomToOpen = 48.dp
 private val DragPillTop = 9.dp
 private val RowsTop = 24.dp
 private val ListTop = 15.dp

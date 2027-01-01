@@ -435,16 +435,14 @@ class DefaultNearbyTransitRepositoryTest {
         now += NEARBY_FRESH_TTL_MILLIS + 1L
 
         failure = NetworkFailure.Http(statusCode = 429, retryAfterSeconds = 45, cause = IllegalStateException())
-        assertEquals(
-            "HSL:cached",
-            repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow().items.single().location.id,
-        )
+        val whenRateLimited = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertEquals("HSL:cached", whenRateLimited.items.single().location.id)
+        assertTrue(whenRateLimited.isOfflineFallback)
 
         failure = NetworkFailure.Http(statusCode = 403, retryAfterSeconds = null, cause = IllegalStateException())
-        assertEquals(
-            "HSL:cached",
-            repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow().items.single().location.id,
-        )
+        val whenForbidden = repository.getNearbyTransit(60.1699, 24.9384, 800).getOrThrow()
+        assertEquals("HSL:cached", whenForbidden.items.single().location.id)
+        assertTrue(whenForbidden.isOfflineFallback)
 
         // On a cache miss (even in central Helsinki), 429 and 401/403 must surface instead of bundled fallback
         now += NEARBY_STALE_TTL_MILLIS

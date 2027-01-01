@@ -26,7 +26,7 @@ HelStop separates all data into four explicit durability tiers—**durable user 
 - **Configured builds on network, transport, or 5xx failures**:
   - **Mode Stop Catalogs**: Serve stale Room cache of any age first; only fall back to bundled `offline_mode_catalogs.json` if Room has no rows for that mode. UI rendering never fails due to a catalog refresh error.
   - **Nearby Transit**: Serve a stale Room bucket (≤24h old) first, also flagged as an offline fallback. On a total cache miss, check bundled `helsinki_offline_stops.json`: if it contains stops within the requested radius, return them flagged as an offline fallback (allowing retry); if it contains no stops within radius (for example, outside the bundled central-Helsinki subset), return a retryable `Connection` or `ServiceUnavailable` failure rather than misleadingly showing zero stops nearby.
-- **Non-retryable client/auth errors (`401`/`403`, `429`, invalid query)**: Do not silently mask invalid queries; for `401`/`403` and `429`, serve stale cache when present or surface the specific failure when no cached data exists.
+- **Non-retryable client/auth errors (`401`/`403`, `429`, invalid query)**: Do not silently mask invalid queries; for `401`/`403` and `429`, serve stale cache when present, flagged as an offline fallback, or surface the specific failure when no cached data exists.
 
 ## Considered Options
 

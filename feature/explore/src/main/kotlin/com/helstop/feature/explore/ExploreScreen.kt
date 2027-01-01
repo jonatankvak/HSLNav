@@ -15,8 +15,12 @@ import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
@@ -59,18 +63,18 @@ internal fun ExploreRoute(
     )
 }
 
-/** @param mapContent gets the height at the bottom that the **Explore Panel** covers. */
+/** @param mapContent gets the heights that the controls at the top and the **Explore Panel** cover. */
 @Composable
 fun ExploreScreen(
     uiState: ExploreUiState,
     onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
-    mapContent: @Composable (ExploreUiState, PaddingValues) -> Unit = { state, coveredArea ->
+    mapContent: @Composable (ExploreUiState, PaddingValues) -> Unit = { state, coveredEdges ->
         TransitMap(
             items = state.stops.mapItems,
             userPosition = state.userPosition,
             recenterRequest = state.recenterRequest,
-            viewportInsets = coveredArea,
+            coveredEdges = coveredEdges,
             territories = state.territories,
             activeJourneyTrail = state.activeJourneyTrail,
             selectedItemId = state.selectedStopId,
@@ -83,7 +87,10 @@ fun ExploreScreen(
     LaunchedEffect(uiState.isOngoingJourneyActive) {
         if (uiState.isOngoingJourneyActive) panelState.collapseNow()
     }
-    val coveredHeight = with(LocalDensity.current) { panelState.collapsedHeightPx.toDp() }
+    var hudHeightPx by remember { mutableIntStateOf(0) }
+    val coveredEdges = with(LocalDensity.current) {
+        PaddingValues(top = hudHeightPx.toDp(), bottom = panelState.collapsedHeightPx.toDp())
+    }
     val horizontalCutoutInsets = WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal)
 
     Box(
@@ -97,7 +104,7 @@ fun ExploreScreen(
                 .fillMaxSize()
                 .testTag(ExploreTestTags.MapContainer),
         ) {
-            mapContent(uiState, PaddingValues(bottom = coveredHeight))
+            mapContent(uiState, coveredEdges)
         }
         ExploreStage(
             panelState = panelState,
@@ -107,6 +114,7 @@ fun ExploreScreen(
                     onEvent = onEvent,
                     modifier = Modifier
                         .fillMaxWidth()
+                        .onSizeChanged { hudHeightPx = it.height }
                         .statusBarsPadding()
                         .windowInsetsPadding(horizontalCutoutInsets)
                         .padding(top = HelStopDimens.Space12),

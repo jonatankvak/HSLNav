@@ -59,6 +59,7 @@ import org.maplibre.compose.map.MapState
 import org.maplibre.compose.map.MapUiOptions
 import org.maplibre.compose.map.MaplibreMap
 import org.maplibre.compose.map.rememberMapState
+import org.maplibre.compose.overlay.DisappearingCompassButton
 import org.maplibre.compose.overlay.ExpandingAttributionButton
 import org.maplibre.compose.overlay.MapOverlay
 import org.maplibre.compose.overlay.MapOverlayScope
@@ -73,7 +74,8 @@ internal const val OpenFreeMapLibertyStyleUri = "https://tiles.openfreemap.org/s
 private const val DefaultMapZoom = 13.2
 
 /**
- * @param viewportInsets the edges that something else covers. The camera centers on what is left.
+ * @param coveredEdges what something else covers. The map's own controls stay clear of it. The camera centers above the
+ * bottom edge, and ignores the others, because on a low screen nothing might be left between them.
  * @param selectedItemId the item of [items] whose pin grows. The camera moves to it once, when it becomes selected.
  * @param onClick gets the id of the item, or null for a tap on the empty map.
  */
@@ -83,7 +85,7 @@ fun TransitMap(
     userPosition: GeoPoint?,
     recenterRequest: Int,
     modifier: Modifier = Modifier,
-    viewportInsets: PaddingValues = PaddingValues(),
+    coveredEdges: PaddingValues = PaddingValues(),
     territories: List<TerritoryOverlay> = emptyList(),
     activeJourneyTrail: JourneyTrail? = null,
     selectedItemId: String? = null,
@@ -202,10 +204,14 @@ fun TransitMap(
         state = mapState,
         interactions = interactions,
         uiOptions = uiOptions,
-        viewportInsets = viewportInsets,
-        overlay = { MapAttribution(viewportInsets) },
+        viewportInsets = PaddingValues(bottom = coveredEdges.calculateBottomPadding()),
+        overlay = { MapOwnControls(coveredEdges) },
     )
 }
+
+/** Null when the camera stays: nothing is selected, or the camera has already moved to this item. */
+internal fun cameraTargetForSelection(lastSelectedId: String?, selectedItem: TransitMapItem?): GeoPoint? =
+    selectedItem?.takeIf { it.id != lastSelectedId }?.position
 
 /** Grows with a small bounce each time another item is selected. */
 @Composable
@@ -226,11 +232,11 @@ private fun FlyToSelectedItem(mapState: MapState, selectedItem: TransitMapItem?,
     // Rotating or returning to the map keeps the restored camera.
     var lastSelectedId by rememberSaveable { mutableStateOf(selectedItem?.id) }
     LaunchedEffect(mapState, selectedItem?.id) {
-        if (selectedItem?.id == lastSelectedId) return@LaunchedEffect
+        val target = cameraTargetForSelection(lastSelectedId, selectedItem)
         lastSelectedId = selectedItem?.id
-        if (selectedItem != null) {
+        if (target != null) {
             mapState.animateCamera(
-                update = CameraUpdate(center = selectedItem.position.toPosition()),
+                update = CameraUpdate(center = target.toPosition()),
                 animation = CameraAnimation.Ease {
                     duration = if (reducedMotion) Duration.ZERO else SelectedItemFlight
                     easing = EaseOut
@@ -240,18 +246,24 @@ private fun FlyToSelectedItem(mapState: MapState, selectedItem: TransitMapItem?,
     }
 }
 
-/** On the left, because the app has its own button on the right. The map data license requires it. */
+/**
+ * A compass while the map is rotated, and the attribution that the map data license requires. The attribution is on the
+ * left, because the app has its own button on the right.
+ */
 @Composable
-private fun MapOverlayScope.MapAttribution(viewportInsets: PaddingValues) {
+private fun MapOverlayScope.MapOwnControls(coveredEdges: PaddingValues) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .padding(viewportInsets)
+            .padding(coveredEdges)
             .windowInsetsPadding(WindowInsets.displayCutout.only(WindowInsetsSides.Horizontal))
-            .padding(start = MapOverlay.Spacing, end = MapButtonSpace, bottom = MapOverlay.Spacing),
+            .padding(MapOverlay.Spacing),
     ) {
+        DisappearingCompassButton(modifier = Modifier.align(Alignment.TopEnd))
         ExpandingAttributionButton(
-            modifier = Modifier.align(Alignment.BottomStart),
+            modifier = Modifier
+                .align(Alignment.BottomStart)
+                .padding(end = MapButtonSpace),
             contentAlignment = Alignment.BottomStart,
         )
     }
@@ -487,7 +499,7 @@ private val SelectedItemFlight = 450.milliseconds
 private val EaseOut = CubicBezier(x1 = 0.0, y1 = 0.0, x2 = 0.58, y2 = 1.0)
 
 /** Keeps the attribution text clear of a map button at the other side. */
-private val MapButtonSpace = 72.dp
+private val MapButtonSpace = 64.dp
 
 private const val TerritoriesUnclaimedFillLayer = "helstop-territories-unclaimed-fill"
 private const val TerritoriesUnclaimedBorderLayer = "helstop-territories-unclaimed-border"

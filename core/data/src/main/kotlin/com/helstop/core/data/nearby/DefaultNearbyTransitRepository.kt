@@ -148,7 +148,7 @@ class DefaultNearbyTransitRepository @Inject internal constructor(
             }
             allowsStaleCache && cachedBucket != null -> {
                 logProblem("fallback_stale_cache", cause)
-                Result.success(cachedBucket.toData())
+                Result.success(cachedBucket.toData().copy(isOfflineFallback = true))
             }
             else -> {
                 logProblem("failed", cause)
