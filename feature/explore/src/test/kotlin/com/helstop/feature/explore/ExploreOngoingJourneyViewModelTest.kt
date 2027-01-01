@@ -100,6 +100,23 @@ class ExploreOngoingJourneyViewModelTest {
     }
 
     @Test
+    fun returnFromSettings_clearsThePreciseLocationNoticeOnlyWhenAllowed() = runTest(testDispatcher) {
+        val locationRepo = FakeLocationRepository().apply { precisePermissionGranted = false }
+        val viewModel = createExploreViewModel(locationRepository = locationRepo)
+        collectUiStates(viewModel)
+        viewModel.onRequirePreciseLocation()
+
+        viewModel.onRefreshLocation()
+        advanceUntilIdle()
+        assertEquals(ExploreNotice.PRECISE_LOCATION_NEEDED, viewModel.uiState.value.startNotice)
+
+        locationRepo.precisePermissionGranted = true
+        viewModel.onRefreshLocation()
+        advanceUntilIdle()
+        assertNull(viewModel.uiState.value.startNotice)
+    }
+
+    @Test
     fun ongoingJourney_lightsUpPassedStopsAndAddsActiveTrailWithoutChangingXp() = runTest(testDispatcher) {
         val locationRepo = FakeLocationRepository()
         val ongoingRepo = FakeOngoingJourneyRepository()

@@ -57,6 +57,14 @@ sealed interface ExploreNowRow {
     data class Notice(val notice: ExploreNotice) : ExploreNowRow
 }
 
+/** Stays the same while only the progress of a goal or the distance to a stop changes. */
+internal val ExploreNowRow.identity: Any
+    get() = when (this) {
+        is ExploreNowRow.Goal -> title
+        is ExploreNowRow.SelectedStop -> stop.item.location.id
+        is ExploreNowRow.Notice -> notice
+    }
+
 @Composable
 internal fun ExploreNowRow(
     row: ExploreNowRow,

@@ -197,7 +197,7 @@ class ExploreLocationAccessTest {
     }
 
     @Test
-    fun startJourney_afterAFinalDenial_explainsFirstAndThenOpensSettings() {
+    fun startJourney_afterAFinalDenial_explainsEveryTimeAndThenOpensSettings() {
         composeRule.setContent { LocationAccess() }
         phone.answer = { deny(it) }
 
@@ -209,7 +209,7 @@ class ExploreLocationAccessTest {
 
         tap(ExploreEvent.StartJourney)
         composeRule.runOnIdle {
-            assertEquals(listOf(ACCESS_CHANGE, REQUIRE_PRECISE, ACCESS_CHANGE), calls)
+            assertEquals(listOf(ACCESS_CHANGE, REQUIRE_PRECISE, ACCESS_CHANGE, REQUIRE_PRECISE), calls)
             assertEquals(listOf(APP_SETTINGS), phone.openedSettings)
         }
     }

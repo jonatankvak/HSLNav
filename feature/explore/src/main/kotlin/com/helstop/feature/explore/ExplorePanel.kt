@@ -23,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -114,7 +115,7 @@ internal fun ExplorePanel(
                         onDeselectStop = { onEvent(ExploreEvent.SelectStop(null)) },
                         onDismissNotice = { onEvent(ExploreEvent.DismissStartNotice) },
                         modifier = Modifier
-                            .scrollWhenTooHigh()
+                            .scrollWhenTooHigh(content = nowRow.identity)
                             .padding(top = NowRowRoomAbove),
                     )
                 }
@@ -259,10 +260,10 @@ private fun FooterBackground(modifier: Modifier = Modifier) {
     }
 }
 
-/** Scrolls only when it does not fit. Otherwise, a drag here moves the panel. */
+/** Scrolls only when it does not fit. Otherwise, a drag here moves the panel. New [content] starts at its top. */
 @Composable
-private fun Modifier.scrollWhenTooHigh(): Modifier {
-    val scrollState = rememberScrollState()
+private fun Modifier.scrollWhenTooHigh(content: Any): Modifier {
+    val scrollState = key(content) { rememberScrollState() }
     val isTooHigh by remember(scrollState) { derivedStateOf { scrollState.maxValue in 1 until Int.MAX_VALUE } }
     return verticalScroll(scrollState, enabled = isTooHigh)
 }

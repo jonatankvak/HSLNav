@@ -16,6 +16,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
@@ -302,6 +303,26 @@ class ExploreScreenTest {
         assertTrue(lastLine.getUnclippedBoundsInRoot().bottom <= buttonTop())
         composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
         openList()
+    }
+
+    @Test
+    fun noticeAfterAScrolledGoal_startsAtItsTop() {
+        setExploreScreen(
+            stateWithStops(numberedStops()),
+            modifier = Modifier.size(width = 360.dp, height = 280.dp),
+            fontScale = 2f,
+        )
+        fun scrollOf(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).performTouchInput { swipeUp(endY = top - 600f) }
+        assertTrue("The goal has to be scrolled", scrollOf(ExploreTestTags.GoalRow).value() > 0f)
+
+        shownState = shownState.copy(startNotice = ExploreNotice.PRECISE_LOCATION_NEEDED)
+
+        composeRule.onNodeWithContentDescription("Dismiss notice").assertIsDisplayed()
+        val noticeScroll = scrollOf(ExploreTestTags.NoticeRow)
+        assertTrue("The notice has to be too high", noticeScroll.maxValue() > 0f)
+        assertEquals(0f, noticeScroll.value())
     }
 
     @Test
