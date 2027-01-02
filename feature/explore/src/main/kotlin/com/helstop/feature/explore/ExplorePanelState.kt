@@ -113,7 +113,8 @@ internal class ExplorePanelNestedScroll(
     }
 
     override suspend fun onPostFling(consumed: Velocity, available: Velocity): Velocity {
-        settle(available.y)
+        // A tap can move the panel while the list still scrolls. The end of that scroll must not undo it.
+        if (!state.draggable.isAnimationRunning) settle(available.y)
         return available
     }
 

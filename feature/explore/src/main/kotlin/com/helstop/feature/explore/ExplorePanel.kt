@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.WindowInsetsSides
 import androidx.compose.foundation.layout.displayCutout
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.only
+import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.foundation.rememberScrollState
@@ -22,6 +23,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.snapshotFlow
@@ -111,20 +113,25 @@ internal fun ExplorePanel(
                         row = nowRow,
                         showDistance = !uiState.isCityPreview,
                         onDeselectStop = { onEvent(ExploreEvent.SelectStop(null)) },
-                        modifier = Modifier.scrollWhenTooHigh(),
+                        onDismissNotice = { onEvent(ExploreEvent.DismissStartNotice) },
+                        modifier = Modifier
+                            .scrollWhenTooHigh(content = nowRow.identity)
+                            .padding(top = NowRowRoomAbove),
                     )
                 }
             },
             {
+                val notice = uiState.notice
                 HelStopPrimaryButton(
-                    text = "Start journey",
+                    text = notice?.actionLabel ?: "Start journey",
                     onClick = {
-                        onEvent(ExploreEvent.StartJourney)
-                        // The open list hides the notice that says why a journey did not start.
+                        onEvent(notice?.action ?: ExploreEvent.StartJourney)
+                        // The open list hides the Now row, which says why a journey did not start.
                         animateTo(ExplorePanelValue.Collapsed)
                     },
                     maxLines = 2,
-                    modifier = Modifier.testTag(ExploreTestTags.StartJourneyButton),
+                    isQuiet = notice?.needsPlayer == false,
+                    modifier = Modifier.testTag(ExploreTestTags.MainButton),
                 )
             },
             {
@@ -183,9 +190,10 @@ private class ExplorePanelMeasurePolicy(
         val roomToOpen = if (canOpen) MinRoomToOpen.roundToPx() else 0
         val nowRowMaxHeight =
             (constraints.maxHeight - rowsTop - rowGap - belowNowRow - roomToOpen).coerceAtLeast(0)
-        val nowRow = measureSlot(PanelSlot.NowRow, rowConstraints.copy(maxHeight = nowRowMaxHeight))
+        val roomAbove = NowRowRoomAbove.roundToPx()
+        val nowRow = measureSlot(PanelSlot.NowRow, rowConstraints.copy(maxHeight = nowRowMaxHeight + roomAbove))
 
-        val closedButtonY = rowsTop + if (nowRow != null) nowRow.height + rowGap else 0
+        val closedButtonY = rowsTop + if (nowRow != null) nowRow.height - roomAbove + rowGap else 0
         val collapsedHeight = closedButtonY + belowNowRow
         val openHeight = constraints.maxHeight.coerceAtLeast(collapsedHeight)
         val height = state.updateHeights(collapsedHeight, if (canOpen) openHeight else null)
@@ -209,7 +217,7 @@ private class ExplorePanelMeasurePolicy(
             }
             // What cannot be seen is not placed, so it gets no taps and TalkBack skips it.
             if (closedAlpha > 0f) {
-                nowRow?.placeWithLayer(side, rowsTop) { alpha = closedAlpha }
+                nowRow?.placeWithLayer(side, rowsTop - roomAbove) { alpha = closedAlpha }
                 stopsLine.placeWithLayer(side, closedButtonY + button.height + StopsLineGap.roundToPx()) {
                     alpha = closedAlpha
                 }
@@ -252,10 +260,10 @@ private fun FooterBackground(modifier: Modifier = Modifier) {
     }
 }
 
-/** Scrolls only when it does not fit. Otherwise, a drag here moves the panel. */
+/** Scrolls only when it does not fit. Otherwise, a drag here moves the panel. New [content] starts at its top. */
 @Composable
-private fun Modifier.scrollWhenTooHigh(): Modifier {
-    val scrollState = rememberScrollState()
+private fun Modifier.scrollWhenTooHigh(content: Any): Modifier {
+    val scrollState = key(content) { rememberScrollState() }
     val isTooHigh by remember(scrollState) { derivedStateOf { scrollState.maxValue in 1 until Int.MAX_VALUE } }
     return verticalScroll(scrollState, enabled = isTooHigh)
 }

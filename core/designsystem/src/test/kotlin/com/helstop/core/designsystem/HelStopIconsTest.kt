@@ -23,6 +23,8 @@ class HelStopIconsTest {
             "CaretDown" to { HelStopIcons.CaretDown },
             "Recenter" to { HelStopIcons.Recenter },
             "Close" to { HelStopIcons.Close },
+            "Location" to { HelStopIcons.Location },
+            "Phone" to { HelStopIcons.Phone },
             "Path" to { HelStopIcons.Path },
             "Alert" to { HelStopIcons.Alert },
             "Achieved" to { HelStopIcons.Achieved },

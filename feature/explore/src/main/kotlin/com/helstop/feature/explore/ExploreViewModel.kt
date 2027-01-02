@@ -7,6 +7,7 @@ import com.helstop.core.common.coroutines.StickyContent
 import com.helstop.core.data.nearby.NearbyTransitRepository
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyRepository
+import com.helstop.core.data.ongoing.PhoneFullException
 import com.helstop.core.data.ongoing.isInSamePhaseAs
 import com.helstop.core.data.ongoing.journeyOrNull
 import com.helstop.core.data.ongoing.passedStops
@@ -46,8 +47,7 @@ import kotlinx.coroutines.withContext
 
 private data class ExploreControls(
     val recenterRequest: Int = 0,
-    val startJourneyError: Boolean = false,
-    val preciseLocationNeededForStart: Boolean = false,
+    val startNotice: ExploreNotice? = null,
 )
 
 private data class ExploreProgressionState(
@@ -183,7 +183,9 @@ class ExploreViewModel @Inject constructor(
     fun onRefreshLocation() {
         locationRepository.refresh()
         if (locationRepository.hasPrecisePermission()) {
-            controls.update { it.copy(preciseLocationNeededForStart = false) }
+            controls.update {
+                if (it.startNotice == ExploreNotice.PRECISE_LOCATION_NEEDED) it.copy(startNotice = null) else it
+            }
         }
     }
 
@@ -193,28 +195,31 @@ class ExploreViewModel @Inject constructor(
             is ExploreEvent.SelectStop -> selectStop(action.stopId)
             ExploreEvent.RecenterMap -> controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
             ExploreEvent.Retry -> areaFeed.retry()
-            ExploreEvent.DismissStartNotice -> controls.update {
-                it.copy(preciseLocationNeededForStart = false, startJourneyError = false)
-            }
+            ExploreEvent.DismissStartNotice -> controls.update { it.copy(startNotice = null) }
         }
     }
 
-    fun onRequirePreciseLocation() {
-        controls.update { it.copy(preciseLocationNeededForStart = true) }
-    }
+    fun onRequirePreciseLocation() = answerStart(ExploreNotice.PRECISE_LOCATION_NEEDED)
 
     fun onStartJourney() {
         if (!locationRepository.hasPrecisePermission()) {
-            controls.update { it.copy(preciseLocationNeededForStart = true, startJourneyError = false) }
+            onRequirePreciseLocation()
             return
         }
-        areaFeed.selectStop(null)
-        controls.update { it.copy(preciseLocationNeededForStart = false, startJourneyError = false) }
+        answerStart(null)
         viewModelScope.launch {
-            if (ongoingJourneyRepository.start().isFailure) {
-                controls.update { it.copy(startJourneyError = true) }
+            ongoingJourneyRepository.start().onFailure { failure ->
+                answerStart(
+                    if (failure is PhoneFullException) ExploreNotice.PHONE_FULL else ExploreNotice.START_FAILED,
+                )
             }
         }
+    }
+
+    /** A selected stop would cover the notice, and the tap would seem to do nothing. */
+    private fun answerStart(notice: ExploreNotice?) {
+        areaFeed.selectStop(null)
+        controls.update { it.copy(startNotice = notice) }
     }
 
     private fun selectStop(stopId: String?) {
@@ -262,8 +267,7 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     ),
     selectedStopId = area.selectedStopId,
     ongoingJourney = ongoingJourney,
-    startJourneyError = controls.startJourneyError,
-    preciseLocationNeededForStart = controls.preciseLocationNeededForStart,
+    startNotice = controls.startNotice,
 )
 
 private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {

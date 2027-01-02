@@ -63,8 +63,9 @@ internal fun rememberExploreLocationAccess(
         onAccessChange()
         when (answer) {
             LocationAnswer.ALLOWED -> startAfterOptionalNotifications()
-            LocationAnswer.DENIED -> onRequirePreciseLocation()
-            LocationAnswer.SENT_TO_SETTINGS, LocationAnswer.CANCELLED -> Unit
+            // Also before Settings opens, so that the player finds the reason when they come back.
+            LocationAnswer.DENIED, LocationAnswer.SENT_TO_SETTINGS -> onRequirePreciseLocation()
+            LocationAnswer.CANCELLED -> Unit
         }
     }
 

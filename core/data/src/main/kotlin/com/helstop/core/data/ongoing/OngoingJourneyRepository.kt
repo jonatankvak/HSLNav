@@ -13,6 +13,8 @@ interface OngoingJourneyRepository {
     /**
      * Starts an **Ongoing Journey**, or does nothing while one is not over yet. Call [run] from a
      * foreground host to record locations and match **Rides**.
+     *
+     * Fails when the journey cannot be saved, with [PhoneFullException] when the phone has no space left.
      */
     suspend fun start(): Result<Unit>
 

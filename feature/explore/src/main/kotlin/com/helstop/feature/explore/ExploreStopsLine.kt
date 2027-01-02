@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.liveRegion
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import com.helstop.core.designsystem.HelStopDimens
 import com.helstop.core.designsystem.HelStopIcons
@@ -235,18 +236,23 @@ private fun LoadingLine(modifier: Modifier = Modifier) {
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
     ) {
-        CircularProgressIndicator(
-            modifier = Modifier.size(20.dp),
-            strokeWidth = 2.5.dp,
-            color = colors.action,
-            trackColor = colors.hairline,
-        )
+        ExploreSpinner(size = 20.dp)
         Text(
             text = "Loading stops…",
             style = MaterialTheme.typography.titleSmall,
             color = colors.inkPrimary,
         )
     }
+}
+
+@Composable
+internal fun ExploreSpinner(size: Dp, modifier: Modifier = Modifier) {
+    CircularProgressIndicator(
+        modifier = modifier.size(size),
+        strokeWidth = size / 8,
+        color = HelStopTheme.colors.action,
+        trackColor = HelStopTheme.colors.hairline,
+    )
 }
 
 @Composable

@@ -58,6 +58,12 @@ private fun HelStopControlsPreview() {
                     modifier = Modifier.weight(1f),
                     trailingIcon = HelStopIcons.ArrowForward,
                 )
+                HelStopPrimaryButton(
+                    text = "Start journey",
+                    onClick = {},
+                    modifier = Modifier.weight(1f),
+                    isQuiet = true,
+                )
             }
         }
     }

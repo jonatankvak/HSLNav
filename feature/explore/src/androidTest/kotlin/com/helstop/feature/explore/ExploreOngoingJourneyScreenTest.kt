@@ -39,7 +39,7 @@ class ExploreOngoingJourneyScreenTest {
             }
         }
 
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertDoesNotExist()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertDoesNotExist()
         composeRule.onNodeWithTag(ExploreTestTags.ModeFilterRow).assertDoesNotExist()
         composeRule.onNodeWithTag(ExploreTestTags.RecenterButton).assertIsDisplayed().performClick()
         assertEquals(listOf(ExploreEvent.RecenterMap), events)

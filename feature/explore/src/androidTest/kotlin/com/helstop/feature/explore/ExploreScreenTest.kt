@@ -13,14 +13,17 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.SemanticsActions
+import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
-import androidx.compose.ui.test.assertHasNoClickAction
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.junit4.StateRestorationTester
@@ -32,6 +35,7 @@ import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToIndex
 import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
@@ -70,6 +74,8 @@ class ExploreScreenTest {
             ExploreUiState(
                 nearbyTransitState = NearbyTransitUiState.Content(),
                 stops = ExploreStops(listOf(sampleStop())),
+                userPosition = HelsinkiTestCoordinates.Kallio,
+                locationState = fixAt(HelsinkiTestCoordinates.Kallio),
                 currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
                 progression = NewPlayerProgression.copy(
                     trackedNetworkDiscoveredCount = 0,
@@ -88,7 +94,7 @@ class ExploreScreenTest {
         composeRule.onNodeWithText("Take your first journey").assertIsDisplayed()
 
         // Verify >= 48dp accessible touch targets on key controls
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton)
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton)
             .assertIsDisplayed()
             .assertHeightIsAtLeast(48.dp)
             .performClick()
@@ -150,7 +156,7 @@ class ExploreScreenTest {
         shownState = shownState.copy(progression = NewPlayerProgression.copy(activeSuggestedChallenge = null))
 
         composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertDoesNotExist()
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
         assertTrue(panelHeight() < withGoal)
     }
 
@@ -164,7 +170,7 @@ class ExploreScreenTest {
         composeRule.onNodeWithText("Nearby stops").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertIsNotDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.modeChip(TransitMode.TRAM)).assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
 
         composeRule.onNodeWithTag(ExploreTestTags.CloseListButton).assertHeightIsAtLeast(48.dp).performClick()
 
@@ -185,7 +191,7 @@ class ExploreScreenTest {
         composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
 
         panel.performTouchInput { swipeDown() }
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
         assertPanelReachesBottom()
     }
 
@@ -207,7 +213,7 @@ class ExploreScreenTest {
 
         assertInsideScreen(ExploreTestTags.LoadingStatus)
         composeRule.onNodeWithText("Loading stops…").assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
     }
 
     @Test
@@ -253,7 +259,7 @@ class ExploreScreenTest {
         )
 
         assertInsideScreen(ExploreTestTags.StopsProblem)
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
         assertPanelReachesBottom()
         composeRule.onNodeWithTag(ExploreTestTags.ClearFilterButton).performClick()
         assertEquals(listOf(ExploreEvent.SelectModeFilter(null)), events)
@@ -266,11 +272,15 @@ class ExploreScreenTest {
 
         composeRule.onNodeWithText("0 of 1 · +20 XP").assertExists()
         composeRule.onNodeWithText("1 new").assertIsDisplayed()
-        assertInsideScreen(ExploreTestTags.StartJourneyButton)
+        assertInsideScreen(ExploreTestTags.MainButton)
         assertInsideScreen(ExploreTestTags.StopsLine)
 
         shownState = shownState.copy(selectedStopId = stop.location.id)
         composeRule.onNodeWithText("Metro · Tram · 120 m · +10 XP").assertExists()
+
+        shownState = shownState.copy(selectedStopId = null, startNotice = ExploreNotice.PHONE_FULL)
+        composeRule.onNodeWithText(ExploreNotice.PHONE_FULL.text).assertExists()
+        assertInsideScreen(ExploreTestTags.MainButton)
 
         shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Empty)
         assertInsideScreen(ExploreTestTags.RetryButton)
@@ -285,7 +295,7 @@ class ExploreScreenTest {
         )
         val lastLine = composeRule.onNodeWithText("0 of 1 · +20 XP", useUnmergedTree = true)
         fun buttonTop() =
-            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).getUnclippedBoundsInRoot().top
+            composeRule.onNodeWithTag(ExploreTestTags.MainButton).getUnclippedBoundsInRoot().top
         assertTrue("The Now row has to be too high", lastLine.getUnclippedBoundsInRoot().bottom > buttonTop())
 
         composeRule.onNodeWithTag(ExploreTestTags.GoalRow).performTouchInput { swipeUp(endY = top - 600f) }
@@ -293,6 +303,26 @@ class ExploreScreenTest {
         assertTrue(lastLine.getUnclippedBoundsInRoot().bottom <= buttonTop())
         composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
         openList()
+    }
+
+    @Test
+    fun noticeAfterAScrolledGoal_startsAtItsTop() {
+        setExploreScreen(
+            stateWithStops(numberedStops()),
+            modifier = Modifier.size(width = 360.dp, height = 280.dp),
+            fontScale = 2f,
+        )
+        fun scrollOf(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+            .config[SemanticsProperties.VerticalScrollAxisRange]
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).performTouchInput { swipeUp(endY = top - 600f) }
+        assertTrue("The goal has to be scrolled", scrollOf(ExploreTestTags.GoalRow).value() > 0f)
+
+        shownState = shownState.copy(startNotice = ExploreNotice.PRECISE_LOCATION_NEEDED)
+
+        composeRule.onNodeWithContentDescription("Dismiss notice").assertIsDisplayed()
+        val noticeScroll = scrollOf(ExploreTestTags.NoticeRow)
+        assertTrue("The notice has to be too high", noticeScroll.maxValue() > 0f)
+        assertEquals(0f, noticeScroll.value())
     }
 
     @Test
@@ -339,7 +369,7 @@ class ExploreScreenTest {
         shownState = ExploreUiState(nearbyTransitState = NearbyTransitUiState.Loading)
         restorationTester.emulateSavedInstanceStateRestore()
         composeRule.onNodeWithTag(ExploreTestTags.LoadingStatus).assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertIsDisplayed()
     }
 
     @Test
@@ -350,13 +380,17 @@ class ExploreScreenTest {
         composeRule.setContent { TestScreen(modifier = Modifier.size(size)) }
 
         listOf(DpSize(360.dp, 640.dp), DpSize(400.dp, 340.dp)).forEach { screen ->
-            listOf(null, stop.location.id).forEach { selectedStopId ->
+            val rows = mapOf(
+                ExploreTestTags.GoalRow to stateWithStops(listOf(stop)),
+                ExploreTestTags.SelectedStopRow to stateWithStops(listOf(stop)).copy(selectedStopId = stop.location.id),
+                ExploreTestTags.NoticeRow to
+                    stateWithStops(listOf(stop)).copy(startNotice = ExploreNotice.PHONE_FULL),
+            )
+            rows.forEach { (row, state) ->
                 size = screen
-                shownState = shownState.copy(selectedStopId = selectedStopId)
-                assertInsideScreen(
-                    if (selectedStopId == null) ExploreTestTags.GoalRow else ExploreTestTags.SelectedStopRow,
-                )
-                assertInsideScreen(ExploreTestTags.StartJourneyButton)
+                shownState = state
+                assertInsideScreen(row)
+                assertInsideScreen(ExploreTestTags.MainButton)
                 assertInsideScreen(ExploreTestTags.StopsLine)
             }
         }
@@ -393,7 +427,6 @@ class ExploreScreenTest {
         val stop = sampleStop()
         setExploreScreen(stateWithStops(listOf(stop)).copy(userPosition = null))
 
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertIsDisplayed()
         composeRule.onNodeWithText("1 stop in central Helsinki").assertIsDisplayed()
         openList()
         composeRule.onNodeWithText("Stops in central Helsinki").assertIsDisplayed()
@@ -409,31 +442,66 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun permissionRequired_offersAllowLocation() {
-        setExploreScreen(ExploreUiState(locationState = LocationState.PermissionRequired))
+    fun notices_sayWhatIsWrongAndTheBigButtonIsTheWayOut() {
+        setExploreScreen(ExploreUiState())
+        val outside = LocationState.Fix(HelsinkiTestCoordinates.OutsideHslServiceArea, 5f, 1_000L)
+        val states = mapOf(
+            ExploreNotice.LOCATION_NOT_ALLOWED to ExploreUiState(locationState = LocationState.PermissionRequired),
+            ExploreNotice.LOCATION_OFF to ExploreUiState(locationState = LocationState.ProviderDisabled),
+            ExploreNotice.OUTSIDE_HSL_AREA to ExploreUiState(locationState = outside),
+        ) + ExploreNotice.entries.filter { it.answersStart }.associateWith { ExploreUiState(startNotice = it) }
+        assertEquals(ExploreNotice.entries.toSet(), states.keys)
 
-        composeRule.onNodeWithText("Allow location").assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(listOf(ExploreEvent.AllowLocation), events)
+        states.forEach { (notice, state) ->
+            events.clear()
+            shownState = state
+            composeRule.onNodeWithText(notice.title).assertIsDisplayed()
+            composeRule.onNodeWithText(notice.text).assertIsDisplayed()
+            composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertDoesNotExist()
+            composeRule.onNodeWithTag(ExploreTestTags.MainButton)
+                .assertTextEquals(notice.actionLabel)
+                .performClick()
+            assertEquals(listOf(notice.action), events)
+
+            val close = composeRule.onNodeWithContentDescription("Dismiss notice")
+            if (notice.answersStart) close.performClick() else close.assertDoesNotExist()
+            assertEquals(notice.answersStart, events.last() == ExploreEvent.DismissStartNotice)
+        }
     }
 
     @Test
-    fun providerDisabled_offersTurnOnLocation() {
-        setExploreScreen(ExploreUiState(locationState = LocationState.ProviderDisabled))
+    fun noticeCloseButton_isNotCutOffByTheRow() {
+        setExploreScreen(ExploreUiState(startNotice = ExploreNotice.PHONE_FULL))
 
-        composeRule.onNodeWithText("Location unavailable").assertIsDisplayed()
-        composeRule.onNodeWithText("Turn on location").assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHeightIsAtLeast(48.dp).performClick()
-        assertEquals(listOf(ExploreEvent.TurnOnLocation), events)
+        val target = composeRule.onNodeWithContentDescription("Dismiss notice")
+            .assertHeightIsAtLeast(48.dp)
+            .assertWidthIsAtLeast(48.dp)
+            .getUnclippedBoundsInRoot()
+        composeRule.onNodeWithTag(ExploreTestTags.Root).performTouchInput {
+            val inset = 2.dp
+            // The corners are round.
+            val center = Offset((target.left + target.right).toPx() / 2, (target.top + target.bottom).toPx() / 2)
+            click(center.copy(y = (target.top + inset).toPx()))
+            click(center.copy(x = (target.right - inset).toPx()))
+        }
+
+        assertEquals(List(2) { ExploreEvent.DismissStartNotice }, events)
     }
 
     @Test
-    fun preciseLocationNotice_startsTheJourneyAgainOrIsDismissed() {
-        setExploreScreen(ExploreUiState(preciseLocationNeededForStart = true))
+    fun selectedStop_coversTheNoticeButNotTheWayOut() {
+        val stop = sampleStop()
+        setExploreScreen(
+            stateWithStops(listOf(stop)).copy(
+                userPosition = null,
+                locationState = LocationState.ProviderDisabled,
+                selectedStopId = stop.location.id,
+            ),
+        )
 
-        composeRule.onNodeWithText("Allow precise location").assertHeightIsAtLeast(48.dp).performClick()
-        composeRule.onNodeWithContentDescription("Dismiss notice").performClick()
-        assertEquals(listOf(ExploreEvent.StartJourney, ExploreEvent.DismissStartNotice), events)
+        composeRule.onNodeWithTag(ExploreTestTags.SelectedStopRow).assertIsDisplayed()
+        composeRule.onNodeWithTag(ExploreTestTags.NoticeRow).assertDoesNotExist()
+        composeRule.onNodeWithTag(ExploreTestTags.MainButton).assertTextEquals("Turn on location")
     }
 
     @Test
@@ -442,10 +510,10 @@ class ExploreScreenTest {
 
         repeat(2) {
             openList()
-            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyButton).performClick()
-            shownState = shownState.copy(startJourneyError = true)
+            composeRule.onNodeWithTag(ExploreTestTags.MainButton).performClick()
+            shownState = shownState.copy(startNotice = ExploreNotice.START_FAILED)
 
-            composeRule.onNodeWithTag(ExploreTestTags.StartJourneyErrorBanner).assertIsDisplayed()
+            composeRule.onNodeWithTag(ExploreTestTags.NoticeRow).assertIsDisplayed()
         }
         assertEquals(List(2) { ExploreEvent.StartJourney }, events)
     }
@@ -468,31 +536,46 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun locating_showsProgressWithoutAction() {
-        setExploreScreen(ExploreUiState(locationState = LocationState.Locating))
+    fun startDuringAFling_keepsTheListClosed() {
+        setExploreScreen(stateWithStops(numberedStops()))
+        openList()
+        val list = composeRule.onNodeWithTag(ExploreTestTags.StopList).getUnclippedBoundsInRoot()
+        val button = composeRule.onNodeWithTag(ExploreTestTags.MainButton).getUnclippedBoundsInRoot()
 
-        composeRule.onNodeWithText("City preview · Finding you…").assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
+        // One gesture after the other, so that the list still scrolls when the button is tapped.
+        composeRule.onNodeWithTag(ExploreTestTags.Root).performTouchInput {
+            val x = centerX
+            swipe(
+                start = Offset(x, list.bottom.toPx() - 1f),
+                end = Offset(x, list.top.toPx() + 1f),
+                durationMillis = 50,
+            )
+            click(Offset(x, (button.top + button.bottom).toPx() / 2))
+        }
+
+        assertEquals(listOf(ExploreEvent.StartJourney), events)
+        composeRule.onNodeWithTag(ExploreTestTags.StopList).assertDoesNotExist()
+        composeRule.onNodeWithTag(ExploreTestTags.GoalRow).assertIsDisplayed()
     }
 
     @Test
-    fun fixOutsideHsl_explainsCityPreviewWithoutAction() {
-        setExploreScreen(ExploreUiState(locationState = fixAt(HelsinkiTestCoordinates.OutsideHslServiceArea)))
+    fun territoryPill_hasCountsOnlyWhereThePlayerIs() {
+        val territory = ExploreCurrentTerritory(name = "Kallio", discoveredCount = 3, claimCount = 8)
+        setExploreScreen(ExploreUiState(locationState = LocationState.Locating, currentTerritory = territory))
+        composeRule.onNodeWithText("Finding you…").assertIsDisplayed()
+        composeRule.onNodeWithText("Kallio").assertDoesNotExist()
+        composeRule.onNodeWithText("3 / 8").assertDoesNotExist()
 
-        composeRule.onNodeWithText("City preview · Outside HSL area").assertIsDisplayed()
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertHasNoClickAction()
-    }
+        shownState = shownState.copy(locationState = LocationState.PermissionRequired)
+        composeRule.onNodeWithText("Kallio").assertIsDisplayed()
+        composeRule.onNodeWithText("3 / 8").assertDoesNotExist()
 
-    @Test
-    fun fixInsideHsl_hidesCityPreviewPill() {
-        setExploreScreen(
-            ExploreUiState(
-                userPosition = HelsinkiTestCoordinates.Kallio,
-                locationState = fixAt(HelsinkiTestCoordinates.Kallio),
-            ),
+        shownState = shownState.copy(
+            locationState = fixAt(HelsinkiTestCoordinates.Kallio),
+            userPosition = HelsinkiTestCoordinates.Kallio,
         )
-
-        composeRule.onNodeWithTag(ExploreTestTags.CityPreviewBanner).assertDoesNotExist()
+        composeRule.onNodeWithText("Kallio").assertIsDisplayed()
+        composeRule.onNodeWithText("3 / 8").assertIsDisplayed()
     }
 
     private fun openList() {

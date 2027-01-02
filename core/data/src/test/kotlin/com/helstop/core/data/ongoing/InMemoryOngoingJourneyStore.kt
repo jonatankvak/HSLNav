@@ -1,6 +1,6 @@
 package com.helstop.core.data.ongoing
 
-import android.database.SQLException
+import android.database.sqlite.SQLiteFullException
 import com.helstop.core.database.ongoing.OngoingJourneyStore
 import com.helstop.core.database.ongoing.SavedOngoingJourney
 import com.helstop.core.model.LiveVehicle
@@ -68,6 +68,6 @@ internal class InMemoryOngoingJourneyStore : OngoingJourneyStore {
     }
 
     private fun checkSpace() {
-        if (isFull) throw SQLException("database or disk is full")
+        if (isFull) throw SQLiteFullException("database or disk is full")
     }
 }

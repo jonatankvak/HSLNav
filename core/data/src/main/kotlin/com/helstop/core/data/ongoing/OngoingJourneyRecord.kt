@@ -1,6 +1,7 @@
 package com.helstop.core.data.ongoing
 
 import android.database.SQLException
+import android.database.sqlite.SQLiteFullException
 import android.util.Log
 import com.helstop.core.data.rides.RideLog
 import com.helstop.core.database.ongoing.OngoingJourneyStore
@@ -233,6 +234,8 @@ internal class OngoingJourneyRecord private constructor(
         ): Result<OngoingJourneyRecord> = try {
             store.create(id, startedAtEpochMillis)
             Result.success(OngoingJourneyRecord(store, SavedOngoingJourney(id, startedAtEpochMillis)))
+        } catch (failure: SQLiteFullException) {
+            Result.failure(PhoneFullException(failure))
         } catch (failure: SQLException) {
             Result.failure(failure)
         }

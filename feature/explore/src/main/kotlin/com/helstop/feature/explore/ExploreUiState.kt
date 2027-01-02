@@ -35,18 +35,24 @@ data class ExploreUiState(
     val stops: ExploreStops = ExploreStops(),
     val selectedStopId: String? = null,
     val ongoingJourney: OngoingJourney? = null,
-    val startJourneyError: Boolean = false,
-    val preciseLocationNeededForStart: Boolean = false,
+    /** Why the last tap on **Start** did not start a journey, until the player closes it. */
+    val startNotice: ExploreNotice? = null,
 ) {
     val isOngoingJourneyActive: Boolean = ongoingJourney != null
 
     val isCityPreview: Boolean = userPosition == null
 
+    val isFindingPlayer: Boolean = isCityPreview && locationState == LocationState.Locating
+
     val selectedStop: ExploreStop? =
         selectedStopId?.let { id -> stops.nearby.firstOrNull { it.item.location.id == id } }
 
+    /** Decides what the big button does, also while a selected stop covers the notice itself. */
+    val notice: ExploreNotice? = noticeFor(locationState, isCityPreview, startNotice)
+
     /** Null when there is nothing to suggest. The row then goes away. */
     val nowRow: ExploreNowRow? = selectedStop?.let(ExploreNowRow::SelectedStop)
+        ?: notice?.let(ExploreNowRow::Notice)
         ?: progression.activeSuggestedChallenge?.toGoal()
 
     val stopsLine: ExploreStopsLine = nearbyTransitState.toStopsLine(
