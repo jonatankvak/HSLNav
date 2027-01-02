@@ -82,6 +82,11 @@ Penpot source:
 - [HelStop Design System](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=f432ccc7-88a4-805f-8009-217dea1b9118&page-id=51be3c51-43df-80c3-8009-217dd550f3ba): tokens and components
 - [HSLNav — First Playable](https://design.penpot.app/?screen=workspace&team-id=f432ccc7-88a4-805f-8009-217af2ba1c56&file-id=569269c4-3cd3-806d-8009-218f4d071ce9&page-id=51be3c51-43df-80c3-8009-217dd550f3ba): the first version of the core loop, kept unchanged as history. Do not build from it
 
+Working with Penpot via MCP:
+
+- Prefer `penpot-api` (`penpot_get_file_summary`, `penpot_get_page_tree`, `penpot_find_shapes`, `penpot_get_tokens`, `penpot_get_components`, `penpot_get_board_thumbnail`) for read-only inspection so parallel agents do not contend over browser sessions.
+- For canvas writes or full-resolution `export_shape`, call `penpot_ensure_session` with the target file URL first to obtain a dedicated `sessionId`, pass that `sessionId` to `penpot` tools, and use `penpot_recover_session` if a session stalls.
+
 Implementation should use Jetpack Compose, Material 3, edge-to-edge layouts, correct system insets, and accessible touch targets (`>= 48dp`). Consume all colors through `HelStopTheme.colors` in `:core:designsystem` (enforced by `DesignTokenGuardrailTest` and `HelStopColorContractTest`) and translate the Penpot design into reusable components and theme tokens rather than literal canvas coordinates.
 
 ## Project tracking
