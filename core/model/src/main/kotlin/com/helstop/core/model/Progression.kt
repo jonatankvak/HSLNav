@@ -69,6 +69,11 @@ data class PlayerLevel(
         get() = (xpIntoCurrentLevel.toFloat() / xpNeededForNextLevel).coerceIn(0f, 1f)
 }
 
+/**
+ * @property activeSuggestedChallenge the **Suggested Challenge**, or null once every **Challenge** is complete.
+ * @property nextAchievement the **Next Achievement**, or null while there is a **Suggested Challenge** and after every
+ * **Achievement** is unlocked.
+ */
 data class PlayerProgression(
     val journeysCount: Int,
     val discoveries: Map<String, DiscoveredLocation>,
@@ -77,6 +82,7 @@ data class PlayerProgression(
     val achievements: List<Achievement>,
     val completedChallenges: List<SuggestedChallenge>,
     val activeSuggestedChallenge: SuggestedChallenge?,
+    val nextAchievement: Achievement?,
     val level: PlayerLevel,
     val totalXp: Int,
     val trackedNetworkDiscoveredCount: Int = 0,

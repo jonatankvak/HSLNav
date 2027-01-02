@@ -279,6 +279,7 @@ private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): 
             ExploreUiState.HslServiceAreaFallbackName
         },
         discoveredCount = progress?.discoveredCount ?: 0,
+        milestoneCount = progress?.targetCount ?: territory?.targetDiscoveryCount ?: 0,
         claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0,
     )
 }

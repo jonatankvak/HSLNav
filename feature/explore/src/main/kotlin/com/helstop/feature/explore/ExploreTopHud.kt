@@ -6,10 +6,12 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -19,12 +21,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.ReadOnlyComposable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -104,7 +108,7 @@ private fun LevelHudPill(
     ) {
         Box(
             modifier = Modifier
-                .size(30.dp)
+                .size(HudPillContentHeight)
                 .clip(CircleShape)
                 .background(colors.reward)
                 .border(HelStopDimens.BorderStrong, colors.borderStrong, CircleShape),
@@ -120,12 +124,7 @@ private fun LevelHudPill(
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             HelStopTabularText(
                 text = "LV $level · $totalXp XP",
-                style = MaterialTheme.typography.labelSmall.copy(
-                    fontFamily = SpaceGroteskFontFamily,
-                    fontWeight = FontWeight.Bold,
-                    fontSize = 12.sp,
-                    lineHeight = 14.sp,
-                ),
+                style = HudPillTextStyle,
                 color = colors.inkPrimary,
                 maxLines = 1,
             )
@@ -139,6 +138,10 @@ private fun LevelHudPill(
     }
 }
 
+/**
+ * The name and the progress of the **Territory** around Explore. The bar fills up to the **Territory Claim**, and its
+ * mark is the **Territory Milestone**.
+ */
 @Composable
 private fun TerritorySummaryPill(
     territory: ExploreCurrentTerritory,
@@ -146,39 +149,90 @@ private fun TerritorySummaryPill(
     isFindingPlayer: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    val colors = HelStopTheme.colors
     HelStopMapOverlayPill(
         modifier = modifier.testTag(ExploreTestTags.TerritoryPill),
-        contentPadding = PaddingValues(horizontal = HelStopDimens.Space12, vertical = 10.dp),
+        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
     ) {
-        if (isFindingPlayer) {
-            ExploreSpinner(size = 14.dp)
-        } else {
-            Box(
-                modifier = Modifier
-                    .size(HelStopDimens.LiveDotSize)
-                    .clip(CircleShape)
-                    .background(colors.action),
-            )
-        }
-        Text(
-            text = if (isFindingPlayer) "Finding you…" else territory.name,
-            style = MaterialTheme.typography.titleSmall,
-            color = colors.inkPrimary,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false),
-        )
-        if (showProgress && territory.claimCount > 0) {
-            HelStopTabularText(
-                text = "${territory.discoveredCount} / ${territory.claimCount}",
-                style = MaterialTheme.typography.labelMedium,
-                color = colors.inkSecondary,
-                maxLines = 1,
-            )
+        Row(
+            modifier = Modifier.heightIn(min = HudPillContentHeight),
+            horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            when {
+                isFindingPlayer -> {
+                    ExploreSpinner(size = 14.dp)
+                    TerritoryPillName("Finding you…")
+                }
+
+                showProgress && territory.claimCount > 0 -> TerritoryPillProgress(territory)
+
+                else -> {
+                    Box(
+                        modifier = Modifier
+                            .size(HelStopDimens.LiveDotSize)
+                            .clip(CircleShape)
+                            .background(HelStopTheme.colors.action),
+                    )
+                    TerritoryPillName(territory.name)
+                }
+            }
         }
     }
 }
+
+@Composable
+private fun TerritoryPillProgress(territory: ExploreCurrentTerritory, modifier: Modifier = Modifier) {
+    val progressText = "${territory.discoveredCount} of ${territory.claimCount} stops"
+    Column(
+        // The bar is as wide as the line above it.
+        modifier = modifier
+            .width(IntrinsicSize.Max)
+            .semantics(mergeDescendants = true) {
+                contentDescription = "${territory.name}, $progressText, Milestone at ${territory.milestoneCount}"
+            },
+        verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space4),
+    ) {
+        Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
+            TerritoryPillName(territory.name, modifier = Modifier.weight(1f, fill = false))
+            HelStopTabularText(
+                text = "${territory.discoveredCount} / ${territory.claimCount}",
+                style = HudPillTextStyle,
+                color = HelStopTheme.colors.inkMuted,
+                maxLines = 1,
+            )
+        }
+        HelStopProgressBar(
+            progress = territory.discoveredCount.toFloat() / territory.claimCount,
+            height = 7.dp,
+            mark = territory.milestoneCount.toFloat() / territory.claimCount,
+        )
+    }
+}
+
+@Composable
+private fun TerritoryPillName(name: String, modifier: Modifier = Modifier) {
+    Text(
+        text = name,
+        style = HudPillTextStyle,
+        color = HelStopTheme.colors.inkPrimary,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier,
+    )
+}
+
+/** The same in both pills, so that they line up. */
+private val HudPillContentHeight = 30.dp
+
+private val HudPillTextStyle: TextStyle
+    @Composable
+    @ReadOnlyComposable
+    get() = MaterialTheme.typography.labelSmall.copy(
+        fontFamily = SpaceGroteskFontFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 12.sp,
+        lineHeight = 16.sp,
+    )
 
 @Composable
 private fun ModeFilterRow(

@@ -83,6 +83,7 @@ object ProgressionEngine {
             achievements = achievements,
             completedChallenges = completedChallenges,
             activeSuggestedChallenge = activeChallenge,
+            nextAchievement = if (activeChallenge == null) achievements.closestToUnlock() else null,
             level = level,
             totalXp = totalXp,
             trackedNetworkDiscoveredCount = trackedNetworkDiscoveredCount,
@@ -606,6 +607,15 @@ object ProgressionEngine {
     fun territoryClaimAchievementId(territoryId: String): String =
         "territory-claim-$territoryId"
 }
+
+/**
+ * The locked one that needs the fewest further **Discoveries**. If several need the same number, the highest tier
+ * wins, and then the first one in the list.
+ */
+private fun List<Achievement>.closestToUnlock(): Achievement? = filterNot(Achievement::isUnlocked)
+    .minWithOrNull(
+        compareBy<Achievement> { it.targetCount - it.currentCount }.thenByDescending(Achievement::tier),
+    )
 
 private fun List<JourneyVisitedStop>.groupVisitedStopsByStation(): List<GroupedJourneyLocation> =
     groupByStation(

@@ -12,6 +12,7 @@ import com.helstop.core.model.JourneySource
 import com.helstop.core.model.JourneyVisitedStop
 import com.helstop.core.model.ModeStopCatalog
 import com.helstop.core.model.ModeStopCatalogSource
+import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.TerritoryReward
 import com.helstop.core.model.TrackedMode
 import com.helstop.core.model.TransitLocationKind
@@ -453,6 +454,82 @@ class ProgressionEngineTest {
         assertTrue(rewards.achievements.none { it.territoryId != null })
     }
 
+    @Test
+    fun nextAchievement_waitsForTheLastChallengeAndEndsWithTheLastAchievement() {
+        val withoutClaim = progressionWith(CENTRAL to 3, ISLANDS to 1, KALLIO to 1, PASILA to 4)
+        assertEquals(ProgressionEngine.CHALLENGE_CLAIM_TERRITORY, withoutClaim.activeSuggestedChallenge?.id)
+        assertNull(withoutClaim.nextAchievement)
+
+        val everything = progressionWith(*territories.map { it.id to it.claimDiscoveryCount }.toTypedArray())
+        assertNull(everything.activeSuggestedChallenge)
+        assertEquals(everything.achievements.size, everything.unlockedAchievementsCount)
+        assertNull(everything.nextAchievement)
+    }
+
+    @Test
+    fun nextAchievement_needsTheFewestStops() {
+        // Explore Kallio needs 1. Getting Around and Claim Pasila need 2, although their tiers are higher.
+        assertNextAchievement(
+            ProgressionEngine.territoryExploreAchievementId(KALLIO),
+            ISLANDS to 3,
+            KALLIO to 1,
+            PASILA to 3,
+            EAST to 1,
+        )
+    }
+
+    @Test
+    fun nextAchievement_hasTheHighestTierWhenSeveralNeedTheSameNumber() {
+        // Two more stops also explore Central Helsinki, and unlock Getting Around, which is silver.
+        assertNextAchievement(
+            ProgressionEngine.territoryClaimAchievementId(PASILA),
+            ISLANDS to 3,
+            CENTRAL to 1,
+            PASILA to 3,
+            EAST to 1,
+        )
+    }
+
+    @Test
+    fun nextAchievement_isTheFirstOneInTheListWhenTheTiersAreAlsoTheSame() {
+        // Kallio, Pasila, West Helsinki, and Vantaa all need two stops to be explored.
+        assertNextAchievement(
+            ProgressionEngine.territoryExploreAchievementId(KALLIO),
+            ISLANDS to 3,
+            CENTRAL to 3,
+            EAST to 3,
+            ESPOO to 3,
+        )
+    }
+
+    private fun assertNextAchievement(expectedId: String, vararg stopsByTerritory: Pair<String, Int>) {
+        val progression = progressionWith(*stopsByTerritory)
+        assertNull("Every challenge has to be complete", progression.activeSuggestedChallenge)
+        assertEquals(expectedId, progression.nextAchievement?.id)
+    }
+
+    /** One **Journey** that discovered this many stops in each **Territory**. */
+    private fun progressionWith(vararg stopsByTerritory: Pair<String, Int>): PlayerProgression {
+        val stops = stopsByTerritory.flatMap { (territoryId, count) ->
+            val position = PositionsInTerritories.getValue(territoryId)
+            List(count) { index ->
+                val id = "HSL:$territoryId-$index"
+                standaloneStop(id, id, position.latitude, position.longitude, TransitMode.BUS, 1_000L)
+            }
+        }
+        val progression = ProgressionEngine.derive(
+            journeys = listOf(journey(id = "j-1", startedAt = 1_000L, finishedAt = 2_000L, stops = stops)),
+            territories = territories,
+            modeStopCatalogs = emptyList(),
+        )
+        assertEquals(
+            stopsByTerritory.toMap(),
+            progression.territoryProgress.filter { it.discoveredCount > 0 }
+                .associate { it.territory.id to it.discoveredCount },
+        )
+        return progression
+    }
+
     /** What the reveal of [journey] shows, which is derived twice from all **Journeys** up to it. */
     private fun rewardsFromScratch(priorJourneys: List<Journey>, journey: Journey): JourneyRewards {
         val summary = ProgressionEngine.summarizeJourneyRewards(
@@ -514,6 +591,26 @@ class ProgressionEngineTest {
         )
     }
 }
+
+private const val CENTRAL = "central-helsinki"
+private const val ISLANDS = "suomenlinna-islands"
+private const val KALLIO = "kallio-sornainen"
+private const val PASILA = "pasila-vallila"
+private const val WEST = "west-helsinki"
+private const val EAST = "east-helsinki"
+private const val ESPOO = "espoo-tapiola"
+private const val VANTAA = "vantaa"
+
+private val PositionsInTerritories = mapOf(
+    CENTRAL to GeoPoint(60.1689, 24.9317),
+    ISLANDS to GeoPoint(60.1489, 24.9841),
+    KALLIO to GeoPoint(60.1795, 24.9506),
+    PASILA to GeoPoint(60.1989, 24.9335),
+    WEST to GeoPoint(60.1596, 24.8787),
+    EAST to GeoPoint(60.2098, 25.0777),
+    ESPOO to GeoPoint(60.1757, 24.8044),
+    VANTAA to GeoPoint(60.2925, 25.0441),
+)
 
 private fun metroStationStop(
     childStopId: String,

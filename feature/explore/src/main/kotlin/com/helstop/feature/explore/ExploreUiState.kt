@@ -6,6 +6,7 @@ import com.helstop.core.data.progression.ProgressionEngine
 import com.helstop.core.location.LocationState
 import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.maps.TerritoryOverlay
+import com.helstop.core.model.Achievement
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.SuggestedChallenge
@@ -16,6 +17,7 @@ import com.helstop.core.model.TransitMode
 data class ExploreCurrentTerritory(
     val name: String = ExploreUiState.DefaultTerritoryName,
     val discoveredCount: Int = 0,
+    val milestoneCount: Int = 0,
     val claimCount: Int = 0,
 )
 
@@ -54,6 +56,7 @@ data class ExploreUiState(
     val nowRow: ExploreNowRow? = selectedStop?.let(ExploreNowRow::SelectedStop)
         ?: notice?.let(ExploreNowRow::Notice)
         ?: progression.activeSuggestedChallenge?.toGoal()
+        ?: progression.nextAchievement?.toGoal()
 
     val stopsLine: ExploreStopsLine = nearbyTransitState.toStopsLine(
         stops = stops.nearby,
@@ -77,6 +80,14 @@ data class ExploreUiState(
 
 private fun SuggestedChallenge.toGoal() = ExploreNowRow.Goal(
     eyebrow = "Suggested challenge",
+    title = title,
+    currentCount = currentCount,
+    targetCount = targetCount,
+    xpReward = xpReward,
+)
+
+private fun Achievement.toGoal() = ExploreNowRow.Goal(
+    eyebrow = "Next achievement",
     title = title,
     currentCount = currentCount,
     targetCount = targetCount,

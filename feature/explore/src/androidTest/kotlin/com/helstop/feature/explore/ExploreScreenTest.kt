@@ -15,12 +15,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -76,7 +78,7 @@ class ExploreScreenTest {
                 stops = ExploreStops(listOf(sampleStop())),
                 userPosition = HelsinkiTestCoordinates.Kallio,
                 locationState = fixAt(HelsinkiTestCoordinates.Kallio),
-                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+                currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, milestoneCount = 3, claimCount = 8),
                 progression = NewPlayerProgression.copy(
                     trackedNetworkDiscoveredCount = 0,
                     trackedNetworkTotalCount = 106,
@@ -326,6 +328,26 @@ class ExploreScreenTest {
     }
 
     @Test
+    fun newProgress_keepsThePlaceInAScrolledGoal() {
+        val challenge = checkNotNull(NewPlayerProgression.activeSuggestedChallenge)
+        setExploreScreen(
+            stateWithStops(numberedStops()),
+            modifier = Modifier.size(width = 360.dp, height = 280.dp),
+            fontScale = 2f,
+        )
+        val goal = composeRule.onNodeWithTag(ExploreTestTags.GoalRow)
+        goal.performTouchInput { swipeUp(endY = top - 600f) }
+        val top = goal.getUnclippedBoundsInRoot().top
+
+        shownState = shownState.copy(
+            progression = NewPlayerProgression.copy(activeSuggestedChallenge = challenge.copy(currentCount = 1)),
+        )
+
+        composeRule.onNodeWithText("1 of 1 · +20 XP", useUnmergedTree = true).assertIsDisplayed()
+        assertEquals(top, goal.getUnclippedBoundsInRoot().top)
+    }
+
+    @Test
     fun scrollWithoutAFling_neverLeavesThePanelHalfOpen() {
         setExploreScreen(stateWithStops(numberedStops()))
         openList()
@@ -560,22 +582,45 @@ class ExploreScreenTest {
 
     @Test
     fun territoryPill_hasCountsOnlyWhereThePlayerIs() {
-        val territory = ExploreCurrentTerritory(name = "Kallio", discoveredCount = 3, claimCount = 8)
+        val territory = ExploreCurrentTerritory("Kallio", discoveredCount = 4, milestoneCount = 3, claimCount = 8)
         setExploreScreen(ExploreUiState(locationState = LocationState.Locating, currentTerritory = territory))
         composeRule.onNodeWithText("Finding you…").assertIsDisplayed()
         composeRule.onNodeWithText("Kallio").assertDoesNotExist()
-        composeRule.onNodeWithText("3 / 8").assertDoesNotExist()
+        composeRule.onNodeWithText("4 / 8").assertDoesNotExist()
 
         shownState = shownState.copy(locationState = LocationState.PermissionRequired)
         composeRule.onNodeWithText("Kallio").assertIsDisplayed()
-        composeRule.onNodeWithText("3 / 8").assertDoesNotExist()
+        composeRule.onNodeWithText("4 / 8").assertDoesNotExist()
 
         shownState = shownState.copy(
             locationState = fixAt(HelsinkiTestCoordinates.Kallio),
             userPosition = HelsinkiTestCoordinates.Kallio,
         )
         composeRule.onNodeWithText("Kallio").assertIsDisplayed()
-        composeRule.onNodeWithText("3 / 8").assertIsDisplayed()
+        composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
+        composeRule.onNodeWithContentDescription("Kallio, 4 of 8 stops, Milestone at 3")
+            .assertRangeInfoEquals(ProgressBarRangeInfo(0.5f, 0f..1f))
+    }
+
+    @Test
+    fun territoryPill_keepsItsCountsWhenTheNameIsTooLong() {
+        setExploreScreen(
+            stateWithStops(listOf(sampleStop())).copy(
+                currentTerritory = ExploreCurrentTerritory(
+                    name = "Suomenlinna & Islands",
+                    discoveredCount = 1,
+                    milestoneCount = 1,
+                    claimCount = 3,
+                ),
+            ),
+            modifier = Modifier.size(width = 320.dp, height = 640.dp),
+            fontScale = 2f,
+        )
+
+        val count = composeRule.onNodeWithText("1 / 3", useUnmergedTree = true).assertIsDisplayed()
+        val pill = composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).getUnclippedBoundsInRoot()
+        assertTrue(count.getUnclippedBoundsInRoot().right < pill.right)
+        assertTrue(pill.right <= 320.dp)
     }
 
     private fun openList() {

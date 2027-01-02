@@ -29,7 +29,7 @@ private fun ExploreScreenNewPlayerPreview() {
         ExploreUiState(
             nearbyTransitState = NearbyTransitUiState.Content(),
             stops = ExploreStops(listOf(sampleStop)),
-            currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, claimCount = 8),
+            currentTerritory = ExploreCurrentTerritory(discoveredCount = 0, milestoneCount = 3, claimCount = 8),
             progression = NewPlayerProgression.copy(
                 trackedNetworkDiscoveredCount = 0,
                 trackedNetworkTotalCount = 106,
@@ -48,7 +48,7 @@ private fun ExploreScreenPopulatedPreview() {
             nearbyTransitState = NearbyTransitUiState.Content(),
             stops = ExploreStops(listOf(sampleStop), discoveryTimes = mapOf(sampleStop.location.id to 0L)),
             selectedStopId = sampleStop.location.id,
-            currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, claimCount = 8),
+            currentTerritory = ExploreCurrentTerritory(discoveredCount = 4, milestoneCount = 3, claimCount = 8),
             progression = NewPlayerProgression.copy(
                 level = PlayerLevel(
                     level = 3,

@@ -394,6 +394,9 @@ fun HelStopXpPill(
  * Tactile progress bar with warm stone track, crisp ink outline, and customizable fill color
  * (`action` Tram Green or `reward` Gold). [progress] is clamped to `0..1` and animated in the draw
  * phase to avoid per-frame recomposition.
+ *
+ * @param mark where an ink line marks a smaller goal on the way, such as the **Territory Milestone**, in `0..1`. The
+ * text beside the bar must say what it is for TalkBack.
  */
 @Composable
 fun HelStopProgressBar(
@@ -401,6 +404,7 @@ fun HelStopProgressBar(
     modifier: Modifier = Modifier,
     height: Dp = HelStopDimens.ProgressTrackHeight,
     fillColor: Color = HelStopTheme.colors.action,
+    mark: Float? = null,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -429,6 +433,13 @@ fun HelStopProgressBar(
                         color = fillColor,
                         size = Size(width = size.width * fraction, height = size.height),
                         cornerRadius = CornerRadius(x = radius, y = radius),
+                    )
+                }
+                if (mark != null) {
+                    drawRect(
+                        color = colors.borderStrong,
+                        topLeft = Offset(x = size.width * mark, y = 0f),
+                        size = Size(width = HelStopDimens.BorderStrong.toPx(), height = size.height),
                     )
                 }
             }
