@@ -20,6 +20,10 @@ sealed interface ExploreEvent {
 
     data object DismissStartNotice : Action
 
+    data object DismissRewards : Action
+
+    data object RetryRewards : Action
+
     /** Starts an **Ongoing Journey** once precise location is allowed. */
     data object StartJourney : LocationRequest
 

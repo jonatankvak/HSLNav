@@ -3,6 +3,10 @@ package com.helstop.core.data.progression
 import android.database.SQLException
 import com.helstop.core.data.catalog.BundledModeStopCatalogAssetSource
 import com.helstop.core.data.catalog.ModeStopCatalogRepository
+import com.helstop.core.data.ongoing.OngoingJourney
+import com.helstop.core.data.ongoing.OngoingJourneyPhase
+import com.helstop.core.data.ongoing.OngoingJourneyRepository
+import com.helstop.core.data.ongoing.OngoingJourneyState
 import com.helstop.core.data.territory.BundledTerritoryAssetSource
 import com.helstop.core.data.territory.DefaultTerritoryRepository
 import com.helstop.core.data.territory.TerritoryRepository
@@ -19,6 +23,7 @@ import com.helstop.core.model.Territory
 import com.helstop.core.model.TrackedMode
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
+import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
 import com.helstop.core.testing.fixtures.sampleMetroJourney
 import kotlin.coroutines.ContinuationInterceptor
 import kotlin.time.Duration.Companion.hours
@@ -100,6 +105,7 @@ class DefaultProgressionRepositoryTest {
             journeyStore = database.journeys,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            ongoingJourneyRepository = FakeOngoingJourneyRepository(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
             sharingScope = backgroundScope,
         )
@@ -154,6 +160,7 @@ class DefaultProgressionRepositoryTest {
             journeyStore = database.journeys,
             territoryRepository = territoryRepository,
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            ongoingJourneyRepository = FakeOngoingJourneyRepository(),
             dispatcher = UnconfinedTestDispatcher(testScheduler),
             sharingScope = backgroundScope,
         )
@@ -177,6 +184,7 @@ class DefaultProgressionRepositoryTest {
                 }
             },
             modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+            ongoingJourneyRepository = FakeOngoingJourneyRepository(),
             dispatcher = background,
             sharingScope = backgroundScope,
         )
@@ -334,15 +342,61 @@ class DefaultProgressionRepositoryTest {
         assertEquals(2, attempts)
     }
 
+    @Test
+    fun resetDismissesWaitingAcceptedRewards() = runTest {
+        val journey = sampleMetroJourney()
+        save(journey)
+        val ongoingRepo = FakeOngoingJourneyRepository(
+            OngoingJourneyState.Active(
+                OngoingJourney(
+                    id = journey.id,
+                    startedAtEpochMillis = journey.startedAtEpochMillis,
+                    phase = OngoingJourneyPhase.Ended.Accepted(
+                        finishedAtEpochMillis = journey.finishedAtEpochMillis,
+                        journeyId = journey.id,
+                    ),
+                ),
+            ),
+        )
+        val repository = createRepository(ongoingJourneyRepository = ongoingRepo)
+
+        repository.resetAllProgress().getOrThrow()
+
+        assertEquals(1, ongoingRepo.dismissCount)
+        assertEquals(OngoingJourneyState.None, ongoingRepo.state.value)
+    }
+
+    @Test
+    fun resetKeepsActiveTrackingOngoingJourney() = runTest {
+        save(sampleMetroJourney())
+        val ongoingRepo = FakeOngoingJourneyRepository(
+            OngoingJourneyState.Active(
+                OngoingJourney(
+                    id = "active-1",
+                    startedAtEpochMillis = 1_000L,
+                    phase = OngoingJourneyPhase.Tracking(),
+                ),
+            ),
+        )
+        val repository = createRepository(ongoingJourneyRepository = ongoingRepo)
+
+        repository.resetAllProgress().getOrThrow()
+
+        assertEquals(0, ongoingRepo.dismissCount)
+        assertTrue(ongoingRepo.state.value is OngoingJourneyState.Active)
+    }
+
     private suspend fun save(vararg journeys: Journey) = journeys.forEach { database.journeys.saveAcceptedJourney(it) }
 
     private fun TestScope.createRepository(
         journeyStore: JourneyDurableStore = database.journeys,
         dispatcher: CoroutineDispatcher = UnconfinedTestDispatcher(testScheduler),
+        ongoingJourneyRepository: OngoingJourneyRepository = FakeOngoingJourneyRepository(),
     ) = DefaultProgressionRepository(
         journeyStore = journeyStore,
         territoryRepository = territoryRepository,
         modeStopCatalogRepository = StaticModeStopCatalogRepository(catalogs),
+        ongoingJourneyRepository = ongoingJourneyRepository,
         dispatcher = dispatcher,
         sharingScope = backgroundScope,
     )

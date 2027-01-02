@@ -269,7 +269,7 @@ private fun Modifier.scrollWhenTooHigh(content: Any): Modifier {
 }
 
 /** White with rounded top corners and an ink outline. The bottom bar draws the line below it. */
-private fun Modifier.panelSurface(colors: HelStopColors): Modifier = this
+internal fun Modifier.panelSurface(colors: HelStopColors): Modifier = this
     .clip(PanelShape)
     .background(colors.surface)
     .drawWithContent {

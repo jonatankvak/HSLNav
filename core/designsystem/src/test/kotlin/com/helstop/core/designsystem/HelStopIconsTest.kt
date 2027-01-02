@@ -29,6 +29,10 @@ class HelStopIconsTest {
             "Alert" to { HelStopIcons.Alert },
             "Achieved" to { HelStopIcons.Achieved },
             "Locked" to { HelStopIcons.Locked },
+            "Flag" to { HelStopIcons.Flag },
+            "Crown" to { HelStopIcons.Crown },
+            "Star" to { HelStopIcons.Star },
+            "Minus" to { HelStopIcons.Minus },
         )
 
         iconGetters.forEach { (label, getter) ->

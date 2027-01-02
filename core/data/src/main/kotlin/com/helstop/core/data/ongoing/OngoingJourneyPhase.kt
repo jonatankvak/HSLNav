@@ -35,7 +35,7 @@ sealed interface OngoingJourneyPhase {
     sealed interface Ended : OngoingJourneyPhase {
         val finishedAtEpochMillis: Long
 
-        /** The **Rides** that do not count, see [droppedRideNotes]. */
+        /** The **Rides** that do not count, see [toDroppedRideNotices]. */
         val rejected: List<RejectedRide>
 
         override val questions: List<VehicleQuestion> get() = emptyList()

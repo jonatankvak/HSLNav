@@ -4,13 +4,17 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.tooling.preview.Preview
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.PlayerLocationStatus
 import com.helstop.core.designsystem.HelStopTheme
+import com.helstop.core.designsystem.LocalReducedMotionEnabled
 import com.helstop.core.location.LocationState
+import com.helstop.core.maps.JourneyMapData
+import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.NearbyTransitItem
 import com.helstop.core.model.PlayerLevel
@@ -119,6 +123,58 @@ private fun ExploreScreenOngoingJourneyPreview() {
             ),
         ),
     )
+}
+
+@Preview(showBackground = true, widthDp = 360, heightDp = 800)
+@Preview(showBackground = true, widthDp = 360, heightDp = 800, fontScale = 1.6f)
+@Composable
+private fun ExploreScreenRewardsPreview() {
+    val rewards = ExploreRewardsUiState.Ready(
+        journeyId = "preview-rewards",
+        title = "Level 4!",
+        subtitle = "3 new stops · tram 3",
+        baseXp = 30,
+        totalXp = 95,
+        rows = listOf(
+            ExploreRewardRow(
+                id = "t-kallio",
+                kind = ExploreRewardRowKind.TERRITORY_EXPLORED,
+                title = "Kallio & Sörnäinen",
+                subtitle = "Territory explored",
+                xp = 25,
+            ),
+            ExploreRewardRow(
+                id = "c-8",
+                kind = ExploreRewardRowKind.CHALLENGE,
+                title = "Discover 8 stops",
+                subtitle = "Challenge done",
+                xp = 40,
+            ),
+        ),
+        previousLevel = PlayerLevel(level = 3, totalXp = 160, currentLevelMinXp = 125, nextLevelMinXp = 225),
+        newLevel = PlayerLevel(level = 4, totalXp = 255, currentLevelMinXp = 225, nextLevelMinXp = 350),
+        leveledUp = true,
+        hasCelebration = true,
+        featuredTerritory = ExploreRewardTerritory(
+            id = "kallio",
+            name = "Kallio & Sörnäinen",
+            previousDiscoveredCount = 1,
+            newDiscoveredCount = 3,
+            milestoneCount = 2,
+            claimCount = 5,
+        ),
+        preJourneyTerritories = emptyList(),
+        highlightedTerritories = emptyList(),
+        mapData = JourneyMapData(JourneyTrail("preview", emptyList()), emptyList(), emptyList()),
+        newStopCount = 3,
+    )
+    HelStopTheme {
+        CompositionLocalProvider(LocalReducedMotionEnabled provides true) {
+            ExploreScreen(uiState = ExploreUiState(rewards = rewards), onEvent = {}) { _, _ ->
+                Box(modifier = Modifier.fillMaxSize().background(HelStopTheme.colors.canvas))
+            }
+        }
+    }
 }
 
 @Composable

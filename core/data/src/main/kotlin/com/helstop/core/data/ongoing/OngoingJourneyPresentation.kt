@@ -27,12 +27,19 @@ fun OngoingJourney.passedStops(): List<VehicleTripStop> {
     return result
 }
 
-/** Why **Rides** were dropped, with the vehicle when it is known. Each one is named once. */
-val OngoingJourneyPhase.Ended.droppedRideNotes: List<String>
-    get() = rejected.map { ride ->
-        listOfNotNull(ride.vehicle?.let { formatVehicleLabel(it.mode, it.routeName) }, ride.reasonText())
-            .joinToString(" · ")
-    }.distinct()
+/** One **Ride** that did not count, for a row in the Reward Panel (`DESIGN.md` §7.3). */
+data class DroppedRideNotice(
+    val title: String,
+    val reason: String,
+)
+
+/** Each **Ride** that did not count, deduplicated by what the player reads. */
+fun List<RejectedRide>.toDroppedRideNotices(): List<DroppedRideNotice> = map { ride ->
+    val title = ride.vehicle
+        ?.let { "${formatVehicleLabel(it.mode, it.routeName)} didn't count" }
+        ?: "One ride didn't count"
+    DroppedRideNotice(title = title, reason = ride.reasonText())
+}.distinct()
 
 internal const val NO_VEHICLE_MOVED_ALONG = "No HSL vehicle moved along with you."
 

@@ -218,10 +218,12 @@ private fun StatusBadge(
                 modifier = modifier,
             )
         }
-        OngoingJourneyStatus.RewardsReady -> CheckBadge(
+        OngoingJourneyStatus.RewardsReady -> HelStopIconBadge(
+            icon = HelStopIcons.Star,
+            modifier = modifier,
+            size = HelStopBadgeSize.LargeGlance,
             containerColor = colors.reward,
             contentColor = colors.onReward,
-            modifier = modifier,
         )
         is OngoingJourneyStatus.Asking, is OngoingJourneyStatus.NothingCounted -> Unit
     }

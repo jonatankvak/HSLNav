@@ -429,6 +429,60 @@ object HelStopIcons {
             close()
         }
     }
+
+    /** A **Territory** that reached its **Milestone**. */
+    val Flag: ImageVector by lazy {
+        strokeIcon("Flag", strokeWidth = 23.5f) {
+            moveTo(64.0f, 224.0f)
+            lineTo(64.0f, 43.0f)
+            moveTo(64.0f, 53.0f)
+            lineTo(181.0f, 53.0f)
+            lineTo(155.0f, 96.0f)
+            lineTo(181.0f, 139.0f)
+            lineTo(64.0f, 139.0f)
+        }
+    }
+
+    /** A **Territory** that reached its **Claim**. */
+    val Crown: ImageVector by lazy {
+        strokeIcon("Crown", strokeWidth = 23.5f) {
+            moveTo(43.0f, 192.0f)
+            lineTo(213.0f, 192.0f)
+            moveTo(48.0f, 155.0f)
+            lineTo(37.0f, 75.0f)
+            lineTo(91.0f, 112.0f)
+            lineTo(128.0f, 53.0f)
+            lineTo(165.0f, 112.0f)
+            lineTo(219.0f, 75.0f)
+            lineTo(208.0f, 155.0f)
+            close()
+        }
+    }
+
+    /** An unlocked **Achievement**, or rewards waiting on Explore. */
+    val Star: ImageVector by lazy {
+        strokeIcon("Star", strokeWidth = 23.5f) {
+            moveTo(128.0f, 43.0f)
+            lineTo(154.0f, 97.0f)
+            lineTo(213.0f, 105.0f)
+            lineTo(170.0f, 145.0f)
+            lineTo(181.0f, 204.0f)
+            lineTo(128.0f, 175.0f)
+            lineTo(75.0f, 204.0f)
+            lineTo(86.0f, 145.0f)
+            lineTo(43.0f, 105.0f)
+            lineTo(102.0f, 97.0f)
+            close()
+        }
+    }
+
+    /** A **Ride** that did not count. */
+    val Minus: ImageVector by lazy {
+        strokeIcon("Minus", strokeWidth = 23.5f) {
+            moveTo(64.0f, 128.0f)
+            lineTo(192.0f, 128.0f)
+        }
+    }
 }
 
 private fun PathBuilder.dot(x: Float, y: Float, radius: Float = 14.0f) {

@@ -6,6 +6,7 @@ import com.helstop.core.common.coroutines.DefaultDispatcher
 import com.helstop.core.common.coroutines.StickyContent
 import com.helstop.core.data.nearby.NearbyTransitRepository
 import com.helstop.core.data.ongoing.OngoingJourney
+import com.helstop.core.data.ongoing.OngoingJourneyPhase
 import com.helstop.core.data.ongoing.OngoingJourneyRepository
 import com.helstop.core.data.ongoing.PhoneFullException
 import com.helstop.core.data.ongoing.isInSamePhaseAs
@@ -18,14 +19,18 @@ import com.helstop.core.location.LocationRepository
 import com.helstop.core.maps.JourneyTrail
 import com.helstop.core.maps.TerritoryOverlay
 import com.helstop.core.maps.TerritoryOverlayStatus
+import com.helstop.core.maps.TransitMapItem
 import com.helstop.core.model.JourneyPathPoint
+import com.helstop.core.model.JourneyReveal
 import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.Territory
 import com.helstop.core.model.TerritoryProgress
+import com.helstop.core.model.VehicleTripStop
 import dagger.hilt.android.lifecycle.HiltViewModel
 import java.util.logging.Level
 import java.util.logging.Logger
 import javax.inject.Inject
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.Flow
@@ -37,10 +42,13 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.onStart
 import kotlinx.coroutines.flow.scan
+import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -49,6 +57,16 @@ private data class ExploreControls(
     val recenterRequest: Int = 0,
     val startNotice: ExploreNotice? = null,
 )
+
+private sealed interface RewardLoadState {
+    val journeyId: String
+
+    data class Loading(override val journeyId: String) : RewardLoadState
+
+    data class Loaded(override val journeyId: String, val reveal: JourneyReveal) : RewardLoadState
+
+    data class Failed(override val journeyId: String) : RewardLoadState
+}
 
 private data class ExploreProgressionState(
     val progression: PlayerProgression,
@@ -61,6 +79,7 @@ private data class ExploreUiInputs(
     val progressionState: ExploreProgressionState,
     val ongoingJourney: OngoingJourney?,
     val controls: ExploreControls,
+    val rewardLoad: RewardLoadState?,
 )
 
 /** Each source keeps its last value while nobody collects it. */
@@ -68,6 +87,7 @@ private class ExploreUiSources(
     private val area: StateFlow<ExploreArea>,
     private val progressionState: StateFlow<ExploreProgressionState>,
     private val controls: StateFlow<ExploreControls>,
+    private val rewardLoad: StateFlow<RewardLoadState?>,
 ) {
     /**
      * Follows every source while Explore is shown. While it is not, only the **Ongoing Journey** is followed: it can
@@ -85,21 +105,28 @@ private class ExploreUiSources(
                 progressionState,
                 ongoingJourney,
                 controls,
-            ) { area, progression, ongoing, controls ->
-                ExploreUiInputs(area, progression, ongoing, controls)
+                rewardLoad,
+            ) { area, progression, ongoing, controls, rewards ->
+                ExploreUiInputs(area, progression, ongoing, controls, rewards)
             }
         } else {
             // The path grows all the time, and nobody sees it now.
-            ongoingJourney.distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) }.map(::lastInputs)
+            combine(
+                ongoingJourney.distinctUntilChanged { old, new -> old.isInSamePhaseAs(new) },
+                rewardLoad,
+                ::lastInputs,
+            )
         }
     }
 
-    fun lastInputs(ongoingJourney: OngoingJourney?) = ExploreUiInputs(
-        area = area.value,
-        progressionState = progressionState.value,
-        ongoingJourney = ongoingJourney,
-        controls = controls.value,
-    )
+    fun lastInputs(ongoingJourney: OngoingJourney?, rewardLoad: RewardLoadState? = this.rewardLoad.value) =
+        ExploreUiInputs(
+            area = area.value,
+            progressionState = progressionState.value,
+            ongoingJourney = ongoingJourney,
+            controls = controls.value,
+            rewardLoad = rewardLoad,
+        )
 }
 
 private val logger = Logger.getLogger("ExploreViewModel")
@@ -118,12 +145,28 @@ class ExploreViewModel @Inject constructor(
     private val ongoingJourneyRepository: OngoingJourneyRepository,
 ) : ViewModel() {
     private val controls = MutableStateFlow(ExploreControls())
+    private val rewardRetryCount = MutableStateFlow(0)
     private val areaFeed = ExploreAreaFeed(
         scope = viewModelScope,
         locationRepository = locationRepository,
         nearbyTransitRepository = nearbyTransitRepository,
         territoryRepository = territoryRepository,
     )
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    private val rewardLoad: StateFlow<RewardLoadState?> = combine(
+        ongoingJourneyRepository.state
+            .map { (it.journeyOrNull?.phase as? OngoingJourneyPhase.Ended.Accepted)?.journeyId }
+            .distinctUntilChanged(),
+        rewardRetryCount,
+        ::Pair,
+    ).flatMapLatest { (journeyId, _) ->
+        if (journeyId == null) {
+            flowOf(null)
+        } else {
+            loadJourneyRewards(journeyId)
+        }
+    }.stateIn(viewModelScope, SharingStarted.Eagerly, null)
 
     // Each input keeps its last good value while Explore is unsubscribed, so returning to the
     // screen never replaces a player's progress with the new-player placeholder.
@@ -156,6 +199,7 @@ class ExploreViewModel @Inject constructor(
         area = areaFeed.area,
         progressionState = progressionState,
         controls = controls,
+        rewardLoad = rewardLoad,
     )
     private val mutableUiState = MutableStateFlow(
         sources.lastInputs(ongoingJourneyRepository.state.value.journeyOrNull)
@@ -196,7 +240,24 @@ class ExploreViewModel @Inject constructor(
             ExploreEvent.RecenterMap -> controls.update { it.copy(recenterRequest = it.recenterRequest + 1) }
             ExploreEvent.Retry -> areaFeed.retry()
             ExploreEvent.DismissStartNotice -> controls.update { it.copy(startNotice = null) }
+            ExploreEvent.DismissRewards -> viewModelScope.launch { ongoingJourneyRepository.dismiss() }
+            ExploreEvent.RetryRewards -> rewardRetryCount.update { it + 1 }
         }
+    }
+
+    // Any failure loading rewards falls back to the recoverable "Could not show" panel state.
+    @Suppress("TooGenericExceptionCaught")
+    private fun loadJourneyRewards(journeyId: String): Flow<RewardLoadState> = flow {
+        emit(RewardLoadState.Loading(journeyId))
+        val reveal = try {
+            withContext(dispatcher) { progressionRepository.getJourneyReveal(journeyId) }
+        } catch (cancelled: CancellationException) {
+            throw cancelled
+        } catch (error: Exception) {
+            logger.log(Level.WARNING, "Could not load journey rewards", error)
+            null
+        }
+        emit(if (reveal != null) RewardLoadState.Loaded(journeyId, reveal) else RewardLoadState.Failed(journeyId))
     }
 
     fun onRequirePreciseLocation() = answerStart(ExploreNotice.PRECISE_LOCATION_NEEDED)
@@ -267,8 +328,47 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
     ),
     selectedStopId = area.selectedStopId,
     ongoingJourney = ongoingJourney,
+    rewards = toRewardsUiState(),
     startNotice = controls.startNotice,
 )
+
+private fun ExploreUiInputs.toRewardsUiState(): ExploreRewardsUiState? {
+    val accepted = ongoingJourney?.phase as? OngoingJourneyPhase.Ended.Accepted ?: return null
+    val loaded = rewardLoad?.takeIf { it.journeyId == accepted.journeyId }
+    return when (loaded) {
+        is RewardLoadState.Loaded -> buildExploreRewardsReady(
+            reveal = loaded.reveal,
+            rejectedRides = accepted.rejected,
+            progression = progressionState.progression,
+            territoryOverlays = progressionState.territoryOverlays,
+        )
+
+        is RewardLoadState.Failed -> ExploreRewardsUiState.Error(
+            journeyId = accepted.journeyId,
+            path = ongoingJourney.toActiveJourneyTrail(),
+            passedStops = ongoingJourney.passedStops().map(VehicleTripStop::toKnownMapItem),
+        )
+
+        is RewardLoadState.Loading, null -> ExploreRewardsUiState.Loading(
+            journeyId = accepted.journeyId,
+            path = ongoingJourney.toActiveJourneyTrail(),
+            passedStops = ongoingJourney.passedStops().map(VehicleTripStop::toKnownMapItem),
+        )
+    }
+}
+
+private fun VehicleTripStop.toKnownMapItem(): TransitMapItem {
+    val target = parentStation ?: location
+    return TransitMapItem(
+        id = target.id,
+        name = target.name,
+        position = target.position,
+        kind = target.kind,
+        modes = target.modes,
+        discovered = true,
+        newlyDiscovered = false,
+    )
+}
 
 private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {
     val progress = progression.territoryProgress.firstOrNull { it.territory.id == territory?.id }

@@ -51,7 +51,13 @@ internal fun ExploreTopHud(
     uiState: ExploreUiState,
     onEvent: (ExploreEvent) -> Unit,
     modifier: Modifier = Modifier,
+    rewardOverrides: RewardHudOverrides? = null,
 ) {
+    val shownLevel = rewardOverrides?.level ?: uiState.progression.level
+    val shownTerritory = rewardOverrides?.territory ?: uiState.currentTerritory
+    val showTerritoryProgress = rewardOverrides?.territory != null || !uiState.isCityPreview
+    val isFindingPlayer = rewardOverrides?.territory == null && uiState.isFindingPlayer
+
     Column(
         modifier = modifier,
         verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space8),
@@ -64,22 +70,25 @@ internal fun ExploreTopHud(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             LevelHudPill(
-                level = uiState.progression.level.level,
-                totalXp = uiState.progression.level.totalXp,
-                levelProgressFraction = uiState.progression.level.progressFraction,
+                level = shownLevel.level,
+                totalXp = shownLevel.totalXp,
+                levelProgressFraction = shownLevel.progressFraction,
+                levelProgressProvider = rewardOverrides?.levelProgressProvider,
+                highlightSweep = rewardOverrides?.xpHighlightSweep,
                 onClick = { onEvent(ExploreEvent.OpenProfile) },
                 modifier = Modifier.testTag(ExploreTestTags.LevelPill),
             )
             Spacer(modifier = Modifier.size(HelStopDimens.Space8))
             TerritorySummaryPill(
-                territory = uiState.currentTerritory,
-                showProgress = !uiState.isCityPreview,
-                isFindingPlayer = uiState.isFindingPlayer,
+                territory = shownTerritory,
+                showProgress = showTerritoryProgress,
+                isFindingPlayer = isFindingPlayer,
+                progressProvider = rewardOverrides?.territoryProgressProvider,
                 modifier = Modifier.weight(1f, fill = false),
             )
         }
 
-        if (!uiState.isOngoingJourneyActive) {
+        if (!uiState.isOngoingJourneyActive && !uiState.isShowingRewards) {
             ModeFilterRow(
                 modes = uiState.availableModeFilters,
                 selectedMode = uiState.selectedModeFilter,
@@ -98,6 +107,8 @@ private fun LevelHudPill(
     level: Int,
     totalXp: Int,
     levelProgressFraction: Float,
+    levelProgressProvider: (() -> Float)?,
+    highlightSweep: (() -> Float?)?,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
@@ -145,6 +156,8 @@ private fun LevelHudPill(
                 progress = levelProgressFraction,
                 height = HelStopDimens.MiniProgressTrackHeight,
                 fillColor = colors.reward,
+                progressProvider = levelProgressProvider,
+                highlightSweep = highlightSweep,
                 modifier = Modifier
                     .width(88.dp)
                     .clearAndSetSemantics {},
@@ -163,6 +176,7 @@ private fun TerritorySummaryPill(
     showProgress: Boolean,
     isFindingPlayer: Boolean,
     modifier: Modifier = Modifier,
+    progressProvider: (() -> Float)? = null,
 ) {
     val hasProgress = showProgress && !isFindingPlayer && territory.claimCount > 0
     HelStopMapOverlayPill(
@@ -175,7 +189,7 @@ private fun TerritorySummaryPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
-                hasProgress -> TerritoryPillProgress(territory)
+                hasProgress -> TerritoryPillProgress(territory = territory, progressProvider = progressProvider)
 
                 isFindingPlayer -> {
                     ExploreSpinner(size = 14.dp)
@@ -197,7 +211,11 @@ private fun TerritorySummaryPill(
 }
 
 @Composable
-private fun TerritoryPillProgress(territory: ExploreCurrentTerritory, modifier: Modifier = Modifier) {
+private fun TerritoryPillProgress(
+    territory: ExploreCurrentTerritory,
+    modifier: Modifier = Modifier,
+    progressProvider: (() -> Float)? = null,
+) {
     val progressText = "${territory.discoveredCount} of ${territory.claimCount} stops"
     Column(
         // The bar is as wide as the line above it.
@@ -227,6 +245,7 @@ private fun TerritoryPillProgress(territory: ExploreCurrentTerritory, modifier: 
             progress = territory.discoveredCount.toFloat() / territory.claimCount,
             height = 7.dp,
             mark = territory.milestoneCount.toFloat() / territory.claimCount,
+            progressProvider = progressProvider,
             modifier = Modifier.clearAndSetSemantics {},
         )
     }

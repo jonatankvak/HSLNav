@@ -5,6 +5,7 @@ import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.dominantTransitMode
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -40,6 +41,7 @@ internal data class TerritoryOverlayBuckets(
     val unclaimed: FeatureCollection<Polygon, JsonObject>,
     val inProgress: FeatureCollection<Polygon, JsonObject>,
     val claimed: FeatureCollection<Polygon, JsonObject>,
+    val highlighted: FeatureCollection<Polygon, JsonObject>,
 )
 
 internal fun GeoPoint.toPosition(): Position = Position(longitude = longitude, latitude = latitude)
@@ -109,6 +111,7 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
     val unclaimed = mutableListOf<Feature<Polygon, JsonObject>>()
     val inProgress = mutableListOf<Feature<Polygon, JsonObject>>()
     val claimed = mutableListOf<Feature<Polygon, JsonObject>>()
+    val highlighted = mutableListOf<Feature<Polygon, JsonObject>>()
 
     forEach { territory ->
         val feature = territory.toFeatureOrNull() ?: return@forEach
@@ -116,6 +119,7 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
             TerritoryOverlayStatus.UNCLAIMED -> unclaimed += feature
             TerritoryOverlayStatus.IN_PROGRESS -> inProgress += feature
             TerritoryOverlayStatus.CLAIMED -> claimed += feature
+            TerritoryOverlayStatus.HIGHLIGHTED -> highlighted += feature
         }
     }
 
@@ -123,8 +127,80 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
         unclaimed = FeatureCollection(unclaimed),
         inProgress = FeatureCollection(inProgress),
         claimed = FeatureCollection(claimed),
+        highlighted = FeatureCollection(highlighted),
     )
 }
+
+/**
+ * Precomputes cumulative geographic segment lengths for a [JourneyTrail] once so Beat 1's path
+ * draw can slice and emit GeoJSON each frame without repeating trigonometry or segment allocations.
+ */
+internal class MeasuredJourneyTrail(private val trail: JourneyTrail) {
+    private val points: List<GeoPoint> = trail.points
+    private val cumulativeLengths: DoubleArray
+    private val totalLength: Double
+    private val fullCollection: FeatureCollection<LineString, JsonObject> =
+        listOf(trail).toTrailFeatureCollection()
+
+    init {
+        if (points.size >= 2) {
+            val longitudeScale = cos(Math.toRadians(points.first().latitude))
+            val lengths = DoubleArray(points.size)
+            var sum = 0.0
+            for (index in 1 until points.size) {
+                val from = points[index - 1]
+                val to = points[index]
+                sum += hypot(to.latitude - from.latitude, (to.longitude - from.longitude) * longitudeScale)
+                lengths[index] = sum
+            }
+            cumulativeLengths = lengths
+            totalLength = sum
+        } else {
+            cumulativeLengths = DoubleArray(0)
+            totalLength = 0.0
+        }
+    }
+
+    fun slicePoints(fraction: Float): List<GeoPoint> = when {
+        points.size < 2 || fraction <= 0f -> emptyList()
+        fraction >= 1f || totalLength <= 0.0 -> points
+        else -> interpolateAt(totalLength * fraction.toDouble())
+    }
+
+    fun toFeatureCollection(fraction: Float): FeatureCollection<LineString, JsonObject> = when {
+        points.size < 2 || fraction <= 0f -> EmptyLineCollection
+        fraction >= 1f -> fullCollection
+        else -> listOf(trail.copy(points = slicePoints(fraction))).toTrailFeatureCollection()
+    }
+
+    private fun interpolateAt(targetLength: Double): List<GeoPoint> {
+        var low = 1
+        var high = cumulativeLengths.lastIndex
+        while (low < high) {
+            val mid = (low + high) ushr 1
+            if (cumulativeLengths[mid] < targetLength) low = mid + 1 else high = mid
+        }
+        val segmentStart = cumulativeLengths[low - 1]
+        val segmentLength = cumulativeLengths[low] - segmentStart
+        val ratio = if (segmentLength > 0.0) ((targetLength - segmentStart) / segmentLength).coerceIn(0.0, 1.0) else 1.0
+        val from = points[low - 1]
+        val to = points[low]
+        val tip = GeoPoint(
+            latitude = from.latitude + (to.latitude - from.latitude) * ratio,
+            longitude = from.longitude + (to.longitude - from.longitude) * ratio,
+        )
+        return points.subList(0, low) + tip
+    }
+}
+
+private val EmptyLineCollection: FeatureCollection<LineString, JsonObject> = FeatureCollection(emptyList())
+
+/**
+ * Returns the first [fraction] (`0..1`) of this geographic polyline by cumulative distance, so a
+ * path animates along the map at a steady speed even when recorded points are unevenly spaced.
+ */
+internal fun List<GeoPoint>.sliceByFraction(fraction: Float): List<GeoPoint> =
+    MeasuredJourneyTrail(JourneyTrail(id = "", points = this)).slicePoints(fraction)
 
 internal fun List<JourneyTrail>.toTrailFeatureCollection(): FeatureCollection<LineString, JsonObject> {
     val features = mapNotNull { trail ->

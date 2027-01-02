@@ -211,14 +211,23 @@ class OngoingJourneyPresentationTest {
     }
 
     @Test
-    fun droppedRideNotesNameEachReasonOnce() {
+    fun droppedRideNoticesNameEachReasonOnceAndUseVehicleWhenKnown() {
         val tooSlow = RejectedRide(null, RideRejectionReason.NOT_CLEARLY_ON_BOARD, 1L, 2L)
         val noLaterStop = RejectedRide(null, RideRejectionReason.NO_LATER_STOP, 3L, 4L)
-        val rejected = listOf(tooSlow, noLaterStop, tooSlow.copy(startedAtEpochMillis = 5L))
-        val notes = listOf("It was too slow to tell if you were on board.", "You didn't reach another stop with it.")
+        val bus24 = RejectedRide(
+            rideVehicle(TransitMode.BUS, "24", 7),
+            RideRejectionReason.STILL_ON_BOARD,
+            5L,
+            6L,
+        )
+        val rejected = listOf(tooSlow, noLaterStop, tooSlow.copy(startedAtEpochMillis = 8L), bus24)
+        val notices = listOf(
+            DroppedRideNotice("One ride didn't count", "It was too slow to tell if you were on board."),
+            DroppedRideNotice("One ride didn't count", "You didn't reach another stop with it."),
+            DroppedRideNotice("Bus 24 didn't count", "You finished while the bus was between stops."),
+        )
 
-        assertEquals(notes, OngoingJourneyPhase.Ended.Accepted(60_000L, "journey", rejected).droppedRideNotes)
-        assertEquals(notes, OngoingJourneyPhase.Ended.NothingVerified(60_000L, rejected).droppedRideNotes)
+        assertEquals(notices, rejected.toDroppedRideNotices())
     }
 
     @Test
@@ -245,8 +254,8 @@ class OngoingJourneyPresentationTest {
         assertEquals("We lost the vehicle between two stops.", lost(TransitMode.COMMUTER_RAIL).reasonText())
         assertEquals("We lost the vehicle between two stops.", lost(TransitMode.BUS).copy(vehicle = null).reasonText())
         assertEquals(
-            listOf("Bus 1 · We lost the bus between two stops."),
-            OngoingJourneyPhase.Ended.Accepted(60_000L, "journey", listOf(lost(TransitMode.BUS))).droppedRideNotes,
+            listOf(DroppedRideNotice("Bus 1 didn't count", "We lost the bus between two stops.")),
+            listOf(lost(TransitMode.BUS)).toDroppedRideNotices(),
         )
     }
 

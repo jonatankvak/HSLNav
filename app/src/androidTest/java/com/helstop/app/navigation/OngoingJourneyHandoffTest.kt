@@ -76,30 +76,26 @@ class OngoingJourneyHandoffTest {
     }
 
     @Test
-    fun acceptedJourney_opensItsRevealOnceOnExplore() {
+    fun acceptedJourney_hidesStripOnExploreAndShowsRewardsReadyOnOtherTabs() {
         showJourney(OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id))
 
-        waitForText("Journey complete!")
-        assertEquals(1, ongoingJourneyRepository.dismissCount)
-        leaveReveal()
-        composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
-    }
+        // On Explore, the Reward Panel replaces the Journey Strip; the bottom bar stays visible.
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag(HelStopAppTestTags.BottomBar).assertExists()
+        composeRule.onNodeWithTag(HelStopAppTestTags.JourneyStrip).assertDoesNotExist()
+        assertEquals(0, ongoingJourneyRepository.dismissCount)
 
-    @Test
-    fun acceptedJourney_waitsOnOtherTabsUntilThePlayerWantsToSeeIt() {
         listOf("Journeys", "Profile").forEach { tab ->
             openTab(tab)
-            showJourney(OngoingJourneyPhase.Ended.Accepted(journey.finishedAtEpochMillis, journey.id + tab))
             waitForText("Your rewards are ready")
             composeRule.onNode(hasText(tab) and isSelectable()).assertIsSelected()
 
             composeRule.onNodeWithText("See rewards").performClick()
             composeRule.waitUntil(timeoutMillis = 30_000) {
-                composeRule.onAllNodesWithTag(HelStopAppTestTags.BottomBar).fetchSemanticsNodes().isEmpty()
+                composeRule.onAllNodesWithTag(HelStopAppTestTags.JourneyStrip).fetchSemanticsNodes().isEmpty()
             }
-            composeRule.onNodeWithTag(HelStopAppTestTags.JourneyStrip).assertDoesNotExist()
-            composeRule.runOnUiThread { composeRule.activity.onBackPressedDispatcher.onBackPressed() }
-            waitForText("Start journey")
+            composeRule.onNode(hasText("Explore") and isSelectable()).assertIsSelected()
+            composeRule.onNodeWithTag(HelStopAppTestTags.BottomBar).assertExists()
         }
     }
 
@@ -145,11 +141,6 @@ class OngoingJourneyHandoffTest {
                 ),
             ),
         )
-    }
-
-    private fun leaveReveal() {
-        composeRule.onNodeWithText("Back to map").performClick()
-        waitForText("Start journey")
     }
 
     private fun openTab(label: String) {
