@@ -39,6 +39,7 @@ import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
@@ -397,6 +398,8 @@ fun HelStopXpPill(
  *
  * @param mark where an ink line marks a smaller goal on the way, such as the **Territory Milestone**, in `0..1`. The
  * text beside the bar must say what it is for TalkBack.
+ * @param highlightSweep optional draw-phase fraction in `0..1` that sweeps a bright sheen across the filled bar
+ * during celebratory progress updates (`DESIGN.md` §6.1).
  */
 @Composable
 fun HelStopProgressBar(
@@ -405,6 +408,7 @@ fun HelStopProgressBar(
     height: Dp = HelStopDimens.ProgressTrackHeight,
     fillColor: Color = HelStopTheme.colors.action,
     mark: Float? = null,
+    highlightSweep: (() -> Float?)? = null,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
@@ -428,12 +432,31 @@ fun HelStopProgressBar(
             .drawBehind {
                 val fraction = displayedProgressState.value.coerceIn(0f, 1f)
                 if (fraction > 0f) {
+                    val fillWidth = size.width * fraction
                     val radius = size.height / 2f
                     drawRoundRect(
                         color = fillColor,
-                        size = Size(width = size.width * fraction, height = size.height),
+                        size = Size(width = fillWidth, height = size.height),
                         cornerRadius = CornerRadius(x = radius, y = radius),
                     )
+                    val sweep = highlightSweep?.invoke()?.takeIf { !reducedMotion }
+                    if (sweep != null) {
+                        val bandWidth = (size.width * 0.35f).coerceAtLeast(size.height * 2f)
+                        val center = (fillWidth + bandWidth) * sweep - bandWidth / 2f
+                        drawRoundRect(
+                            brush = Brush.horizontalGradient(
+                                colors = listOf(
+                                    Color.Transparent,
+                                    colors.surface.copy(alpha = 0.65f),
+                                    Color.Transparent,
+                                ),
+                                startX = center - bandWidth / 2f,
+                                endX = center + bandWidth / 2f,
+                            ),
+                            size = Size(width = fillWidth, height = size.height),
+                            cornerRadius = CornerRadius(x = radius, y = radius),
+                        )
+                    }
                 }
                 if (mark != null) {
                     val markWidth = HelStopDimens.BorderStrong.toPx()

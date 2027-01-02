@@ -1,5 +1,9 @@
 package com.helstop.core.maps
 
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.ui.unit.DpSize
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.unit.dp
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.TransitLocationKind
@@ -132,6 +136,12 @@ class TransitMapGeoJsonTest {
                 status = TerritoryOverlayStatus.UNCLAIMED,
             ),
             TerritoryOverlay(
+                id = "pasila",
+                name = "Pasila & Vallila",
+                rings = listOf(openTriangle),
+                status = TerritoryOverlayStatus.HIGHLIGHTED,
+            ),
+            TerritoryOverlay(
                 id = "invalid-line",
                 name = "Invalid",
                 rings = listOf(listOf(GeoPoint(60.16, 24.93), GeoPoint(60.17, 24.94))),
@@ -144,6 +154,7 @@ class TransitMapGeoJsonTest {
         assertEquals(1, buckets.unclaimed.features.size)
         assertEquals(1, buckets.inProgress.features.size)
         assertEquals(1, buckets.claimed.features.size)
+        assertEquals(1, buckets.highlighted.features.size)
 
         val claimedPolygon = buckets.claimed.features.single().geometry
         val ring = claimedPolygon.coordinates.single()
@@ -220,5 +231,68 @@ class TransitMapGeoJsonTest {
         assertEquals(1, userFeatures.features.size)
         assertEquals(HelsinkiCenter.longitude, userFeatures.features.single().geometry.longitude, 0.00001)
         assertEquals(HelsinkiCenter.latitude, userFeatures.features.single().geometry.latitude, 0.00001)
+    }
+
+    @Test
+    fun sliceByFractionInterpolatesAlongCumulativeDistance() {
+        val points = listOf(
+            GeoPoint(60.170, 24.940),
+            GeoPoint(60.180, 24.940),
+            GeoPoint(60.190, 24.940),
+        )
+
+        assertTrue(points.sliceByFraction(0f).isEmpty())
+        assertTrue(points.sliceByFraction(-0.5f).isEmpty())
+        assertEquals(points, points.sliceByFraction(1f))
+        assertEquals(points, points.sliceByFraction(1.5f))
+
+        val quarter = points.sliceByFraction(0.25f)
+        assertEquals(2, quarter.size)
+        assertEquals(60.170, quarter.first().latitude, 1e-6)
+        assertEquals(60.175, quarter.last().latitude, 1e-6)
+
+        val threeQuarters = points.sliceByFraction(0.75f)
+        assertEquals(3, threeQuarters.size)
+        assertEquals(60.185, threeQuarters.last().latitude, 1e-6)
+    }
+
+    @Test
+    fun sliceByFractionHandlesShortOrCollapsedTrails() {
+        assertTrue(emptyList<GeoPoint>().sliceByFraction(0.5f).isEmpty())
+        assertTrue(listOf(GeoPoint(60.17, 24.94)).sliceByFraction(0.5f).isEmpty())
+
+        val collapsed = listOf(GeoPoint(60.17, 24.94), GeoPoint(60.17, 24.94))
+        assertEquals(collapsed, collapsed.sliceByFraction(0.5f))
+    }
+
+    @Test
+    fun stopStaggerMillisUses80msForSmallJourneysAndCapsLargeOnes() {
+        assertEquals(0L, stopStaggerMillis(1))
+        assertEquals(80L, stopStaggerMillis(3))
+        assertEquals(80L, stopStaggerMillis(6))
+        assertTrue(stopStaggerMillis(20) * 19 <= 500L)
+    }
+
+    @Test
+    fun rewardFitPaddingClearsTopHudBottomAttributionAndRightLabels() {
+        val normal = rewardFitPadding(
+            mapSize = DpSize(width = 390.dp, height = 800.dp),
+            coveredEdges = PaddingValues(top = 80.dp, bottom = 360.dp),
+            safeHorizontal = PaddingValues(0.dp),
+            direction = LayoutDirection.Ltr,
+            hasNewStopLabels = true,
+        )
+        assertEquals(104.dp, normal.top)
+        assertEquals(64.dp, normal.bottom)
+        assertTrue("Leaves room for stop name pills on the right", normal.right > normal.left)
+
+        val tight = rewardFitPadding(
+            mapSize = DpSize(width = 320.dp, height = 500.dp),
+            coveredEdges = PaddingValues(top = 80.dp, bottom = 340.dp),
+            safeHorizontal = PaddingValues(0.dp),
+            direction = LayoutDirection.Ltr,
+            hasNewStopLabels = false,
+        )
+        assertTrue("Clamps vertical padding to preserve visible span", tight.top + tight.bottom <= 80.dp)
     }
 }

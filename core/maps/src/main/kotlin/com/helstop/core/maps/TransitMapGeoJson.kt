@@ -5,6 +5,7 @@ import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.dominantTransitMode
 import kotlin.math.cos
+import kotlin.math.hypot
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -40,6 +41,7 @@ internal data class TerritoryOverlayBuckets(
     val unclaimed: FeatureCollection<Polygon, JsonObject>,
     val inProgress: FeatureCollection<Polygon, JsonObject>,
     val claimed: FeatureCollection<Polygon, JsonObject>,
+    val highlighted: FeatureCollection<Polygon, JsonObject>,
 )
 
 internal fun GeoPoint.toPosition(): Position = Position(longitude = longitude, latitude = latitude)
@@ -109,6 +111,7 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
     val unclaimed = mutableListOf<Feature<Polygon, JsonObject>>()
     val inProgress = mutableListOf<Feature<Polygon, JsonObject>>()
     val claimed = mutableListOf<Feature<Polygon, JsonObject>>()
+    val highlighted = mutableListOf<Feature<Polygon, JsonObject>>()
 
     forEach { territory ->
         val feature = territory.toFeatureOrNull() ?: return@forEach
@@ -116,6 +119,7 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
             TerritoryOverlayStatus.UNCLAIMED -> unclaimed += feature
             TerritoryOverlayStatus.IN_PROGRESS -> inProgress += feature
             TerritoryOverlayStatus.CLAIMED -> claimed += feature
+            TerritoryOverlayStatus.HIGHLIGHTED -> highlighted += feature
         }
     }
 
@@ -123,7 +127,51 @@ internal fun List<TerritoryOverlay>.partitionToFeatureCollections(): TerritoryOv
         unclaimed = FeatureCollection(unclaimed),
         inProgress = FeatureCollection(inProgress),
         claimed = FeatureCollection(claimed),
+        highlighted = FeatureCollection(highlighted),
     )
+}
+
+/**
+ * Returns the first [fraction] (`0..1`) of this geographic polyline by cumulative distance, so a
+ * path animates along the map at a steady speed even when recorded points are unevenly spaced.
+ */
+internal fun List<GeoPoint>.sliceByFraction(fraction: Float): List<GeoPoint> = when {
+    size < 2 || fraction <= 0f -> emptyList()
+    fraction >= 1f -> this
+    else -> slicePolylineByDistance(fraction.toDouble())
+}
+
+private fun List<GeoPoint>.slicePolylineByDistance(fraction: Double): List<GeoPoint> {
+    val longitudeScale = cos(Math.toRadians(first().latitude))
+    val segmentLengths = DoubleArray(size - 1) { index ->
+        val from = this[index]
+        val to = this[index + 1]
+        hypot(to.latitude - from.latitude, (to.longitude - from.longitude) * longitudeScale)
+    }
+    val totalLength = segmentLengths.sum()
+    if (totalLength <= 0.0) return this
+
+    val targetLength = totalLength * fraction
+    var accumulated = 0.0
+    var result: List<GeoPoint>? = null
+    var index = 0
+    while (index < segmentLengths.size && result == null) {
+        val length = segmentLengths[index]
+        if (accumulated + length >= targetLength) {
+            val ratio = if (length > 0.0) ((targetLength - accumulated) / length).coerceIn(0.0, 1.0) else 1.0
+            val from = this[index]
+            val to = this[index + 1]
+            val tip = GeoPoint(
+                latitude = from.latitude + (to.latitude - from.latitude) * ratio,
+                longitude = from.longitude + (to.longitude - from.longitude) * ratio,
+            )
+            result = subList(0, index + 1) + tip
+        } else {
+            accumulated += length
+            index++
+        }
+    }
+    return result ?: this
 }
 
 internal fun List<JourneyTrail>.toTrailFeatureCollection(): FeatureCollection<LineString, JsonObject> {

@@ -10,7 +10,7 @@ import com.helstop.core.model.JourneyVisitedStop
 import com.helstop.core.model.groupByStation
 
 /**
- * What [JourneyMap] and [JourneyPathMap] draw of one **Journey**.
+ * What [JourneyMap] and the reward map draw of one **Journey**.
  *
  * @property sections the [trail] cut into its rides and the parts between them, each with its own mode.
  * @property locations each visited **Transit Location** once, in the order of the first visits.

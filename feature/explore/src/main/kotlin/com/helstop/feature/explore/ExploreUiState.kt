@@ -41,9 +41,13 @@ data class ExploreUiState(
     val stops: ExploreStops = ExploreStops(),
     val selectedStopId: String? = null,
     val ongoingJourney: OngoingJourney? = null,
+    /** Non-null when an accepted **Ongoing Journey** is showing its rewards on Explore (`DESIGN.md` §7.3). */
+    val rewards: ExploreRewardsUiState? = null,
     /** Why the last tap on **Start** did not start a journey, until the player closes it. */
     val startNotice: ExploreNotice? = null,
 ) {
+    val isShowingRewards: Boolean = rewards != null
+
     val isOngoingJourneyActive: Boolean = ongoingJourney != null
 
     val isCityPreview: Boolean = userPosition == null

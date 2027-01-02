@@ -1,21 +1,16 @@
 package com.helstop.core.designsystem
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.defaultMinSize
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.width
@@ -41,7 +36,6 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
-import com.helstop.core.model.TransitMode
 
 /** The status bar fade ends slightly below the status bar for legible system icons. */
 private const val STATUS_BAR_PROTECTION_RATIO = 1.2f
@@ -138,78 +132,6 @@ fun HelStopSurfaceCard(
             modifier = Modifier.padding(contentPadding),
             content = content,
         )
-    }
-}
-
-/**
- * The next **Suggested Challenge** at the end of the Reward Reveal: a [HelStopSurfaceCard] with a left vertical Tram
- * Green stripe and a Gold XP reward pill. On Explore, the Explore Panel shows it instead.
- */
-@Composable
-fun HelStopChallengeCard(
-    eyebrow: String,
-    title: String,
-    subtitle: String,
-    xpRewardLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val colors = HelStopTheme.colors
-    val modeColors = colors.modeColors(TransitMode.TRAM)
-
-    HelStopSurfaceCard(
-        modifier = modifier,
-        floatingOverMap = true,
-        contentPadding = PaddingValues(0.dp),
-    ) {
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(IntrinsicSize.Min),
-        ) {
-            Box(
-                modifier = Modifier
-                    .width(HelStopDimens.ChallengeStripeWidth)
-                    .fillMaxHeight()
-                    .background(modeColors.fill),
-            )
-            Column(
-                modifier = Modifier
-                    .weight(1f)
-                    .padding(horizontal = 14.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(4.dp),
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Text(
-                        text = eyebrow,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = modeColors.onSoft,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.weight(1f),
-                    )
-                    Spacer(modifier = Modifier.width(HelStopDimens.Space8))
-                    HelStopXpPill(text = xpRewardLabel)
-                }
-                Text(
-                    text = title,
-                    style = MaterialTheme.typography.titleLarge,
-                    color = colors.inkPrimary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                HelStopTabularText(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = colors.inkSecondary,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-            }
-        }
     }
 }
 

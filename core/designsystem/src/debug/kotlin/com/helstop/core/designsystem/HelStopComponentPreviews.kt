@@ -92,12 +92,6 @@ private fun HelStopMapHudPreview() {
                     onClick = {},
                 )
             }
-            HelStopChallengeCard(
-                eyebrow = "Suggested challenge",
-                title = "Discover 1 Tram stop nearby",
-                subtitle = "Ride past Kallion virastotalo · 0 / 1 stop",
-                xpRewardLabel = "+50 XP",
-            )
         }
     }
 }

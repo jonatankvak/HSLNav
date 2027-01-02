@@ -21,7 +21,6 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.repeatOnLifecycle
-import androidx.navigation.NavDestination.Companion.hasRoute
 import androidx.navigation.NavGraphBuilder
 import androidx.navigation.NavHostController
 import androidx.navigation.compose.NavHost
@@ -37,9 +36,7 @@ import com.helstop.feature.explore.rememberJourneyLocationAccess
 import com.helstop.feature.journey.navigation.journeyDestinations
 import com.helstop.feature.journey.navigation.journeyHistoryDestination
 import com.helstop.feature.journey.navigation.navigateToJourneyDetail
-import com.helstop.feature.journey.navigation.navigateToJourneyReveal
 import com.helstop.feature.profile.navigation.profileDestinations
-import kotlinx.coroutines.flow.map
 
 @Composable
 fun HelStopAppRoot(
@@ -52,9 +49,6 @@ fun HelStopAppRoot(
     LaunchedEffect(ongoingJourneyHandoff, navController, lifecycleOwner) {
         lifecycleOwner.repeatOnLifecycle(Lifecycle.State.STARTED) {
             ongoingJourneyHandoff.handOff(
-                isExploreShown = navController.currentBackStackEntryFlow
-                    .map { it.destination.hasRoute<ExploreDestination>() },
-                openReveal = navController::navigateToJourneyReveal,
                 showExplore = { navController.navigateToTopLevelDestination(TopLevelDestination.Explore) },
             )
         }
@@ -91,10 +85,7 @@ fun HelStopAppRoot(
                 navController = navController,
                 onGoToExplore = { navController.navigateToTopLevelDestination(TopLevelDestination.Explore) },
             )
-            journeyDestinations(
-                navController = navController,
-                onBackToMap = { navController.popBackStack<ExploreDestination>(inclusive = false) },
-            )
+            journeyDestinations(navController = navController)
         },
         modifier = modifier,
     )

@@ -21,7 +21,6 @@ object HelStopDimens {
     val BorderStrong = 1.5.dp
     val TactileLip = 3.dp
     val TactileChipLip = 2.dp
-    val ChallengeStripeWidth = 8.dp
     val MinTouchTarget = 48.dp
 
     val ProgressTrackHeight = 8.dp

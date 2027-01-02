@@ -4,7 +4,6 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.assertHasClickAction
@@ -49,26 +48,6 @@ class HelStopSurfacesTest {
 
         assertEquals(100f, heightOf("floating=false"), 0.5f)
         assertEquals(103f, heightOf("floating=true"), 0.5f)
-    }
-
-    @Test
-    fun challengeCard_showsItsMissionAndReward() {
-        composeRule.setContent {
-            HelStopTheme {
-                HelStopChallengeCard(
-                    eyebrow = "Suggested challenge",
-                    title = "Discover 1 Tram stop nearby",
-                    subtitle = "0 / 1 · Ride past Kallion virastotalo",
-                    xpRewardLabel = "+50 XP",
-                    modifier = Modifier.width(320.dp),
-                )
-            }
-        }
-
-        composeRule.onNodeWithText("Suggested challenge").assertIsDisplayed()
-        composeRule.onNodeWithText("Discover 1 Tram stop nearby").assertIsDisplayed()
-        composeRule.onNodeWithText("0 / 1 · Ride past Kallion virastotalo").assertIsDisplayed()
-        composeRule.onNodeWithText("+50 XP").assertIsDisplayed()
     }
 
     @Test

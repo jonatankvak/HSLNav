@@ -21,6 +21,11 @@ object ExploreTestTags {
     const val StopList = "explore_stop_list"
     const val CloseListButton = "explore_close_list_button"
     const val MainButton = "explore_main_button"
+    const val RewardPanel = "explore_reward_panel"
+    const val RewardHeaderXp = "explore_reward_header_xp"
+    const val RewardRowsList = "explore_reward_rows_list"
+    const val RewardDoneButton = "explore_reward_done_button"
+    const val RewardRetryButton = "explore_reward_retry_button"
 
     fun modeChip(mode: TransitMode?): String = "explore_mode_chip_${mode?.name ?: "ALL"}"
 

@@ -113,8 +113,8 @@ HelStop uses feature and core modules so the first playable can grow without cou
 
 ```text
 :app                Application, composition root, platform configuration, the Ongoing Journey service, and the Journey Strip
-:feature:explore    Explore UI, navigation destination, and feature-owned UI state
-:feature:journey    Reward Reveal, and journey history and details
+:feature:explore    Explore map, Explore Panel, Reward Panel, navigation destination, and feature-owned UI state
+:feature:journey    Journey history and details
 :feature:profile    Level, XP, mode, Territory, and Achievement progress, and the full progress reset
 :core:designsystem  Shared Compose theme and reusable visual primitives
 :core:location      Device location stream over Play Services fused location

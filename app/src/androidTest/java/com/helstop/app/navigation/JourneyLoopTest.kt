@@ -80,21 +80,29 @@ class JourneyLoopTest {
     }
 
     @Test
-    fun acceptedLiveJourney_opensItsRevealOnceAndUpdatesExplore() {
+    fun acceptedLiveJourney_showsRewardsOnExploreUntilDoneAndSurvivesTabSwitchAndRecreate() {
         saveJourney()
         saveUnseenResult()
         openApp()
 
-        waitForText("Journey complete!")
-        composeRule.onNodeWithText("2 new discoveries").assertIsDisplayed()
-        scenario?.recreate()
-        waitForText("Journey complete!")
+        // sampleLiveTramJourney is the first journey (2 new stops + First Ride + Take your first journey = 65 XP -> Level 2!).
+        waitForText("Level 2!")
+        composeRule.onNodeWithText("Done").assertIsDisplayed()
 
-        composeRule.onNodeWithText("Back to map").performClick()
-        // The reveal suggests the same challenge as Explore, but only Explore can start a journey.
+        // Leaving Explore without Done keeps the rewards ready on other tabs and brings them back on Explore.
+        openTab("Journeys")
+        waitForText("Your rewards are ready")
+        composeRule.onNodeWithText("See rewards").performClick()
+        waitForText("Level 2!")
+
+        // Recreating the activity without tapping Done also brings the rewards back on Explore.
+        scenario?.recreate()
+        waitForText("Level 2!")
+
+        composeRule.onNodeWithText("Done").performClick()
         waitForText("Start journey")
         waitForText("Discover 3 stops")
-        composeRule.onNodeWithText("Journey complete!").assertDoesNotExist()
+        composeRule.onNodeWithText("Level 2!").assertDoesNotExist()
         assertNull(runBlocking { ongoingJourneyStore.load() })
         assertEquals(listOf(journey.id), runBlocking { journeyStore.getJourneys() }.map { it.id })
     }

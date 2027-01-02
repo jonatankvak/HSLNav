@@ -18,7 +18,7 @@ Owns the Android application, manifest, activity, Hilt component root, platform 
 
 - Its state and words come from `OngoingJourneyStatus` in `:core:data`, which the notifications use too, so both always say the same. Only button labels are in `:app`.
 - `JourneyStripViewModel`: one for the whole app. It remembers whether the strip is expanded or asks before **Finish**.
-- `OngoingJourneyHandoffViewModel` in `navigation/` opens the Reward Reveal. Only Explore opens it by itself. Other tabs are left when the player asks for it.
+- `OngoingJourneyHandoffViewModel` in `navigation/` takes the player to Explore when they tap a notification or ask for the result from another tab. Explore shows the Reward Panel itself without leaving the tab.
 
 ## Fake rides (debug builds only)
 
