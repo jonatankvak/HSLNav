@@ -20,6 +20,9 @@ import com.helstop.core.data.ongoing.OngoingJourneyRepository
 import com.helstop.core.data.ongoing.OngoingJourneyState
 import com.helstop.core.database.journey.JourneyDurableStore
 import com.helstop.core.database.ongoing.OngoingJourneyStore
+import com.helstop.core.location.FakeLocationOverride
+import com.helstop.core.location.LocationState
+import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.OngoingJourneyOutcome
 import com.helstop.core.testing.fixtures.sampleLiveTramJourney
 import dagger.hilt.android.testing.HiltAndroidRule
@@ -30,6 +33,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
@@ -64,18 +68,23 @@ class JourneyLoopTest {
 
     @Inject lateinit var ongoingJourneyRepository: OngoingJourneyRepository
 
+    @Inject lateinit var fakeLocation: FakeLocationOverride
+
     private val journey = sampleLiveTramJourney()
     private var scenario: ActivityScenario<MainActivity>? = null
 
     @Before
     fun setUp() {
         hiltRule.inject()
+        // Pin inside Helsinki so an emulator outside the HSL area does not hide the Now row's goal.
+        fakeLocation.set(HelsinkiFix)
         deleteJourneys()
     }
 
     @After
     fun tearDown() {
         scenario?.close()
+        fakeLocation.clear()
         deleteJourneys()
     }
 
@@ -107,16 +116,21 @@ class JourneyLoopTest {
         openTab("Journeys")
         waitForText("Your first journey goes here")
 
-        // As the notification does. Copy the launch intent so ActivityScenario still matches it after setIntent().
+        // As the notification does. Copy the launch intent without ActivityScenario's CLEAR_TASK
+        // flags so Android delivers onNewIntent to this MainActivity instead of replacing it with
+        // an untracked instance that scenario?.close() cannot tear down.
+        var activityBefore: MainActivity? = null
         scenario?.onActivity { activity ->
+            activityBefore = activity
             activity.startActivity(
                 Intent(activity.intent)
-                    .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                    .setFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
                     .putExtra(MainActivity.EXTRA_OPEN_ONGOING_RESULT, true),
             )
         }
 
         waitForText("This one didn't count")
+        scenario?.onActivity { activity -> assertSame(activityBefore, activity) }
         composeRule.onNodeWithText("Back to map").performClick()
         waitForText("Start journey")
         composeRule.onNodeWithText("This one didn't count").assertDoesNotExist()
@@ -186,5 +200,16 @@ class JourneyLoopTest {
         composeRule.waitUntil(timeoutMillis = 30_000) {
             composeRule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty()
         }
+    }
+
+    private companion object {
+        const val HELSINKI_FIX_ACCURACY_METERS = 10f
+        const val HELSINKI_FIX_TIMESTAMP_MILLIS = 1_000L
+
+        val HelsinkiFix = LocationState.Fix(
+            position = HelsinkiCenter,
+            accuracyMeters = HELSINKI_FIX_ACCURACY_METERS,
+            timestampMillis = HELSINKI_FIX_TIMESTAMP_MILLIS,
+        )
     }
 }
