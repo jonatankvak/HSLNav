@@ -602,7 +602,13 @@ class ExploreScreenTest {
     }
 
     @Test
-    fun territoryPill_keepsItsCountsWhenTheNameIsTooLong() {
+    fun territoryPill_keepsItsCountsWithTheLargestText() = assertTerritoryCountsFit(fontScale = 2f)
+
+    /** The largest text with everything in the Level & XP Pill. */
+    @Test
+    fun territoryPill_keepsItsCountsBesideTheWholeLevelPill() = assertTerritoryCountsFit(fontScale = 1.3f)
+
+    private fun assertTerritoryCountsFit(fontScale: Float) {
         setExploreScreen(
             stateWithStops(listOf(sampleStop())).copy(
                 progression = NewPlayerProgression.copy(level = ProgressionEngine.levelForXp(2_450)),
@@ -614,7 +620,7 @@ class ExploreScreenTest {
                 ),
             ),
             modifier = Modifier.size(width = 320.dp, height = 640.dp),
-            fontScale = 2f,
+            fontScale = fontScale,
         )
 
         val layouts = mutableListOf<TextLayoutResult>()
