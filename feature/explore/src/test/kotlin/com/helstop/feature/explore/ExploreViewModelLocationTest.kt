@@ -73,7 +73,10 @@ class ExploreViewModelLocationTest {
             assertTrue(state.isCityPreview)
             assertNull(state.userPosition)
             assertEquals(unusable, state.locationState)
-            assertEquals(ExploreCurrentTerritory("Central Helsinki", claimCount = 24), state.currentTerritory)
+            assertEquals(
+                ExploreCurrentTerritory("Central Helsinki", milestoneCount = 16, claimCount = 24),
+                state.currentTerritory,
+            )
         }
     }
 

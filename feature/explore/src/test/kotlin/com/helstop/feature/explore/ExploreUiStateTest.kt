@@ -18,11 +18,13 @@ class ExploreUiStateTest {
     )
 
     @Test
-    fun nowRow_isTheSelectedStopThenTheSuggestedChallengeThenNothing() {
+    fun nowRow_isTheSelectedStopThenTheGoalThenNothing() {
         val challenge = checkNotNull(NewPlayerProgression.activeSuggestedChallenge)
         val withChallenge = ExploreUiState(stops = stops)
         val withSelection = withChallenge.copy(selectedStopId = lasipalatsiStop().id)
         val allDone = ExploreUiState(progression = NewPlayerProgression.copy(activeSuggestedChallenge = null))
+        val achievement = NewPlayerProgression.achievements.first()
+        val withAchievement = allDone.copy(progression = allDone.progression.copy(nextAchievement = achievement))
 
         assertEquals(
             ExploreNowRow.Goal(
@@ -37,6 +39,16 @@ class ExploreUiStateTest {
         assertEquals(
             lasipalatsiStop().id,
             (withSelection.nowRow as ExploreNowRow.SelectedStop).stop.item.location.id,
+        )
+        assertEquals(
+            ExploreNowRow.Goal(
+                eyebrow = "Next achievement",
+                title = achievement.title,
+                currentCount = achievement.currentCount,
+                targetCount = achievement.targetCount,
+                xpReward = achievement.xpReward,
+            ),
+            withAchievement.nowRow,
         )
         assertNull(allDone.nowRow)
     }

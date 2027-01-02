@@ -272,14 +272,16 @@ private fun ExploreUiInputs.toUiState(previousStops: ExploreStops) = ExploreUiSt
 
 private fun ExploreLocation.toCurrentTerritory(progression: PlayerProgression): ExploreCurrentTerritory {
     val progress = progression.territoryProgress.firstOrNull { it.territory.id == territory?.id }
+    val claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0
     return ExploreCurrentTerritory(
         name = territory?.name ?: if (userPosition == null) {
             ExploreUiState.DefaultTerritoryName
         } else {
             ExploreUiState.HslServiceAreaFallbackName
         },
-        discoveredCount = progress?.discoveredCount ?: 0,
-        claimCount = progress?.claimCount ?: territory?.claimDiscoveryCount ?: 0,
+        discoveredCount = (progress?.discoveredCount ?: 0).coerceAtMost(claimCount),
+        milestoneCount = progress?.targetCount ?: territory?.targetDiscoveryCount ?: 0,
+        claimCount = claimCount,
     )
 }
 

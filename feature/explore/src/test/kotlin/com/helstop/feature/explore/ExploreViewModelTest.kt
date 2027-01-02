@@ -459,6 +459,31 @@ class ExploreViewModelTest {
     }
 
     @Test
+    fun currentTerritory_countsUpToTheTerritoryClaim() = runTest(testDispatcher) {
+        val territory = sampleTerritory(targetDiscoveryCount = 3, claimDiscoveryCount = 8)
+        val progress = TerritoryProgress(
+            territory = territory,
+            discoveredLocationIds = (1..9).map { "HSL:$it" }.toSet(),
+            discoveredCount = 9,
+            targetCount = 3,
+            claimCount = 8,
+        )
+        val viewModel = createExploreViewModel(
+            territoryRepository = FakeTerritoryRepository(listOf(territory)),
+            progressionRepository = FakeProgressionRepository().apply {
+                setProgression(NewPlayerProgression.copy(territoryProgress = listOf(progress)))
+            },
+        )
+        collectUiStates(viewModel)
+        advanceUntilIdle()
+
+        assertEquals(
+            ExploreCurrentTerritory(territory.name, discoveredCount = 8, milestoneCount = 3, claimCount = 8),
+            viewModel.uiState.value.currentTerritory,
+        )
+    }
+
+    @Test
     fun emptyResponse_setsEmptyState() = runTest(testDispatcher) {
         val repository = FakeNearbyTransitRepository(
             defaultResponse = Result.success(NearbyTransitData(emptyList())),

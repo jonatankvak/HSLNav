@@ -27,6 +27,7 @@ private fun HelStopControlsPreview() {
             verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space12),
         ) {
             HelStopProgressBar(progress = 0.65f, fillColor = HelStopTheme.colors.reward)
+            HelStopProgressBar(progress = 0.5f, mark = 0.375f)
             Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
                 HelStopFilterChip(
                     label = "Metro",
