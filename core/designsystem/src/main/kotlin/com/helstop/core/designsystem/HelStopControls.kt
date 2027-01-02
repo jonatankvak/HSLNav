@@ -436,10 +436,11 @@ fun HelStopProgressBar(
                     )
                 }
                 if (mark != null) {
+                    val markWidth = HelStopDimens.BorderStrong.toPx()
                     drawRect(
                         color = colors.borderStrong,
-                        topLeft = Offset(x = size.width * mark, y = 0f),
-                        size = Size(width = HelStopDimens.BorderStrong.toPx(), height = size.height),
+                        topLeft = Offset(x = (size.width * mark).coerceIn(0f, size.width - markWidth), y = 0f),
+                        size = Size(width = markWidth, height = size.height),
                     )
                 }
             }

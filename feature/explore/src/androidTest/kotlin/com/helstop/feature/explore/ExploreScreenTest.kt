@@ -15,14 +15,12 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.semantics.ProgressBarRangeInfo
 import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.test.assert
 import androidx.compose.ui.test.assertHeightIsAtLeast
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
-import androidx.compose.ui.test.assertRangeInfoEquals
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.assertWidthIsAtLeast
 import androidx.compose.ui.test.click
@@ -40,6 +38,7 @@ import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipe
 import androidx.compose.ui.test.swipeDown
 import androidx.compose.ui.test.swipeUp
+import androidx.compose.ui.text.TextLayoutResult
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -47,6 +46,7 @@ import androidx.compose.ui.unit.height
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import com.helstop.core.data.ongoing.OngoingJourney
 import com.helstop.core.data.ongoing.OngoingJourneyPhase
+import com.helstop.core.data.progression.ProgressionEngine
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.location.LocationState
 import com.helstop.core.model.GeoPoint
@@ -56,6 +56,7 @@ import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
 import com.helstop.core.testing.fixtures.HelsinkiTestCoordinates
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -314,8 +315,6 @@ class ExploreScreenTest {
             modifier = Modifier.size(width = 360.dp, height = 280.dp),
             fontScale = 2f,
         )
-        fun scrollOf(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
-            .config[SemanticsProperties.VerticalScrollAxisRange]
         composeRule.onNodeWithTag(ExploreTestTags.GoalRow).performTouchInput { swipeUp(endY = top - 600f) }
         assertTrue("The goal has to be scrolled", scrollOf(ExploreTestTags.GoalRow).value() > 0f)
 
@@ -337,6 +336,7 @@ class ExploreScreenTest {
         )
         val goal = composeRule.onNodeWithTag(ExploreTestTags.GoalRow)
         goal.performTouchInput { swipeUp(endY = top - 600f) }
+        assertTrue("The goal has to be scrolled", scrollOf(ExploreTestTags.GoalRow).value() > 0f)
         val top = goal.getUnclippedBoundsInRoot().top
 
         shownState = shownState.copy(
@@ -598,14 +598,14 @@ class ExploreScreenTest {
         )
         composeRule.onNodeWithText("Kallio").assertIsDisplayed()
         composeRule.onNodeWithText("4 / 8").assertIsDisplayed()
-        composeRule.onNodeWithContentDescription("Kallio, 4 of 8 stops, Milestone at 3")
-            .assertRangeInfoEquals(ProgressBarRangeInfo(0.5f, 0f..1f))
+        composeRule.onNodeWithContentDescription("Kallio, 4 of 8 stops, Milestone at 3").assertIsDisplayed()
     }
 
     @Test
     fun territoryPill_keepsItsCountsWhenTheNameIsTooLong() {
         setExploreScreen(
             stateWithStops(listOf(sampleStop())).copy(
+                progression = NewPlayerProgression.copy(level = ProgressionEngine.levelForXp(2_450)),
                 currentTerritory = ExploreCurrentTerritory(
                     name = "Suomenlinna & Islands",
                     discoveredCount = 1,
@@ -617,11 +617,16 @@ class ExploreScreenTest {
             fontScale = 2f,
         )
 
-        val count = composeRule.onNodeWithText("1 / 3", useUnmergedTree = true).assertIsDisplayed()
-        val pill = composeRule.onNodeWithTag(ExploreTestTags.TerritoryPill).getUnclippedBoundsInRoot()
-        assertTrue(count.getUnclippedBoundsInRoot().right < pill.right)
-        assertTrue(pill.right <= 320.dp)
+        val layouts = mutableListOf<TextLayoutResult>()
+        composeRule.onNodeWithText("1 / 3", useUnmergedTree = true)
+            .assertIsDisplayed()
+            .performSemanticsAction(SemanticsActions.GetTextLayoutResult) { it(layouts) }
+        assertFalse("The count is cut off", layouts.single().didOverflowHeight)
+        composeRule.onNodeWithContentDescription("Level 13, 2450 XP").assertIsDisplayed()
     }
+
+    private fun scrollOf(tag: String) = composeRule.onNodeWithTag(tag).fetchSemanticsNode()
+        .config[SemanticsProperties.VerticalScrollAxisRange]
 
     private fun openList() {
         composeRule.onNodeWithTag(ExploreTestTags.StopsLine).performClick()

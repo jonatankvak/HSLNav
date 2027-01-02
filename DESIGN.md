@@ -253,7 +253,7 @@ Each screen in the First Playable loop carries a deliberate emotional energy lev
 
 - **Offline** takes the place of the *new* pill. With no stops to list, the line has no arrow and the panel does not open.
 - Notices never name the cause in technical words, such as an API key or a rate limit. When the internet is not the problem, the text of **Can't load stops** is *"Something went wrong on our side."*
-- **Large text**: above a font scale of `1.3`, the ring, badges, and icons in the Now row go away, and their numbers become text (*5 of 8 · +40 XP*). In the Stops line, the status and its action move below the title. The text is never shortened.
+- **Large text**: above a font scale of `1.3`, the ring, badges, and icons in the Now row go away, and their numbers become text (*5 of 8 · +40 XP*). In the Stops line, the status and its action move below the title. The text is never shortened. At the top, the Level & XP Pill has only *LV 7* and its bar, so that the Territory Pill has room.
 - **Scope boundary**: No route planning, departure boards, or visible live vehicles.
 
 ### 7.2 Journey in Progress (*Calm & Glanceable*)

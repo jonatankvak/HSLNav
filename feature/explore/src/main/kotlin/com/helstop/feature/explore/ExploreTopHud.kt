@@ -26,7 +26,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.hideFromAccessibility
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -41,6 +43,7 @@ import com.helstop.core.designsystem.HelStopTabularText
 import com.helstop.core.designsystem.HelStopTheme
 import com.helstop.core.designsystem.SpaceGroteskFontFamily
 import com.helstop.core.designsystem.compactLabel
+import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.model.TransitMode
 
 @Composable
@@ -88,7 +91,7 @@ internal fun ExploreTopHud(
 
 /**
  * **Level & XP pill** (`DESIGN.md` §7.1): Gold level circle with ink border, tabular `LV X · Y XP`
- * readout, and mini Gold progress bar.
+ * readout, and mini Gold progress bar. Large text has only `LV X` and the bar, so that the Territory Pill has room.
  */
 @Composable
 private fun LevelHudPill(
@@ -99,40 +102,52 @@ private fun LevelHudPill(
     modifier: Modifier = Modifier,
 ) {
     val colors = HelStopTheme.colors
+    val isTextLarge = isLargeText()
     HelStopMapOverlayPill(
         modifier = modifier.semantics(mergeDescendants = true) {
             contentDescription = "Level $level, $totalXp XP"
         },
-        contentPadding = PaddingValues(start = 6.dp, end = 12.dp, top = 6.dp, bottom = 6.dp),
+        contentPadding = PaddingValues(
+            start = if (isTextLarge) 12.dp else 6.dp,
+            end = 12.dp,
+            top = 6.dp,
+            bottom = 6.dp,
+        ),
         onClick = onClick,
     ) {
-        Box(
-            modifier = Modifier
-                .size(HudPillContentHeight)
-                .clip(CircleShape)
-                .background(colors.reward)
-                .border(HelStopDimens.BorderStrong, colors.borderStrong, CircleShape),
-            contentAlignment = Alignment.Center,
-        ) {
-            HelStopTabularText(
-                text = "$level",
-                style = MaterialTheme.typography.labelLarge,
-                color = colors.onReward,
-                maxLines = 1,
-            )
+        if (!isTextLarge) {
+            Box(
+                modifier = Modifier
+                    .size(HudPillContentHeight)
+                    .clip(CircleShape)
+                    .background(colors.reward)
+                    .border(HelStopDimens.BorderStrong, colors.borderStrong, CircleShape),
+                contentAlignment = Alignment.Center,
+            ) {
+                HelStopTabularText(
+                    text = "$level",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = colors.onReward,
+                    maxLines = 1,
+                    modifier = Modifier.hiddenFromTalkBack(),
+                )
+            }
         }
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             HelStopTabularText(
-                text = "LV $level · $totalXp XP",
+                text = if (isTextLarge) "LV $level" else "LV $level · $totalXp XP",
                 style = HudPillTextStyle,
                 color = colors.inkPrimary,
                 maxLines = 1,
+                modifier = Modifier.hiddenFromTalkBack(),
             )
             HelStopProgressBar(
                 progress = levelProgressFraction,
                 height = HelStopDimens.MiniProgressTrackHeight,
                 fillColor = colors.reward,
-                modifier = Modifier.width(88.dp),
+                modifier = Modifier
+                    .width(88.dp)
+                    .clearAndSetSemantics {},
             )
         }
     }
@@ -149,9 +164,10 @@ private fun TerritorySummaryPill(
     isFindingPlayer: Boolean,
     modifier: Modifier = Modifier,
 ) {
+    val hasProgress = showProgress && !isFindingPlayer && territory.claimCount > 0
     HelStopMapOverlayPill(
         modifier = modifier.testTag(ExploreTestTags.TerritoryPill),
-        contentPadding = PaddingValues(horizontal = 14.dp, vertical = 6.dp),
+        contentPadding = PaddingValues(horizontal = if (hasProgress) 14.dp else 12.dp, vertical = 6.dp),
     ) {
         Row(
             modifier = Modifier.heightIn(min = HudPillContentHeight),
@@ -159,12 +175,12 @@ private fun TerritorySummaryPill(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             when {
+                hasProgress -> TerritoryPillProgress(territory)
+
                 isFindingPlayer -> {
                     ExploreSpinner(size = 14.dp)
                     TerritoryPillName("Finding you…")
                 }
-
-                showProgress && territory.claimCount > 0 -> TerritoryPillProgress(territory)
 
                 else -> {
                     Box(
@@ -193,18 +209,25 @@ private fun TerritoryPillProgress(territory: ExploreCurrentTerritory, modifier: 
         verticalArrangement = Arrangement.spacedBy(HelStopDimens.Space4),
     ) {
         Row(horizontalArrangement = Arrangement.spacedBy(HelStopDimens.Space8)) {
-            TerritoryPillName(territory.name, modifier = Modifier.weight(1f, fill = false))
+            TerritoryPillName(
+                name = territory.name,
+                modifier = Modifier
+                    .weight(1f, fill = false)
+                    .hiddenFromTalkBack(),
+            )
             HelStopTabularText(
                 text = "${territory.discoveredCount} / ${territory.claimCount}",
                 style = HudPillTextStyle,
                 color = HelStopTheme.colors.inkMuted,
                 maxLines = 1,
+                modifier = Modifier.hiddenFromTalkBack(),
             )
         }
         HelStopProgressBar(
             progress = territory.discoveredCount.toFloat() / territory.claimCount,
             height = 7.dp,
             mark = territory.milestoneCount.toFloat() / territory.claimCount,
+            modifier = Modifier.clearAndSetSemantics {},
         )
     }
 }
@@ -220,6 +243,9 @@ private fun TerritoryPillName(name: String, modifier: Modifier = Modifier) {
         modifier = modifier,
     )
 }
+
+/** For a text that the description of its pill already says. TalkBack would read both. */
+private fun Modifier.hiddenFromTalkBack(): Modifier = semantics { hideFromAccessibility() }
 
 /** The same in both pills, so that they line up. */
 private val HudPillContentHeight = 30.dp

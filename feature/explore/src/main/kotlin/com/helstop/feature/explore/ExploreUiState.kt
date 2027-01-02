@@ -12,7 +12,11 @@ import com.helstop.core.model.PlayerProgression
 import com.helstop.core.model.SuggestedChallenge
 import com.helstop.core.model.TransitMode
 
-/** The **Territory** around Explore. The counts are zero between **Territories**. */
+/**
+ * The **Territory** around Explore. The counts are zero between **Territories**.
+ *
+ * @property discoveredCount never more than [claimCount], where the progress ends.
+ */
 @Immutable
 data class ExploreCurrentTerritory(
     val name: String = ExploreUiState.DefaultTerritoryName,
