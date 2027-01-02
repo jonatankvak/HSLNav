@@ -9,6 +9,11 @@ import com.helstop.core.model.HelsinkiCenter
 import com.helstop.core.model.TransitLocationKind
 import com.helstop.core.model.TransitMode
 import com.helstop.core.model.dominantTransitMode
+import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
@@ -16,9 +21,12 @@ import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertSame
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import org.maplibre.compose.camera.CameraMoveReason
 import org.maplibre.spatialk.geojson.Feature
 import org.maplibre.spatialk.geojson.Geometry
 import org.maplibre.spatialk.geojson.Point
@@ -294,5 +302,41 @@ class TransitMapGeoJsonTest {
             hasNewStopLabels = false,
         )
         assertTrue("Clamps vertical padding to preserve visible span", tight.top + tight.bottom <= 80.dp)
+    }
+
+    @Test
+    fun measuredJourneyTrailCachesEndpointsAndInterpolatesMidpoint() {
+        val trail = JourneyTrail(
+            id = "j-1",
+            points = listOf(GeoPoint(60.170, 24.940), GeoPoint(60.190, 24.940)),
+        )
+        val measured = MeasuredJourneyTrail(trail)
+
+        assertTrue(measured.toFeatureCollection(0f).features.isEmpty())
+        val fullA = measured.toFeatureCollection(1f)
+        val fullB = measured.toFeatureCollection(1f)
+        assertSame(fullA, fullB)
+
+        val half = measured.toFeatureCollection(0.5f).features.single().geometry.coordinates
+        assertEquals(2, half.size)
+        assertEquals(60.180, half.last().latitude, 1e-6)
+    }
+
+    @Test
+    fun awaitPlayerGestureAfterFitIgnoresStaleExploreGestureUntilNewGestureOccurs() = runBlocking {
+        val reasons = MutableStateFlow<CameraMoveReason>(CameraMoveReason.Gesture)
+        var playerMoved = false
+        val job = launch(Dispatchers.Unconfined, start = CoroutineStart.UNDISPATCHED) {
+            awaitPlayerGestureAfterFit(reasons)
+            playerMoved = true
+        }
+        assertFalse("Pre-existing Gesture from Explore must not cancel reward fitting", playerMoved)
+
+        reasons.value = CameraMoveReason.Programmatic
+        assertFalse("Programmatic camera fit must not count as a player gesture", playerMoved)
+
+        reasons.value = CameraMoveReason.Gesture
+        assertTrue("Subsequent player pan stops further refitting", playerMoved)
+        job.cancel()
     }
 }

@@ -1,7 +1,5 @@
 package com.helstop.core.maps
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import com.helstop.core.model.GeoPoint
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -32,30 +30,6 @@ class GeoBoundsTest {
     @Test
     fun nothingToShowHasNoBounds() {
         assertNull(emptyList<GeoPoint>().toBounds(MinSpan))
-    }
-
-    @Test
-    fun projectionFillsTheLimitingSideAndCentersTheOther() {
-        // At 60° north, 0.02° of longitude is as long as 0.01° of latitude.
-        val bounds = GeoBounds(south = 59.995, west = 24.93, north = 60.005, east = 24.95)
-        val toOffset = bounds.projectionInto(Size(300f, 100f))
-
-        assertOffset(Offset(150f, 50f), toOffset(bounds.center))
-        assertOffset(Offset(100f, 0f), toOffset(GeoPoint(bounds.north, bounds.west)))
-        assertOffset(Offset(200f, 100f), toOffset(GeoPoint(bounds.south, bounds.east)))
-    }
-
-    @Test
-    fun projectionOfOneStopIsInTheMiddle() {
-        val stop = GeoPoint(60.17, 24.94)
-        val toOffset = checkNotNull(listOf(stop).toBounds(MinSpan)).projectionInto(Size(300f, 100f))
-
-        assertOffset(Offset(150f, 50f), toOffset(stop))
-    }
-
-    private fun assertOffset(expected: Offset, actual: Offset) {
-        assertEquals(expected.x, actual.x, 0.01f)
-        assertEquals(expected.y, actual.y, 0.01f)
     }
 
     private companion object {

@@ -3,6 +3,10 @@ package com.helstop.core.data.progression
 import com.helstop.core.common.coroutines.ApplicationScope
 import com.helstop.core.common.coroutines.DefaultDispatcher
 import com.helstop.core.data.catalog.ModeStopCatalogRepository
+import com.helstop.core.data.ongoing.OngoingJourneyPhase
+import com.helstop.core.data.ongoing.OngoingJourneyRepository
+import com.helstop.core.data.ongoing.OngoingJourneyState
+import com.helstop.core.data.ongoing.journeyOrNull
 import com.helstop.core.data.territory.TerritoryRepository
 import com.helstop.core.database.journey.JourneyDurableStore
 import com.helstop.core.model.JourneyHistoryEntry
@@ -49,6 +53,7 @@ class DefaultProgressionRepository @Inject internal constructor(
     private val journeyStore: JourneyDurableStore,
     private val territoryRepository: TerritoryRepository,
     private val modeStopCatalogRepository: ModeStopCatalogRepository,
+    private val ongoingJourneyRepository: OngoingJourneyRepository,
     @param:DefaultDispatcher private val dispatcher: CoroutineDispatcher,
     @ApplicationScope sharingScope: CoroutineScope,
 ) : ProgressionRepository {
@@ -86,6 +91,10 @@ class DefaultProgressionRepository @Inject internal constructor(
     @Suppress("TooGenericExceptionCaught")
     override suspend fun resetAllProgress(): Result<Unit> = try {
         journeyStore.resetAllJourneys()
+        val ongoing = ongoingJourneyRepository.state.first { it !is OngoingJourneyState.Loading }.journeyOrNull
+        if (ongoing?.phase is OngoingJourneyPhase.Ended.Accepted) {
+            ongoingJourneyRepository.dismiss()
+        }
         Result.success(Unit)
     } catch (cancelled: CancellationException) {
         throw cancelled

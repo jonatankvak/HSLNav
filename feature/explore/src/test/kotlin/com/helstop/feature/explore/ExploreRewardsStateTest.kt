@@ -286,6 +286,9 @@ class ExploreRewardsStateTest {
 
         // Already cuts 4th row near middle (visible fraction = 34/67 = 51%) -> leaves maxRowsHeight unchanged.
         assertEquals(235, computeScrollViewportHeight(naturalHeight, 235, tops, heights))
+
+        // Tall first row almost filling maxRowsHeight (lastIndex == 0, 90/100 > 75%) -> trims to half of first row.
+        assertEquals(50, computeScrollViewportHeight(200, 90, intArrayOf(0, 100), intArrayOf(100, 100)))
     }
 
     private fun assertRowsAddUpToHeader(state: ExploreRewardsUiState.Ready) {

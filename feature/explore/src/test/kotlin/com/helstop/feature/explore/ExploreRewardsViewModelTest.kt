@@ -7,11 +7,16 @@ import com.helstop.core.data.progression.ProgressionRepository
 import com.helstop.core.model.GeoPoint
 import com.helstop.core.model.JourneyPathPoint
 import com.helstop.core.model.JourneyReveal
+import com.helstop.core.model.PlayerProgression
 import com.helstop.core.testing.fakes.FakeOngoingJourneyRepository
 import com.helstop.core.testing.fakes.FakeProgressionRepository
 import com.helstop.core.testing.fixtures.sampleLiveTramJourney
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.emitAll
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.advanceUntilIdle
 import kotlinx.coroutines.test.resetMain
@@ -132,4 +137,56 @@ class ExploreRewardsViewModelTest {
         assertEquals(1, ongoingRepo.dismissCount)
         assertNull(viewModel.uiState.value.rewards)
     }
+
+    @Test
+    fun repeatJourney_whenProgressionArrivesAfterRewardLoad_updatesFeaturedTerritoryAndChoreography() =
+        runTest(testDispatcher) {
+            val repeatJourney = journey.copy(
+                id = "repeat-journey",
+                startedAtEpochMillis = journey.finishedAtEpochMillis + 60_000L,
+                finishedAtEpochMillis = journey.finishedAtEpochMillis + 120_000L,
+            )
+            val delegate = FakeProgressionRepository(initialJourneys = listOf(journey, repeatJourney))
+            val progressionGate = CompletableDeferred<Unit>()
+            val gatedRepo = object : ProgressionRepository by delegate {
+                override fun observeProgression(): Flow<PlayerProgression> = flow {
+                    progressionGate.await()
+                    emitAll(delegate.observeProgression())
+                }
+            }
+            val repeatAccepted = acceptedOngoing.copy(
+                id = repeatJourney.id,
+                phase = OngoingJourneyPhase.Ended.Accepted(
+                    finishedAtEpochMillis = repeatJourney.finishedAtEpochMillis,
+                    journeyId = repeatJourney.id,
+                ),
+            )
+            val viewModel = createExploreViewModel(
+                progressionRepository = gatedRepo,
+                ongoingJourneyRepository = FakeOngoingJourneyRepository(OngoingJourneyState.Active(repeatAccepted)),
+            )
+            collectUiStates(viewModel)
+            advanceUntilIdle()
+
+            // Rewards loaded before progression finished streaming: featured territory starts null.
+            val initialReady = checkNotNull(viewModel.uiState.value.rewards as? ExploreRewardsUiState.Ready)
+            assertEquals("No new stops this time", initialReady.title)
+            assertNull(initialReady.featuredTerritory)
+
+            val choreography = ExploreRewardChoreography(
+                initialRewards = initialReady,
+                reducedMotion = true,
+                initialFinished = true,
+            )
+            assertNull(choreography.hudOverrides.territory)
+
+            // Once real progression streams in, ViewModel emits updated Ready and choreography reflects it.
+            progressionGate.complete(Unit)
+            advanceUntilIdle()
+
+            val updatedReady = checkNotNull(viewModel.uiState.value.rewards as? ExploreRewardsUiState.Ready)
+            assertNotNull(updatedReady.featuredTerritory)
+            choreography.rewards = updatedReady
+            assertEquals(updatedReady.featuredTerritory?.name, choreography.hudOverrides.territory?.name)
+        }
 }

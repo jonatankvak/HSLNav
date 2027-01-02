@@ -50,7 +50,7 @@ data class JourneyTrail(
  * @property trail the recorded path of the **Journey** (or ongoing path while loading).
  * @property knownStops already-known stops visited on this **Journey** (small pins, no label).
  * @property newStops newly discovered stops in visit order (larger pins with gold glow and label).
- * @property pathProgress fraction (`0f..1f`) of [trail] drawn so far (Beat 1).
+ * @property pathProgress draw-phase provider for the fraction (`0f..1f`) of [trail] drawn so far (Beat 1).
  * @property revealNewStops whether new stops should pop in (Beat 2).
  * @property isAnimationFinished true when skipped, finished, or Reduced Motion is on.
  */
@@ -60,7 +60,7 @@ data class RewardMapOverlay(
     val trail: JourneyTrail?,
     val knownStops: List<TransitMapItem>,
     val newStops: List<TransitMapItem>,
-    val pathProgress: Float = 1f,
+    val pathProgress: () -> Float = { 1f },
     val revealNewStops: Boolean = true,
     val isAnimationFinished: Boolean = true,
 )

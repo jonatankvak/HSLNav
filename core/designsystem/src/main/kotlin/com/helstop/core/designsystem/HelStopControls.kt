@@ -398,6 +398,8 @@ fun HelStopXpPill(
  *
  * @param mark where an ink line marks a smaller goal on the way, such as the **Territory Milestone**, in `0..1`. The
  * text beside the bar must say what it is for TalkBack.
+ * @param progressProvider optional draw-phase fraction in `0..1` used when an external animation already drives
+ * progress smoothly, avoiding double-animation and recomposition while keeping [progress] for accessibility semantics.
  * @param highlightSweep optional draw-phase fraction in `0..1` that sweeps a bright sheen across the filled bar
  * during celebratory progress updates (`DESIGN.md` §6.1).
  */
@@ -408,20 +410,32 @@ fun HelStopProgressBar(
     height: Dp = HelStopDimens.ProgressTrackHeight,
     fillColor: Color = HelStopTheme.colors.action,
     mark: Float? = null,
+    progressProvider: (() -> Float)? = null,
     highlightSweep: (() -> Float?)? = null,
 ) {
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val clampedProgress = progress.coerceIn(0f, 1f)
-    val displayedProgressState = animateFloatAsState(
-        targetValue = clampedProgress,
-        animationSpec = if (reducedMotion) {
-            tween(durationMillis = 0)
-        } else {
-            HelStopMotion.snappyTransitionSpring()
-        },
-        label = "HelStopProgressFill",
-    )
+    val displayedProgressState = if (progressProvider == null) {
+        animateFloatAsState(
+            targetValue = clampedProgress,
+            animationSpec = if (reducedMotion) {
+                tween(durationMillis = 0)
+            } else {
+                HelStopMotion.snappyTransitionSpring()
+            },
+            label = "HelStopProgressFill",
+        )
+    } else {
+        null
+    }
+    val sweepColors = remember(colors.surface) {
+        listOf(
+            Color.Transparent,
+            colors.surface.copy(alpha = 0.65f),
+            Color.Transparent,
+        )
+    }
 
     Box(
         modifier = modifier
@@ -430,7 +444,8 @@ fun HelStopProgressBar(
             .clip(CircleShape)
             .background(colors.surfaceSubtle)
             .drawBehind {
-                val fraction = displayedProgressState.value.coerceIn(0f, 1f)
+                val rawFraction = progressProvider?.invoke() ?: displayedProgressState?.value ?: clampedProgress
+                val fraction = rawFraction.coerceIn(0f, 1f)
                 if (fraction > 0f) {
                     val fillWidth = size.width * fraction
                     val radius = size.height / 2f
@@ -445,11 +460,7 @@ fun HelStopProgressBar(
                         val center = (fillWidth + bandWidth) * sweep - bandWidth / 2f
                         drawRoundRect(
                             brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color.Transparent,
-                                    colors.surface.copy(alpha = 0.65f),
-                                    Color.Transparent,
-                                ),
+                                colors = sweepColors,
                                 startX = center - bandWidth / 2f,
                                 endX = center + bandWidth / 2f,
                             ),

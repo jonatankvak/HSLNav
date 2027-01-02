@@ -90,20 +90,27 @@ fun TransitMap(
     val colors = HelStopTheme.colors
     val reducedMotion = rememberReducedMotionEnabled()
     val initialCenter = remember { userPosition ?: HelsinkiCenter }
-    val visibleItems = remember(items, rewardOverlay) { if (rewardOverlay != null) emptyList() else items }
+    val isShowingRewards = rewardOverlay != null
+    val visibleItems = remember(items, isShowingRewards) { if (isShowingRewards) emptyList() else items }
     val itemBuckets = remember(visibleItems) { visibleItems.partitionToFeatureCollections() }
     val territoryBuckets = remember(territories) { territories.partitionToFeatureCollections() }
-    val activeTrailCollection = remember(activeJourneyTrail, rewardOverlay) {
-        val trail = rewardOverlay?.trail?.let {
-            it.copy(points = it.points.sliceByFraction(rewardOverlay.pathProgress))
-        } ?: if (rewardOverlay == null) activeJourneyTrail else null
-        listOfNotNull(trail).toTrailFeatureCollection()
+    val measuredRewardTrail = remember(rewardOverlay?.trail) {
+        rewardOverlay?.trail?.let(::MeasuredJourneyTrail)
+    }
+    val activeTrailCollection = remember(activeJourneyTrail, isShowingRewards) {
+        if (isShowingRewards) {
+            FeatureCollection(
+                emptyList(),
+            )
+        } else {
+            listOfNotNull(activeJourneyTrail).toTrailFeatureCollection()
+        }
     }
     val rewardKnownStops = remember(rewardOverlay?.knownStops) {
         rewardOverlay?.knownStops.orEmpty().toLocationFeatureCollection()
     }
-    val userCollection = remember(userPosition, rewardOverlay) {
-        (if (rewardOverlay != null) null else userPosition).toUserFeatureCollection()
+    val userCollection = remember(userPosition, isShowingRewards) {
+        (if (isShowingRewards) null else userPosition).toUserFeatureCollection()
     }
     val selectedItem = remember(visibleItems, selectedItemId) {
         visibleItems.firstOrNull { it.id == selectedItemId }
@@ -123,7 +130,12 @@ fun TransitMap(
         ),
     ) {
         TerritoryLayers(territoryBuckets, colors)
-        JourneyTrailLayers(activeTrailCollection, lineColor = const(colors.live), colors = colors)
+        val trailCollection = if (measuredRewardTrail != null && rewardOverlay != null) {
+            measuredRewardTrail.toFeatureCollection(rewardOverlay.pathProgress())
+        } else {
+            activeTrailCollection
+        }
+        JourneyTrailLayers(trailCollection, lineColor = const(colors.live), colors = colors)
         RewardKnownStopLayers(rewardKnownStops, colors)
         TransitLocationLayers(itemBuckets, colors)
         // Drawn over the normal pin, which still gets the taps.

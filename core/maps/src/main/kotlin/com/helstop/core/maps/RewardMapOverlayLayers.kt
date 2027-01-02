@@ -56,6 +56,8 @@ import com.helstop.core.designsystem.PlusJakartaSansFontFamily
 import com.helstop.core.model.dominantTransitMode
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.drop
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonObject
@@ -193,12 +195,15 @@ internal fun FitRewardBounds(
         }
         points.toBounds(RewardMinSpanDegrees)
     }
+    var hasFittedInitial by remember(overlay.journeyId) { mutableStateOf(false) }
     var isMovedByPlayer by rememberSaveable(overlay.journeyId) { mutableStateOf(false) }
-    LaunchedEffect(mapState, overlay.journeyId) {
-        snapshotFlow { mapState.cameraMoveReason }.first { it == CameraMoveReason.Gesture }
+    LaunchedEffect(mapState, overlay.journeyId, hasFittedInitial) {
+        if (!hasFittedInitial || isMovedByPlayer) return@LaunchedEffect
+        awaitPlayerGestureAfterFit(snapshotFlow { mapState.cameraMoveReason })
         isMovedByPlayer = true
     }
     val mapSize by remember(mapState) { derivedStateOf { mapState.viewport?.size } }
+    val bottomInset = coveredEdges.calculateBottomPadding()
     val fitPadding = rewardFitPadding(
         mapSize = mapSize,
         coveredEdges = coveredEdges,
@@ -207,11 +212,20 @@ internal fun FitRewardBounds(
         hasNewStopLabels = overlay.newStops.isNotEmpty(),
     )
 
-    LaunchedEffect(mapState, bounds, fitPadding, mapSize) {
+    LaunchedEffect(mapState, bounds, fitPadding, mapSize, bottomInset) {
         if (bounds != null && mapSize != null && !isMovedByPlayer) {
             mapState.fitCameraToBounds(bounds.toBoundingBox(), CameraFit(fitPadding = fitPadding))
+            hasFittedInitial = true
         }
     }
+}
+
+/**
+ * Waits for a real player gesture after the initial reward fit. Drops the initial emission so a
+ * stale [CameraMoveReason.Gesture] left over from panning Explore earlier never aborts fitting.
+ */
+internal suspend fun awaitPlayerGestureAfterFit(cameraMoveReasons: Flow<CameraMoveReason>) {
+    cameraMoveReasons.drop(1).first { it == CameraMoveReason.Gesture }
 }
 
 /**
@@ -260,41 +274,38 @@ private fun RewardNewStopPin(
     showRipple: Boolean,
     modifier: Modifier = Modifier,
 ) {
-    Box(
+    Canvas(
         modifier = modifier
             .size(NewStopCanvasSize)
             .clearAndSetSemantics {},
-        contentAlignment = Alignment.Center,
     ) {
-        Canvas(modifier = Modifier.size(NewStopCanvasSize)) {
-            val scale = scaleProvider().coerceAtLeast(0f)
-            if (scale <= 0f) return@Canvas
-            val ripple = rippleProvider().coerceIn(0f, 1f)
-            if (showRipple && ripple > 0f && ripple < 1f) {
-                val startRadius = 18.dp.toPx()
-                val endRadius = 32.dp.toPx()
-                val rippleRadius = startRadius + (endRadius - startRadius) * ripple
-                drawCircle(
-                    color = colors.reward.copy(alpha = (1f - ripple) * 0.6f),
-                    radius = rippleRadius,
-                    style = Stroke(width = 3.dp.toPx()),
-                )
-            }
-            // Outer Gold Glow (46dp) & Inner Gold Glow Core (36dp) matching Penpot.
-            drawCircle(color = colors.reward.copy(alpha = 0.30f), radius = 23.dp.toPx() * scale)
-            drawCircle(color = colors.reward.copy(alpha = 0.70f), radius = 18.dp.toPx() * scale)
-            // White Ring (27dp) with 2dp inner asphalt ink outline.
-            val ringRadius = 13.5.dp.toPx() * scale
-            val strokeWidth = 2.dp.toPx() * scale
-            drawCircle(color = colors.surface, radius = ringRadius)
+        val scale = scaleProvider().coerceAtLeast(0f)
+        if (scale <= 0f) return@Canvas
+        val ripple = rippleProvider().coerceIn(0f, 1f)
+        if (showRipple && ripple > 0f && ripple < 1f) {
+            val startRadius = 18.dp.toPx()
+            val endRadius = 32.dp.toPx()
+            val rippleRadius = startRadius + (endRadius - startRadius) * ripple
             drawCircle(
-                color = colors.borderStrong,
-                radius = (ringRadius - strokeWidth / 2f).coerceAtLeast(0f),
-                style = Stroke(width = strokeWidth),
+                color = colors.reward.copy(alpha = (1f - ripple) * 0.6f),
+                radius = rippleRadius,
+                style = Stroke(width = 3.dp.toPx()),
             )
-            // Mode-colored Core (17dp).
-            drawCircle(color = modeColor, radius = 8.5.dp.toPx() * scale)
         }
+        // Outer Gold Glow (46dp) & Inner Gold Glow Core (36dp) matching Penpot.
+        drawCircle(color = colors.reward.copy(alpha = 0.30f), radius = 23.dp.toPx() * scale)
+        drawCircle(color = colors.reward.copy(alpha = 0.70f), radius = 18.dp.toPx() * scale)
+        // White Ring (27dp) with 2dp inner asphalt ink outline.
+        val ringRadius = 13.5.dp.toPx() * scale
+        val strokeWidth = 2.dp.toPx() * scale
+        drawCircle(color = colors.surface, radius = ringRadius)
+        drawCircle(
+            color = colors.borderStrong,
+            radius = (ringRadius - strokeWidth / 2f).coerceAtLeast(0f),
+            style = Stroke(width = strokeWidth),
+        )
+        // Mode-colored Core (17dp).
+        drawCircle(color = modeColor, radius = 8.5.dp.toPx() * scale)
     }
 }
 

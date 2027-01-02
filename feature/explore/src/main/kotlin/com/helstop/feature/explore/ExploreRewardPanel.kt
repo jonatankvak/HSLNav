@@ -22,20 +22,18 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.Stable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clipToBounds
-import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.layout.MultiContentMeasurePolicy
-import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.LiveRegionMode
@@ -63,7 +61,6 @@ import com.helstop.core.designsystem.HelStopXpPill
 import com.helstop.core.designsystem.SpaceGroteskFontFamily
 import com.helstop.core.designsystem.isLargeText
 import com.helstop.core.designsystem.rememberIsLoadingSlow
-import kotlin.math.roundToInt
 
 /**
  * The **Reward Panel** (`DESIGN.md` §7.3): takes the place of the Journey Strip and Explore Panel
@@ -144,14 +141,11 @@ internal fun ExploreRewardPanel(
                 RewardPanelContainer(
                     modifier = skipModifier.testTag(ExploreTestTags.RewardPanel),
                 ) {
-                    // Keying on isFinished drops mid-flight row animations cleanly on tap-to-skip.
-                    key(active.isFinished) {
-                        ReadyRewardPanelContent(
-                            rewards = rewards,
-                            choreography = active,
-                            onDone = onDone,
-                        )
-                    }
+                    ReadyRewardPanelContent(
+                        rewards = rewards,
+                        choreography = active,
+                        onDone = onDone,
+                    )
                 }
                 if (active.showConfetti) {
                     RewardConfettiBurst(modifier = Modifier.matchParentSize())
@@ -286,6 +280,22 @@ private fun ErrorActions(
     }
 }
 
+private class RowMetricsSnapshot(val tops: IntArray, val heights: IntArray)
+
+@Stable
+private class RewardRowMetrics {
+    /** Read only inside [RewardPanelMeasurePolicy.measure] so geometry changes never trigger recomposition. */
+    var snapshot by mutableStateOf(RowMetricsSnapshot(IntArray(0), IntArray(0)))
+        private set
+
+    fun update(newTops: IntArray, newHeights: IntArray) {
+        val current = snapshot
+        if (!current.tops.contentEquals(newTops) || !current.heights.contentEquals(newHeights)) {
+            snapshot = RowMetricsSnapshot(newTops, newHeights)
+        }
+    }
+}
+
 @Composable
 private fun ReadyRewardPanelContent(
     rewards: ExploreRewardsUiState.Ready,
@@ -295,12 +305,7 @@ private fun ReadyRewardPanelContent(
 ) {
     val hasRows = rewards.rows.isNotEmpty()
     val scrollState = rememberScrollState()
-    var rowTops by remember(rewards.journeyId, rewards.rows.size) {
-        mutableStateOf(IntArray(rewards.rows.size))
-    }
-    var rowHeights by remember(rewards.journeyId, rewards.rows.size) {
-        mutableStateOf(IntArray(rewards.rows.size))
-    }
+    val rowMetrics = remember(rewards.journeyId) { RewardRowMetrics() }
 
     Layout(
         contents = listOf(
@@ -313,33 +318,42 @@ private fun ReadyRewardPanelContent(
             },
             {
                 if (hasRows) {
-                    Column(
+                    Layout(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clipToBounds()
                             .verticalScroll(scrollState)
                             .testTag(ExploreTestTags.RewardRowsList),
-                    ) {
-                        rewards.rows.forEachIndexed { index, row ->
-                            val isRevealed = if (row.isTerritoryRow) {
-                                choreography.showTerritories
-                            } else {
-                                choreography.showUnlocks
+                        content = {
+                            rewards.rows.forEach { row ->
+                                val isRevealed = if (row.isTerritoryRow) {
+                                    choreography.showTerritories
+                                } else {
+                                    choreography.showUnlocks
+                                }
+                                AnimatedRewardRow(
+                                    row = row,
+                                    isRevealed = isRevealed,
+                                    isFinished = choreography.isFinished,
+                                )
                             }
-                            AnimatedRewardRow(
-                                row = row,
-                                isRevealed = isRevealed,
-                                isFinished = choreography.isFinished,
-                                modifier = Modifier.onGloballyPositioned { coords ->
-                                    val y = coords.parentCoordinates?.localPositionOf(coords, Offset.Zero)?.y
-                                        ?.roundToInt() ?: 0
-                                    val h = coords.size.height
-                                    if (index < rowTops.size && (rowTops[index] != y || rowHeights[index] != h)) {
-                                        rowTops = rowTops.copyOf().also { it[index] = y }
-                                        rowHeights = rowHeights.copyOf().also { it[index] = h }
-                                    }
-                                },
-                            )
+                        },
+                    ) { measurables, constraints ->
+                        val rowConstraints = Constraints.fixedWidth(constraints.maxWidth)
+                        val placeables = measurables.map { it.measure(rowConstraints) }
+                        val tops = IntArray(placeables.size)
+                        val heights = IntArray(placeables.size)
+                        var y = 0
+                        placeables.forEachIndexed { index, placeable ->
+                            tops[index] = y
+                            heights[index] = placeable.height
+                            y += placeable.height
+                        }
+                        rowMetrics.update(tops, heights)
+                        layout(constraints.maxWidth, y) {
+                            placeables.forEachIndexed { index, placeable ->
+                                placeable.placeRelative(0, tops[index])
+                            }
                         }
                     }
                 }
@@ -347,11 +361,10 @@ private fun ReadyRewardPanelContent(
             { DoneButton(onDone = onDone) },
         ),
         modifier = modifier.fillMaxWidth(),
-        measurePolicy = remember(hasRows, rowTops, rowHeights) {
+        measurePolicy = remember(hasRows, rowMetrics) {
             RewardPanelMeasurePolicy(
                 hasRows = hasRows,
-                rowTops = rowTops,
-                rowHeights = rowHeights,
+                rowMetrics = rowMetrics,
             )
         },
     )
@@ -367,8 +380,7 @@ private enum class RewardSlot { Header, Rows, Footer }
  */
 private class RewardPanelMeasurePolicy(
     private val hasRows: Boolean,
-    private val rowTops: IntArray,
-    private val rowHeights: IntArray,
+    private val rowMetrics: RewardRowMetrics,
 ) : MultiContentMeasurePolicy {
     override fun androidx.compose.ui.layout.MeasureScope.measure(
         measurables: List<List<androidx.compose.ui.layout.Measurable>>,
@@ -388,6 +400,10 @@ private class RewardPanelMeasurePolicy(
         val rowsToFooterGap = if (hasRows) RowsToDoneGap.roundToPx() else HeaderToDoneGap.roundToPx()
         val chromeHeight = topPad + header.height + headerToRowsGap + rowsToFooterGap + footer.height + bottomPad
         val maxRowsHeight = (constraints.maxHeight - chromeHeight).coerceAtLeast(0)
+
+        val metrics = rowMetrics.snapshot
+        val rowTops = metrics.tops
+        val rowHeights = metrics.heights
 
         val rowsMeasurable = measurables[RewardSlot.Rows.ordinal].firstOrNull()
         val rowsPlaceable = if (rowsMeasurable != null && maxRowsHeight > 0) {
@@ -440,14 +456,14 @@ internal fun computeScrollViewportHeight(
     val lastIndex = rowHeights.indices.lastOrNull { rowHeights[it] > 0 && rowTops[it] < maxRowsHeight } ?: -1
     return when {
         naturalHeight <= maxRowsHeight -> naturalHeight
-        lastIndex <= 0 -> maxRowsHeight
+        lastIndex < 0 -> maxRowsHeight
         else -> {
             val rowTop = rowTops[lastIndex]
             val rowHeight = rowHeights[lastIndex]
             val visibleFraction = (maxRowsHeight - rowTop).toFloat() / rowHeight.toFloat()
             when {
-                // Barely peeking: pull back to cut the previous row cleanly in half.
-                visibleFraction < 0.25f ->
+                // Barely peeking: pull back to cut the previous row cleanly in half when one exists.
+                visibleFraction < 0.25f && lastIndex > 0 ->
                     (rowTops[lastIndex - 1] + rowHeights[lastIndex - 1] / 2).coerceIn(1, maxRowsHeight)
                 // Almost complete (would look like the end of the list): trim to half of this row.
                 visibleFraction > 0.75f ->
@@ -566,11 +582,12 @@ private fun AnimatedRewardRow(
             .fillMaxWidth()
             .then(if (isRevealed) Modifier else Modifier.clearAndSetSemantics {})
             .graphicsLayer {
-                alpha = progress.coerceIn(0f, 1f)
+                val effective = if (isFinished) 1f else progress
+                alpha = effective.coerceIn(0f, 1f)
                 if (isTerritory) {
-                    translationY = (1f - progress) * slideOffsetPx
+                    translationY = (1f - effective) * slideOffsetPx
                 } else {
-                    val scale = StampInitialScale + (1f - StampInitialScale) * progress
+                    val scale = StampInitialScale + (1f - StampInitialScale) * effective
                     scaleX = scale
                     scaleY = scale
                 }

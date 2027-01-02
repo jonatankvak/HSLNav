@@ -1,9 +1,6 @@
 package com.helstop.core.maps
 
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import com.helstop.core.model.GeoPoint
-import kotlin.math.cos
 import org.maplibre.spatialk.geojson.BoundingBox
 
 internal data class GeoBounds(
@@ -19,20 +16,6 @@ internal data class GeoBounds(
         southwest = GeoPoint(latitude = south, longitude = west).toPosition(),
         northeast = GeoPoint(latitude = north, longitude = east).toPosition(),
     )
-}
-
-/** Returns the projection that centers these bounds inside [size], keeping their proportions. */
-internal fun GeoBounds.projectionInto(size: Size): (GeoPoint) -> Offset {
-    val center = center
-    // A degree of longitude is shorter than a degree of latitude this far north.
-    val longitudeScale = cos(Math.toRadians(center.latitude))
-    val scale = minOf(size.width / ((east - west) * longitudeScale), size.height / (north - south))
-    return { point ->
-        Offset(
-            x = (size.width / 2 + (point.longitude - center.longitude) * longitudeScale * scale).toFloat(),
-            y = (size.height / 2 - (point.latitude - center.latitude) * scale).toFloat(),
-        )
-    }
 }
 
 /** The area around these points, at least [minSpanDegrees] wide and high so one stop is not shown too close. */

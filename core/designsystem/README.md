@@ -15,7 +15,7 @@ Owns HelStop's custom **Helsinki Street Tactile** visual contract (`DESIGN.md` a
 - **Transport Mode presentation (`HelStopModePresentation.kt`)**: `TransitMode.compactLabel` ("Rail"), `TransitMode.fullLabel` ("Commuter Rail"), `HelStopModePill`, and `HelStopModeBadge`
 - **Badges (`HelStopBadges.kt`)**: `HelStopRouteBadge` shows what is known about a ride: its route, *?* on the mode color, or a path icon. `HelStopTextBadge` and `HelStopIconBadge` are its siblings, neutral unless given colors. The `Glance` sizes of `HelStopBadgeSize` are for the Journey Strip
 - **Primitives (`HelStopSurfaces.kt`, `HelStopControls.kt`, `HelStopMapHud.kt`, `HelStopSettingRows.kt`, `HelStopDialogs.kt`)**:
-  - `HelStopSurfaceCard`, `HelStopChallengeCard`, `HelStopHairlineDivider`, `HelStopListRow`
+  - `HelStopSurfaceCard`, `HelStopHairlineDivider`, `HelStopListRow`
   - `HelStopMapOverlayPill`, `HelStopMapIconButton`
   - `HelStopPrimaryButton` (`1.5.dp` ink outline and collapsing `3.dp` bottom lip, green or quiet `surface`), `HelStopSecondaryButton`, `HelStopFilterChip` (HSL mode-colored), `HelStopXpPill`, `HelStopProgressBar` (with an optional mark for a smaller goal on the way), `HelStopProgressRing`
   - `HelStopSettingRow` and `HelStopSwitchRow` for the app's own settings

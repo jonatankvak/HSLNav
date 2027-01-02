@@ -15,6 +15,8 @@ import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeUp
 import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -32,6 +34,7 @@ import org.junit.Test
 import org.junit.runner.RunWith
 
 private val CompactPhone = DpSize(width = 360.dp, height = 740.dp)
+private val ShortCompactPhone = DpSize(width = 360.dp, height = 640.dp)
 
 @RunWith(AndroidJUnit4::class)
 class ExploreRewardPanelTest {
@@ -263,7 +266,7 @@ class ExploreRewardPanelTest {
     }
 
     @Test
-    fun largeText_movesXpBelowTitleAndStacksErrorButtons() {
+    fun largeTextReady_movesXpBelowTitleAndPlacesRowXpBelowText() {
         val rewards = sampleReadyRewards(
             title = "Level 4!",
             subtitle = "3 new stops · tram 3",
@@ -302,6 +305,104 @@ class ExploreRewardPanelTest {
         val xpBounds = composeRule.onNodeWithTag(ExploreTestTags.RewardHeaderXp).getUnclippedBoundsInRoot()
         assertTrue("Under large text, XP sits below the title", xpBounds.top >= titleBounds.bottom - 1.dp)
         composeRule.onNodeWithText("+95 XP").assertIsDisplayed()
+
+        val rowTitleBounds = composeRule.onNodeWithText("Kallio & Sörnäinen", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val rowSubtitleBounds = composeRule.onNodeWithText("Territory explored", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        val rowXpBounds = composeRule.onNodeWithText("+25 XP", useUnmergedTree = true)
+            .getUnclippedBoundsInRoot()
+        assertTrue(
+            "Under large text, row badge disappears so row text starts aligned with header",
+            rowTitleBounds.left <= titleBounds.left + 4.dp,
+        )
+        assertTrue(
+            "Under large text, row XP pill moves below row text",
+            rowXpBounds.top >= rowSubtitleBounds.bottom - 1.dp,
+        )
+        composeRule.onNodeWithTag(ExploreTestTags.RewardDoneButton).assertIsDisplayed()
+    }
+
+    @Test
+    fun largeTextError_stacksRetryAboveDone() {
+        composeRule.setContent {
+            HelStopTheme {
+                CompositionLocalProvider(
+                    LocalReducedMotionEnabled provides true,
+                    LocalDensity provides Density(LocalDensity.current.density, fontScale = 1.6f),
+                ) {
+                    Box(Modifier.size(CompactPhone)) {
+                        ExploreScreen(
+                            uiState = ExploreUiState(rewards = ExploreRewardsUiState.Error("j1", path = null)),
+                            onEvent = {},
+                            mapContent = { _, _ -> },
+                        )
+                    }
+                }
+            }
+        }
+
+        val retryNode = composeRule.onNodeWithTag(ExploreTestTags.RewardRetryButton).assertHeightIsAtLeast(48.dp)
+        val doneNode = composeRule.onNodeWithTag(ExploreTestTags.RewardDoneButton).assertHeightIsAtLeast(48.dp)
+        val retryBounds = retryNode.getUnclippedBoundsInRoot()
+        val doneBounds = doneNode.getUnclippedBoundsInRoot()
+        assertTrue(
+            "Under large text, Try again stacks above Done",
+            doneBounds.top >= retryBounds.bottom - 1.dp,
+        )
+    }
+
+    @Test
+    fun shortCompactPhone_capsAt60PercentAndPreservesScrollWhenChoreographyFinishes() {
+        val rows = (1..8).map { index ->
+            ExploreRewardRow(
+                id = "row-$index",
+                kind = if (index <= 2) ExploreRewardRowKind.TERRITORY_EXPLORED else ExploreRewardRowKind.DROPPED_RIDE,
+                title = "Reward item $index",
+                subtitle = if (index <= 2) "Territory explored" else "You finished while the bus was between stops.",
+                xp = if (index <= 2) 25 else null,
+            )
+        }
+        composeRule.mainClock.autoAdvance = false
+        composeRule.setContent {
+            HelStopTheme {
+                Box(Modifier.size(ShortCompactPhone)) {
+                    ExploreScreen(
+                        uiState = ExploreUiState(rewards = sampleReadyRewards(rows = rows, totalXp = 70)),
+                        onEvent = {},
+                        mapContent = { _, _ -> },
+                    )
+                }
+            }
+        }
+        // Advance into Beat 5 before natural completion at 2200ms.
+        composeRule.mainClock.advanceTimeBy(1_850L)
+        composeRule.mainClock.advanceTimeByFrame()
+
+        val panelBounds = composeRule.onNodeWithTag(ExploreTestTags.RewardPanel).getUnclippedBoundsInRoot()
+        assertTrue(
+            "Panel height (${panelBounds.height}) must be at most 60% of ${ShortCompactPhone.height}",
+            panelBounds.height <= ShortCompactPhone.height * 0.60f + 1.dp,
+        )
+        // Scroll mid-Beat 5 (while autoAdvance = false, use swipeUp instead of suspending performScrollTo).
+        composeRule.onNodeWithTag(ExploreTestTags.RewardRowsList).performTouchInput {
+            swipeUp(durationMillis = 100L)
+        }
+        composeRule.mainClock.advanceTimeBy(50L)
+        composeRule.mainClock.advanceTimeByFrame()
+        val item1TopBeforeFinish = composeRule.onNodeWithText("Reward item 1").getUnclippedBoundsInRoot().top
+        val listTop = composeRule.onNodeWithTag(ExploreTestTags.RewardRowsList).getUnclippedBoundsInRoot().top
+        assertTrue("List must be scrolled past Reward item 1 before Beat 5 ends", item1TopBeforeFinish < listTop)
+
+        // Let Beat 5 settle to isFinished = true; scroll position must NOT reset back to top.
+        composeRule.mainClock.advanceTimeBy(500L)
+        composeRule.mainClock.advanceTimeByFrame()
+        val item1TopAfterFinish = composeRule.onNodeWithText("Reward item 1").getUnclippedBoundsInRoot().top
+        assertTrue(
+            "Scroll offset must survive Beat 5 settling to isFinished = true",
+            item1TopAfterFinish < listTop,
+        )
+        composeRule.onNodeWithText("2 new stops").assertIsDisplayed()
         composeRule.onNodeWithTag(ExploreTestTags.RewardDoneButton).assertIsDisplayed()
     }
 

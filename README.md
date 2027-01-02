@@ -18,7 +18,7 @@ Explore -> Start -> Ride -> Finish -> Verify -> Reveal rewards -> Updated map & 
 
 1. **Explore**: Edge-to-edge OpenFreeMap `liberty` daylight map showing Helsinki **Territories** (unclaimed mist veil, gold in-progress, Tram Green claimed), hollow undiscovered stops vs. HSL-colored discovered stops and multi-mode **Stations**, mode filter chips, and the Explore Panel with the **Suggested Challenge** or **Next Achievement**, one-tap **Start journey**, and nearby stops.
 2. **Ongoing Journey**: Stays on Explore, with a calm **Journey Strip** above the bottom bar of every tab and a foreground location service (`OngoingJourneyService`). Behind the scenes, HelStop compares device location against HSL's real-time HFP MQTT vehicle feed and Digitransit **Vehicle Trips** to match **Rides**, asking a single clear **Vehicle Question** only when two vehicles could change which **Transit Locations** count ([ADR-0004](docs/adr/0004-ride-based-journeys.md)).
-3. **Reward Reveal**: Choreographed, tap-to-skip post-journey celebration displaying the animated path replay, newly discovered stops, **Territory** milestones and claims, rolling XP & level-up progress, **Achievement** unlocks, completed **Challenges**, and the next **Suggested Challenge**.
+3. **Reward Reveal**: In-place, choreographed, tap-to-skip **Reward Panel** on Explore (`DESIGN.md` §6.1 & §7.3) fitting the revealed path on the map with gold-glowing new stops and stop labels, lighting up explored/claimed **Territories**, counting up the top HUD pills, and listing Territory milestones/claims, **Achievements**, completed **Challenges**, and rides that didn't count.
 4. **Profile**: Purely derived **Progression** summary ([ADR-0002](docs/adr/0002-stops-only-v1-domain-model.md)): level and XP, a card with its own drawing for every **Territory**, the other **Achievements**, and each **Mode Stop Catalog** (Metro, Tram, Commuter Rail, Ferry). Below them are the switch for crash and problem reports, map and data credits, and a confirmed reset of all progress.
 5. **Journey History & Details**: Log of immutable accepted **Journeys** by month, each with its route badge, what it found, and its XP. Opening one fits its path to an interactive basemap, with each **Ride** in its mode color and new stops in gold, above its rewards and a line of its rides and stops with times.
 
@@ -50,8 +50,8 @@ https://github.com/user-attachments/assets/89640af8-da63-4c65-b4e5-2948cd0ef289
 flowchart TD
     app[":app<br/>Composition root, Navigation,<br/>Foreground Service, PostHog"]
 
-    explore[":feature:explore<br/>Discovery map & Ongoing Journey UI"]
-    journey[":feature:journey<br/>Reward Reveal, History & Details"]
+    explore[":feature:explore<br/>Explore map, Explore Panel & Reward Panel"]
+    journey[":feature:journey<br/>Journey History & Details"]
     profile[":feature:profile<br/>Explorer Passport & Diagnostics UI"]
 
     data[":core:data<br/>Repositories, Ride Matching,<br/>Progression Engine, Bundled Assets"]
@@ -84,11 +84,11 @@ flowchart TD
 | Module | Ownership | Encapsulation Boundary |
 |---|---|---|
 | `:app` | `MainActivity`, Hilt component root, Navigation Compose shell, Journey Strip, `OngoingJourneyService`, WorkManager verification, `PostHog` sink, debug-only `FakeRideReceiver` | Only module allowed to depend on `com.posthog` |
-| `:feature:explore` | Explore discovery map, nearby sheet, mode filters, live path of the Ongoing Journey | No `:feature:* -> :feature:*` edges; no `:core:network` or `:core:database` classpath leaks |
-| `:feature:journey` | Choreographed Reward Reveal, Journey History, Journey Details | Same feature boundary guarantees |
+| `:feature:explore` | Explore discovery map, Explore Panel, Reward Panel, mode filters, live path of the Ongoing Journey | No `:feature:* -> :feature:*` edges; no `:core:network` or `:core:database` classpath leaks |
+| `:feature:journey` | Journey History and Journey Details | Same feature boundary guarantees |
 | `:feature:profile` | Level & XP, Territory cards, Achievements, stops by mode, attribution, consent UI | Pure Compose UI without map dependency |
 | `:core:designsystem` | **Helsinki Street Tactile** palette, Space Grotesk & Plus Jakarta Sans typography, tactile controls, Transport Mode labels, pills & badges, motion & haptics | Depends only on `:core:model`; guarded by `DesignTokenGuardrailTest` & `HelStopColorContractTest` |
-| `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, the basemap-free `JourneyPathMap`, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
+| `:core:maps` | MapLibre Compose `TransitMap`, `JourneyMap`, reward map overlays, GeoJSON builders & layer styling | Only module allowed to depend on `org.maplibre` |
 | `:core:data` | Repositories, ride matching & verification, `ProgressionEngine`, spatial-bucket caching & fallback ladders, bundled Helsinki assets | Owns all TTLs, Room cache policies, and offline fallback ([ADR-0003](docs/adr/0003-caching-and-storage-architecture.md)) |
 | `:core:network` | Digitransit GraphQL queries (Apollo) and HSL High-Frequency Positioning (MQTT) | Stateless transport that returns `:core:model` types; only module allowed to depend on `Apollo` & `Paho MQTT` |
 | `:core:database` | Room durable tables (`Journeys`, `OngoingJourney`) and disposable TTL-managed API cache tables | Only module allowed to depend on `androidx.room` |

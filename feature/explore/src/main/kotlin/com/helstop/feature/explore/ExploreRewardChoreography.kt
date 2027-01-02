@@ -8,6 +8,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -39,13 +40,18 @@ internal enum class RewardBeat(val startMillis: Long) {
     Unlocks(1_700L),
 }
 
-/** Animated HUD values driven by [ExploreRewardChoreography] during Rewards. */
+/**
+ * Animated HUD values driven by [ExploreRewardChoreography] during Rewards. Discrete text readouts
+ * update via [derivedStateOf] only when integers change; progress bars and the XP sweep read their
+ * providers directly in the draw phase to avoid recomposition and double-animation.
+ */
 @Immutable
 internal data class RewardHudOverrides(
     val level: PlayerLevel,
-    val xpHighlightSweep: (() -> Float?)?,
+    val levelProgressProvider: () -> Float,
+    val xpHighlightSweep: () -> Float?,
     val territory: ExploreCurrentTerritory?,
-    val territoryBarProgress: Float?,
+    val territoryProgressProvider: (() -> Float)?,
 )
 
 /**
@@ -54,10 +60,13 @@ internal data class RewardHudOverrides(
  */
 @Stable
 internal class ExploreRewardChoreography(
-    val rewards: ExploreRewardsUiState.Ready,
+    initialRewards: ExploreRewardsUiState.Ready,
     val reducedMotion: Boolean,
     initialFinished: Boolean,
 ) {
+    /** Updated on recomposition so late-arriving progression (e.g. cold-start Territory) is reflected immediately. */
+    var rewards by mutableStateOf(initialRewards)
+
     var beat by mutableStateOf(if (initialFinished) RewardBeat.Unlocks else RewardBeat.Path)
         internal set
 
@@ -71,6 +80,7 @@ internal class ExploreRewardChoreography(
     internal val xpSweepAnim = Animatable(0f)
 
     val pathProgress: Float get() = if (isFinished) 1f else pathAnim.value
+    val pathProgressProvider: () -> Float = { pathProgress }
     val panelSlideFraction: Float get() = if (isFinished) 1f else panelSlideAnim.value
     val revealStops: Boolean get() = isFinished || beat >= RewardBeat.Stops
     val showTerritories: Boolean get() = isFinished || beat >= RewardBeat.Territories
@@ -80,36 +90,56 @@ internal class ExploreRewardChoreography(
     private val isPlayingMotion: Boolean get() = !isFinished && !reducedMotion
     private val isXpSweepActive: Boolean get() = isPlayingMotion && beat >= RewardBeat.Xp && xpAnim.value < 1f
 
-    val displayedRewardXp: Int
-        get() = if (isFinished) {
-            rewards.totalXp
-        } else {
-            (rewards.totalXp * xpAnim.value).roundToInt()
-        }
+    val displayedRewardXp: Int by derivedStateOf {
+        if (isFinished) rewards.totalXp else (rewards.totalXp * xpAnim.value).roundToInt()
+    }
 
-    val hudOverrides: RewardHudOverrides
-        get() {
-            val hudLevel = if (isFinished) {
-                rewards.newLevel
-            } else {
-                val total = rewards.previousLevel.totalXp +
-                    ((rewards.newLevel.totalXp - rewards.previousLevel.totalXp) * xpAnim.value).roundToInt()
-                ProgressionEngine.levelForXp(total)
-            }
-            val sweep: (() -> Float?)? = if (isXpSweepActive) {
-                { xpSweepAnim.value }
-            } else {
-                null
-            }
-            val territoryFraction = if (isFinished) 1f else territoryAnim.value
-            val featured = rewards.featuredTerritory
-            return RewardHudOverrides(
-                level = hudLevel,
-                xpHighlightSweep = sweep,
-                territory = featured?.atFraction(territoryFraction),
-                territoryBarProgress = featured?.barProgress(territoryFraction),
-            )
+    private val hudLevel: PlayerLevel by derivedStateOf {
+        if (isFinished) {
+            rewards.newLevel
+        } else {
+            val total = rewards.previousLevel.totalXp +
+                ((rewards.newLevel.totalXp - rewards.previousLevel.totalXp) * xpAnim.value).roundToInt()
+            ProgressionEngine.levelForXp(total)
         }
+    }
+
+    private val hudTerritory: ExploreCurrentTerritory? by derivedStateOf {
+        val fraction = if (isFinished) 1f else territoryAnim.value
+        rewards.featuredTerritory?.atFraction(fraction)
+    }
+
+    private val levelProgressProvider: () -> Float = {
+        if (isFinished) {
+            rewards.newLevel.progressFraction
+        } else {
+            val exactXp = rewards.previousLevel.totalXp +
+                (rewards.newLevel.totalXp - rewards.previousLevel.totalXp) * xpAnim.value
+            val current = ProgressionEngine.levelForXp(exactXp.toInt())
+            val span = (current.nextLevelMinXp - current.currentLevelMinXp).coerceAtLeast(1)
+            ((exactXp - current.currentLevelMinXp) / span).coerceIn(0f, 1f)
+        }
+    }
+
+    private val xpHighlightSweepProvider: () -> Float? = {
+        if (isXpSweepActive) xpSweepAnim.value else null
+    }
+
+    private val territoryProgressProvider: () -> Float = {
+        val fraction = if (isFinished) 1f else territoryAnim.value
+        rewards.featuredTerritory?.barProgress(fraction) ?: 0f
+    }
+
+    val hudOverrides: RewardHudOverrides by derivedStateOf {
+        val territory = hudTerritory
+        RewardHudOverrides(
+            level = hudLevel,
+            levelProgressProvider = levelProgressProvider,
+            xpHighlightSweep = xpHighlightSweepProvider,
+            territory = territory,
+            territoryProgressProvider = if (territory != null) territoryProgressProvider else null,
+        )
+    }
 
     fun skip() {
         isFinished = true
@@ -127,24 +157,22 @@ internal fun rememberRewardChoreography(
     var savedFinished by rememberSaveable(rewards.journeyId) { mutableStateOf(reducedMotion) }
     val choreography = remember(rewards.journeyId, reducedMotion) {
         ExploreRewardChoreography(
-            rewards = rewards,
+            initialRewards = rewards,
             reducedMotion = reducedMotion,
             initialFinished = savedFinished || reducedMotion,
         )
     }
+    choreography.rewards = rewards
 
-    LaunchedEffect(choreography.isFinished) {
+    LaunchedEffect(choreography, choreography.isFinished) {
         if (choreography.isFinished) {
             savedFinished = true
             choreography.pathAnim.snapTo(1f)
             choreography.panelSlideAnim.snapTo(1f)
             choreography.territoryAnim.snapTo(1f)
             choreography.xpAnim.snapTo(1f)
+            return@LaunchedEffect
         }
-    }
-
-    LaunchedEffect(rewards.journeyId, choreography.isFinished) {
-        if (choreography.isFinished) return@LaunchedEffect
 
         // Beat 1 (0–550ms): path draws along the map and Reward Panel slides up.
         launch { choreography.pathAnim.animateTo(1f, tween(PathDurationMs, easing = LinearOutSlowInEasing)) }
@@ -153,7 +181,7 @@ internal fun rememberRewardChoreography(
         // Beat 2 (450–950ms): new stops pop in along the path with names and halo ripples.
         delay(RewardBeat.Stops.startMillis - RewardBeat.Path.startMillis)
         choreography.beat = RewardBeat.Stops
-        if (rewards.newStopCount > 0) {
+        if (choreography.rewards.newStopCount > 0) {
             haptic.performHapticFeedback(HapticFeedbackType.Confirm)
         }
 
@@ -173,7 +201,7 @@ internal fun rememberRewardChoreography(
         // Beat 5 (1700–2200ms): remaining rows stamp in; Achievement or new level fires confetti & haptic.
         delay(RewardBeat.Unlocks.startMillis - RewardBeat.Xp.startMillis)
         choreography.beat = RewardBeat.Unlocks
-        if (rewards.hasCelebration) {
+        if (choreography.rewards.hasCelebration) {
             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
         }
 
@@ -222,5 +250,5 @@ private const val PathDurationMs = 550
 private const val TerritoryDurationMs = 400
 private const val XpRollDurationMs = 550
 private const val FinalBeatSettleMs = 500L
-private const val ConfettiDurationMs = 800
+private const val ConfettiDurationMs = 500
 private const val ConfettiCount = 18

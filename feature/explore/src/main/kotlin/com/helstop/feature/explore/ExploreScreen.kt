@@ -210,38 +210,40 @@ private fun DefaultExploreMap(
     choreography: ExploreRewardChoreography? = null,
 ) {
     val rewards = state.rewards
-    val rewardOverlay = when {
-        rewards is ExploreRewardsUiState.Ready && choreography != null -> RewardMapOverlay(
-            journeyId = rewards.journeyId,
-            trail = rewards.mapData.trail,
-            knownStops = rewards.knownMapStops,
-            newStops = rewards.newMapStops,
-            pathProgress = choreography.pathProgress,
-            revealNewStops = choreography.revealStops,
-            isAnimationFinished = choreography.isFinished,
-        )
+    val revealNewStops = choreography?.revealStops == true
+    val isAnimationFinished = choreography?.isFinished == true
+    val rewardOverlay = remember(rewards, choreography, revealNewStops, isAnimationFinished) {
+        when {
+            rewards is ExploreRewardsUiState.Ready && choreography != null -> RewardMapOverlay(
+                journeyId = rewards.journeyId,
+                trail = rewards.mapData.trail,
+                knownStops = rewards.knownMapStops,
+                newStops = rewards.newMapStops,
+                pathProgress = choreography.pathProgressProvider,
+                revealNewStops = revealNewStops,
+                isAnimationFinished = isAnimationFinished,
+            )
 
-        rewards is ExploreRewardsUiState.Loading -> RewardMapOverlay(
-            journeyId = rewards.journeyId,
-            trail = rewards.path,
-            knownStops = rewards.passedStops,
-            newStops = emptyList(),
-            pathProgress = 1f,
-            revealNewStops = false,
-            isAnimationFinished = true,
-        )
+            rewards is ExploreRewardsUiState.Loading -> RewardMapOverlay(
+                journeyId = rewards.journeyId,
+                trail = rewards.path,
+                knownStops = rewards.passedStops,
+                newStops = emptyList(),
+                revealNewStops = false,
+                isAnimationFinished = true,
+            )
 
-        rewards is ExploreRewardsUiState.Error -> RewardMapOverlay(
-            journeyId = rewards.journeyId,
-            trail = rewards.path,
-            knownStops = rewards.passedStops,
-            newStops = emptyList(),
-            pathProgress = 1f,
-            revealNewStops = false,
-            isAnimationFinished = true,
-        )
+            rewards is ExploreRewardsUiState.Error -> RewardMapOverlay(
+                journeyId = rewards.journeyId,
+                trail = rewards.path,
+                knownStops = rewards.passedStops,
+                newStops = emptyList(),
+                revealNewStops = false,
+                isAnimationFinished = true,
+            )
 
-        else -> null
+            else -> null
+        }
     }
     val territories = when {
         rewards is ExploreRewardsUiState.Ready && choreography != null ->
